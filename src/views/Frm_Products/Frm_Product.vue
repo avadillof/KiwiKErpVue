@@ -807,6 +807,31 @@
                 número de serie, lote, certificado ni controles propios; sus
                 componentes se desplegarán en el conjunto físico superior.
               </InlineMessage>
+              <div
+                v-if="!isLogicalManufacturingProduct"
+                class="manufacturing-process-row"
+              >
+                <FloatLabel variant="on">
+                  <Select
+                    id="manufacturingProcessRevision"
+                    v-model="product.manufacturingProcessRevisionId"
+                    :options="manufacturingProcesses"
+                    optionLabel="displayName"
+                    optionValue="revisionId"
+                    placeholder="Seleccionar proceso preferente"
+                    filter
+                    showClear
+                    class="w-full"
+                  />
+                  <label for="manufacturingProcessRevision"
+                    >Proceso de fabricación preferente</label
+                  >
+                </FloatLabel>
+                <small
+                  >Se aplicará a esta pieza y aparecerá en su lista de
+                  materiales.</small
+                >
+              </div>
               <div class="manufacturing-options">
                 <label
                   ><Checkbox
@@ -2025,6 +2050,7 @@ const productCategories = ref<any[]>([]);
 const productCategoryTypes = ref<any[]>([]);
 const productTechnicalClasses = ref<any[]>([]);
 const productTechnicalAttributes = ref<TechnicalAttribute[]>([]);
+const manufacturingProcesses = ref<any[]>([]);
 const productBoms = ref<ProductBom[]>([]);
 const selectedBomId = ref<number | null>(null);
 const bomForm = ref<ProductBom>(createEmptyBom());
@@ -2111,6 +2137,7 @@ type BomLine = {
   sequence: number;
   notes: string;
   manufacturingNature: string;
+  manufacturingProcess: string;
   children?: BomLine[];
 };
 
@@ -2209,6 +2236,8 @@ type Product = {
   manufacturingCertificateRequired: boolean;
   manufacturingQualityControl: boolean;
   manufacturingMaterialTraceability: boolean;
+  manufacturingProcessRevisionId: number | null;
+  manufacturingProcessLabel: string;
 };
 
 type PurchaseSupplier = {
@@ -2284,6 +2313,8 @@ const createProduct = (): Product => ({
   manufacturingCertificateRequired: false,
   manufacturingQualityControl: false,
   manufacturingMaterialTraceability: false,
+  manufacturingProcessRevisionId: null,
+  manufacturingProcessLabel: "",
 });
 
 const product = ref<Product>(createProduct());
@@ -2345,6 +2376,13 @@ const selectedManufacturingNature = computed(() =>
   manufacturingNatures.find(
     (item) => item.value === product.value.manufacturingNature,
   ),
+);
+const selectedManufacturingProcessLabel = computed(
+  () =>
+    manufacturingProcesses.value.find(
+      (item) =>
+        item.revisionId === product.value.manufacturingProcessRevisionId,
+    )?.displayName || product.value.manufacturingProcessLabel || "Sin asignar",
 );
 const bomComponentKey = (componentId: number | string | null | undefined) =>
   componentId == null ? "" : String(componentId);
@@ -2599,6 +2637,18 @@ const loadProduct = async (pkid: number) => {
 
       purchaseSuppliers: normalizePurchaseSuppliers(data.purchaseSuppliers),
     };
+    if (
+      data.manufacturingProcessRevisionId &&
+      !manufacturingProcesses.value.some(
+        (item) => item.revisionId === data.manufacturingProcessRevisionId,
+      )
+    ) {
+      manufacturingProcesses.value.push({
+        revisionId: data.manufacturingProcessRevisionId,
+        displayName:
+          data.manufacturingProcessLabel || "Proceso asignado (histórico)",
+      });
+    }
     await loadProductBoms(pkid);
   } catch (error) {
     console.error(error);
@@ -2627,6 +2677,7 @@ const normalizeBomLine = (line: any): BomLine => ({
   sequence: Number(line.sequence ?? 10),
   notes: line.notes || "",
   manufacturingNature: line.manufacturingNature || "PHYSICAL",
+  manufacturingProcess: line.manufacturingProcess || "",
   children: (line.children || []).map(normalizeBomLine),
 });
 
@@ -2697,6 +2748,7 @@ const addBomLine = () => {
     sequence: (bomForm.value.lines.length + 1) * 10,
     notes: "",
     manufacturingNature: "PHYSICAL",
+    manufacturingProcess: "",
     children: [],
   });
 };
@@ -2840,7 +2892,6 @@ const bomReportRows = (): ReportRow[] => {
     directLines.forEach((line, index) => {
       const hasChildren = directBomLines(line.children || []).length > 0;
       const isLast = index === directLines.length - 1;
-      const notes = String(line.notes || "").trim();
       rows.push({
         position: line.sequence,
         level,
@@ -2851,7 +2902,7 @@ const bomReportRows = (): ReportRow[] => {
         nature:
           manufacturingNatureLabels[line.manufacturingNature] ||
           "Producto físico",
-        notes: notes.toLowerCase() === "datos de muestra" ? "" : notes,
+        manufacturingProcess: line.manufacturingProcess || "Sin asignar",
         _hasChildren: hasChildren,
         _continuation: ancestorContinuation.join(","),
         _isLast: isLast,
@@ -2892,7 +2943,7 @@ const generateBomPdf = async () => {
       code: "RPT-FAB-001",
       title: "Lista de materiales",
       subtitle: `${product.value.code} — ${product.value.description}`,
-      filtersText: `Revisión ${bomForm.value.revision} · ${bomStatusLabel(bomForm.value.status)}${validity ? ` · ${validity}` : ""}${bomForm.value.description ? ` · ${bomForm.value.description}` : ""}`,
+      filtersText: `Revisión ${bomForm.value.revision} · ${bomStatusLabel(bomForm.value.status)} · Proceso: ${selectedManufacturingProcessLabel.value}${validity ? ` · ${validity}` : ""}${bomForm.value.description ? ` · ${bomForm.value.description}` : ""}`,
       columns: [
         { key: "position", header: "Pos.", align: "right" },
         { key: "level", header: "Nivel", align: "center" },
@@ -2901,7 +2952,7 @@ const generateBomPdf = async () => {
         { key: "quantity", header: "Cantidad", align: "right" },
         { key: "unit", header: "Unidad" },
         { key: "nature", header: "Naturaleza" },
-        { key: "notes", header: "Notas" },
+        { key: "manufacturingProcess", header: "Proceso de fabricación" },
       ],
       rows,
       dottedRows: true,
@@ -3101,7 +3152,12 @@ const formatBomDate = (value: Date | null) =>
 
 const loadCatalogs = async () => {
   try {
-    const response = await axios.get(backendUrl(`/WebLoadProductCatalog`));
+    const [response, processResponse] = await Promise.all([
+      axios.get(backendUrl(`/WebLoadProductCatalog`)),
+      axios.get(backendUrl(`/WebGetManufacturingProcesses`), {
+        params: { page: 0, size: 500, activeOnly: true },
+      }),
+    ]);
 
     const data = response.data || {};
 
@@ -3121,6 +3177,12 @@ const loadCatalogs = async () => {
     productCategoryTypes.value = data.productCategoryTypes || [];
     productTechnicalClasses.value = data.productTechnicalClasses || [];
     productTechnicalAttributes.value = data.productTechnicalAttributes || [];
+    manufacturingProcesses.value = (processResponse.data?.content || [])
+      .filter((item: any) => item.active && item.currentRevisionId)
+      .map((item: any) => ({
+        revisionId: item.currentRevisionId,
+        displayName: `${item.code} — ${item.description} · Rev. ${item.currentRevision || "-"}`,
+      }));
     if (!product.value.technicalClassId) {
       product.value.technicalClassId =
         productTechnicalClasses.value.find((item) => item.code === "PRODUCT")
@@ -3315,6 +3377,8 @@ const resetManufacturingConfiguration = () => {
   product.value.manufacturingCertificateRequired = false;
   product.value.manufacturingQualityControl = false;
   product.value.manufacturingMaterialTraceability = false;
+  product.value.manufacturingProcessRevisionId = null;
+  product.value.manufacturingProcessLabel = "";
 };
 
 watch(
@@ -4437,6 +4501,22 @@ const handleImageSelected = (event: Event) => {
   gap: 1rem;
   margin-bottom: 1rem;
 }
+.manufacturing-process-row {
+  display: grid;
+  grid-template-columns: minmax(340px, 680px) minmax(240px, 1fr);
+  align-items: center;
+  gap: 1rem;
+  margin: 0 0 1.25rem;
+  padding: 1rem;
+  border: 1px solid #dfe8c8;
+  border-left: 4px solid var(--primary-color);
+  border-radius: 10px;
+  background: #fbfcf7;
+}
+.manufacturing-process-row > small {
+  color: var(--text-color-secondary);
+  line-height: 1.4;
+}
 .manufacturing-nature-row > small {
   color: var(--text-color-secondary);
   line-height: 1.4;
@@ -4648,6 +4728,9 @@ const handleImageSelected = (event: Event) => {
     grid-template-columns: 1fr;
   }
   .manufacturing-nature-row {
+    grid-template-columns: 1fr;
+  }
+  .manufacturing-process-row {
     grid-template-columns: 1fr;
   }
   .bom-toolbar,
