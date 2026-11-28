@@ -266,7 +266,7 @@
               <span><i class="pi pi-sitemap"></i> Misma columna: paralelo</span>
               <span><i class="pi pi-link"></i> Varias entradas: unión AND</span>
             </div>
-            <div class="flow-board">
+            <div ref="flowBoard" class="flow-board">
               <div class="flow-origin">
                 <i class="pi pi-cog"></i><strong>Proceso</strong>
               </div>
@@ -284,6 +284,7 @@
                       v-for="operation in level"
                       :key="operation.clientKey || operation.pkid || operation.sequence"
                       class="flow-operation"
+                      :data-operation-sequence="operation.sequence"
                     >
                       <div class="flow-operation-title">
                         <span class="flow-sequence">{{ operation.sequence }}</span>
@@ -317,6 +318,16 @@
                           size="small"
                           text
                           @click="addParallelOperation(operation)"
+                        />
+                        <Button
+                          icon="pi pi-trash"
+                          size="small"
+                          text
+                          rounded
+                          severity="danger"
+                          title="Eliminar fase"
+                          aria-label="Eliminar fase"
+                          @click="removeOperationByReference(operation)"
                         />
                       </div>
                     </article>
@@ -499,7 +510,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from "vue";
+import { computed, nextTick, onMounted, reactive, ref } from "vue";
 import { useRouter } from "vue-router";
 import axios from "axios";
 import Button from "primevue/button";
@@ -549,6 +560,7 @@ const router = useRouter(),
   auth = useAuthStore(),
   toast = useToast();
 const processTable = ref<any>(),
+  flowBoard = ref<HTMLElement | null>(null),
   dialogVisible = ref(false),
   notesVisible = ref(false),
   saving = ref(false),
@@ -755,18 +767,33 @@ function nextOperationSequence() {
   );
   return Math.ceil((max + 1) / 10) * 10;
 }
+async function revealOperation(operation: Operation) {
+  await nextTick();
+  const node = flowBoard.value?.querySelector<HTMLElement>(
+    `[data-operation-sequence="${operation.sequence}"]`,
+  );
+  node?.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "end" });
+}
+function appendOperation(operation: Operation) {
+  revision.operations.push(operation);
+  revealOperation(operation);
+}
 function addInitialOperation() {
-  revision.operations.push(blankOperation(nextOperationSequence()));
+  appendOperation(blankOperation(nextOperationSequence()));
 }
 function addDependentOperation(parent: Operation) {
   const operation = blankOperation(nextOperationSequence());
   operation.predecessorSequences = [parent.sequence];
-  revision.operations.push(operation);
+  appendOperation(operation);
 }
 function addParallelOperation(reference: Operation) {
   const operation = blankOperation(nextOperationSequence());
   operation.predecessorSequences = [...(reference.predecessorSequences || [])];
-  revision.operations.push(operation);
+  appendOperation(operation);
+}
+function removeOperationByReference(operation: Operation) {
+  const index = revision.operations.indexOf(operation);
+  if (index >= 0) removeOperation(index);
 }
 function removeOperation(index: number) {
   const removed = revision.operations[index].sequence;
