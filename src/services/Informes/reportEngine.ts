@@ -106,6 +106,14 @@ export interface ReportPdfInput {
   dottedRows?: boolean;
   /** Filas destacadas en rojo (p.ej. borrados). */
   redWhen?: (row: ReportRow) => boolean;
+  /** Representación visual de estructuras jerárquicas dentro de una columna. */
+  hierarchy?: {
+    levelKey: string;
+    descriptionKey: string;
+    hasChildrenKey?: string;
+    continuationKey?: string;
+    lastKey?: string;
+  };
   company: ReportCompany;
 }
 
@@ -230,6 +238,23 @@ export async function buildReportPdf(input: ReportPdfInput): Promise<string> {
         // sobrescribir la alineación heredada con sus headStyles.
         if (column?.align && (data.section === 'head' || data.section === 'body' || data.section === 'foot')) data.cell.styles.halign = column.align;
         if (data.section === 'body' && input.redWhen?.(section.rows[data.row.index])) data.cell.styles.fillColor = [253, 230, 230];
+        if (data.section === 'body' && input.hierarchy) {
+          const row = section.rows[data.row.index];
+          const level = Math.max(1, Number(row[input.hierarchy.levelKey]) || 1);
+          const hasChildren = Boolean(input.hierarchy.hasChildrenKey && row[input.hierarchy.hasChildrenKey]);
+          if (level === 1) data.cell.styles.fillColor = [240, 246, 222];
+          else if (level === 2) data.cell.styles.fillColor = [248, 250, 242];
+          if (hasChildren && (column?.key === input.hierarchy.descriptionKey || column?.key === 'code')) {
+            data.cell.styles.fontStyle = 'bold';
+            data.cell.styles.textColor = [48, 61, 22];
+          }
+          if (column?.key === input.hierarchy.descriptionKey) {
+            data.cell.styles.cellPadding = {
+              ...data.cell.styles.cellPadding,
+              left: 6 + (level - 1) * 5,
+            };
+          }
+        }
       },
       didDrawCell: (data: any) => {
         if (data.section === 'foot') {
@@ -242,6 +267,36 @@ export async function buildReportPdf(input: ReportPdfInput): Promise<string> {
         doc.setDrawColor(205, 210, 215); doc.setLineWidth(0.12); doc.setLineDashPattern([0.55, 0.65], 0);
         doc.line(data.cell.x, y, data.cell.x + data.cell.width, y);
         doc.setLineDashPattern([], 0);
+
+        if (input.hierarchy) {
+          const columnIndex = Number(data.column?.index ?? data.column?.dataKey);
+          const column = columns[columnIndex];
+          if (column?.key === input.hierarchy.descriptionKey) {
+            const row = section.rows[data.row.index];
+            const level = Math.max(1, Number(row[input.hierarchy.levelKey]) || 1);
+            const continuation = input.hierarchy.continuationKey
+              ? String(row[input.hierarchy.continuationKey] ?? '').split(',')
+              : [];
+            const isLast = input.hierarchy.lastKey ? Boolean(row[input.hierarchy.lastKey]) : false;
+            const hasChildren = Boolean(input.hierarchy.hasChildrenKey && row[input.hierarchy.hasChildrenKey]);
+            const baseX = data.cell.x + 2.7;
+            const centerY = data.cell.y + data.cell.height / 2;
+            doc.setDrawColor(145, 158, 116);
+            doc.setLineWidth(0.28);
+            doc.setLineDashPattern([], 0);
+            for (let ancestor = 0; ancestor < level - 1; ancestor += 1) {
+              if (continuation[ancestor] === '1') {
+                const guideX = baseX + ancestor * 5;
+                doc.line(guideX, data.cell.y, guideX, data.cell.y + data.cell.height);
+              }
+            }
+            const nodeX = baseX + (level - 1) * 5;
+            doc.line(nodeX, data.cell.y, nodeX, isLast ? centerY : data.cell.y + data.cell.height);
+            doc.line(nodeX, centerY, nodeX + 3, centerY);
+            doc.setFillColor(hasChildren ? 125 : 182, hasChildren ? 153 : 191, hasChildren ? 0 : 165);
+            doc.circle(nodeX, centerY, hasChildren ? 0.9 : 0.65, 'F');
+          }
+        }
       },
       didDrawPage: () => {
         const page = (doc.internal as any).getCurrentPageInfo().pageNumber;

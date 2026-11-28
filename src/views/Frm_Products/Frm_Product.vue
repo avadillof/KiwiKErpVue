@@ -2831,29 +2831,35 @@ const bomReportRows = (): ReportRow[] => {
     }
     return unit;
   };
-  const visit = (lines: BomLine[], level: number) => {
-    directBomLines(lines).forEach((line) => {
+  const visit = (
+    lines: BomLine[],
+    level: number,
+    ancestorContinuation: string[] = [],
+  ) => {
+    const directLines = directBomLines(lines);
+    directLines.forEach((line, index) => {
       const hasChildren = directBomLines(line.children || []).length > 0;
-      const treePrefix =
-        level === 1
-          ? hasChildren
-            ? "+ "
-            : "- "
-          : `${"|   ".repeat(Math.max(0, level - 2))}|-- `;
+      const isLast = index === directLines.length - 1;
       const notes = String(line.notes || "").trim();
       rows.push({
         position: line.sequence,
         level,
         code: line.componentCode,
-        description: `${treePrefix}${line.componentDescription}`,
+        description: line.componentDescription,
         quantity: quantityFormatter(line.quantity),
         unit: unitLabel(line.uomDescription),
         nature:
           manufacturingNatureLabels[line.manufacturingNature] ||
           "Producto físico",
         notes: notes.toLowerCase() === "datos de muestra" ? "" : notes,
+        _hasChildren: hasChildren,
+        _continuation: ancestorContinuation.join(","),
+        _isLast: isLast,
       });
-      visit(line.children || [], level + 1);
+      visit(line.children || [], level + 1, [
+        ...ancestorContinuation,
+        isLast ? "0" : "1",
+      ]);
     });
   };
   visit(bomForm.value.lines, 1);
@@ -2899,6 +2905,13 @@ const generateBomPdf = async () => {
       ],
       rows,
       dottedRows: true,
+      hierarchy: {
+        levelKey: "level",
+        descriptionKey: "description",
+        hasChildrenKey: "_hasChildren",
+        continuationKey: "_continuation",
+        lastKey: "_isLast",
+      },
       company: {
         name: companyStore.companyInfo.nameCompany,
         slogan: companyStore.companyInfo.sloganCompany,
