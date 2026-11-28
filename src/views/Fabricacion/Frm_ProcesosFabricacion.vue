@@ -115,7 +115,8 @@
       :header="
         form.pkid ? 'Proceso de fabricación' : 'Nuevo proceso de fabricación'
       "
-      :style="{ width: 'min(1540px,98vw)' }"
+      :style="{ width: '98vw', maxWidth: '1840px', height: '94vh' }"
+      :contentStyle="{ overflow: 'auto' }"
       class="kiwik-dialog process-dialog"
     >
       <div class="process-form">
@@ -191,19 +192,27 @@
                 :disabled="!editable"
               /><label for="revisionStatus">Estado *</label></FloatLabel
             >
-            <FloatLabel variant="on"
-              ><InputText
+            <FloatLabel variant="on" class="date-field"
+              ><DatePicker
                 id="validFrom"
                 v-model="revision.validFrom"
-                type="date"
+                dateFormat="dd/mm/yy"
+                showIcon
+                iconDisplay="input"
+                :manualInput="false"
+                fluid
                 :disabled="!editable"
               /><label for="validFrom">Válida desde</label></FloatLabel
             >
-            <FloatLabel variant="on"
-              ><InputText
+            <FloatLabel variant="on" class="date-field"
+              ><DatePicker
                 id="validTo"
                 v-model="revision.validTo"
-                type="date"
+                dateFormat="dd/mm/yy"
+                showIcon
+                iconDisplay="input"
+                :manualInput="false"
+                fluid
                 :disabled="!editable"
               /><label for="validTo">Válida hasta</label></FloatLabel
             >
@@ -224,46 +233,126 @@
           >
         </section>
 
-        <section class="operations-card">
+        <section class="flow-card flow-editor">
           <div class="section-heading">
             <div>
               <i class="pi pi-sitemap"></i
               ><span
-                ><strong>Operaciones y dependencias</strong
+                ><strong>Diseño del flujo de fabricación</strong
                 ><small
-                  >Si una operación tiene varias predecesoras, sólo se abrirá
-                  cuando todas hayan terminado.</small
+                  >Las fases de una misma columna trabajan en paralelo; una fase
+                  con varias predecesoras espera a que terminen todas.</small
                 ></span
               >
             </div>
             <Button
-              label="Añadir operación"
+              label="Añadir fase inicial"
               icon="pi pi-plus"
               :disabled="!editable"
-              @click="addOperation"
+              @click="addInitialOperation"
             />
           </div>
           <div v-if="!revision.operations.length" class="empty-state">
-            <i class="pi pi-list-check"></i
-            ><strong>Añade la primera operación</strong
+            <i class="pi pi-sitemap"></i
+            ><strong>Añade la primera fase del proceso</strong
             ><span
-              >Las operaciones sin predecesoras podrán comenzar en
-              paralelo.</span
+              >Después podrás crear ramas simultáneas y volver a unirlas mediante
+              sus dependencias.</span
             >
           </div>
-          <div v-else class="operation-list">
+          <div v-else>
+            <div class="flow-legend">
+              <span><i class="pi pi-arrows-h"></i> Columnas: dependencia</span>
+              <span><i class="pi pi-sitemap"></i> Misma columna: paralelo</span>
+              <span><i class="pi pi-link"></i> Varias entradas: unión AND</span>
+            </div>
+            <div class="flow-board">
+              <div class="flow-origin">
+                <i class="pi pi-cog"></i><strong>Proceso</strong>
+              </div>
+              <template
+                v-for="(level, levelIndex) in operationLevels"
+                :key="levelIndex"
+              >
+                <div class="flow-arrow"><i class="pi pi-arrow-right"></i></div>
+                <div class="flow-column">
+                  <small>{{
+                    levelIndex === 0 ? "Inicio" : `Etapa ${levelIndex + 1}`
+                  }}</small>
+                  <div class="flow-column-nodes">
+                    <article
+                      v-for="operation in level"
+                      :key="operation.clientKey || operation.pkid || operation.sequence"
+                      class="flow-operation"
+                    >
+                      <div class="flow-operation-title">
+                        <span class="flow-sequence">{{ operation.sequence }}</span>
+                        <Select
+                          v-model="operation.phaseId"
+                          :options="phases"
+                          optionLabel="displayName"
+                          optionValue="pkid"
+                          placeholder="Seleccionar fase"
+                          filter
+                          :disabled="!editable"
+                          @change="phaseChanged(operation)"
+                        />
+                      </div>
+                      <em v-if="operation.predecessorSequences?.length">
+                        <i class="pi pi-link"></i> Tras
+                        {{ operation.predecessorSequences.join(", ") }}
+                      </em>
+                      <em v-else><i class="pi pi-play"></i> Inicio libre</em>
+                      <div v-if="editable" class="flow-node-actions">
+                        <Button
+                          label="Después"
+                          icon="pi pi-arrow-right"
+                          size="small"
+                          outlined
+                          @click="addDependentOperation(operation)"
+                        />
+                        <Button
+                          label="En paralelo"
+                          icon="pi pi-sitemap"
+                          size="small"
+                          text
+                          @click="addParallelOperation(operation)"
+                        />
+                      </div>
+                    </article>
+                  </div>
+                </div>
+              </template>
+            </div>
+          </div>
+        </section>
+
+        <section v-if="revision.operations.length" class="operations-card">
+          <div class="section-heading">
+            <div>
+              <i class="pi pi-sliders-h"></i
+              ><span
+                ><strong>Detalle de fases y dependencias</strong
+                ><small
+                  >El número identifica la fase; el orden real lo determinan las
+                  dependencias. Selecciona varias para crear una unión de ramas.</small
+                ></span
+              >
+            </div>
+          </div>
+          <div class="operation-list">
             <article
               v-for="(operation, index) in revision.operations"
               :key="operation.clientKey || operation.pkid || index"
               class="operation-row"
             >
               <div class="operation-number">
-                <span>Operación</span
+                <span>ID de fase</span
                 ><InputNumber
                   v-model="operation.sequence"
                   :min="1"
                   :useGrouping="false"
-                  :disabled="!editable"
+                  disabled
                 />
               </div>
               <div class="operation-main">
@@ -373,45 +462,6 @@
           </div>
         </section>
 
-        <section v-if="revision.operations.length" class="flow-card">
-          <div class="section-heading">
-            <div>
-              <i class="pi pi-share-alt"></i
-              ><span
-                ><strong>Flujo resultante</strong
-                ><small
-                  >Las ramas de una misma columna pueden ejecutarse
-                  simultáneamente.</small
-                ></span
-              >
-            </div>
-          </div>
-          <div class="flow-board">
-            <template
-              v-for="(level, levelIndex) in operationLevels"
-              :key="levelIndex"
-              ><div v-if="levelIndex" class="flow-arrow">
-                <i class="pi pi-angle-right"></i>
-              </div>
-              <div class="flow-column">
-                <small>{{
-                  levelIndex === 0 ? "Inicio" : `Nivel ${levelIndex + 1}`
-                }}</small>
-                <div
-                  v-for="operation in level"
-                  :key="operation.sequence"
-                  class="flow-operation"
-                >
-                  <strong>{{ operation.sequence }}</strong
-                  ><span>{{ phaseName(operation.phaseId) }}</span
-                  ><em v-if="operation.predecessorSequences?.length"
-                    >Tras {{ operation.predecessorSequences.join(", ") }}</em
-                  ><em v-else>Sin dependencias</em>
-                </div>
-              </div></template
-            >
-          </div>
-        </section>
       </div>
       <template #footer
         ><div class="dialog-footer">
@@ -455,6 +505,7 @@ import axios from "axios";
 import Button from "primevue/button";
 import Checkbox from "primevue/checkbox";
 import Column from "primevue/column";
+import DatePicker from "primevue/datepicker";
 import Dialog from "primevue/dialog";
 import FloatLabel from "primevue/floatlabel";
 import InputNumber from "primevue/inputnumber";
@@ -489,8 +540,8 @@ type Revision = {
   pkid: number | null;
   revision: string;
   status: string;
-  validFrom: string;
-  validTo: string;
+  validFrom: Date | null;
+  validTo: Date | null;
   changeDescription: string;
   operations: Operation[];
 };
@@ -525,8 +576,8 @@ function blankRevision(code = "01"): Revision {
     pkid: null,
     revision: code,
     status: "DRAFT",
-    validFrom: "",
-    validTo: "",
+    validFrom: null,
+    validTo: null,
     changeDescription: "",
     operations: [],
   };
@@ -560,10 +611,25 @@ function applyRevision(value: any) {
     ...op,
     predecessorSequences: op.predecessorSequences || [],
   }));
+  revision.validFrom = parseDate(revision.validFrom);
+  revision.validTo = parseDate(revision.validTo);
   selectedRevisionId.value = revision.pkid;
   revisionReadOnly.value = Boolean(
     revision.pkid && revision.status !== "DRAFT",
   );
+}
+function parseDate(value: unknown): Date | null {
+  if (!value) return null;
+  if (value instanceof Date) return value;
+  const date = new Date(`${String(value).slice(0, 10)}T00:00:00`);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+function formatDate(value: Date | null): string | null {
+  if (!value) return null;
+  const year = value.getFullYear();
+  const month = String(value.getMonth() + 1).padStart(2, "0");
+  const day = String(value.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
 }
 function resetForm() {
   Object.assign(form, {
@@ -672,8 +738,8 @@ function newRevision() {
   clone.pkid = null;
   clone.revision = nextRevisionCode();
   clone.status = "DRAFT";
-  clone.validFrom = "";
-  clone.validTo = "";
+  clone.validFrom = null;
+  clone.validTo = null;
   clone.changeDescription = "";
   clone.operations = (clone.operations || []).map((op: any) => ({
     ...op,
@@ -682,12 +748,25 @@ function newRevision() {
   }));
   applyRevision(clone);
 }
-function addOperation() {
+function nextOperationSequence() {
   const max = Math.max(
     0,
     ...revision.operations.map((item) => Number(item.sequence) || 0),
   );
-  revision.operations.push(blankOperation(Math.ceil((max + 1) / 10) * 10));
+  return Math.ceil((max + 1) / 10) * 10;
+}
+function addInitialOperation() {
+  revision.operations.push(blankOperation(nextOperationSequence()));
+}
+function addDependentOperation(parent: Operation) {
+  const operation = blankOperation(nextOperationSequence());
+  operation.predecessorSequences = [parent.sequence];
+  revision.operations.push(operation);
+}
+function addParallelOperation(reference: Operation) {
+  const operation = blankOperation(nextOperationSequence());
+  operation.predecessorSequences = [...(reference.predecessorSequences || [])];
+  revision.operations.push(operation);
 }
 function removeOperation(index: number) {
   const removed = revision.operations[index].sequence;
@@ -715,7 +794,13 @@ async function saveProcess() {
       description: form.description,
       notes: form.notes,
       active: form.active,
-      revisions: [revision],
+      revisions: [
+        {
+          ...revision,
+          validFrom: formatDate(revision.validFrom),
+          validTo: formatDate(revision.validTo),
+        },
+      ],
     };
     const { data } = await axios.post(
       backendUrl("/WebSaveManufacturingProcess"),
@@ -823,11 +908,23 @@ onMounted(() => loadCatalogs().catch(() => undefined));
   gap: 8px;
 }
 .table-panel {
+  display: flex;
+  min-height: calc(100vh - 285px);
+  flex-direction: column;
   margin-top: 16px;
   padding: 8px;
   border: 1px solid #e1e7d5;
   border-radius: 13px;
   background: #fff;
+}
+.table-panel :deep(.table-container) {
+  min-height: calc(100vh - 305px);
+  flex: 1;
+}
+:deep(.process-dialog .p-dialog-content) {
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
 }
 .process-code {
   color: #58700a;
@@ -906,8 +1003,12 @@ onMounted(() => loadCatalogs().catch(() => undefined));
 }
 .revision-grid {
   display: grid;
-  grid-template-columns: 130px 160px 150px 150px minmax(260px, 1fr);
+  grid-template-columns: 140px 170px 190px 190px minmax(320px, 1fr);
   gap: 10px;
+}
+.date-field :deep(.p-datepicker),
+.date-field :deep(.p-inputtext) {
+  width: 100%;
 }
 .operation-list {
   display: flex;
@@ -980,14 +1081,55 @@ onMounted(() => loadCatalogs().catch(() => undefined));
 }
 .flow-board {
   display: flex;
-  align-items: stretch;
-  gap: 10px;
+  min-height: 190px;
+  align-items: center;
+  gap: 14px;
   overflow: auto;
-  padding: 8px 4px 14px;
+  padding: 14px 8px 20px;
+  border: 1px solid #e1e8d3;
+  border-radius: 12px;
+  background:
+    linear-gradient(rgba(156, 193, 10, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(156, 193, 10, 0.045) 1px, transparent 1px),
+    #fbfcf8;
+  background-size: 24px 24px;
+}
+.flow-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin: -3px 0 10px;
+  color: #657083;
+  font-size: 0.74rem;
+}
+.flow-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.flow-legend i {
+  color: #86a60b;
+}
+.flow-origin {
+  display: grid;
+  min-width: 108px;
+  min-height: 76px;
+  place-items: center;
+  align-content: center;
+  gap: 5px;
+  border: 2px solid #8dad0c;
+  border-radius: 14px;
+  color: #253000;
+  background: #eff7cf;
+  box-shadow: 0 6px 16px rgba(87, 111, 8, 0.12);
+}
+.flow-origin i {
+  color: #759308;
+  font-size: 1.25rem;
 }
 .flow-column {
   display: flex;
-  min-width: 210px;
+  min-width: 280px;
   flex-direction: column;
   gap: 8px;
 }
@@ -996,20 +1138,60 @@ onMounted(() => loadCatalogs().catch(() => undefined));
   font-weight: 800;
   text-transform: uppercase;
 }
-.flow-operation {
+.flow-column-nodes {
+  position: relative;
   display: flex;
   flex-direction: column;
-  padding: 10px 12px;
+  gap: 12px;
+  padding-left: 12px;
+}
+.flow-column-nodes::before {
+  position: absolute;
+  top: 22px;
+  bottom: 22px;
+  left: 0;
+  border-left: 2px solid #aac53b;
+  content: "";
+}
+.flow-operation {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 12px;
   border: 1px solid #dce5c5;
+  border-left: 4px solid #9cc10a;
   border-radius: 9px;
-  background: #f8fbea;
+  background: #fff;
   box-shadow: 0 3px 10px rgba(68, 85, 32, 0.06);
 }
-.flow-operation strong {
-  color: #6d8908;
+.flow-operation::before {
+  position: absolute;
+  top: 28px;
+  left: -14px;
+  width: 12px;
+  border-top: 2px solid #aac53b;
+  content: "";
 }
-.flow-operation span {
-  font-weight: 700;
+.flow-operation-title {
+  display: grid;
+  grid-template-columns: 36px minmax(210px, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+.flow-operation-title :deep(.p-select) {
+  width: 100%;
+}
+.flow-sequence {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border-radius: 50%;
+  color: #fff;
+  background: #789708;
+  font-size: 0.72rem;
+  font-weight: 800;
 }
 .flow-operation em {
   margin-top: 3px;
@@ -1017,10 +1199,18 @@ onMounted(() => loadCatalogs().catch(() => undefined));
   font-size: 0.69rem;
   font-style: normal;
 }
+.flow-node-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+  padding-top: 3px;
+  border-top: 1px solid #edf0e7;
+}
 .flow-arrow {
   display: grid;
   place-items: center;
   color: #91ae24;
+  font-size: 1.2rem;
 }
 .dialog-footer {
   width: 100%;
