@@ -304,7 +304,15 @@
                         {{ operation.predecessorSequences.join(", ") }}
                       </em>
                       <em v-else><i class="pi pi-play"></i> Inicio libre</em>
-                      <div v-if="editable" class="flow-node-actions">
+                      <div class="flow-node-actions">
+                        <Button
+                          label="Configurar"
+                          icon="pi pi-cog"
+                          size="small"
+                          text
+                          @click="openOperationConfiguration(operation)"
+                        />
+                        <template v-if="editable">
                         <Button
                           label="Después"
                           icon="pi pi-arrow-right"
@@ -329,147 +337,13 @@
                           aria-label="Eliminar fase"
                           @click="removeOperationByReference(operation)"
                         />
+                        </template>
                       </div>
                     </article>
                   </div>
                 </div>
               </template>
             </div>
-          </div>
-        </section>
-
-        <section v-if="revision.operations.length" class="operations-card">
-          <div class="section-heading">
-            <div>
-              <i class="pi pi-sliders-h"></i
-              ><span
-                ><strong>Detalle de fases y dependencias</strong
-                ><small
-                  >El número identifica la fase; el orden real lo determinan las
-                  dependencias. Selecciona varias para crear una unión de ramas.</small
-                ></span
-              >
-            </div>
-          </div>
-          <div class="operation-list">
-            <article
-              v-for="(operation, index) in revision.operations"
-              :key="operation.clientKey || operation.pkid || index"
-              class="operation-row"
-            >
-              <div class="operation-number">
-                <span>ID de fase</span
-                ><InputNumber
-                  v-model="operation.sequence"
-                  :min="1"
-                  :useGrouping="false"
-                  disabled
-                />
-              </div>
-              <div class="operation-main">
-                <FloatLabel variant="on"
-                  ><Select
-                    :id="`phase-${index}`"
-                    v-model="operation.phaseId"
-                    :options="phases"
-                    optionLabel="displayName"
-                    optionValue="pkid"
-                    filter
-                    :disabled="!editable"
-                    @change="phaseChanged(operation)"
-                  /><label :for="`phase-${index}`">Fase *</label></FloatLabel
-                >
-                <FloatLabel variant="on"
-                  ><InputText
-                    :id="`description-${index}`"
-                    v-model="operation.description"
-                    maxlength="145"
-                    :disabled="!editable"
-                  /><label :for="`description-${index}`"
-                    >Descripción en este proceso</label
-                  ></FloatLabel
-                >
-                <FloatLabel variant="on"
-                  ><Select
-                    :id="`center-${index}`"
-                    v-model="operation.preferredWorkCenterId"
-                    :options="workCenters"
-                    optionLabel="displayName"
-                    optionValue="pkid"
-                    showClear
-                    filter
-                    :disabled="!editable"
-                  /><label :for="`center-${index}`"
-                    >Centro preferente</label
-                  ></FloatLabel
-                >
-                <FloatLabel variant="on"
-                  ><MultiSelect
-                    :id="`dependencies-${index}`"
-                    v-model="operation.predecessorSequences"
-                    :options="dependencyOptions(operation)"
-                    optionLabel="label"
-                    optionValue="value"
-                    display="chip"
-                    :disabled="!editable"
-                  /><label :for="`dependencies-${index}`"
-                    >Depende de</label
-                  ></FloatLabel
-                >
-              </div>
-              <div class="time-grid">
-                <FloatLabel variant="on"
-                  ><InputNumber
-                    v-model="operation.setupMinutes"
-                    :min="0"
-                    :maxFractionDigits="2"
-                    :disabled="!editable"
-                  /><label>Preparación (min)</label></FloatLabel
-                >
-                <FloatLabel variant="on"
-                  ><InputNumber
-                    v-model="operation.unitMinutes"
-                    :min="0"
-                    :maxFractionDigits="2"
-                    :disabled="!editable"
-                  /><label>Por unidad (min)</label></FloatLabel
-                >
-                <FloatLabel variant="on"
-                  ><InputNumber
-                    v-model="operation.waitMinutes"
-                    :min="0"
-                    :maxFractionDigits="2"
-                    :disabled="!editable"
-                  /><label>Espera (min)</label></FloatLabel
-                >
-              </div>
-              <div class="operation-flags">
-                <label
-                  ><Checkbox
-                    v-model="operation.qualityControl"
-                    binary
-                    :disabled="!editable"
-                  />
-                  Calidad</label
-                ><label
-                  ><Checkbox
-                    v-model="operation.finalOperation"
-                    binary
-                    :disabled="!editable"
-                  />
-                  Operación final</label
-                >
-              </div>
-              <Button
-                icon="pi pi-trash"
-                text
-                rounded
-                severity="danger"
-                :disabled="!editable"
-                title="Eliminar operación"
-                @click="removeOperation(index)"
-              />
-            </article>
           </div>
         </section>
 
@@ -489,6 +363,138 @@
             @click="saveProcess"
           /></div
       ></template>
+    </Dialog>
+
+    <Dialog
+      v-model:visible="operationConfigurationVisible"
+      modal
+      :header="`Configuración de fase ${selectedOperation?.sequence || ''}`"
+      :style="{ width: 'min(980px,96vw)' }"
+      class="kiwik-dialog operation-configuration-dialog"
+    >
+      <div v-if="selectedOperation" class="operation-configuration">
+        <div class="operation-configuration__heading">
+          <span class="flow-sequence">{{ selectedOperation.sequence }}</span>
+          <div>
+            <strong>{{ phaseName(selectedOperation.phaseId) }}</strong>
+            <small
+              >El orden lo determinan las dependencias, no el número de la
+              fase.</small
+            >
+          </div>
+        </div>
+        <div class="operation-configuration__main">
+          <FloatLabel variant="on" class="configuration-description">
+            <InputText
+              id="operationDescription"
+              v-model="selectedOperation.description"
+              maxlength="145"
+              :disabled="!editable"
+            />
+            <label for="operationDescription">Descripción en este proceso</label>
+          </FloatLabel>
+          <FloatLabel variant="on">
+            <Select
+              id="operationCenter"
+              v-model="selectedOperation.preferredWorkCenterId"
+              :options="workCenters"
+              optionLabel="displayName"
+              optionValue="pkid"
+              showClear
+              filter
+              :disabled="!editable"
+            />
+            <label for="operationCenter">Centro de trabajo preferente</label>
+          </FloatLabel>
+          <FloatLabel variant="on" class="configuration-dependencies">
+            <MultiSelect
+              id="operationDependencies"
+              v-model="selectedOperation.predecessorSequences"
+              :options="dependencyOptions(selectedOperation)"
+              optionLabel="label"
+              optionValue="value"
+              display="chip"
+              :disabled="!editable"
+            />
+            <label for="operationDependencies">Depende de</label>
+          </FloatLabel>
+        </div>
+        <div class="operation-configuration__times">
+          <FloatLabel variant="on">
+            <InputNumber
+              v-model="selectedOperation.setupMinutes"
+              :min="0"
+              :maxFractionDigits="2"
+              :disabled="!editable"
+            />
+            <label>Preparación (min)</label>
+          </FloatLabel>
+          <FloatLabel variant="on">
+            <InputNumber
+              v-model="selectedOperation.unitMinutes"
+              :min="0"
+              :maxFractionDigits="2"
+              :disabled="!editable"
+            />
+            <label>Por unidad (min)</label>
+          </FloatLabel>
+          <FloatLabel variant="on">
+            <InputNumber
+              v-model="selectedOperation.waitMinutes"
+              :min="0"
+              :maxFractionDigits="2"
+              :disabled="!editable"
+            />
+            <label>Espera (min)</label>
+          </FloatLabel>
+          <FloatLabel variant="on">
+            <InputNumber
+              v-model="selectedOperation.subcontractMinutes"
+              :min="0"
+              :maxFractionDigits="2"
+              :disabled="!editable"
+            />
+            <label>Subcontratación (min)</label>
+          </FloatLabel>
+        </div>
+        <FloatLabel variant="on">
+          <Textarea
+            id="operationInstructions"
+            v-model="selectedOperation.instructions"
+            rows="4"
+            class="w-full"
+            :disabled="!editable"
+          />
+          <label for="operationInstructions">Instrucciones de trabajo</label>
+        </FloatLabel>
+        <div class="operation-configuration__flags">
+          <label>
+            <Checkbox
+              v-model="selectedOperation.qualityControl"
+              binary
+              :disabled="!editable"
+            />
+            Requiere control de calidad
+          </label>
+          <label>
+            <Checkbox
+              v-model="selectedOperation.finalOperation"
+              binary
+              :disabled="!editable"
+            />
+            Es la operación final
+          </label>
+        </div>
+      </div>
+      <template #footer>
+        <div class="dialog-footer">
+          <Button
+            :label="editable ? 'Aplicar' : 'Cerrar'"
+            icon="pi pi-check"
+            @click="operationConfigurationVisible = false"
+          />
+        </div>
+      </template>
     </Dialog>
 
     <Dialog
@@ -562,9 +568,11 @@ const router = useRouter(),
 const processTable = ref<any>(),
   flowBoard = ref<HTMLElement | null>(null),
   dialogVisible = ref(false),
+  operationConfigurationVisible = ref(false),
   notesVisible = ref(false),
   saving = ref(false),
   selectedRevisionId = ref<number | null>(null);
+const selectedOperation = ref<Operation | null>(null);
 const revisionReadOnly = ref(false);
 const phases = ref<any[]>([]),
   workCenters = ref<any[]>([]);
@@ -791,9 +799,19 @@ function addParallelOperation(reference: Operation) {
   operation.predecessorSequences = [...(reference.predecessorSequences || [])];
   appendOperation(operation);
 }
+function openOperationConfiguration(operation: Operation) {
+  selectedOperation.value = operation;
+  operationConfigurationVisible.value = true;
+}
 function removeOperationByReference(operation: Operation) {
   const index = revision.operations.indexOf(operation);
-  if (index >= 0) removeOperation(index);
+  if (index >= 0) {
+    removeOperation(index);
+    if (selectedOperation.value === operation) {
+      operationConfigurationVisible.value = false;
+      selectedOperation.value = null;
+    }
+  }
 }
 function removeOperation(index: number) {
   const removed = revision.operations[index].sequence;
@@ -1156,7 +1174,7 @@ onMounted(() => loadCatalogs().catch(() => undefined));
 }
 .flow-column {
   display: flex;
-  min-width: 280px;
+  min-width: 330px;
   flex-direction: column;
   gap: 8px;
 }
@@ -1228,10 +1246,67 @@ onMounted(() => loadCatalogs().catch(() => undefined));
 }
 .flow-node-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 4px;
   padding-top: 3px;
   border-top: 1px solid #edf0e7;
+}
+.operation-configuration {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding-top: 4px;
+}
+.operation-configuration__heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid #dfe8c8;
+  border-radius: 10px;
+  background: #fafcf3;
+}
+.operation-configuration__heading > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.operation-configuration__heading small {
+  color: #778192;
+}
+.operation-configuration__main {
+  display: grid;
+  grid-template-columns: 1.35fr 1fr;
+  gap: 14px;
+}
+.configuration-dependencies {
+  grid-column: 1/-1;
+}
+.operation-configuration__times {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+}
+.operation-configuration__main :deep(.p-select),
+.operation-configuration__main :deep(.p-multiselect),
+.operation-configuration__main :deep(input),
+.operation-configuration__times :deep(.p-inputnumber),
+.operation-configuration__times :deep(input) {
+  width: 100%;
+}
+.operation-configuration__flags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 22px;
+  padding: 12px;
+  border-radius: 9px;
+  background: #f5f7f1;
+}
+.operation-configuration__flags label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
 }
 .flow-arrow {
   display: grid;
@@ -1291,6 +1366,13 @@ onMounted(() => loadCatalogs().catch(() => undefined));
   }
   .toolbar-actions {
     flex-wrap: wrap;
+  }
+  .operation-configuration__main,
+  .operation-configuration__times {
+    grid-template-columns: 1fr;
+  }
+  .configuration-dependencies {
+    grid-column: auto;
   }
 }
 </style>
