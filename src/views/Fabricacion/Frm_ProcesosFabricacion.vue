@@ -116,7 +116,11 @@
         form.pkid ? 'Proceso de fabricación' : 'Nuevo proceso de fabricación'
       "
       :style="{ width: '98vw', maxWidth: '1840px', height: '94vh' }"
-      :contentStyle="{ height: 'calc(94vh - 132px)', overflow: 'auto' }"
+      :contentStyle="{
+        flex: '1 1 0',
+        minHeight: '0',
+        overflow: 'auto',
+      }"
       class="kiwik-dialog process-dialog"
     >
       <div class="process-form">
@@ -986,8 +990,13 @@ onMounted(() => loadCatalogs().catch(() => undefined));
 }
 :deep(.process-dialog .p-dialog-content) {
   min-height: 0;
-  flex: 1;
+  flex: 1 1 0;
   overflow: auto;
+}
+:deep(.process-dialog .p-dialog-footer) {
+  z-index: 2;
+  flex: 0 0 auto;
+  background: #fff;
 }
 .process-code {
   color: #58700a;
@@ -1017,6 +1026,7 @@ onMounted(() => loadCatalogs().catch(() => undefined));
   display: flex;
   flex-direction: column;
   gap: 14px;
+  padding-bottom: 12px;
 }
 .identity-grid {
   display: grid;
