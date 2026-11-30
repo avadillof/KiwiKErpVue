@@ -535,14 +535,6 @@
             />
             Requiere control de calidad
           </label>
-          <label>
-            <Checkbox
-              v-model="selectedOperation.finalOperation"
-              binary
-              :disabled="!editable"
-            />
-            Es la operación final
-          </label>
         </div>
       </div>
       <template #footer>
@@ -622,7 +614,6 @@ type Operation = {
   subcontractMinutes: number | null;
   instructions: string;
   qualityControl: boolean;
-  finalOperation: boolean;
   predecessorSequences: number[];
   phaseCode?: string;
   phaseDescription?: string;
@@ -706,7 +697,6 @@ function blankOperation(sequence: number): Operation {
     subcontractMinutes: null,
     instructions: "",
     qualityControl: false,
-    finalOperation: false,
     predecessorSequences: [],
   };
 }
@@ -1090,7 +1080,9 @@ function phaseReportRows(): ReportRow[] {
           .join(" · ");
         const flags = [
           operation.qualityControl ? "Control de calidad" : "",
-          operation.finalOperation ? "Operación final" : "",
+          !operationsWithSuccessors.has(operation.sequence)
+            ? "Fin del flujo"
+            : "",
           phase?.subcontracted ? "Subcontratada" : "",
           phase && !phase.active ? "Fase inactiva" : "",
         ]
