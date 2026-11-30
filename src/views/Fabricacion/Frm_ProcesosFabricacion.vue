@@ -993,6 +993,15 @@ onMounted(() => loadCatalogs().catch(() => undefined));
   flex: 1 1 0;
   overflow: auto;
 }
+:deep(.process-dialog) {
+  display: flex;
+  max-height: 94vh;
+  flex-direction: column;
+  overflow: hidden;
+}
+:deep(.process-dialog .p-dialog-header) {
+  flex: 0 0 auto;
+}
 :deep(.process-dialog .p-dialog-footer) {
   z-index: 2;
   flex: 0 0 auto;
@@ -1155,8 +1164,9 @@ onMounted(() => loadCatalogs().catch(() => undefined));
 .flow-board {
   display: flex;
   box-sizing: border-box;
-  height: clamp(320px, 52vh, 560px);
-  min-height: 320px;
+  /* Reserva dentro del diálogo el espacio de cabecera, revisión y footer. */
+  height: clamp(260px, calc(94vh - 520px), 420px);
+  min-height: 260px;
   align-items: flex-start;
   gap: 14px;
   overflow: auto;
