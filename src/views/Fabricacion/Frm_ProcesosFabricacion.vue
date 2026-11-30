@@ -850,12 +850,17 @@ function setOperationNodeRef(operation: Operation, element: unknown) {
   }
 }
 type FlowRect = Pick<DOMRect, "left" | "right" | "top" | "width" | "height">;
-function logicalFlowRect(rect: DOMRect, canvas: DOMRect): FlowRect {
-  const scale = flowZoom.value || 1;
-  const left = (rect.left - canvas.left) / scale;
-  const top = (rect.top - canvas.top) / scale;
-  const width = rect.width / scale;
-  const height = rect.height / scale;
+function layoutFlowRect(element: HTMLElement, canvas: HTMLElement): FlowRect {
+  let left = 0;
+  let top = 0;
+  let current: HTMLElement | null = element;
+  while (current && current !== canvas) {
+    left += current.offsetLeft;
+    top += current.offsetTop;
+    current = current.offsetParent as HTMLElement | null;
+  }
+  const width = element.offsetWidth;
+  const height = element.offsetHeight;
   return { left, right: left + width, top, width, height };
 }
 function connectionPath(
@@ -893,10 +898,9 @@ function updateFlowConnections() {
     flowConnections.value = [];
     return;
   }
-  const canvasRect = canvas.getBoundingClientRect();
   flowCanvasSize.width = Math.max(canvas.scrollWidth, canvas.clientWidth, 1);
   flowCanvasSize.height = Math.max(canvas.scrollHeight, canvas.clientHeight, 1);
-  const originRect = logicalFlowRect(origin.getBoundingClientRect(), canvasRect);
+  const originRect = layoutFlowRect(origin, canvas);
   const connections: FlowConnection[] = [];
   const laneBySequence = new Map<number, { index: number; count: number }>();
   operationLevels.value.forEach((level) =>
@@ -907,7 +911,7 @@ function updateFlowConnections() {
   revision.operations.forEach((operation) => {
     const target = operationNodeElements.get(operation.sequence);
     if (!target) return;
-    const targetRect = logicalFlowRect(target.getBoundingClientRect(), canvasRect);
+    const targetRect = layoutFlowRect(target, canvas);
     const predecessors = operation.predecessorSequences || [];
     if (!predecessors.length) {
       connections.push({
@@ -928,7 +932,7 @@ function updateFlowConnections() {
       connections.push({
         key: `${predecessorSequence}-${operation.sequence}`,
         path: connectionPath(
-          logicalFlowRect(source.getBoundingClientRect(), canvasRect),
+          layoutFlowRect(source, canvas),
           targetRect,
           lane.index,
           lane.count,
