@@ -58,6 +58,8 @@ export interface ReportSection {
   title: string;
   rows: ReportRow[];
   columns?: ReportColumn[];
+  /** Fuerza que el bloque comience en una página independiente. */
+  startOnNewPage?: boolean;
   /** Filas de cierre, como los totales contables de una tabla. */
   footerRows?: ReportRow[];
   /** Tamaño de los valores del cuerpo; la cabecera conserva su jerarquía. */
@@ -213,6 +215,7 @@ export async function buildReportPdf(input: ReportPdfInput): Promise<string> {
   if (input.subtitle) startY = 23 + filterCount * 4 + 1 + subtitleCount * 4 + 7 + 4;
   for (const section of sections) {
     const columns = section.columns?.length ? section.columns : input.columns;
+    if (section.startOnNewPage && startY > 21) { doc.addPage(); startY = 21; }
     if (startY > 174) { doc.addPage(); startY = 21; }
     if (section.title) {
       doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.setTextColor(73, 94, 16);

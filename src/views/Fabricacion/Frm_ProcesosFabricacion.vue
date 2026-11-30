@@ -1061,7 +1061,7 @@ function phaseReportRows(): ReportRow[] {
     level
       .slice()
       .sort((left, right) => left.sequence - right.sequence)
-      .forEach((operation, operationIndex) => {
+      .forEach((operation) => {
         const phase = phaseFor(operation);
         const preferredCenter =
           operation.preferredWorkCenterName ||
@@ -1088,6 +1088,25 @@ function phaseReportRows(): ReportRow[] {
         ]
           .filter(Boolean)
           .join(" · ");
+        const successors = revision.operations
+          .filter((candidate) =>
+            (candidate.predecessorSequences || []).includes(operation.sequence),
+          )
+          .map((candidate) => candidate.sequence)
+          .sort((left, right) => left - right);
+        const timeValues = [
+          operation.setupMinutes,
+          operation.unitMinutes,
+          operation.waitMinutes,
+          operation.subcontractMinutes,
+        ];
+        const hasTime = timeValues.some(
+          (value) => value !== null && value !== undefined,
+        );
+        const totalMinutes = timeValues.reduce<number>(
+          (total, value) => total + Number(value || 0),
+          0,
+        );
         rows.push({
           sequence: operation.sequence,
           level: levelIndex + 1,
@@ -1096,20 +1115,27 @@ function phaseReportRows(): ReportRow[] {
           operationDescription: operation.description || "—",
           category: phase?.category || "—",
           dependencies: operation.predecessorSequences?.length
-            ? operation.predecessorSequences.join(", ")
+            ? `Tras ${operation.predecessorSequences.join(" + ")}`
             : "Inicio libre",
+          continuesTo: successors.length
+            ? `Continúa en ${successors.join(", ")}`
+            : "Fin del flujo",
           preferredCenter,
           compatibleCenters: phase?.workCenterNames || preferredCenter,
           setup: reportMinutes(operation.setupMinutes),
           unit: reportMinutes(operation.unitMinutes),
           wait: reportMinutes(operation.waitMinutes),
           subcontract: reportMinutes(operation.subcontractMinutes),
+          timeSummary: [
+            `Preparación: ${reportMinutes(operation.setupMinutes)}`,
+            `Por unidad: ${reportMinutes(operation.unitMinutes)}`,
+            `Espera: ${reportMinutes(operation.waitMinutes)}`,
+            `Subcontratación: ${reportMinutes(operation.subcontractMinutes)}`,
+          ].join("\n"),
+          baseTime: hasTime ? reportMinutes(totalMinutes) : "—",
           hourlyCost: reportMoney(phase?.hourlyCost),
           flags: flags || "—",
           instructions: instructions || "—",
-          _hasChildren: operationsWithSuccessors.has(operation.sequence),
-          _continuation: Array(levelIndex).fill("1").join(","),
-          _isLast: operationIndex === level.length - 1,
         });
       });
   });
@@ -1129,37 +1155,53 @@ async function generatePhaseReport() {
     ]
       .filter(Boolean)
       .join(" · ");
+    const routeColumns = [
+      { key: "sequence", header: "Nº", align: "right" as const },
+      { key: "phase", header: "Fase" },
+      { key: "dependencies", header: "Procedencia" },
+      { key: "continuesTo", header: "Continuación" },
+      { key: "preferredCenter", header: "Centro preferente" },
+      { key: "baseTime", header: "Tiempo base (1 ud.)", align: "right" as const },
+      { key: "flags", header: "Características" },
+    ];
+    const detailColumns = [
+      { key: "sequence", header: "Nº", align: "right" as const },
+      { key: "phase", header: "Fase" },
+      { key: "operationDescription", header: "Descripción en el proceso" },
+      { key: "category", header: "Categoría" },
+      { key: "compatibleCenters", header: "Centros compatibles" },
+      { key: "timeSummary", header: "Tiempos" },
+      { key: "hourlyCost", header: "Coste", align: "right" as const },
+      { key: "flags", header: "Características" },
+      { key: "instructions", header: "Instrucciones" },
+    ];
+    const routeSections = operationLevels.value.map((level, levelIndex) => ({
+      title:
+        levelIndex === 0
+          ? "ETAPA 1 · Inicio del proceso"
+          : `ETAPA ${levelIndex + 1}`,
+      rows: rows.filter((row) => Number(row.level) === levelIndex + 1),
+      columns: routeColumns,
+      bodyFontSize: 8,
+    }));
     const pdfUrl = await buildReportPdf({
       code: "RPT-FAB-002",
       title: "Fases del proceso de fabricación",
       subtitle: `${form.code || "Proceso"} — ${form.description || "Sin descripción"}`,
       filtersText: `Revisión ${revision.revision} · ${statusLabel(revision.status)}${validity ? ` · ${validity}` : ""}${revision.changeDescription ? ` · ${revision.changeDescription}` : ""}`,
-      columns: [
-        { key: "sequence", header: "Nº", align: "right" },
-        { key: "stage", header: "Etapa" },
-        { key: "phase", header: "Fase" },
-        { key: "operationDescription", header: "Descripción en proceso" },
-        { key: "category", header: "Categoría" },
-        { key: "dependencies", header: "Depende de" },
-        { key: "preferredCenter", header: "Centro preferente" },
-        { key: "compatibleCenters", header: "Centros compatibles" },
-        { key: "setup", header: "Preparación", align: "right" },
-        { key: "unit", header: "Por unidad", align: "right" },
-        { key: "wait", header: "Espera", align: "right" },
-        { key: "subcontract", header: "Subcontratación", align: "right" },
-        { key: "hourlyCost", header: "Coste", align: "right" },
-        { key: "flags", header: "Características" },
-        { key: "instructions", header: "Instrucciones" },
-      ],
+      columns: routeColumns,
       rows,
+      sections: [
+        ...routeSections,
+        {
+          title: "DETALLE TÉCNICO DE LAS FASES",
+          rows,
+          columns: detailColumns,
+          bodyFontSize: 7.2,
+          startOnNewPage: true,
+        },
+      ],
       dottedRows: true,
-      hierarchy: {
-        levelKey: "level",
-        descriptionKey: "phase",
-        hasChildrenKey: "_hasChildren",
-        continuationKey: "_continuation",
-        lastKey: "_isLast",
-      },
       company: {
         name: companyStore.companyInfo.nameCompany,
         slogan: companyStore.companyInfo.sloganCompany,
