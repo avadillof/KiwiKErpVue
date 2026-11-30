@@ -249,12 +249,21 @@
                 ></span
               >
             </div>
-            <Button
-              label="Añadir fase inicial"
-              icon="pi pi-plus"
-              :disabled="!editable"
-              @click="addInitialOperation"
-            />
+            <div class="section-heading-actions">
+              <Button
+                label="Reporte de fases"
+                icon="pi pi-file-pdf"
+                outlined
+                :disabled="!revision.operations.length"
+                @click="generatePhaseReport"
+              />
+              <Button
+                label="Añadir fase inicial"
+                icon="pi pi-plus"
+                :disabled="!editable"
+                @click="addInitialOperation"
+              />
+            </div>
           </div>
           <div v-if="!revision.operations.length" class="empty-state">
             <i class="pi pi-sitemap"></i
@@ -539,7 +548,12 @@ import Toast from "primevue/toast";
 import { useToast } from "primevue/usetoast";
 import GenericDataTable from "@/components/shared/GenericDataTable.vue";
 import { backendUrl } from "@/services/backendUrl";
+import {
+  buildReportPdf,
+  type ReportRow,
+} from "@/services/Informes/reportEngine";
 import { useAuthStore } from "@/stores/authStore";
+import { useCompanyStore } from "@/stores/companyStore";
 
 type Operation = {
   pkid?: number | null;
@@ -556,6 +570,9 @@ type Operation = {
   qualityControl: boolean;
   finalOperation: boolean;
   predecessorSequences: number[];
+  phaseCode?: string;
+  phaseDescription?: string;
+  preferredWorkCenterName?: string;
 };
 type Revision = {
   pkid: number | null;
@@ -568,6 +585,7 @@ type Revision = {
 };
 const router = useRouter(),
   auth = useAuthStore(),
+  companyStore = useCompanyStore(),
   toast = useToast();
 const processTable = ref<any>(),
   flowBoard = ref<HTMLElement | null>(null),
@@ -673,6 +691,10 @@ const statusLabel = (value: string) =>
 const phaseName = (id: number | null) =>
   phases.value.find((item) => item.pkid === id)?.description ||
   "Fase pendiente";
+const phaseFor = (operation: Operation) =>
+  phases.value.find((item) => item.pkid === operation.phaseId);
+const workCenterName = (id: number | null) =>
+  workCenters.value.find((item) => item.pkid === id)?.name || "";
 const dependencyOptions = (current: Operation) =>
   revision.operations
     .filter((item) => item !== current && item.sequence)
@@ -851,6 +873,145 @@ function phaseChanged(operation: Operation) {
   operation.description = operation.description || phase.description;
   operation.preferredWorkCenterId =
     operation.preferredWorkCenterId || phase.preferredWorkCenterId || null;
+}
+function reportMinutes(value: number | null): string {
+  if (value === null || value === undefined) return "—";
+  return `${new Intl.NumberFormat("es-ES", { maximumFractionDigits: 2 }).format(value)} min`;
+}
+function reportMoney(value: unknown): string {
+  if (value === null || value === undefined || value === "") return "—";
+  return `${new Intl.NumberFormat("es-ES", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(value))} €/h`;
+}
+function phaseReportRows(): ReportRow[] {
+  const operationsWithSuccessors = new Set(
+    revision.operations.flatMap((item) => item.predecessorSequences || []),
+  );
+  const rows: ReportRow[] = [];
+  operationLevels.value.forEach((level, levelIndex) => {
+    level
+      .slice()
+      .sort((left, right) => left.sequence - right.sequence)
+      .forEach((operation, operationIndex) => {
+        const phase = phaseFor(operation);
+        const preferredCenter =
+          operation.preferredWorkCenterName ||
+          workCenterName(operation.preferredWorkCenterId) ||
+          workCenterName(phase?.preferredWorkCenterId || null) ||
+          "Sin asignar";
+        const phaseInstructions = String(phase?.instructions || "").trim();
+        const operationInstructions = String(operation.instructions || "").trim();
+        const instructions = [
+          operationInstructions,
+          phaseInstructions && phaseInstructions !== operationInstructions
+            ? `Maestro: ${phaseInstructions}`
+            : "",
+        ]
+          .filter(Boolean)
+          .join(" · ");
+        const flags = [
+          operation.qualityControl ? "Control de calidad" : "",
+          operation.finalOperation ? "Operación final" : "",
+          phase?.subcontracted ? "Subcontratada" : "",
+          phase && !phase.active ? "Fase inactiva" : "",
+        ]
+          .filter(Boolean)
+          .join(" · ");
+        rows.push({
+          sequence: operation.sequence,
+          level: levelIndex + 1,
+          stage: `Etapa ${levelIndex + 1}`,
+          phase: `${phase?.code || operation.phaseCode || "—"} — ${phase?.description || operation.phaseDescription || "Fase pendiente"}`,
+          operationDescription: operation.description || "—",
+          category: phase?.category || "—",
+          dependencies: operation.predecessorSequences?.length
+            ? operation.predecessorSequences.join(", ")
+            : "Inicio libre",
+          preferredCenter,
+          compatibleCenters: phase?.workCenterNames || preferredCenter,
+          setup: reportMinutes(operation.setupMinutes),
+          unit: reportMinutes(operation.unitMinutes),
+          wait: reportMinutes(operation.waitMinutes),
+          subcontract: reportMinutes(operation.subcontractMinutes),
+          hourlyCost: reportMoney(phase?.hourlyCost),
+          flags: flags || "—",
+          instructions: instructions || "—",
+          _hasChildren: operationsWithSuccessors.has(operation.sequence),
+          _continuation: Array(levelIndex).fill("1").join(","),
+          _isLast: operationIndex === level.length - 1,
+        });
+      });
+  });
+  return rows;
+}
+async function generatePhaseReport() {
+  const rows = phaseReportRows();
+  if (!rows.length) return;
+  try {
+    const validity = [
+      revision.validFrom
+        ? `Desde ${revision.validFrom.toLocaleDateString("es-ES")}`
+        : "",
+      revision.validTo
+        ? `Hasta ${revision.validTo.toLocaleDateString("es-ES")}`
+        : "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    const pdfUrl = await buildReportPdf({
+      code: "RPT-FAB-002",
+      title: "Fases del proceso de fabricación",
+      subtitle: `${form.code || "Proceso"} — ${form.description || "Sin descripción"}`,
+      filtersText: `Revisión ${revision.revision} · ${statusLabel(revision.status)}${validity ? ` · ${validity}` : ""}${revision.changeDescription ? ` · ${revision.changeDescription}` : ""}`,
+      columns: [
+        { key: "sequence", header: "Nº", align: "right" },
+        { key: "stage", header: "Etapa" },
+        { key: "phase", header: "Fase" },
+        { key: "operationDescription", header: "Descripción en proceso" },
+        { key: "category", header: "Categoría" },
+        { key: "dependencies", header: "Depende de" },
+        { key: "preferredCenter", header: "Centro preferente" },
+        { key: "compatibleCenters", header: "Centros compatibles" },
+        { key: "setup", header: "Preparación", align: "right" },
+        { key: "unit", header: "Por unidad", align: "right" },
+        { key: "wait", header: "Espera", align: "right" },
+        { key: "subcontract", header: "Subcontratación", align: "right" },
+        { key: "hourlyCost", header: "Coste", align: "right" },
+        { key: "flags", header: "Características" },
+        { key: "instructions", header: "Instrucciones" },
+      ],
+      rows,
+      dottedRows: true,
+      hierarchy: {
+        levelKey: "level",
+        descriptionKey: "phase",
+        hasChildrenKey: "_hasChildren",
+        continuationKey: "_continuation",
+        lastKey: "_isLast",
+      },
+      company: {
+        name: companyStore.companyInfo.nameCompany,
+        slogan: companyStore.companyInfo.sloganCompany,
+        logoUrl: companyStore.companyInfo.urlLogo,
+      },
+    });
+    const safeCode = String(form.code || "proceso").replace(
+      /[^a-zA-Z0-9_-]+/g,
+      "_",
+    );
+    const link = document.createElement("a");
+    link.href = pdfUrl;
+    link.download = `RPT-FAB-002_${safeCode}_REV-${revision.revision}.pdf`;
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(pdfUrl), 30000);
+  } catch (error) {
+    console.error(error);
+    toast.add({
+      severity: "error",
+      summary: "No se pudo generar el reporte de fases",
+      detail: "Revisa el proceso e inténtalo de nuevo.",
+      life: 4500,
+    });
+  }
 }
 async function saveProcess() {
   try {
@@ -1082,6 +1243,11 @@ onMounted(() => loadCatalogs().catch(() => undefined));
 .section-heading small {
   margin-top: 2px;
   color: #7b8594;
+}
+.section-heading-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 .revision-grid {
   display: grid;
