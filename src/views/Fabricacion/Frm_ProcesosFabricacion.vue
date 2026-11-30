@@ -300,13 +300,24 @@
                       <path d="M 0 0 L 8 4 L 0 8 z" />
                     </marker>
                   </defs>
-                  <path
+                  <g
                     v-for="connection in flowConnections"
                     :key="connection.key"
-                    class="flow-connection-line"
-                    :d="connection.path"
-                    marker-end="url(#flow-arrow-head)"
-                  />
+                    :class="{
+                      'is-highlighted': isHighlightedConnection(connection),
+                      'is-muted': isMutedConnection(connection),
+                    }"
+                  >
+                    <path
+                      class="flow-connection-halo"
+                      :d="connection.path"
+                    />
+                    <path
+                      class="flow-connection-line"
+                      :d="connection.path"
+                      marker-end="url(#flow-arrow-head)"
+                    />
+                  </g>
                 </svg>
                 <div ref="flowOrigin" class="flow-origin">
                   <i class="pi pi-cog"></i><strong>Proceso</strong>
@@ -325,7 +336,13 @@
                         :key="operation.clientKey || operation.pkid || operation.sequence"
                         :ref="(element) => setOperationNodeRef(operation, element)"
                         class="flow-operation"
+                        :class="{
+                          'is-path-highlighted':
+                            highlightedOperationSequence === operation.sequence,
+                        }"
                         :data-operation-sequence="operation.sequence"
+                        @mouseenter="highlightedOperationSequence = operation.sequence"
+                        @mouseleave="highlightedOperationSequence = null"
                       >
                       <div class="flow-operation-title">
                         <span class="flow-sequence">{{ operation.sequence }}</span>
@@ -623,6 +640,8 @@ type Revision = {
 type FlowConnection = {
   key: string;
   path: string;
+  sourceSequence: number | null;
+  targetSequence: number;
 };
 const router = useRouter(),
   auth = useAuthStore(),
@@ -638,6 +657,7 @@ const processTable = ref<any>(),
   saving = ref(false),
   selectedRevisionId = ref<number | null>(null);
 const flowConnections = ref<FlowConnection[]>([]);
+const highlightedOperationSequence = ref<number | null>(null);
 const flowCanvasSize = reactive({ width: 1, height: 1 });
 const operationNodeElements = new Map<number, HTMLElement>();
 let flowLayoutFrame: number | null = null;
@@ -787,13 +807,30 @@ function connectionPath(
   source: DOMRect,
   target: DOMRect,
   canvas: DOMRect,
+  laneIndex = 0,
+  laneCount = 1,
 ): string {
   const startX = source.right - canvas.left + 1;
   const startY = source.top + source.height / 2 - canvas.top;
   const endX = target.left - canvas.left - 8;
   const endY = target.top + target.height / 2 - canvas.top;
-  const middleX = startX + Math.max(26, (endX - startX) / 2);
+  const availableWidth = Math.max(32, endX - startX - 16);
+  const middleX =
+    startX + 8 + (availableWidth * (laneIndex + 1)) / (laneCount + 1);
   return `M ${startX} ${startY} H ${middleX} V ${endY} H ${endX}`;
+}
+function isHighlightedConnection(connection: FlowConnection): boolean {
+  return (
+    highlightedOperationSequence.value !== null &&
+    (connection.sourceSequence === highlightedOperationSequence.value ||
+      connection.targetSequence === highlightedOperationSequence.value)
+  );
+}
+function isMutedConnection(connection: FlowConnection): boolean {
+  return (
+    highlightedOperationSequence.value !== null &&
+    !isHighlightedConnection(connection)
+  );
 }
 function updateFlowConnections() {
   const canvas = flowCanvas.value;
@@ -807,6 +844,12 @@ function updateFlowConnections() {
   flowCanvasSize.height = Math.max(canvas.scrollHeight, canvas.clientHeight, 1);
   const originRect = origin.getBoundingClientRect();
   const connections: FlowConnection[] = [];
+  const laneBySequence = new Map<number, { index: number; count: number }>();
+  operationLevels.value.forEach((level) =>
+    level.forEach((operation, index) =>
+      laneBySequence.set(operation.sequence, { index, count: level.length }),
+    ),
+  );
   revision.operations.forEach((operation) => {
     const target = operationNodeElements.get(operation.sequence);
     if (!target) return;
@@ -816,19 +859,29 @@ function updateFlowConnections() {
       connections.push({
         key: `origin-${operation.sequence}`,
         path: connectionPath(originRect, targetRect, canvasRect),
+        sourceSequence: null,
+        targetSequence: operation.sequence,
       });
       return;
     }
     predecessors.forEach((predecessorSequence) => {
       const source = operationNodeElements.get(predecessorSequence);
       if (!source) return;
+      const lane = laneBySequence.get(predecessorSequence) || {
+        index: 0,
+        count: 1,
+      };
       connections.push({
         key: `${predecessorSequence}-${operation.sequence}`,
         path: connectionPath(
           source.getBoundingClientRect(),
           targetRect,
           canvasRect,
+          lane.index,
+          lane.count,
         ),
+        sourceSequence: predecessorSequence,
+        targetSequence: operation.sequence,
       });
     });
   });
@@ -1517,11 +1570,28 @@ onBeforeUnmount(() => {
   overflow: visible;
   pointer-events: none;
 }
+.flow-connections g {
+  transition: opacity 0.16s ease;
+}
+.flow-connection-halo,
 .flow-connection-line {
   fill: none;
+  stroke-linecap: round;
   stroke: #91ad22;
   stroke-linejoin: round;
   stroke-width: 2;
+}
+.flow-connection-halo {
+  stroke: #fbfcf8;
+  stroke-width: 7;
+}
+.flow-connections g.is-muted {
+  opacity: 0.16;
+}
+.flow-connections g.is-highlighted .flow-connection-line {
+  filter: drop-shadow(0 0 2px rgba(106, 137, 0, 0.55));
+  stroke: #6f9000;
+  stroke-width: 3.2;
 }
 .flow-connections marker path {
   fill: #91ad22;
@@ -1593,6 +1663,13 @@ onBeforeUnmount(() => {
   border-radius: 9px;
   background: #fff;
   box-shadow: 0 3px 10px rgba(68, 85, 32, 0.06);
+  transition:
+    border-color 0.16s ease,
+    box-shadow 0.16s ease;
+}
+.flow-operation.is-path-highlighted {
+  border-color: #8eae12;
+  box-shadow: 0 0 0 2px rgba(156, 193, 10, 0.16);
 }
 .flow-operation-title {
   display: grid;
