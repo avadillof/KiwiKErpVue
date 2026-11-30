@@ -1,6 +1,7 @@
 <template>
   <main class="process-page">
     <Toast />
+    <ConfirmDialog />
     <header class="page-toolbar">
       <div class="toolbar-title">
         <span class="toolbar-icon"><i class="pi pi-sliders-h"></i></span>
@@ -88,7 +89,7 @@
             ></template
           ></Column
         >
-        <Column header="Acciones" style="width: 110px"
+        <Column header="Acciones" style="width: 145px"
           ><template #body="{ data }"
             ><div class="row-actions">
               <Button
@@ -104,6 +105,14 @@
                 rounded
                 :severity="data.active ? 'danger' : 'success'"
                 @click="toggleProcess(data)"
+              /><Button
+                icon="pi pi-trash"
+                text
+                rounded
+                severity="danger"
+                title="Eliminar proceso"
+                :disabled="deletingProcessId === data.pkid"
+                @click="confirmDeleteProcess(data)"
               /></div></template
         ></Column>
       </GenericDataTable>
@@ -635,6 +644,7 @@ import axios from "axios";
 import Button from "primevue/button";
 import Checkbox from "primevue/checkbox";
 import Column from "primevue/column";
+import ConfirmDialog from "primevue/confirmdialog";
 import DatePicker from "primevue/datepicker";
 import Dialog from "primevue/dialog";
 import FloatLabel from "primevue/floatlabel";
@@ -645,6 +655,7 @@ import MultiSelect from "primevue/multiselect";
 import Select from "primevue/select";
 import Textarea from "primevue/textarea";
 import Toast from "primevue/toast";
+import { useConfirm } from "primevue/useconfirm";
 import { useToast } from "primevue/usetoast";
 import GenericDataTable from "@/components/shared/GenericDataTable.vue";
 import { backendUrl } from "@/services/backendUrl";
@@ -691,6 +702,7 @@ type FlowConnection = {
 const router = useRouter(),
   auth = useAuthStore(),
   companyStore = useCompanyStore(),
+  confirm = useConfirm(),
   toast = useToast();
 const processTable = ref<any>(),
   flowBoard = ref<HTMLElement | null>(null),
@@ -700,6 +712,7 @@ const processTable = ref<any>(),
   operationConfigurationVisible = ref(false),
   notesVisible = ref(false),
   saving = ref(false),
+  deletingProcessId = ref<number | null>(null),
   selectedRevisionId = ref<number | null>(null);
 const flowConnections = ref<FlowConnection[]>([]);
 const highlightedOperationSequence = ref<number | null>(null);
@@ -1480,6 +1493,66 @@ async function toggleProcess(row: any) {
     showError("No se pudo cambiar el estado", error);
   }
 }
+async function confirmDeleteProcess(row: any) {
+  try {
+    deletingProcessId.value = row.pkid;
+    const { data: impact } = await axios.get(
+      backendUrl(`/WebGetManufacturingProcessDeleteImpact/${row.pkid}`),
+      auth.portalRequestConfig(),
+    );
+    const assignedProducts = Number(impact.assignedProductCount || 0);
+    const assignmentWarning = assignedProducts
+      ? `${assignedProducts} producto${assignedProducts === 1 ? "" : "s"} quedará${assignedProducts === 1 ? "" : "n"} sin proceso de fabricación asignado.`
+      : "No hay productos asignados a este proceso.";
+    confirm.require({
+      header: "Eliminar proceso de fabricación",
+      icon: "pi pi-exclamation-triangle",
+      message:
+        `Se eliminará definitivamente “${impact.code} — ${impact.description}”, ` +
+        `junto con ${impact.revisionCount || 0} revisión(es) y ${impact.operationCount || 0} operación(es). ` +
+        `${assignmentWarning} Esta acción no se puede deshacer.`,
+      rejectProps: {
+        label: "Cancelar",
+        severity: "secondary",
+        outlined: true,
+      },
+      acceptProps: {
+        label: "Eliminar proceso",
+        icon: "pi pi-trash",
+        severity: "danger",
+      },
+      accept: () => deleteProcess(row),
+    });
+  } catch (error: any) {
+    showError("No se pudo comprobar el uso del proceso", error);
+  } finally {
+    deletingProcessId.value = null;
+  }
+}
+async function deleteProcess(row: any) {
+  try {
+    deletingProcessId.value = row.pkid;
+    const { data } = await axios.post(
+      backendUrl(`/WebDeleteManufacturingProcess/${row.pkid}`),
+      {},
+      auth.portalRequestConfig(),
+    );
+    const assignedProducts = Number(data.assignedProductCount || 0);
+    toast.add({
+      severity: "success",
+      summary: "Proceso eliminado",
+      detail: assignedProducts
+        ? `${assignedProducts} producto${assignedProducts === 1 ? " ha" : "s han"} quedado sin proceso de fabricación asignado.`
+        : "El proceso y todas sus revisiones se han eliminado.",
+      life: 4500,
+    });
+    processTable.value?.loadData?.();
+  } catch (error: any) {
+    showError("No se pudo eliminar el proceso", error);
+  } finally {
+    deletingProcessId.value = null;
+  }
+}
 function showError(summary: string, error: any) {
   toast.add({
     severity: "error",
@@ -1564,8 +1637,9 @@ onBeforeUnmount(() => {
   border-radius: 12px;
   color: #fff;
   background: linear-gradient(135deg, #9cc10a, #637d09);
+  font-size: 1.15rem;
 }
-.toolbar-title span {
+.toolbar-title > div > span {
   color: #8993a2;
   font-size: 0.78rem;
 }
