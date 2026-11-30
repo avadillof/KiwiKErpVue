@@ -116,7 +116,7 @@
         form.pkid ? 'Proceso de fabricación' : 'Nuevo proceso de fabricación'
       "
       :style="{ width: '98vw', maxWidth: '1840px', height: '94vh' }"
-      :contentStyle="{ overflow: 'auto' }"
+      :contentStyle="{ height: 'calc(94vh - 132px)', overflow: 'auto' }"
       class="kiwik-dialog process-dialog"
     >
       <div class="process-form">
@@ -777,10 +777,24 @@ function nextOperationSequence() {
 }
 async function revealOperation(operation: Operation) {
   await nextTick();
-  const node = flowBoard.value?.querySelector<HTMLElement>(
+  const board = flowBoard.value;
+  const node = board?.querySelector<HTMLElement>(
     `[data-operation-sequence="${operation.sequence}"]`,
   );
-  node?.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "end" });
+  if (!board || !node) return;
+  const boardRect = board.getBoundingClientRect();
+  const nodeRect = node.getBoundingClientRect();
+  let left = board.scrollLeft;
+  let top = board.scrollTop;
+  if (nodeRect.right > boardRect.right - 24)
+    left += nodeRect.right - boardRect.right + 24;
+  if (nodeRect.left < boardRect.left + 24)
+    left -= boardRect.left - nodeRect.left + 24;
+  if (nodeRect.bottom > boardRect.bottom - 24)
+    top += nodeRect.bottom - boardRect.bottom + 24;
+  if (nodeRect.top < boardRect.top + 24)
+    top -= boardRect.top - nodeRect.top + 24;
+  board.scrollTo({ left, top, behavior: "smooth" });
 }
 function appendOperation(operation: Operation) {
   revision.operations.push(operation);
@@ -1126,10 +1140,13 @@ onMounted(() => loadCatalogs().catch(() => undefined));
 }
 .flow-board {
   display: flex;
-  min-height: 190px;
-  align-items: center;
+  height: clamp(320px, 52vh, 560px);
+  min-height: 320px;
+  align-items: flex-start;
   gap: 14px;
   overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable both-edges;
   padding: 14px 8px 20px;
   border: 1px solid #e1e8d3;
   border-radius: 12px;
@@ -1167,6 +1184,7 @@ onMounted(() => loadCatalogs().catch(() => undefined));
   color: #253000;
   background: #eff7cf;
   box-shadow: 0 6px 16px rgba(87, 111, 8, 0.12);
+  align-self: center;
 }
 .flow-origin i {
   color: #759308;
