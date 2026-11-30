@@ -1718,7 +1718,6 @@ onBeforeUnmount(() => {
   align-items: flex-start;
   gap: 72px;
   transform-origin: top left;
-  transition: transform 0.16s ease;
 }
 .flow-connections {
   position: absolute;
