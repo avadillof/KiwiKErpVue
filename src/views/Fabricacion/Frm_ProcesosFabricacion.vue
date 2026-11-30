@@ -237,7 +237,10 @@
           >
         </section>
 
-        <section class="flow-card flow-editor">
+        <section
+          class="flow-card flow-editor"
+          :class="{ 'is-expanded': flowExpanded }"
+        >
           <div class="section-heading">
             <div>
               <i class="pi pi-sitemap"></i
@@ -250,6 +253,14 @@
               >
             </div>
             <div class="section-heading-actions">
+              <Button
+                :label="flowExpanded ? 'Cerrar ruta completa' : 'Ver ruta completa'"
+                :icon="flowExpanded ? 'pi pi-window-minimize' : 'pi pi-window-maximize'"
+                outlined
+                severity="secondary"
+                :disabled="!revision.operations.length"
+                @click="toggleFullRoute"
+              />
               <Button
                 label="Reporte de fases"
                 icon="pi pi-file-pdf"
@@ -274,13 +285,56 @@
             >
           </div>
           <div v-else>
-            <div class="flow-legend">
-              <span><i class="pi pi-arrows-h"></i> Columnas: dependencia</span>
-              <span><i class="pi pi-sitemap"></i> Misma columna: paralelo</span>
-              <span><i class="pi pi-link"></i> Varias entradas: unión AND</span>
+            <div class="flow-tools-row">
+              <div class="flow-legend">
+                <span><i class="pi pi-arrows-h"></i> Columnas: dependencia</span>
+                <span><i class="pi pi-sitemap"></i> Misma columna: paralelo</span>
+                <span><i class="pi pi-link"></i> Varias entradas: unión AND</span>
+              </div>
+              <div class="flow-zoom" aria-label="Controles de zoom de la ruta">
+                <Button
+                  icon="pi pi-minus"
+                  text
+                  rounded
+                  severity="secondary"
+                  title="Alejar"
+                  aria-label="Alejar ruta"
+                  :disabled="flowZoom <= 0.5"
+                  @click="changeFlowZoom(-0.1)"
+                />
+                <span>{{ Math.round(flowZoom * 100) }} %</span>
+                <Button
+                  icon="pi pi-plus"
+                  text
+                  rounded
+                  severity="secondary"
+                  title="Acercar"
+                  aria-label="Acercar ruta"
+                  :disabled="flowZoom >= 1.5"
+                  @click="changeFlowZoom(0.1)"
+                />
+                <Button
+                  label="100 %"
+                  icon="pi pi-refresh"
+                  text
+                  severity="secondary"
+                  @click="setFlowZoom(1)"
+                />
+                <Button
+                  label="Ajustar"
+                  icon="pi pi-expand"
+                  outlined
+                  severity="secondary"
+                  @click="fitFlowRoute"
+                />
+              </div>
             </div>
             <div ref="flowBoard" class="flow-board">
-              <div ref="flowCanvas" class="flow-canvas">
+              <div
+                ref="flowCanvas"
+                class="flow-canvas"
+                :style="{ transform: `scale(${flowZoom})` }"
+              >
                 <svg
                   class="flow-connections"
                   :width="flowCanvasSize.width"
@@ -649,6 +703,8 @@ const processTable = ref<any>(),
   selectedRevisionId = ref<number | null>(null);
 const flowConnections = ref<FlowConnection[]>([]);
 const highlightedOperationSequence = ref<number | null>(null);
+const flowExpanded = ref(false);
+const flowZoom = ref(1);
 const flowCanvasSize = reactive({ width: 1, height: 1 });
 const operationNodeElements = new Map<number, HTMLElement>();
 let flowLayoutFrame: number | null = null;
@@ -793,17 +849,25 @@ function setOperationNodeRef(operation: Operation, element: unknown) {
     operationNodeElements.delete(operation.sequence);
   }
 }
+type FlowRect = Pick<DOMRect, "left" | "right" | "top" | "width" | "height">;
+function logicalFlowRect(rect: DOMRect, canvas: DOMRect): FlowRect {
+  const scale = flowZoom.value || 1;
+  const left = (rect.left - canvas.left) / scale;
+  const top = (rect.top - canvas.top) / scale;
+  const width = rect.width / scale;
+  const height = rect.height / scale;
+  return { left, right: left + width, top, width, height };
+}
 function connectionPath(
-  source: DOMRect,
-  target: DOMRect,
-  canvas: DOMRect,
+  source: FlowRect,
+  target: FlowRect,
   laneIndex = 0,
   laneCount = 1,
 ): string {
-  const startX = source.right - canvas.left + 1;
-  const startY = source.top + source.height / 2 - canvas.top;
-  const endX = target.left - canvas.left - 8;
-  const endY = target.top + target.height / 2 - canvas.top;
+  const startX = source.right + 1;
+  const startY = source.top + source.height / 2;
+  const endX = target.left - 8;
+  const endY = target.top + target.height / 2;
   const availableWidth = Math.max(32, endX - startX - 16);
   const middleX =
     startX + 8 + (availableWidth * (laneIndex + 1)) / (laneCount + 1);
@@ -832,7 +896,7 @@ function updateFlowConnections() {
   const canvasRect = canvas.getBoundingClientRect();
   flowCanvasSize.width = Math.max(canvas.scrollWidth, canvas.clientWidth, 1);
   flowCanvasSize.height = Math.max(canvas.scrollHeight, canvas.clientHeight, 1);
-  const originRect = origin.getBoundingClientRect();
+  const originRect = logicalFlowRect(origin.getBoundingClientRect(), canvasRect);
   const connections: FlowConnection[] = [];
   const laneBySequence = new Map<number, { index: number; count: number }>();
   operationLevels.value.forEach((level) =>
@@ -843,12 +907,12 @@ function updateFlowConnections() {
   revision.operations.forEach((operation) => {
     const target = operationNodeElements.get(operation.sequence);
     if (!target) return;
-    const targetRect = target.getBoundingClientRect();
+    const targetRect = logicalFlowRect(target.getBoundingClientRect(), canvasRect);
     const predecessors = operation.predecessorSequences || [];
     if (!predecessors.length) {
       connections.push({
         key: `origin-${operation.sequence}`,
-        path: connectionPath(originRect, targetRect, canvasRect),
+        path: connectionPath(originRect, targetRect),
         sourceSequence: null,
         targetSequence: operation.sequence,
       });
@@ -864,9 +928,8 @@ function updateFlowConnections() {
       connections.push({
         key: `${predecessorSequence}-${operation.sequence}`,
         path: connectionPath(
-          source.getBoundingClientRect(),
+          logicalFlowRect(source.getBoundingClientRect(), canvasRect),
           targetRect,
-          canvasRect,
           lane.index,
           lane.count,
         ),
@@ -887,6 +950,33 @@ function scheduleFlowConnections() {
       });
     });
   });
+}
+function setFlowZoom(value: number) {
+  flowZoom.value = Math.min(1.5, Math.max(0.5, Number(value.toFixed(2))));
+  scheduleFlowConnections();
+}
+function changeFlowZoom(delta: number) {
+  setFlowZoom(flowZoom.value + delta);
+}
+async function fitFlowRoute() {
+  const board = flowBoard.value;
+  const canvas = flowCanvas.value;
+  if (!board || !canvas) return;
+  const horizontalScale =
+    (board.clientWidth - 48) / Math.max(canvas.scrollWidth, 1);
+  const verticalScale =
+    (board.clientHeight - 48) / Math.max(canvas.scrollHeight, 1);
+  setFlowZoom(Math.min(1, horizontalScale, verticalScale));
+  await nextTick();
+  board.scrollTo({ left: 0, top: 0, behavior: "smooth" });
+}
+async function toggleFullRoute() {
+  flowExpanded.value = !flowExpanded.value;
+  await nextTick();
+  scheduleFlowConnections();
+  if (flowExpanded.value) {
+    flowBoard.value?.scrollTo({ left: 0, top: 0 });
+  }
 }
 async function loadCatalogs() {
   const [phaseResponse, centerResponse] = await Promise.all([
@@ -1296,6 +1386,8 @@ const loadError = (error: any) =>
 watch(
   () => [
     dialogVisible.value,
+    flowExpanded.value,
+    flowZoom.value,
     revision.operations
       .map(
         (operation) =>
@@ -1306,6 +1398,12 @@ watch(
   scheduleFlowConnections,
   { flush: "post" },
 );
+watch(dialogVisible, (visible) => {
+  if (!visible) {
+    flowExpanded.value = false;
+    flowZoom.value = 1;
+  }
+});
 watch(flowCanvas, (canvas) => {
   flowResizeObserver?.disconnect();
   if (canvas) flowResizeObserver?.observe(canvas);
@@ -1318,6 +1416,7 @@ onMounted(() => {
   loadCatalogs().catch(() => undefined);
 });
 onBeforeUnmount(() => {
+  flowExpanded.value = false;
   flowResizeObserver?.disconnect();
   window.removeEventListener("resize", scheduleFlowConnections);
   if (flowLayoutFrame !== null) cancelAnimationFrame(flowLayoutFrame);
@@ -1397,6 +1496,7 @@ onBeforeUnmount(() => {
   overflow: auto;
 }
 :deep(.process-dialog) {
+  position: relative;
   display: flex;
   max-height: 94vh;
   flex-direction: column;
@@ -1456,6 +1556,28 @@ onBeforeUnmount(() => {
   border: 1px solid #dfe5d5;
   border-radius: 12px;
   background: #fff;
+}
+.flow-editor.is-expanded {
+  position: absolute;
+  z-index: 4;
+  inset: 64px 12px 12px;
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+  background: #fff;
+  box-shadow: 0 16px 48px rgba(32, 44, 18, 0.22);
+}
+.flow-editor.is-expanded > div:last-child {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+}
+.flow-editor.is-expanded .flow-board {
+  height: auto;
+  min-height: 0;
+  flex: 1;
 }
 .section-heading {
   display: flex;
@@ -1595,6 +1717,8 @@ onBeforeUnmount(() => {
   min-height: 100%;
   align-items: flex-start;
   gap: 72px;
+  transform-origin: top left;
+  transition: transform 0.16s ease;
 }
 .flow-connections {
   position: absolute;
@@ -1631,11 +1755,18 @@ onBeforeUnmount(() => {
   fill: #91ad22;
   stroke: none;
 }
+.flow-tools-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  margin: -3px 0 10px;
+}
 .flow-legend {
   display: flex;
   flex-wrap: wrap;
   gap: 16px;
-  margin: -3px 0 10px;
   color: #657083;
   font-size: 0.74rem;
 }
@@ -1646,6 +1777,22 @@ onBeforeUnmount(() => {
 }
 .flow-legend i {
   color: #86a60b;
+}
+.flow-zoom {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 5px;
+  border: 1px solid #e1e7d5;
+  border-radius: 10px;
+  background: #fff;
+}
+.flow-zoom > span {
+  min-width: 52px;
+  color: #56616f;
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-align: center;
 }
 .flow-origin {
   position: relative;
