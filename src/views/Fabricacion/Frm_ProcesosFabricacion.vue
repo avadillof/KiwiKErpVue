@@ -1231,6 +1231,68 @@ function phaseReportRows(): ReportRow[] {
   });
   return rows;
 }
+async function captureFlowReportVisual() {
+  const canvasElement = flowCanvas.value;
+  if (!canvasElement) return null;
+  scheduleFlowConnections();
+  await nextTick();
+  await new Promise<void>((resolve) =>
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+  );
+  const contentElements = [
+    flowOrigin.value,
+    ...Array.from(canvasElement.querySelectorAll<HTMLElement>(".flow-column")),
+  ].filter((element): element is HTMLElement => Boolean(element));
+  const contentWidth = Math.ceil(
+    Math.max(
+      1,
+      ...contentElements.map(
+        (element) => element.offsetLeft + element.offsetWidth,
+      ),
+    ) + 20,
+  );
+  const contentHeight = Math.ceil(
+    Math.max(
+      1,
+      ...contentElements.map(
+        (element) => element.offsetTop + element.offsetHeight,
+      ),
+    ) + 20,
+  );
+  const captureScale = Math.max(
+    0.8,
+    Math.min(1.5, 6000 / Math.max(contentWidth, contentHeight)),
+  );
+  const { default: html2canvas } = await import("html2canvas");
+  const snapshot = await html2canvas(canvasElement, {
+    backgroundColor: "#fbfcf8",
+    logging: false,
+    scale: captureScale,
+    useCORS: true,
+    width: contentWidth,
+    height: contentHeight,
+    onclone: (_document, clonedElement) => {
+      clonedElement.style.transform = "none";
+      clonedElement.style.width = `${contentWidth}px`;
+      clonedElement.style.minWidth = `${contentWidth}px`;
+      clonedElement.style.height = `${contentHeight}px`;
+      clonedElement.style.minHeight = `${contentHeight}px`;
+      clonedElement.style.backgroundImage =
+        "linear-gradient(rgba(156, 193, 10, 0.045) 1px, transparent 1px), linear-gradient(90deg, rgba(156, 193, 10, 0.045) 1px, transparent 1px)";
+      clonedElement.style.backgroundSize = "24px 24px";
+      clonedElement
+        .querySelectorAll<HTMLElement>(".flow-node-actions")
+        .forEach((actions) => {
+          actions.style.visibility = "hidden";
+        });
+    },
+  });
+  return {
+    imageData: snapshot.toDataURL("image/png"),
+    pixelWidth: snapshot.width,
+    pixelHeight: snapshot.height,
+  };
+}
 async function generatePhaseReport() {
   const rows = phaseReportRows();
   if (!rows.length) return;
@@ -1274,6 +1336,7 @@ async function generatePhaseReport() {
       columns: routeColumns,
       bodyFontSize: 8,
     }));
+    const visual = await captureFlowReportVisual();
     const pdfUrl = await buildReportPdf({
       code: "RPT-FAB-002",
       title: "Fases del proceso de fabricación",
@@ -1281,8 +1344,16 @@ async function generatePhaseReport() {
       filtersText: `Revisión ${revision.revision} · ${statusLabel(revision.status)}${validity ? ` · ${validity}` : ""}${revision.changeDescription ? ` · ${revision.changeDescription}` : ""}`,
       columns: routeColumns,
       rows,
+      visual: visual
+        ? {
+            title: "MAPA VISUAL DEL PROCESO",
+            ...visual,
+            caption:
+              "El recorrido se lee de izquierda a derecha. Las fases de una misma etapa pueden ejecutarse en paralelo y las uniones esperan a todas sus predecesoras.",
+          }
+        : undefined,
       sections: [
-        ...routeSections,
+        ...(visual ? [] : routeSections),
         {
           title: "DETALLE TÉCNICO DE LAS FASES",
           rows,
