@@ -1144,6 +1144,7 @@ onMounted(() => loadCatalogs().catch(() => undefined));
 }
 .flow-board {
   display: flex;
+  box-sizing: border-box;
   height: clamp(320px, 52vh, 560px);
   min-height: 320px;
   align-items: flex-start;
@@ -1211,7 +1212,7 @@ onMounted(() => loadCatalogs().catch(() => undefined));
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding-left: 12px;
+  padding: 0 0 72px 12px;
 }
 .flow-column-nodes::before {
   position: absolute;
