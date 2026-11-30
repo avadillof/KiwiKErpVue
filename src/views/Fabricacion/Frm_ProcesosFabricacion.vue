@@ -777,6 +777,9 @@ function nextOperationSequence() {
 }
 async function revealOperation(operation: Operation) {
   await nextTick();
+  await new Promise<void>((resolve) =>
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+  );
   const board = flowBoard.value;
   const node = board?.querySelector<HTMLElement>(
     `[data-operation-sequence="${operation.sequence}"]`,
@@ -786,14 +789,15 @@ async function revealOperation(operation: Operation) {
   const nodeRect = node.getBoundingClientRect();
   let left = board.scrollLeft;
   let top = board.scrollTop;
-  if (nodeRect.right > boardRect.right - 24)
-    left += nodeRect.right - boardRect.right + 24;
-  if (nodeRect.left < boardRect.left + 24)
-    left -= boardRect.left - nodeRect.left + 24;
-  if (nodeRect.bottom > boardRect.bottom - 24)
-    top += nodeRect.bottom - boardRect.bottom + 24;
-  if (nodeRect.top < boardRect.top + 24)
-    top -= boardRect.top - nodeRect.top + 24;
+  const safeMargin = 48;
+  if (nodeRect.right > boardRect.right - safeMargin)
+    left += nodeRect.right - boardRect.right + safeMargin;
+  if (nodeRect.left < boardRect.left + safeMargin)
+    left -= boardRect.left - nodeRect.left + safeMargin;
+  if (nodeRect.bottom > boardRect.bottom - safeMargin)
+    top += nodeRect.bottom - boardRect.bottom + safeMargin;
+  if (nodeRect.top < boardRect.top + safeMargin)
+    top -= boardRect.top - nodeRect.top + safeMargin;
   board.scrollTo({ left, top, behavior: "smooth" });
 }
 function appendOperation(operation: Operation) {
@@ -1146,8 +1150,9 @@ onMounted(() => loadCatalogs().catch(() => undefined));
   gap: 14px;
   overflow: auto;
   overscroll-behavior: contain;
+  scroll-padding: 48px;
   scrollbar-gutter: stable both-edges;
-  padding: 14px 8px 20px;
+  padding: 24px 20px 48px;
   border: 1px solid #e1e8d3;
   border-radius: 12px;
   background:
