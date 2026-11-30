@@ -392,7 +392,7 @@
                         class="flow-operation"
                         :class="{
                           'is-path-highlighted':
-                            highlightedOperationSequence === operation.sequence,
+                            highlightedOperationSequences.has(operation.sequence),
                         }"
                         :data-operation-sequence="operation.sequence"
                         @mouseenter="highlightedOperationSequence = operation.sequence"
@@ -878,11 +878,46 @@ function connectionPath(
     startX + 8 + (availableWidth * (laneIndex + 1)) / (laneCount + 1);
   return `M ${startX} ${startY} H ${middleX} V ${endY} H ${endX}`;
 }
+const highlightedOperationSequences = computed(() => {
+  const selectedSequence = highlightedOperationSequence.value;
+  const highlighted = new Set<number>();
+  if (selectedSequence === null) return highlighted;
+
+  const operationsBySequence = new Map(
+    revision.operations.map((operation) => [operation.sequence, operation]),
+  );
+  const successorsBySequence = new Map<number, number[]>();
+  revision.operations.forEach((operation) => {
+    (operation.predecessorSequences || []).forEach((predecessorSequence) => {
+      const successors = successorsBySequence.get(predecessorSequence) || [];
+      successors.push(operation.sequence);
+      successorsBySequence.set(predecessorSequence, successors);
+    });
+  });
+
+  const collectPredecessors = (sequence: number) => {
+    if (highlighted.has(sequence)) return;
+    highlighted.add(sequence);
+    const operation = operationsBySequence.get(sequence);
+    (operation?.predecessorSequences || []).forEach(collectPredecessors);
+  };
+  const collectSuccessors = (sequence: number) => {
+    if (highlighted.has(sequence) && sequence !== selectedSequence) return;
+    highlighted.add(sequence);
+    (successorsBySequence.get(sequence) || []).forEach(collectSuccessors);
+  };
+
+  collectPredecessors(selectedSequence);
+  collectSuccessors(selectedSequence);
+  return highlighted;
+});
 function isHighlightedConnection(connection: FlowConnection): boolean {
+  const highlighted = highlightedOperationSequences.value;
   return (
     highlightedOperationSequence.value !== null &&
-    (connection.sourceSequence === highlightedOperationSequence.value ||
-      connection.targetSequence === highlightedOperationSequence.value)
+    highlighted.has(connection.targetSequence) &&
+    (connection.sourceSequence === null ||
+      highlighted.has(connection.sourceSequence))
   );
 }
 function isMutedConnection(connection: FlowConnection): boolean {
