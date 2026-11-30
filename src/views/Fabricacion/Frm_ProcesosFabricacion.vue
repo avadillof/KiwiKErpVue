@@ -280,25 +280,53 @@
               <span><i class="pi pi-link"></i> Varias entradas: unión AND</span>
             </div>
             <div ref="flowBoard" class="flow-board">
-              <div class="flow-origin">
-                <i class="pi pi-cog"></i><strong>Proceso</strong>
-              </div>
-              <template
-                v-for="(level, levelIndex) in operationLevels"
-                :key="levelIndex"
-              >
-                <div class="flow-arrow"><i class="pi pi-arrow-right"></i></div>
-                <div class="flow-column">
-                  <small>{{
-                    levelIndex === 0 ? "Inicio" : `Etapa ${levelIndex + 1}`
-                  }}</small>
-                  <div class="flow-column-nodes">
-                    <article
-                      v-for="operation in level"
-                      :key="operation.clientKey || operation.pkid || operation.sequence"
-                      class="flow-operation"
-                      :data-operation-sequence="operation.sequence"
+              <div ref="flowCanvas" class="flow-canvas">
+                <svg
+                  class="flow-connections"
+                  :width="flowCanvasSize.width"
+                  :height="flowCanvasSize.height"
+                  :viewBox="`0 0 ${flowCanvasSize.width} ${flowCanvasSize.height}`"
+                  aria-hidden="true"
+                >
+                  <defs>
+                    <marker
+                      id="flow-arrow-head"
+                      markerWidth="8"
+                      markerHeight="8"
+                      refX="7"
+                      refY="4"
+                      orient="auto"
                     >
+                      <path d="M 0 0 L 8 4 L 0 8 z" />
+                    </marker>
+                  </defs>
+                  <path
+                    v-for="connection in flowConnections"
+                    :key="connection.key"
+                    class="flow-connection-line"
+                    :d="connection.path"
+                    marker-end="url(#flow-arrow-head)"
+                  />
+                </svg>
+                <div ref="flowOrigin" class="flow-origin">
+                  <i class="pi pi-cog"></i><strong>Proceso</strong>
+                </div>
+                <template
+                  v-for="(level, levelIndex) in operationLevels"
+                  :key="levelIndex"
+                >
+                  <div class="flow-column">
+                    <small>{{
+                      levelIndex === 0 ? "Inicio" : `Etapa ${levelIndex + 1}`
+                    }}</small>
+                    <div class="flow-column-nodes">
+                      <article
+                        v-for="operation in level"
+                        :key="operation.clientKey || operation.pkid || operation.sequence"
+                        :ref="(element) => setOperationNodeRef(operation, element)"
+                        class="flow-operation"
+                        :data-operation-sequence="operation.sequence"
+                      >
                       <div class="flow-operation-title">
                         <span class="flow-sequence">{{ operation.sequence }}</span>
                         <Select
@@ -352,10 +380,11 @@
                         />
                         </template>
                       </div>
-                    </article>
+                      </article>
+                    </div>
                   </div>
-                </div>
-              </template>
+                </template>
+              </div>
             </div>
           </div>
         </section>
@@ -529,7 +558,15 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, reactive, ref } from "vue";
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  reactive,
+  ref,
+  watch,
+} from "vue";
 import { useRouter } from "vue-router";
 import axios from "axios";
 import Button from "primevue/button";
@@ -583,17 +620,28 @@ type Revision = {
   changeDescription: string;
   operations: Operation[];
 };
+type FlowConnection = {
+  key: string;
+  path: string;
+};
 const router = useRouter(),
   auth = useAuthStore(),
   companyStore = useCompanyStore(),
   toast = useToast();
 const processTable = ref<any>(),
   flowBoard = ref<HTMLElement | null>(null),
+  flowCanvas = ref<HTMLElement | null>(null),
+  flowOrigin = ref<HTMLElement | null>(null),
   dialogVisible = ref(false),
   operationConfigurationVisible = ref(false),
   notesVisible = ref(false),
   saving = ref(false),
   selectedRevisionId = ref<number | null>(null);
+const flowConnections = ref<FlowConnection[]>([]);
+const flowCanvasSize = reactive({ width: 1, height: 1 });
+const operationNodeElements = new Map<number, HTMLElement>();
+let flowLayoutFrame: number | null = null;
+let flowResizeObserver: ResizeObserver | null = null;
 const selectedOperation = ref<Operation | null>(null);
 const revisionReadOnly = ref(false);
 const phases = ref<any[]>([]),
@@ -707,9 +755,17 @@ const operationLevels = computed(() => {
     placed = new Set<number>(),
     levels: Operation[][] = [];
   while (remaining.length) {
-    const level = remaining.filter((op) =>
-      (op.predecessorSequences || []).every((seq) => placed.has(seq)),
-    );
+    const level = remaining
+      .filter((op) =>
+        (op.predecessorSequences || []).every((seq) => placed.has(seq)),
+      )
+      .sort((left, right) => {
+        const leftParents = left.predecessorSequences || [];
+        const rightParents = right.predecessorSequences || [];
+        const leftParent = leftParents.length ? Math.min(...leftParents) : -1;
+        const rightParent = rightParents.length ? Math.min(...rightParents) : -1;
+        return leftParent - rightParent || left.sequence - right.sequence;
+      });
     if (!level.length) {
       levels.push(remaining.splice(0));
       break;
@@ -720,6 +776,75 @@ const operationLevels = computed(() => {
   }
   return levels;
 });
+function setOperationNodeRef(operation: Operation, element: unknown) {
+  if (element instanceof HTMLElement) {
+    operationNodeElements.set(operation.sequence, element);
+  } else {
+    operationNodeElements.delete(operation.sequence);
+  }
+}
+function connectionPath(
+  source: DOMRect,
+  target: DOMRect,
+  canvas: DOMRect,
+): string {
+  const startX = source.right - canvas.left + 1;
+  const startY = source.top + source.height / 2 - canvas.top;
+  const endX = target.left - canvas.left - 8;
+  const endY = target.top + target.height / 2 - canvas.top;
+  const middleX = startX + Math.max(26, (endX - startX) / 2);
+  return `M ${startX} ${startY} H ${middleX} V ${endY} H ${endX}`;
+}
+function updateFlowConnections() {
+  const canvas = flowCanvas.value;
+  const origin = flowOrigin.value;
+  if (!canvas || !origin || !dialogVisible.value) {
+    flowConnections.value = [];
+    return;
+  }
+  const canvasRect = canvas.getBoundingClientRect();
+  flowCanvasSize.width = Math.max(canvas.scrollWidth, canvas.clientWidth, 1);
+  flowCanvasSize.height = Math.max(canvas.scrollHeight, canvas.clientHeight, 1);
+  const originRect = origin.getBoundingClientRect();
+  const connections: FlowConnection[] = [];
+  revision.operations.forEach((operation) => {
+    const target = operationNodeElements.get(operation.sequence);
+    if (!target) return;
+    const targetRect = target.getBoundingClientRect();
+    const predecessors = operation.predecessorSequences || [];
+    if (!predecessors.length) {
+      connections.push({
+        key: `origin-${operation.sequence}`,
+        path: connectionPath(originRect, targetRect, canvasRect),
+      });
+      return;
+    }
+    predecessors.forEach((predecessorSequence) => {
+      const source = operationNodeElements.get(predecessorSequence);
+      if (!source) return;
+      connections.push({
+        key: `${predecessorSequence}-${operation.sequence}`,
+        path: connectionPath(
+          source.getBoundingClientRect(),
+          targetRect,
+          canvasRect,
+        ),
+      });
+    });
+  });
+  flowConnections.value = connections;
+}
+function scheduleFlowConnections() {
+  nextTick(() => {
+    if (flowLayoutFrame !== null) cancelAnimationFrame(flowLayoutFrame);
+    flowLayoutFrame = requestAnimationFrame(() => {
+      flowLayoutFrame = requestAnimationFrame(() => {
+        flowLayoutFrame = null;
+        updateFlowConnections();
+      });
+    });
+  });
+}
 async function loadCatalogs() {
   const [phaseResponse, centerResponse] = await Promise.all([
     axios.get(backendUrl("/WebGetManufacturingPhases"), {
@@ -828,6 +953,7 @@ async function revealOperation(operation: Operation) {
 }
 function appendOperation(operation: Operation) {
   revision.operations.push(operation);
+  scheduleFlowConnections();
   revealOperation(operation);
 }
 function addInitialOperation() {
@@ -866,6 +992,7 @@ function removeOperation(index: number) {
         (seq) => seq !== removed,
       )),
   );
+  scheduleFlowConnections();
 }
 function phaseChanged(operation: Operation) {
   const phase = phases.value.find((item) => item.pkid === operation.phaseId);
@@ -1079,7 +1206,35 @@ function showError(summary: string, error: any) {
 }
 const loadError = (error: any) =>
   showError("No se pudieron cargar los procesos", error);
-onMounted(() => loadCatalogs().catch(() => undefined));
+watch(
+  () => [
+    dialogVisible.value,
+    revision.operations
+      .map(
+        (operation) =>
+          `${operation.sequence}:${operation.phaseId || ""}:${(operation.predecessorSequences || []).join(",")}`,
+      )
+      .join("|"),
+  ],
+  scheduleFlowConnections,
+  { flush: "post" },
+);
+watch(flowCanvas, (canvas) => {
+  flowResizeObserver?.disconnect();
+  if (canvas) flowResizeObserver?.observe(canvas);
+  scheduleFlowConnections();
+});
+onMounted(() => {
+  flowResizeObserver = new ResizeObserver(scheduleFlowConnections);
+  if (flowCanvas.value) flowResizeObserver.observe(flowCanvas.value);
+  window.addEventListener("resize", scheduleFlowConnections);
+  loadCatalogs().catch(() => undefined);
+});
+onBeforeUnmount(() => {
+  flowResizeObserver?.disconnect();
+  window.removeEventListener("resize", scheduleFlowConnections);
+  if (flowLayoutFrame !== null) cancelAnimationFrame(flowLayoutFrame);
+});
 </script>
 
 <style scoped>
@@ -1328,13 +1483,10 @@ onMounted(() => loadCatalogs().catch(() => undefined));
   color: #92b40b;
 }
 .flow-board {
-  display: flex;
   box-sizing: border-box;
   /* Reserva dentro del diálogo el espacio de cabecera, revisión y footer. */
   height: clamp(260px, calc(94vh - 520px), 420px);
   min-height: 260px;
-  align-items: flex-start;
-  gap: 14px;
   overflow: auto;
   overscroll-behavior: contain;
   scroll-padding: 48px;
@@ -1347,6 +1499,33 @@ onMounted(() => loadCatalogs().catch(() => undefined));
     linear-gradient(90deg, rgba(156, 193, 10, 0.045) 1px, transparent 1px),
     #fbfcf8;
   background-size: 24px 24px;
+}
+.flow-canvas {
+  position: relative;
+  display: flex;
+  width: max-content;
+  min-width: 100%;
+  min-height: 100%;
+  align-items: flex-start;
+  gap: 72px;
+}
+.flow-connections {
+  position: absolute;
+  z-index: 0;
+  top: 0;
+  left: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+.flow-connection-line {
+  fill: none;
+  stroke: #91ad22;
+  stroke-linejoin: round;
+  stroke-width: 2;
+}
+.flow-connections marker path {
+  fill: #91ad22;
+  stroke: none;
 }
 .flow-legend {
   display: flex;
@@ -1365,6 +1544,8 @@ onMounted(() => loadCatalogs().catch(() => undefined));
   color: #86a60b;
 }
 .flow-origin {
+  position: relative;
+  z-index: 1;
   display: grid;
   min-width: 108px;
   min-height: 76px;
@@ -1383,6 +1564,8 @@ onMounted(() => loadCatalogs().catch(() => undefined));
   font-size: 1.25rem;
 }
 .flow-column {
+  position: relative;
+  z-index: 1;
   display: flex;
   min-width: 330px;
   flex-direction: column;
@@ -1394,19 +1577,10 @@ onMounted(() => loadCatalogs().catch(() => undefined));
   text-transform: uppercase;
 }
 .flow-column-nodes {
-  position: relative;
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 0 0 72px 12px;
-}
-.flow-column-nodes::before {
-  position: absolute;
-  top: 22px;
-  bottom: 22px;
-  left: 0;
-  border-left: 2px solid #aac53b;
-  content: "";
+  padding: 0 0 72px;
 }
 .flow-operation {
   position: relative;
@@ -1419,14 +1593,6 @@ onMounted(() => loadCatalogs().catch(() => undefined));
   border-radius: 9px;
   background: #fff;
   box-shadow: 0 3px 10px rgba(68, 85, 32, 0.06);
-}
-.flow-operation::before {
-  position: absolute;
-  top: 28px;
-  left: -14px;
-  width: 12px;
-  border-top: 2px solid #aac53b;
-  content: "";
 }
 .flow-operation-title {
   display: grid;
@@ -1517,12 +1683,6 @@ onMounted(() => loadCatalogs().catch(() => undefined));
   display: inline-flex;
   align-items: center;
   gap: 8px;
-}
-.flow-arrow {
-  display: grid;
-  place-items: center;
-  color: #91ae24;
-  font-size: 1.2rem;
 }
 .dialog-footer {
   width: 100%;
