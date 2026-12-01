@@ -22,7 +22,6 @@
           severity="secondary"
           @click="router.push({ name: 'Fabricacion' })"
         />
-        <Button label="Nueva fase" icon="pi pi-plus" @click="openNewPhase" />
       </div>
     </header>
 

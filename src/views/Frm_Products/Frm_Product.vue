@@ -818,7 +818,6 @@
                     :options="manufacturingProcesses"
                     optionLabel="displayName"
                     optionValue="revisionId"
-                    placeholder="Seleccionar proceso preferente"
                     filter
                     showClear
                     class="w-full"
