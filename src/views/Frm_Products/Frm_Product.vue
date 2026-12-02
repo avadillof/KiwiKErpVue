@@ -831,6 +831,110 @@
                   materiales.</small
                 >
               </div>
+              <div
+                v-if="
+                  !isLogicalManufacturingProduct &&
+                  product.manufacturingProcessRevisionId
+                "
+                class="manufacturing-times-card"
+              >
+                <div class="manufacturing-times-card__header">
+                  <div>
+                    <b>Tiempos teóricos de esta pieza</b>
+                    <small>
+                      Cada fase hereda el valor de la revisión. Personaliza sólo
+                      las diferencias de esta referencia.
+                    </small>
+                  </div>
+                  <Tag
+                    :value="`${manufacturingTimeRows.length} fases`"
+                    severity="secondary"
+                  />
+                </div>
+                <DataTable
+                  :value="manufacturingTimeRows"
+                  :loading="manufacturingTimesLoading"
+                  dataKey="operationId"
+                  scrollable
+                  class="manufacturing-times-table"
+                >
+                  <template #empty>
+                    <div class="p-4 text-center text-color-secondary">
+                      La revisión seleccionada todavía no tiene fases.
+                    </div>
+                  </template>
+                  <Column header="Fase" frozen style="min-width: 260px">
+                    <template #body="{ data }">
+                      <div class="manufacturing-time-phase">
+                        <b>{{ data.sequence }} · {{ data.phaseCode }}</b>
+                        <span>{{ data.description || data.phaseDescription }}</span>
+                      </div>
+                    </template>
+                  </Column>
+                  <Column
+                    v-for="column in manufacturingTimeColumns"
+                    :key="column.key"
+                    :header="column.label"
+                    style="min-width: 190px"
+                  >
+                    <template #body="{ data }">
+                      <div class="manufacturing-time-field">
+                        <InputNumber
+                          :modelValue="manufacturingTimeValue(data, column.key)"
+                          :min="0"
+                          :maxFractionDigits="3"
+                          suffix=" min"
+                          fluid
+                          @update:modelValue="
+                            setManufacturingTime(data, column.key, $event)
+                          "
+                        />
+                        <div>
+                          <Tag
+                            :value="manufacturingTimeOriginLabel(data, column.key)"
+                            :severity="manufacturingTimeOriginSeverity(data, column.key)"
+                          />
+                          <Button
+                            v-if="data[column.key] !== null"
+                            icon="pi pi-undo"
+                            text
+                            rounded
+                            size="small"
+                            title="Restablecer valor heredado"
+                            aria-label="Restablecer valor heredado"
+                            @click="resetManufacturingTime(data, column.key)"
+                          />
+                        </div>
+                      </div>
+                    </template>
+                  </Column>
+                  <template #footer>
+                    <div class="manufacturing-times-summary">
+                      <span><b>Totales simples para 1 unidad</b></span>
+                      <span
+                        v-for="column in manufacturingTimeColumns"
+                        :key="`total-${column.key}`"
+                      >
+                        {{ column.shortLabel }}:
+                        <b>{{ formatManufacturingMinutes(manufacturingTimeTotals[column.key]) }}</b>
+                      </span>
+                    </div>
+                  </template>
+                </DataTable>
+                <InlineMessage
+                  v-if="manufacturingPendingTimeCount"
+                  severity="warn"
+                  class="w-full"
+                >
+                  Hay {{ manufacturingPendingTimeCount }} valor(es) pendiente(s)
+                  de configurar.
+                </InlineMessage>
+                <small class="manufacturing-times-note">
+                  Estos totales son una suma teórica para una unidad. No estiman
+                  la fecha final cuando existen ramas paralelas, calendarios o
+                  recursos compartidos.
+                </small>
+              </div>
               <div class="manufacturing-options">
                 <label
                   ><Checkbox
@@ -874,8 +978,9 @@
                 >
               </div>
               <small class="manufacturing-hint"
-                ><i class="pi pi-info-circle"></i> Los procesos, fases y órdenes
-                de fabricación se configurarán más adelante.</small
+                ><i class="pi pi-info-circle"></i> La futura orden conservará
+                una copia de la ruta y de los tiempos efectivos; los tiempos
+                reales se registrarán por separado.</small
               >
             </Panel>
 
@@ -2050,6 +2155,65 @@ const productCategoryTypes = ref<any[]>([]);
 const productTechnicalClasses = ref<any[]>([]);
 const productTechnicalAttributes = ref<TechnicalAttribute[]>([]);
 const manufacturingProcesses = ref<any[]>([]);
+type ManufacturingTimeKey =
+  | "setupMinutes"
+  | "unitMinutes"
+  | "waitMinutes"
+  | "subcontractMinutes";
+type ManufacturingOperationTime = {
+  operationId: number;
+  sequence: number;
+  phaseCode: string;
+  phaseDescription: string;
+  description: string;
+  setupMinutes: number | null;
+  unitMinutes: number | null;
+  waitMinutes: number | null;
+  subcontractMinutes: number | null;
+  defaultSetupMinutes: number | null;
+  defaultUnitMinutes: number | null;
+  defaultWaitMinutes: number | null;
+  defaultSubcontractMinutes: number | null;
+};
+const manufacturingTimeColumns: Array<{
+  key: ManufacturingTimeKey;
+  defaultKey:
+    | "defaultSetupMinutes"
+    | "defaultUnitMinutes"
+    | "defaultWaitMinutes"
+    | "defaultSubcontractMinutes";
+  label: string;
+  shortLabel: string;
+}> = [
+  {
+    key: "setupMinutes",
+    defaultKey: "defaultSetupMinutes",
+    label: "Preparación / lote",
+    shortLabel: "Preparación",
+  },
+  {
+    key: "unitMinutes",
+    defaultKey: "defaultUnitMinutes",
+    label: "Por unidad",
+    shortLabel: "Por unidad",
+  },
+  {
+    key: "waitMinutes",
+    defaultKey: "defaultWaitMinutes",
+    label: "Espera tecnológica",
+    shortLabel: "Espera",
+  },
+  {
+    key: "subcontractMinutes",
+    defaultKey: "defaultSubcontractMinutes",
+    label: "Subcontratación",
+    shortLabel: "Subcontratación",
+  },
+];
+const manufacturingTimeRows = ref<ManufacturingOperationTime[]>([]);
+const manufacturingTimesLoading = ref(false);
+const manufacturingTimesRevisionId = ref<number | null>(null);
+let manufacturingTimesRequest = 0;
 const productBoms = ref<ProductBom[]>([]);
 const selectedBomId = ref<number | null>(null);
 const bomForm = ref<ProductBom>(createEmptyBom());
@@ -2383,6 +2547,114 @@ const selectedManufacturingProcessLabel = computed(
         item.revisionId === product.value.manufacturingProcessRevisionId,
     )?.displayName || product.value.manufacturingProcessLabel || "Sin asignar",
 );
+const manufacturingTimeDefaultKey = (key: ManufacturingTimeKey) =>
+  manufacturingTimeColumns.find((column) => column.key === key)!.defaultKey;
+const manufacturingTimeValue = (
+  row: ManufacturingOperationTime,
+  key: ManufacturingTimeKey,
+) => row[key] ?? row[manufacturingTimeDefaultKey(key)];
+const manufacturingTimeOriginLabel = (
+  row: ManufacturingOperationTime,
+  key: ManufacturingTimeKey,
+) => {
+  if (row[key] !== null) return "Personalizado";
+  return row[manufacturingTimeDefaultKey(key)] !== null
+    ? "Heredado"
+    : "Pendiente";
+};
+const manufacturingTimeOriginSeverity = (
+  row: ManufacturingOperationTime,
+  key: ManufacturingTimeKey,
+): "success" | "secondary" | "warn" => {
+  if (row[key] !== null) return "success";
+  return row[manufacturingTimeDefaultKey(key)] !== null ? "secondary" : "warn";
+};
+const setManufacturingTime = (
+  row: ManufacturingOperationTime,
+  key: ManufacturingTimeKey,
+  value: number | null,
+) => {
+  row[key] = value == null ? null : Number(value);
+};
+const resetManufacturingTime = (
+  row: ManufacturingOperationTime,
+  key: ManufacturingTimeKey,
+) => {
+  row[key] = null;
+};
+const manufacturingTimeTotals = computed<Record<ManufacturingTimeKey, number>>(
+  () => {
+    const totals = {
+      setupMinutes: 0,
+      unitMinutes: 0,
+      waitMinutes: 0,
+      subcontractMinutes: 0,
+    };
+    manufacturingTimeRows.value.forEach((row) => {
+      manufacturingTimeColumns.forEach((column) => {
+        totals[column.key] += manufacturingTimeValue(row, column.key) ?? 0;
+      });
+    });
+    return totals;
+  },
+);
+const manufacturingPendingTimeCount = computed(() =>
+  manufacturingTimeRows.value.reduce(
+    (total, row) =>
+      total +
+      manufacturingTimeColumns.filter(
+        (column) => manufacturingTimeValue(row, column.key) === null,
+      ).length,
+    0,
+  ),
+);
+const formatManufacturingMinutes = (value: number) =>
+  `${new Intl.NumberFormat("es-ES", { maximumFractionDigits: 3 }).format(value)} min`;
+const normalizeManufacturingTime = (value: unknown) =>
+  value == null || value === "" ? null : Number(value);
+const loadManufacturingTimes = async (revisionId: number | null) => {
+  const request = ++manufacturingTimesRequest;
+  manufacturingTimeRows.value = [];
+  manufacturingTimesRevisionId.value = null;
+  if (!revisionId) return;
+  manufacturingTimesLoading.value = true;
+  try {
+    const { data } = await axios.get(
+      backendUrl(`/WebGetProductManufacturingProcessTimes/${revisionId}`),
+      { params: product.value.pkid ? { productId: product.value.pkid } : {} },
+    );
+    if (request !== manufacturingTimesRequest) return;
+    manufacturingTimeRows.value = (data.operations || []).map((item: any) => ({
+      operationId: Number(item.operationId),
+      sequence: Number(item.sequence),
+      phaseCode: item.phaseCode || "Fase",
+      phaseDescription: item.phaseDescription || "",
+      description: item.description || "",
+      setupMinutes: normalizeManufacturingTime(item.setupMinutes),
+      unitMinutes: normalizeManufacturingTime(item.unitMinutes),
+      waitMinutes: normalizeManufacturingTime(item.waitMinutes),
+      subcontractMinutes: normalizeManufacturingTime(item.subcontractMinutes),
+      defaultSetupMinutes: normalizeManufacturingTime(item.defaultSetupMinutes),
+      defaultUnitMinutes: normalizeManufacturingTime(item.defaultUnitMinutes),
+      defaultWaitMinutes: normalizeManufacturingTime(item.defaultWaitMinutes),
+      defaultSubcontractMinutes: normalizeManufacturingTime(
+        item.defaultSubcontractMinutes,
+      ),
+    }));
+    manufacturingTimesRevisionId.value = revisionId;
+  } catch (error: any) {
+    if (request !== manufacturingTimesRequest) return;
+    toast.add({
+      severity: "error",
+      summary: "No se pudieron cargar los tiempos",
+      detail: error.response?.data ?? "Revisa la revisión seleccionada.",
+      life: companyStore.companyInfo.toastDuration ?? 3000,
+    });
+  } finally {
+    if (request === manufacturingTimesRequest)
+      manufacturingTimesLoading.value = false;
+  }
+};
 const bomComponentKey = (componentId: number | string | null | undefined) =>
   componentId == null ? "" : String(componentId);
 const collectInheritedBomOrigins = (lines: BomLine[]) => {
@@ -3232,16 +3504,42 @@ const save = async () => {
     const applicableIds = new Set(
       applicableTechnicalAttributes.value.map((item) => item.pkid),
     );
-    await axios.post(backendUrl(`/WebSaveProduct`), {
+    const productResponse = await axios.post(backendUrl(`/WebSaveProduct`), {
       ...product.value,
       technicalAttributeValues: product.value.technicalAttributeValues.filter(
         (item) => applicableIds.has(item.attributeId),
       ),
     });
+    const savedProductId = Number(
+      productResponse.data?.pkid ?? product.value.pkid,
+    );
+    if (savedProductId) product.value.pkid = savedProductId;
+
+    const selectedRevisionId = product.value.manufacturingProcessRevisionId;
+    const hasManufacturingTimesToSave = Boolean(
+      savedProductId &&
+        selectedRevisionId &&
+        manufacturingTimesRevisionId.value === selectedRevisionId,
+    );
+    if (hasManufacturingTimesToSave) {
+      await axios.post(
+        backendUrl(
+          `/WebSaveProductManufacturingProcessTimes/${savedProductId}/${selectedRevisionId}`,
+        ),
+        {
+          operations: manufacturingTimeRows.value.map((row) => ({
+            operationId: row.operationId,
+            setupMinutes: row.setupMinutes,
+            unitMinutes: row.unitMinutes,
+            waitMinutes: row.waitMinutes,
+            subcontractMinutes: row.subcontractMinutes,
+          })),
+        },
+      );
+    }
 
     const hasBomToSave = Boolean(
-      product.value.pkid &&
-        (bomForm.value.pkid || bomForm.value.lines.length > 0),
+      savedProductId && (bomForm.value.pkid || bomForm.value.lines.length > 0),
     );
     if (hasBomToSave && !(await saveBom(false))) return;
 
@@ -3249,7 +3547,9 @@ const save = async () => {
       severity: "success",
       summary: hasBomToSave
         ? "Producto y lista de materiales guardados"
-        : "Guardado correctamente",
+        : hasManufacturingTimesToSave
+          ? "Producto y tiempos de fabricación guardados"
+          : "Guardado correctamente",
       life: companyStore.companyInfo.toastDuration ?? 3000,
     });
 
@@ -3280,6 +3580,11 @@ const generateCode = async () => {
     });
   }
 };
+
+watch(
+  () => product.value.manufacturingProcessRevisionId,
+  (revisionId) => loadManufacturingTimes(revisionId),
+);
 
 watch(
   () => [
@@ -4515,6 +4820,64 @@ const handleImageSelected = (event: Event) => {
 .manufacturing-process-row > small {
   color: var(--text-color-secondary);
   line-height: 1.4;
+}
+.manufacturing-times-card {
+  margin: 0 0 1.25rem;
+  padding: 1rem;
+  overflow: hidden;
+  border: 1px solid #dfe8c8;
+  border-radius: 12px;
+  background: var(--surface-card);
+}
+.manufacturing-times-card__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.75rem;
+}
+.manufacturing-times-card__header b,
+.manufacturing-times-card__header small {
+  display: block;
+}
+.manufacturing-times-card__header small,
+.manufacturing-times-note {
+  margin-top: 0.2rem;
+  color: var(--text-color-secondary);
+}
+.manufacturing-time-phase {
+  display: grid;
+  gap: 0.2rem;
+}
+.manufacturing-time-phase span {
+  color: var(--text-color-secondary);
+  font-size: 0.82rem;
+}
+.manufacturing-time-field {
+  display: grid;
+  gap: 0.35rem;
+}
+.manufacturing-time-field > div {
+  display: flex;
+  align-items: center;
+  min-height: 28px;
+}
+.manufacturing-time-field .p-tag {
+  font-size: 0.72rem;
+}
+.manufacturing-times-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem 1.5rem;
+  justify-content: flex-end;
+}
+.manufacturing-times-note {
+  display: block;
+  line-height: 1.4;
+  margin-top: 0.75rem;
+}
+.manufacturing-times-card .p-inline-message {
+  margin-top: 0.75rem;
 }
 .manufacturing-nature-row > small {
   color: var(--text-color-secondary);
