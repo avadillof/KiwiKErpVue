@@ -94,6 +94,14 @@ export function exportReportExcel(input: ReportExcelInput): void {
   XLSX.writeFile(book, `${input.code}_${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}.xlsx`);
 }
 
+export interface ReportVisual {
+  title: string;
+  imageData: string;
+  pixelWidth: number;
+  pixelHeight: number;
+  caption?: string;
+}
+
 export interface ReportPdfInput {
   code: string;
   title: string;
@@ -116,14 +124,11 @@ export interface ReportPdfInput {
     continuationKey?: string;
     lastKey?: string;
   };
-  /** Primera página visual, utilizada por diagramas y mapas de procesos. */
-  visual?: {
-    title: string;
-    imageData: string;
-    pixelWidth: number;
-    pixelHeight: number;
-    caption?: string;
-  };
+  /**
+   * Páginas visuales previas a las tablas (diagramas y mapas de procesos).
+   * Un array genera una página por elemento; el primero ocupa tras la cabecera.
+   */
+  visual?: ReportVisual | ReportVisual[];
   company: ReportCompany;
 }
 
@@ -221,33 +226,47 @@ export async function buildReportPdf(input: ReportPdfInput): Promise<string> {
     : 0;
   let startY = 23 + filterCount * 4 + 7 + 4;
   if (input.subtitle) startY = 23 + filterCount * 4 + 1 + subtitleCount * 4 + 7 + 4;
-  if (input.visual) {
-    drawFirstHeader();
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(9);
-    doc.setTextColor(73, 94, 16);
-    doc.text(input.visual.title, 12, startY);
-    startY += 4;
-    if (input.visual.caption) {
-      doc.setFont('helvetica', 'normal');
-      doc.setFontSize(7.5);
-      doc.setTextColor(105);
-      doc.text(input.visual.caption, 12, startY, { maxWidth: 273 });
-      startY += 5;
-    }
-    const availableWidth = 273;
-    const availableHeight = Math.max(30, 187 - startY);
-    const imageScale = Math.min(
-      availableWidth / Math.max(input.visual.pixelWidth, 1),
-      availableHeight / Math.max(input.visual.pixelHeight, 1)
-    );
-    const imageWidth = input.visual.pixelWidth * imageScale;
-    const imageHeight = input.visual.pixelHeight * imageScale;
-    const imageX = 12 + (availableWidth - imageWidth) / 2;
-    doc.setFillColor(251, 252, 248);
-    doc.setDrawColor(216, 226, 195);
-    doc.roundedRect(imageX - 1.5, startY - 1.5, imageWidth + 3, imageHeight + 3, 2, 2, 'FD');
-    doc.addImage(input.visual.imageData, 'PNG', imageX, startY, imageWidth, imageHeight, undefined, 'FAST');
+  const visuals: ReportVisual[] = input.visual
+    ? Array.isArray(input.visual)
+      ? input.visual
+      : [input.visual]
+    : [];
+  if (visuals.length) {
+    visuals.forEach((visual, visualIndex) => {
+      if (visualIndex === 0) {
+        drawFirstHeader();
+      } else {
+        doc.addPage();
+        drawSmallHeader();
+      }
+      let visualY = visualIndex === 0 ? startY : 21;
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(9);
+      doc.setTextColor(73, 94, 16);
+      doc.text(visual.title, 12, visualY);
+      visualY += 4;
+      if (visual.caption) {
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(7.5);
+        doc.setTextColor(105);
+        const captionLines = doc.splitTextToSize(visual.caption, 273) as string[];
+        doc.text(captionLines, 12, visualY);
+        visualY += captionLines.length * 3.4 + 1.6;
+      }
+      const availableWidth = 273;
+      const availableHeight = Math.max(30, 187 - visualY);
+      const imageScale = Math.min(
+        availableWidth / Math.max(visual.pixelWidth, 1),
+        availableHeight / Math.max(visual.pixelHeight, 1)
+      );
+      const imageWidth = visual.pixelWidth * imageScale;
+      const imageHeight = visual.pixelHeight * imageScale;
+      const imageX = 12 + (availableWidth - imageWidth) / 2;
+      doc.setFillColor(251, 252, 248);
+      doc.setDrawColor(216, 226, 195);
+      doc.roundedRect(imageX - 1.5, visualY - 1.5, imageWidth + 3, imageHeight + 3, 2, 2, 'FD');
+      doc.addImage(visual.imageData, 'PNG', imageX, visualY, imageWidth, imageHeight, undefined, 'FAST');
+    });
     doc.addPage();
     startY = 21;
   }

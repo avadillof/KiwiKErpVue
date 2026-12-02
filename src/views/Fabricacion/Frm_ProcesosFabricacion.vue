@@ -662,6 +662,7 @@ import { backendUrl } from "@/services/backendUrl";
 import {
   buildReportPdf,
   type ReportRow,
+  type ReportVisual,
 } from "@/services/Informes/reportEngine";
 import { useAuthStore } from "@/stores/authStore";
 import { useCompanyStore } from "@/stores/companyStore";
@@ -1194,6 +1195,36 @@ function reportMoney(value: unknown): string {
   if (value === null || value === undefined || value === "") return "—";
   return `${new Intl.NumberFormat("es-ES", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(value))} €/h`;
 }
+function reportHours(minutes: number): string {
+  return `${new Intl.NumberFormat("es-ES", { maximumFractionDigits: 2 }).format(minutes / 60)} h`;
+}
+function phaseTimeSummaryRows(rows: ReportRow[]) {
+  const totals = { setup: 0, unit: 0, wait: 0, subcontract: 0, total: 0 };
+  const summaryRows = rows.map<ReportRow>((row) => {
+    const setup = Number(row._setupMinutes || 0);
+    const unit = Number(row._unitMinutes || 0);
+    const wait = Number(row._waitMinutes || 0);
+    const subcontract = Number(row._subcontractMinutes || 0);
+    const total = Number(row._totalMinutes || 0);
+    totals.setup += setup;
+    totals.unit += unit;
+    totals.wait += wait;
+    totals.subcontract += subcontract;
+    totals.total += total;
+    return {
+      sequence: row.sequence,
+      stage: row.stage,
+      phase: row.phase,
+      setup: row.setup,
+      unit: row.unit,
+      wait: row.wait,
+      subcontract: row.subcontract,
+      total: row.baseTime,
+      hours: row._hasTime ? reportHours(total) : "—",
+    };
+  });
+  return { summaryRows, totals };
+}
 function phaseReportRows(): ReportRow[] {
   const operationsWithSuccessors = new Set(
     revision.operations.flatMap((item) => item.predecessorSequences || []),
@@ -1212,14 +1243,9 @@ function phaseReportRows(): ReportRow[] {
           "Sin asignar";
         const phaseInstructions = String(phase?.instructions || "").trim();
         const operationInstructions = String(operation.instructions || "").trim();
-        const instructions = [
-          operationInstructions,
-          phaseInstructions && phaseInstructions !== operationInstructions
-            ? `Maestro: ${phaseInstructions}`
-            : "",
-        ]
-          .filter(Boolean)
-          .join(" · ");
+        const hasInstructions = Boolean(
+          operationInstructions || phaseInstructions,
+        );
         const flags = [
           operation.qualityControl ? "Control de calidad" : "",
           !operationsWithSuccessors.has(operation.sequence)
@@ -1277,24 +1303,99 @@ function phaseReportRows(): ReportRow[] {
           baseTime: hasTime ? reportMinutes(totalMinutes) : "—",
           hourlyCost: reportMoney(phase?.hourlyCost),
           flags: flags || "—",
-          instructions: instructions || "—",
+          instructions: hasInstructions ? "Sí" : "No",
+          _setupMinutes: Number(operation.setupMinutes || 0),
+          _unitMinutes: Number(operation.unitMinutes || 0),
+          _waitMinutes: Number(operation.waitMinutes || 0),
+          _subcontractMinutes: Number(operation.subcontractMinutes || 0),
+          _totalMinutes: totalMinutes,
+          _hasTime: hasTime,
         });
       });
   });
   return rows;
 }
-async function captureFlowReportVisual() {
+const FLOW_REPORT_BAND_COLUMNS = 3;
+const FLOW_REPORT_MAX_BANDS_PER_PAGE = 3;
+const FLOW_REPORT_BAND_GAP = 18;
+/** Relación alto/ancho útil de una página A4 apaisada para repartir tramos. */
+const FLOW_REPORT_PAGE_RATIO = 0.6;
+
+type FlowReportBand = {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  fromLevel: number;
+  toLevel: number;
+};
+
+function composeFlowReportPage(
+  snapshot: HTMLCanvasElement,
+  bands: FlowReportBand[],
+  scale: number,
+) {
+  const gap = FLOW_REPORT_BAND_GAP;
+  const pixelBands = bands.map((band) => ({
+    x: band.x * scale,
+    y: band.y * scale,
+    width: band.width * scale,
+    height: band.height * scale,
+  }));
+  const width = Math.ceil(Math.max(...pixelBands.map((band) => band.width)));
+  const height = Math.ceil(
+    pixelBands.reduce((total, band) => total + band.height, 0) +
+      gap * Math.max(0, pixelBands.length - 1),
+  );
+  const composite = document.createElement("canvas");
+  composite.width = Math.max(1, width);
+  composite.height = Math.max(1, height);
+  const context = composite.getContext("2d");
+  if (!context) {
+    return {
+      imageData: snapshot.toDataURL("image/png"),
+      pixelWidth: snapshot.width,
+      pixelHeight: snapshot.height,
+    };
+  }
+  context.fillStyle = "#fbfcf8";
+  context.fillRect(0, 0, composite.width, composite.height);
+  let offsetY = 0;
+  pixelBands.forEach((band) => {
+    context.drawImage(
+      snapshot,
+      band.x,
+      band.y,
+      band.width,
+      band.height,
+      0,
+      offsetY,
+      band.width,
+      band.height,
+    );
+    offsetY += band.height + gap;
+  });
+  return {
+    imageData: composite.toDataURL("image/png"),
+    pixelWidth: composite.width,
+    pixelHeight: composite.height,
+  };
+}
+
+async function captureFlowReportVisuals(): Promise<ReportVisual[]> {
   const canvasElement = flowCanvas.value;
-  if (!canvasElement) return null;
+  if (!canvasElement) return [];
   scheduleFlowConnections();
   await nextTick();
   await new Promise<void>((resolve) =>
     requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
   );
-  const contentElements = [
-    flowOrigin.value,
-    ...Array.from(canvasElement.querySelectorAll<HTMLElement>(".flow-column")),
-  ].filter((element): element is HTMLElement => Boolean(element));
+  const columns = Array.from(
+    canvasElement.querySelectorAll<HTMLElement>(".flow-column"),
+  ).filter((element): element is HTMLElement => Boolean(element));
+  const contentElements = [flowOrigin.value, ...columns].filter(
+    (element): element is HTMLElement => Boolean(element),
+  );
   const contentWidth = Math.ceil(
     Math.max(
       1,
@@ -1339,11 +1440,78 @@ async function captureFlowReportVisual() {
         });
     },
   });
-  return {
-    imageData: snapshot.toDataURL("image/png"),
-    pixelWidth: snapshot.width,
-    pixelHeight: snapshot.height,
-  };
+  if (!columns.length) {
+    return [
+      {
+        title: "MAPA VISUAL DEL PROCESO",
+        imageData: snapshot.toDataURL("image/png"),
+        pixelWidth: snapshot.width,
+        pixelHeight: snapshot.height,
+      },
+    ];
+  }
+  const rects = columns.map((element) =>
+    layoutFlowRect(element, canvasElement),
+  );
+  const bands: FlowReportBand[] = [];
+  for (let start = 0; start < rects.length; start += FLOW_REPORT_BAND_COLUMNS) {
+    const group = rects.slice(start, start + FLOW_REPORT_BAND_COLUMNS);
+    const first = group[0];
+    const last = group[group.length - 1];
+    const left = start === 0 ? 0 : Math.max(0, first.left - 24);
+    const right = Math.min(contentWidth, last.right + 24);
+    const bottom = Math.min(
+      contentHeight,
+      Math.max(...group.map((rect) => rect.top + rect.height)) + 24,
+    );
+    bands.push({
+      x: left,
+      y: 0,
+      width: right - left,
+      height: bottom,
+      fromLevel: start + 1,
+      toLevel: start + group.length,
+    });
+  }
+  const pages: ReportVisual[] = [];
+  let bandIndex = 0;
+  while (bandIndex < bands.length) {
+    const pageBands: FlowReportBand[] = [];
+    while (
+      bandIndex < bands.length &&
+      pageBands.length < FLOW_REPORT_MAX_BANDS_PER_PAGE
+    ) {
+      const candidate = [...pageBands, bands[bandIndex]];
+      const candidateWidth = Math.max(
+        ...candidate.map((band) => band.width),
+      );
+      const candidateHeight =
+        candidate.reduce((total, band) => total + band.height, 0) +
+        FLOW_REPORT_BAND_GAP * (candidate.length - 1);
+      if (
+        pageBands.length > 0 &&
+        candidateHeight / candidateWidth > FLOW_REPORT_PAGE_RATIO
+      ) {
+        break;
+      }
+      pageBands.push(bands[bandIndex]);
+      bandIndex += 1;
+    }
+    if (!pageBands.length) {
+      pageBands.push(bands[bandIndex]);
+      bandIndex += 1;
+    }
+    const firstLevel = pageBands[0].fromLevel;
+    const lastLevel = pageBands[pageBands.length - 1].toLevel;
+    const paginated = bands.length > FLOW_REPORT_MAX_BANDS_PER_PAGE;
+    pages.push({
+      title: paginated
+        ? `MAPA VISUAL DEL PROCESO · Etapas ${firstLevel}-${lastLevel} de ${rects.length}`
+        : "MAPA VISUAL DEL PROCESO",
+      ...composeFlowReportPage(snapshot, pageBands, captureScale),
+    });
+  }
+  return pages;
 }
 async function generatePhaseReport() {
   const rows = phaseReportRows();
@@ -1379,6 +1547,32 @@ async function generatePhaseReport() {
       { key: "flags", header: "Características" },
       { key: "instructions", header: "Instrucciones" },
     ];
+    const timeSummaryColumns = [
+      { key: "sequence", header: "Nº", align: "right" as const },
+      { key: "phase", header: "Fase" },
+      { key: "stage", header: "Etapa" },
+      { key: "setup", header: "Preparación", align: "right" as const },
+      { key: "unit", header: "Por unidad", align: "right" as const },
+      { key: "wait", header: "Espera", align: "right" as const },
+      { key: "subcontract", header: "Subcontratación", align: "right" as const },
+      { key: "total", header: "Tiempo total (1 ud.)", align: "right" as const },
+      { key: "hours", header: "Equivalente", align: "right" as const },
+    ];
+    const { summaryRows, totals: timeTotals } = phaseTimeSummaryRows(rows);
+    const hasAnyTime = rows.some((row) => Boolean(row._hasTime));
+    const timeSummaryFooter: ReportRow = {
+      sequence: "",
+      phase: "TOTAL DEL PROCESO",
+      stage: `${rows.length} fases`,
+      setup: timeTotals.setup ? reportMinutes(timeTotals.setup) : "—",
+      unit: timeTotals.unit ? reportMinutes(timeTotals.unit) : "—",
+      wait: timeTotals.wait ? reportMinutes(timeTotals.wait) : "—",
+      subcontract: timeTotals.subcontract
+        ? reportMinutes(timeTotals.subcontract)
+        : "—",
+      total: hasAnyTime ? reportMinutes(timeTotals.total) : "—",
+      hours: hasAnyTime ? reportHours(timeTotals.total) : "—",
+    };
     const routeSections = operationLevels.value.map((level, levelIndex) => ({
       title:
         levelIndex === 0
@@ -1388,7 +1582,9 @@ async function generatePhaseReport() {
       columns: routeColumns,
       bodyFontSize: 8,
     }));
-    const visual = await captureFlowReportVisual();
+    const visuals = await captureFlowReportVisuals();
+    const visualCaption =
+      "El recorrido se lee de izquierda a derecha. Las fases de una misma etapa pueden ejecutarse en paralelo y las uniones esperan a todas sus predecesoras.";
     const pdfUrl = await buildReportPdf({
       code: "RPT-FAB-002",
       title: "Fases del proceso de fabricación",
@@ -1396,16 +1592,25 @@ async function generatePhaseReport() {
       filtersText: `Revisión ${revision.revision} · ${statusLabel(revision.status)}${validity ? ` · ${validity}` : ""}${revision.changeDescription ? ` · ${revision.changeDescription}` : ""}`,
       columns: routeColumns,
       rows,
-      visual: visual
-        ? {
-            title: "MAPA VISUAL DEL PROCESO",
+      visual: visuals.length
+        ? visuals.map((visual) => ({
             ...visual,
             caption:
-              "El recorrido se lee de izquierda a derecha. Las fases de una misma etapa pueden ejecutarse en paralelo y las uniones esperan a todas sus predecesoras.",
-          }
+              visuals.length > 1
+                ? `${visualCaption} El mapa se reparte en tramos para mantener la legibilidad; cada fase muestra sus predecesoras.`
+                : visualCaption,
+          }))
         : undefined,
       sections: [
-        ...(visual ? [] : routeSections),
+        ...(visuals.length ? [] : routeSections),
+        {
+          title: "RESUMEN Y TOTAL DE TIEMPOS",
+          rows: summaryRows,
+          columns: timeSummaryColumns,
+          bodyFontSize: 7.5,
+          footerRows: [timeSummaryFooter],
+          startOnNewPage: true,
+        },
         {
           title: "DETALLE TÉCNICO DE LAS FASES",
           rows,
