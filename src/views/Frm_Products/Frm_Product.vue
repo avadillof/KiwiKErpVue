@@ -1009,8 +1009,8 @@
                     </div>
                     <div class="manufacturing-material-card__actions">
                       <Tag
-                        :value="`${manufacturingMaterialAssignedCount} de ${manufacturingMaterialRows.length} asignados`"
-                        :severity="manufacturingMaterialConfigurationComplete ? 'success' : 'warn'"
+                        :value="manufacturingMaterialAssignmentLabel"
+                        :severity="manufacturingMaterialAssignmentSeverity"
                       />
                       <Select
                         v-model="manufacturingMaterialAvailabilityPolicy"
@@ -1030,15 +1030,20 @@
                     entrega a las fases.
                   </InlineMessage>
                   <InlineMessage
-                    v-else-if="manufacturingMaterialAvailabilityPolicy === 'COMPLETE'"
+                    v-if="
+                      (selectedBomId || bomForm.lines.length) &&
+                      manufacturingMaterialAvailabilityPolicy === 'COMPLETE'
+                    "
                     severity="info"
                     class="w-full"
                   >
                     Todos los componentes directos deberán estar disponibles
-                    antes de iniciar la futura orden de fabricación.
+                    antes de iniciar la futura orden de fabricación. Las
+                    operaciones inferiores indican cuándo se entregan y
+                    consumen, sin cambiar esta política.
                   </InlineMessage>
                   <DataTable
-                    v-else
+                    v-if="selectedBomId || bomForm.lines.length"
                     :value="manufacturingMaterialRows"
                     :loading="manufacturingMaterialsLoading"
                     dataKey="componentId"
@@ -3042,12 +3047,32 @@ const manufacturingMaterialAssignedCount = computed(
     manufacturingMaterialRows.value.filter(manufacturingMaterialRowValid)
       .length,
 );
+const manufacturingMaterialMappingStarted = computed(() =>
+  manufacturingMaterialRows.value.some(
+    (row) => row.availableOperationId || row.consumeOperationId,
+  ),
+);
 const manufacturingMaterialConfigurationComplete = computed(
   () =>
-    manufacturingMaterialAvailabilityPolicy.value === "COMPLETE" ||
+    (manufacturingMaterialAvailabilityPolicy.value === "COMPLETE" &&
+      !manufacturingMaterialMappingStarted.value) ||
     (manufacturingMaterialRows.value.length > 0 &&
       manufacturingMaterialAssignedCount.value ===
         manufacturingMaterialRows.value.length),
+);
+const manufacturingMaterialAssignmentLabel = computed(() =>
+  manufacturingMaterialAvailabilityPolicy.value === "COMPLETE" &&
+  !manufacturingMaterialMappingStarted.value
+    ? "Asignación opcional"
+    : `${manufacturingMaterialAssignedCount.value} de ${manufacturingMaterialRows.value.length} asignados`,
+);
+const manufacturingMaterialAssignmentSeverity = computed(() =>
+  manufacturingMaterialAvailabilityPolicy.value === "COMPLETE" &&
+  !manufacturingMaterialMappingStarted.value
+    ? "secondary"
+    : manufacturingMaterialConfigurationComplete.value
+      ? "success"
+      : "warn",
 );
 const loadManufacturingMaterialOperations = async () => {
   const request = ++manufacturingMaterialsRequest;
@@ -3558,9 +3583,12 @@ const saveBom = async (showSuccess = true): Promise<boolean> => {
 };
 
 const validateManufacturingMaterialOperations = () => {
+  if (!manufacturingMaterialRows.value.length) {
+    return true;
+  }
   if (
-    manufacturingMaterialAvailabilityPolicy.value !== "BY_OPERATION" ||
-    !manufacturingMaterialRows.value.length
+    manufacturingMaterialAvailabilityPolicy.value === "COMPLETE" &&
+    !manufacturingMaterialMappingStarted.value
   ) {
     return true;
   }
@@ -3584,22 +3612,24 @@ const saveManufacturingMaterialOperations = async (
   revisionId: number,
   bomId: number,
   rows: ManufacturingMaterialOperation[],
+  policy: string,
 ) => {
+  const mappingsStarted = rows.some(
+    (row) => row.availableOperationId || row.consumeOperationId,
+  );
   await axios.post(
     backendUrl(
       `/WebSaveProductManufacturingMaterialOperations/${productId}/${revisionId}/${bomId}`,
     ),
     {
-      materialAvailabilityPolicy:
-        manufacturingMaterialAvailabilityPolicy.value,
-      assignments:
-        manufacturingMaterialAvailabilityPolicy.value === "BY_OPERATION"
-          ? rows.map((row) => ({
-              componentId: row.componentId,
-              availableOperationId: row.availableOperationId,
-              consumeOperationId: row.consumeOperationId,
-            }))
-          : [],
+      materialAvailabilityPolicy: policy,
+      assignments: mappingsStarted
+        ? rows.map((row) => ({
+            componentId: row.componentId,
+            availableOperationId: row.availableOperationId,
+            consumeOperationId: row.consumeOperationId,
+          }))
+        : [],
     },
   );
 };
@@ -3969,6 +3999,8 @@ const save = async () => {
   }
 
   try {
+    const materialAvailabilityPolicy =
+      manufacturingMaterialAvailabilityPolicy.value;
     const materialAssignments = manufacturingMaterialRows.value.map((row) => ({
       ...row,
     }));
@@ -4027,6 +4059,7 @@ const save = async () => {
         selectedRevisionId!,
         savedBomId!,
         materialAssignments,
+        materialAvailabilityPolicy,
       );
     }
 
