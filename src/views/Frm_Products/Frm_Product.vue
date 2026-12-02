@@ -847,7 +847,7 @@
                     </small>
                   </div>
                   <Tag
-                    :value="`${manufacturingTimeRows.length} fases`"
+                    :value="`${manufacturingApplicableCount} de ${manufacturingTimeRows.length} fases`"
                     severity="secondary"
                   />
                 </div>
@@ -871,6 +871,36 @@
                       </div>
                     </template>
                   </Column>
+                  <Column header="Aplicación" style="min-width: 165px">
+                    <template #body="{ data }">
+                      <div class="manufacturing-application-field">
+                        <Checkbox
+                          :modelValue="data.enabled"
+                          binary
+                          :disabled="!data.optional"
+                          @update:modelValue="
+                            setManufacturingOperationEnabled(data, $event)
+                          "
+                        />
+                        <Tag
+                          :value="
+                            data.optional
+                              ? data.enabled
+                                ? 'Opcional aplicada'
+                                : 'Opcional omitida'
+                              : 'Obligatoria'
+                          "
+                          :severity="
+                            data.optional
+                              ? data.enabled
+                                ? 'success'
+                                : 'secondary'
+                              : 'info'
+                          "
+                        />
+                      </div>
+                    </template>
+                  </Column>
                   <Column
                     v-for="column in manufacturingTimeColumns"
                     :key="column.key"
@@ -885,6 +915,7 @@
                           :maxFractionDigits="3"
                           suffix=" min"
                           fluid
+                          :disabled="!data.enabled"
                           @update:modelValue="
                             setManufacturingTime(data, column.key, $event)
                           "
@@ -900,6 +931,7 @@
                             text
                             rounded
                             size="small"
+                            :disabled="!data.enabled"
                             title="Restablecer valor heredado"
                             aria-label="Restablecer valor heredado"
                             @click="resetManufacturingTime(data, column.key)"
@@ -921,6 +953,60 @@
                     </div>
                   </template>
                 </DataTable>
+                <div class="manufacturing-effective-route">
+                  <div class="manufacturing-effective-route__header">
+                    <div>
+                      <b>Vista previa de la ruta efectiva</b>
+                      <small>
+                        Las fases opcionales omitidas se puentean conservando
+                        las dependencias y uniones AND.
+                      </small>
+                    </div>
+                    <Tag
+                      v-if="manufacturingOmittedCount"
+                      :value="`${manufacturingOmittedCount} omitida(s)`"
+                      severity="secondary"
+                    />
+                  </div>
+                  <div
+                    v-if="manufacturingEffectiveLevels.length"
+                    class="manufacturing-effective-route__levels"
+                  >
+                    <section
+                      v-for="(level, levelIndex) in manufacturingEffectiveLevels"
+                      :key="`effective-level-${levelIndex}`"
+                      class="manufacturing-effective-route__level"
+                    >
+                      <small>{{ levelIndex ? `Etapa ${levelIndex + 1}` : "Inicio" }}</small>
+                      <article
+                        v-for="operation in level"
+                        :key="`effective-operation-${operation.operationId}`"
+                      >
+                        <b>{{ operation.sequence }} · {{ operation.phaseCode }}</b>
+                        <span>{{ operation.description || operation.phaseDescription }}</span>
+                        <em>
+                          {{
+                            operation.effectivePredecessorSequences.length
+                              ? `Tras ${operation.effectivePredecessorSequences.join(" + ")}`
+                              : "Inicio libre"
+                          }}
+                        </em>
+                      </article>
+                    </section>
+                  </div>
+                  <InlineMessage v-else severity="warn" class="w-full">
+                    La ruta no contiene operaciones aplicables.
+                  </InlineMessage>
+                  <InlineMessage
+                    v-if="manufacturingMaterialAvailabilityPolicy === 'COMPLETE'"
+                    severity="info"
+                    class="w-full"
+                  >
+                    Inicio con disponibilidad completa: la futura orden de esta
+                    pieza no podrá comenzar hasta que todos sus componentes
+                    directos estén disponibles, reservados y liberados.
+                  </InlineMessage>
+                </div>
                 <InlineMessage
                   v-if="manufacturingPendingTimeCount"
                   severity="warn"
@@ -2166,6 +2252,9 @@ type ManufacturingOperationTime = {
   phaseCode: string;
   phaseDescription: string;
   description: string;
+  optional: boolean;
+  enabled: boolean;
+  predecessorSequences: number[];
   setupMinutes: number | null;
   unitMinutes: number | null;
   waitMinutes: number | null;
@@ -2213,6 +2302,7 @@ const manufacturingTimeColumns: Array<{
 const manufacturingTimeRows = ref<ManufacturingOperationTime[]>([]);
 const manufacturingTimesLoading = ref(false);
 const manufacturingTimesRevisionId = ref<number | null>(null);
+const manufacturingMaterialAvailabilityPolicy = ref("COMPLETE");
 let manufacturingTimesRequest = 0;
 const productBoms = ref<ProductBom[]>([]);
 const selectedBomId = ref<number | null>(null);
@@ -2582,6 +2672,71 @@ const resetManufacturingTime = (
 ) => {
   row[key] = null;
 };
+const setManufacturingOperationEnabled = (
+  row: ManufacturingOperationTime,
+  value: boolean | undefined,
+) => {
+  row.enabled = row.optional ? value !== false : true;
+};
+const manufacturingApplicableCount = computed(
+  () => manufacturingTimeRows.value.filter((row) => row.enabled).length,
+);
+const manufacturingOmittedCount = computed(
+  () => manufacturingTimeRows.value.length - manufacturingApplicableCount.value,
+);
+const manufacturingEffectiveLevels = computed(() => {
+  type EffectiveOperation = ManufacturingOperationTime & {
+    effectivePredecessorSequences: number[];
+  };
+  const rowsBySequence = new Map(
+    manufacturingTimeRows.value.map((row) => [row.sequence, row]),
+  );
+  const effectiveMemo = new Map<number, number[]>();
+  const resolvePredecessors = (sequence: number, visiting = new Set<number>()): number[] => {
+    if (effectiveMemo.has(sequence)) return effectiveMemo.get(sequence)!;
+    if (visiting.has(sequence)) return [];
+    visiting.add(sequence);
+    const operation = rowsBySequence.get(sequence);
+    const result = new Set<number>();
+    (operation?.predecessorSequences || []).forEach((predecessorSequence) => {
+      const predecessor = rowsBySequence.get(predecessorSequence);
+      if (!predecessor) return;
+      if (predecessor.enabled) result.add(predecessorSequence);
+      else
+        resolvePredecessors(predecessorSequence, visiting).forEach((item) =>
+          result.add(item),
+        );
+    });
+    visiting.delete(sequence);
+    const resolved = [...result].sort((left, right) => left - right);
+    effectiveMemo.set(sequence, resolved);
+    return resolved;
+  };
+  const remaining = manufacturingTimeRows.value
+    .filter((row) => row.enabled)
+    .map<EffectiveOperation>((row) => ({
+      ...row,
+      effectivePredecessorSequences: resolvePredecessors(row.sequence),
+    }));
+  const levels: EffectiveOperation[][] = [];
+  const placed = new Set<number>();
+  while (remaining.length) {
+    const level = remaining.filter((row) =>
+      row.effectivePredecessorSequences.every((sequence) => placed.has(sequence)),
+    );
+    if (!level.length) {
+      levels.push(remaining.splice(0));
+      break;
+    }
+    level.sort((left, right) => left.sequence - right.sequence);
+    levels.push(level);
+    level.forEach((row) => {
+      placed.add(row.sequence);
+      remaining.splice(remaining.indexOf(row), 1);
+    });
+  }
+  return levels;
+});
 const manufacturingTimeTotals = computed<Record<ManufacturingTimeKey, number>>(
   () => {
     const totals = {
@@ -2591,6 +2746,7 @@ const manufacturingTimeTotals = computed<Record<ManufacturingTimeKey, number>>(
       subcontractMinutes: 0,
     };
     manufacturingTimeRows.value.forEach((row) => {
+      if (!row.enabled) return;
       manufacturingTimeColumns.forEach((column) => {
         totals[column.key] += manufacturingTimeValue(row, column.key) ?? 0;
       });
@@ -2602,9 +2758,12 @@ const manufacturingPendingTimeCount = computed(() =>
   manufacturingTimeRows.value.reduce(
     (total, row) =>
       total +
+      (row.enabled
+        ?
       manufacturingTimeColumns.filter(
         (column) => manufacturingTimeValue(row, column.key) === null,
-      ).length,
+      ).length
+        : 0),
     0,
   ),
 );
@@ -2616,6 +2775,7 @@ const loadManufacturingTimes = async (revisionId: number | null) => {
   const request = ++manufacturingTimesRequest;
   manufacturingTimeRows.value = [];
   manufacturingTimesRevisionId.value = null;
+  manufacturingMaterialAvailabilityPolicy.value = "COMPLETE";
   if (!revisionId) return;
   manufacturingTimesLoading.value = true;
   try {
@@ -2630,6 +2790,9 @@ const loadManufacturingTimes = async (revisionId: number | null) => {
       phaseCode: item.phaseCode || "Fase",
       phaseDescription: item.phaseDescription || "",
       description: item.description || "",
+      optional: Boolean(item.optional),
+      enabled: item.optional ? item.enabled !== false : true,
+      predecessorSequences: (item.predecessorSequences || []).map(Number),
       setupMinutes: normalizeManufacturingTime(item.setupMinutes),
       unitMinutes: normalizeManufacturingTime(item.unitMinutes),
       waitMinutes: normalizeManufacturingTime(item.waitMinutes),
@@ -2641,6 +2804,8 @@ const loadManufacturingTimes = async (revisionId: number | null) => {
         item.defaultSubcontractMinutes,
       ),
     }));
+    manufacturingMaterialAvailabilityPolicy.value =
+      data.materialAvailabilityPolicy || "COMPLETE";
     manufacturingTimesRevisionId.value = revisionId;
   } catch (error: any) {
     if (request !== manufacturingTimesRequest) return;
@@ -3529,6 +3694,7 @@ const save = async () => {
         {
           operations: manufacturingTimeRows.value.map((row) => ({
             operationId: row.operationId,
+            enabled: row.enabled,
             setupMinutes: row.setupMinutes,
             unitMinutes: row.unitMinutes,
             waitMinutes: row.waitMinutes,
@@ -4853,6 +5019,11 @@ const handleImageSelected = (event: Event) => {
   color: var(--text-color-secondary);
   font-size: 0.82rem;
 }
+.manufacturing-application-field {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
 .manufacturing-time-field {
   display: grid;
   gap: 0.35rem;
@@ -4870,6 +5041,63 @@ const handleImageSelected = (event: Event) => {
   flex-wrap: wrap;
   gap: 0.55rem 1.5rem;
   justify-content: flex-end;
+}
+.manufacturing-effective-route {
+  display: grid;
+  gap: 0.8rem;
+  margin-top: 1rem;
+  padding: 0.85rem;
+  border: 1px solid #e1e9cf;
+  border-radius: 10px;
+  background: #fbfcf7;
+}
+.manufacturing-effective-route__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.manufacturing-effective-route__header b,
+.manufacturing-effective-route__header small {
+  display: block;
+}
+.manufacturing-effective-route__header small {
+  margin-top: 0.15rem;
+  color: var(--text-color-secondary);
+}
+.manufacturing-effective-route__levels {
+  display: flex;
+  gap: 0.8rem;
+  overflow-x: auto;
+  padding-bottom: 0.35rem;
+}
+.manufacturing-effective-route__level {
+  display: grid;
+  flex: 0 0 250px;
+  align-content: start;
+  gap: 0.5rem;
+}
+.manufacturing-effective-route__level > small {
+  color: #647a13;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+.manufacturing-effective-route__level article {
+  display: grid;
+  gap: 0.2rem;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid #dce5c5;
+  border-left: 3px solid #9cc10a;
+  border-radius: 8px;
+  background: #fff;
+}
+.manufacturing-effective-route__level article span,
+.manufacturing-effective-route__level article em {
+  color: var(--text-color-secondary);
+  font-size: 0.78rem;
+}
+.manufacturing-effective-route__level article em {
+  font-style: normal;
 }
 .manufacturing-times-note {
   display: block;

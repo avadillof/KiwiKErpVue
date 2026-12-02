@@ -419,6 +419,9 @@
                           :disabled="!editable"
                           @change="phaseChanged(operation)"
                         />
+                        <span v-if="operation.optional" class="optional-operation-badge"
+                          >Opcional</span
+                        >
                       </div>
                       <em v-if="operation.predecessorSequences?.length">
                         <i class="pi pi-link"></i> Tras
@@ -592,9 +595,17 @@
         <div class="operation-configuration__flags">
           <label>
             <Checkbox
+              v-model="selectedOperation.optional"
+              binary
+              :disabled="!editable || selectedOperation.qualityControl"
+            />
+            Fase opcional según el producto
+          </label>
+          <label>
+            <Checkbox
               v-model="selectedOperation.qualityControl"
               binary
-              :disabled="!editable"
+              :disabled="!editable || selectedOperation.optional"
             />
             Requiere control de calidad
           </label>
@@ -681,6 +692,7 @@ type Operation = {
   subcontractMinutes: number | null;
   instructions: string;
   qualityControl: boolean;
+  optional: boolean;
   predecessorSequences: number[];
   phaseCode?: string;
   phaseDescription?: string;
@@ -771,6 +783,7 @@ function blankOperation(sequence: number): Operation {
     subcontractMinutes: null,
     instructions: "",
     qualityControl: false,
+    optional: false,
     predecessorSequences: [],
   };
 }
@@ -1251,6 +1264,7 @@ function phaseReportRows(): ReportRow[] {
           operationInstructions || phaseInstructions,
         );
         const flags = [
+          operation.optional ? "Opcional por producto" : "Obligatoria",
           operation.qualityControl ? "Control de calidad" : "",
           !operationsWithSuccessors.has(operation.sequence)
             ? "Fin del flujo"
@@ -1285,6 +1299,7 @@ function phaseReportRows(): ReportRow[] {
           stage: `Etapa ${levelIndex + 1}`,
           phase: `${phase?.code || operation.phaseCode || "—"} — ${phase?.description || operation.phaseDescription || "Fase pendiente"}`,
           operationDescription: operation.description || "—",
+          application: operation.optional ? "Opcional" : "Obligatoria",
           category: phase?.category || "—",
           dependencies: operation.predecessorSequences?.length
             ? `Tras ${operation.predecessorSequences.join(" + ")}`
@@ -1534,6 +1549,7 @@ async function generatePhaseReport() {
     const routeColumns = [
       { key: "sequence", header: "Nº", align: "right" as const },
       { key: "phase", header: "Fase" },
+      { key: "application", header: "Aplicación" },
       { key: "dependencies", header: "Procedencia" },
       { key: "continuesTo", header: "Continuación" },
       { key: "preferredCenter", header: "Centro preferente" },
@@ -2287,9 +2303,19 @@ onBeforeUnmount(() => {
 }
 .flow-operation-title {
   display: grid;
-  grid-template-columns: 36px minmax(210px, 1fr);
+  grid-template-columns: 36px minmax(210px, 1fr) auto;
   align-items: center;
   gap: 8px;
+}
+.optional-operation-badge {
+  padding: 3px 7px;
+  border: 1px solid #d5dfb8;
+  border-radius: 999px;
+  color: #5f7607;
+  background: #f5f9e9;
+  font-size: 0.65rem;
+  font-weight: 700;
+  white-space: nowrap;
 }
 .flow-operation-title :deep(.p-select) {
   width: 100%;
