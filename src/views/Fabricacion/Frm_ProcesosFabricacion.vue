@@ -1699,40 +1699,28 @@ async function toggleProcess(row: any) {
   }
 }
 async function confirmDeleteProcess(row: any) {
-  try {
-    deletingProcessId.value = row.pkid;
-    const { data: impact } = await axios.get(
-      backendUrl(`/WebGetManufacturingProcessDeleteImpact/${row.pkid}`),
-      auth.portalRequestConfig(),
-    );
-    const assignedProducts = Number(impact.assignedProductCount || 0);
-    const assignmentWarning = assignedProducts
-      ? `${assignedProducts} producto${assignedProducts === 1 ? "" : "s"} quedará${assignedProducts === 1 ? "" : "n"} sin proceso de fabricación asignado.`
-      : "No hay productos asignados a este proceso.";
-    confirm.require({
-      header: "Eliminar proceso de fabricación",
-      icon: "pi pi-exclamation-triangle",
-      message:
-        `Se eliminará definitivamente “${impact.code} — ${impact.description}”, ` +
-        `junto con ${impact.revisionCount || 0} revisión(es) y ${impact.operationCount || 0} operación(es). ` +
-        `${assignmentWarning} Esta acción no se puede deshacer.`,
-      rejectProps: {
-        label: "Cancelar",
-        severity: "secondary",
-        outlined: true,
-      },
-      acceptProps: {
-        label: "Eliminar proceso",
-        icon: "pi pi-trash",
-        severity: "danger",
-      },
-      accept: () => deleteProcess(row),
-    });
-  } catch (error: any) {
-    showError("No se pudo comprobar el uso del proceso", error);
-  } finally {
-    deletingProcessId.value = null;
-  }
+  const revisionCount = Number(row.revisionCount || 0);
+  const operationCount = Number(row.operationCount || 0);
+  confirm.require({
+    header: "Eliminar proceso de fabricación",
+    icon: "pi pi-exclamation-triangle",
+    message:
+      `Se eliminará definitivamente “${row.code || "—"} — ${row.description || ""}”, ` +
+      `junto con ${revisionCount} revisión(es) y ${operationCount} operación(es). ` +
+      "Los productos que tengan asignado este proceso quedarán sin proceso de fabricación. " +
+      "Esta acción no se puede deshacer.",
+    rejectProps: {
+      label: "Cancelar",
+      severity: "secondary",
+      outlined: true,
+    },
+    acceptProps: {
+      label: "Eliminar proceso",
+      icon: "pi pi-trash",
+      severity: "danger",
+    },
+    accept: () => deleteProcess(row),
+  });
 }
 async function deleteProcess(row: any) {
   try {
@@ -1753,6 +1741,17 @@ async function deleteProcess(row: any) {
     });
     processTable.value?.loadData?.();
   } catch (error: any) {
+    if (error?.response?.status === 404) {
+      toast.add({
+        severity: "error",
+        summary: "No se pudo eliminar el proceso",
+        detail:
+          "El proceso ya no existe o el servidor en ejecución no incluye la eliminación de procesos. Reinicia el backend con la última compilación.",
+        life: 8000,
+      });
+      processTable.value?.loadData?.();
+      return;
+    }
     showError("No se pudo eliminar el proceso", error);
   } finally {
     deletingProcessId.value = null;
