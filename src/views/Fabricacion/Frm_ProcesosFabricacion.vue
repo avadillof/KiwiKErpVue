@@ -38,9 +38,23 @@
         :pageSizeOptions="[10, 25, 50]"
         @load-error="loadError"
       >
-        <template #headerActions
-          ><Button label="Nuevo proceso" icon="pi pi-plus" @click="openNew"
-        /></template>
+        <template #headerActions>
+          <Button
+            icon="pi pi-refresh"
+            text
+            rounded
+            title="Refrescar"
+            @click="processTable?.refresh?.(false)"
+          />
+          <Button
+            icon="pi pi-ellipsis-v"
+            text
+            rounded
+            title="Más acciones"
+            @click="openTableMenu($event)"
+          />
+          <Menu ref="tableMenu" :model="tableMenuItems" popup />
+        </template>
         <Column field="code" header="Código" sortable style="width: 150px"
           ><template #body="{ data }"
             ><strong class="process-code">{{ data.code }}</strong></template
@@ -89,33 +103,19 @@
             ></template
           ></Column
         >
-        <Column header="Acciones" style="width: 145px"
+        <Column header="Acciones" style="width: 85px"
           ><template #body="{ data }"
             ><div class="row-actions">
               <Button
-                icon="pi pi-pencil"
+                icon="pi pi-ellipsis-v"
                 text
                 rounded
-                severity="secondary"
-                title="Editar proceso"
-                @click="openEdit(data)"
-              /><Button
-                :icon="data.active ? 'pi pi-eye-slash' : 'pi pi-eye'"
-                text
-                rounded
-                :severity="data.active ? 'danger' : 'success'"
-                @click="toggleProcess(data)"
-              /><Button
-                icon="pi pi-trash"
-                text
-                rounded
-                severity="danger"
-                title="Eliminar proceso"
-                :disabled="deletingProcessId === data.pkid"
-                @click="confirmDeleteProcess(data)"
+                title="Acciones del proceso"
+                @click="openRowMenu($event, data)"
               /></div></template
         ></Column>
       </GenericDataTable>
+      <Menu ref="rowMenu" :model="rowMenuItems" popup />
     </section>
 
     <Dialog
@@ -650,6 +650,7 @@ import Dialog from "primevue/dialog";
 import FloatLabel from "primevue/floatlabel";
 import InputNumber from "primevue/inputnumber";
 import InputText from "primevue/inputtext";
+import Menu from "primevue/menu";
 import Message from "primevue/message";
 import MultiSelect from "primevue/multiselect";
 import Select from "primevue/select";
@@ -715,6 +716,9 @@ const processTable = ref<any>(),
   saving = ref(false),
   deletingProcessId = ref<number | null>(null),
   selectedRevisionId = ref<number | null>(null);
+const tableMenu = ref(),
+  rowMenu = ref(),
+  selectedProcess = ref<any>(null);
 const flowConnections = ref<FlowConnection[]>([]);
 const highlightedOperationSequence = ref<number | null>(null);
 const flowExpanded = ref(false);
@@ -1679,7 +1683,7 @@ async function saveProcess() {
       detail: "La revisión y sus dependencias se han guardado.",
       life: 3500,
     });
-    processTable.value?.loadData?.();
+    processTable.value?.refresh?.(false);
   } catch (error: any) {
     showError("No se pudo guardar el proceso", error);
   } finally {
@@ -1693,7 +1697,7 @@ async function toggleProcess(row: any) {
       {},
       auth.portalRequestConfig(),
     );
-    processTable.value?.loadData?.();
+    processTable.value?.refresh?.(false);
   } catch (error: any) {
     showError("No se pudo cambiar el estado", error);
   }
@@ -1719,7 +1723,10 @@ async function confirmDeleteProcess(row: any) {
       icon: "pi pi-trash",
       severity: "danger",
     },
-    accept: () => deleteProcess(row),
+    accept: () => {
+      confirm.close();
+      deleteProcess(row);
+    },
   });
 }
 async function deleteProcess(row: any) {
@@ -1739,7 +1746,7 @@ async function deleteProcess(row: any) {
         : "El proceso y todas sus revisiones se han eliminado.",
       life: 4500,
     });
-    processTable.value?.loadData?.();
+    processTable.value?.refresh?.(false);
   } catch (error: any) {
     if (error?.response?.status === 404) {
       toast.add({
@@ -1749,7 +1756,7 @@ async function deleteProcess(row: any) {
           "El proceso ya no existe o el servidor en ejecución no incluye la eliminación de procesos. Reinicia el backend con la última compilación.",
         life: 8000,
       });
-      processTable.value?.loadData?.();
+      processTable.value?.refresh?.(false);
       return;
     }
     showError("No se pudo eliminar el proceso", error);
@@ -1757,6 +1764,45 @@ async function deleteProcess(row: any) {
     deletingProcessId.value = null;
   }
 }
+const openTableMenu = (event: Event) => tableMenu.value?.toggle(event);
+const openRowMenu = (event: Event, process: any) => {
+  selectedProcess.value = process;
+  rowMenu.value?.toggle(event);
+};
+const tableMenuItems = computed(() => [
+  {
+    label: "Refrescar",
+    icon: "pi pi-refresh",
+    command: () => processTable.value?.refresh?.(false),
+  },
+  {
+    label: "Exportar Excel",
+    icon: "pi pi-file-excel",
+    command: () => processTable.value?.exportToExcel?.(),
+  },
+]);
+const rowMenuItems = computed(() => {
+  const process = selectedProcess.value;
+  if (!process) return [];
+  return [
+    {
+      label: "Editar proceso",
+      icon: "pi pi-pencil",
+      command: () => openEdit(process),
+    },
+    {
+      label: process.active ? "Desactivar proceso" : "Activar proceso",
+      icon: process.active ? "pi pi-eye-slash" : "pi pi-eye",
+      command: () => toggleProcess(process),
+    },
+    {
+      label: "Eliminar proceso",
+      icon: "pi pi-trash",
+      disabled: deletingProcessId.value === process.pkid,
+      command: () => confirmDeleteProcess(process),
+    },
+  ];
+});
 function showError(summary: string, error: any) {
   toast.add({
     severity: "error",

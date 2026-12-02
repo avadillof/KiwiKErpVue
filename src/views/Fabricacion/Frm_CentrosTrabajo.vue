@@ -59,9 +59,23 @@
               @change="refresh(false)"
             />
           </template>
-          <template #headerActions
-            ><Button label="Nuevo centro" icon="pi pi-plus" @click="openNew"
-          /></template>
+          <template #headerActions>
+            <Button
+              icon="pi pi-refresh"
+              text
+              rounded
+              title="Refrescar"
+              @click="refresh(false)"
+            />
+            <Button
+              icon="pi pi-ellipsis-v"
+              text
+              rounded
+              title="Más acciones"
+              @click="openTableMenu($event)"
+            />
+            <Menu ref="tableMenu" :model="tableMenuItems" popup />
+          </template>
           <Column field="code" header="Código" sortable style="width: 140px"
             ><template #body="{ data }"
               ><span class="code-pill">{{ data.code }}</span></template
@@ -118,26 +132,19 @@
               ></template
             ></Column
           >
-          <Column header="Acciones" style="width: 125px"
+          <Column header="Acciones" style="width: 85px"
             ><template #body="{ data }"
               ><div class="row-actions">
                 <Button
-                  icon="pi pi-pencil"
+                  icon="pi pi-ellipsis-v"
                   text
                   rounded
-                  severity="secondary"
-                  title="Editar centro"
-                  @click="openEdit(data)"
-                /><Button
-                  :icon="data.active ? 'pi pi-eye-slash' : 'pi pi-eye'"
-                  text
-                  rounded
-                  :severity="data.active ? 'danger' : 'success'"
-                  :title="data.active ? 'Desactivar centro' : 'Activar centro'"
-                  @click="toggle(data)"
+                  title="Acciones del centro"
+                  @click="openRowMenu($event, data)"
                 /></div></template
           ></Column>
         </GenericDataTable>
+        <Menu ref="rowMenu" :model="rowMenuItems" popup />
       </div>
     </section>
 
@@ -262,6 +269,7 @@ import Dialog from "primevue/dialog";
 import FloatLabel from "primevue/floatlabel";
 import InputNumber from "primevue/inputnumber";
 import InputText from "primevue/inputtext";
+import Menu from "primevue/menu";
 import Select from "primevue/select";
 import Textarea from "primevue/textarea";
 import Toast from "primevue/toast";
@@ -287,6 +295,9 @@ const router = useRouter();
 const toast = useToast();
 const auth = useAuthStore();
 const table = ref<InstanceType<typeof GenericDataTable>>();
+const tableMenu = ref();
+const rowMenu = ref();
+const selectedCenter = ref<WorkCenter | null>(null);
 const saving = ref(false);
 const dialogVisible = ref(false);
 const typeFilter = ref("");
@@ -407,6 +418,40 @@ const toggle = async (center: WorkCenter) => {
     });
   }
 };
+const openTableMenu = (event: Event) => tableMenu.value?.toggle(event);
+const openRowMenu = (event: Event, center: WorkCenter) => {
+  selectedCenter.value = center;
+  rowMenu.value?.toggle(event);
+};
+const tableMenuItems = computed(() => [
+  {
+    label: "Refrescar",
+    icon: "pi pi-refresh",
+    command: () => refresh(false),
+  },
+  {
+    label: "Exportar Excel",
+    icon: "pi pi-file-excel",
+    command: () => table.value?.exportToExcel?.(),
+  },
+]);
+const rowMenuItems = computed(() => {
+  const center = selectedCenter.value;
+  if (!center) return [];
+  const items: any[] = [
+    {
+      label: "Editar centro",
+      icon: "pi pi-pencil",
+      command: () => openEdit(center),
+    },
+    {
+      label: center.active ? "Desactivar centro" : "Activar centro",
+      icon: center.active ? "pi pi-eye-slash" : "pi pi-eye",
+      command: () => toggle(center),
+    },
+  ];
+  return items;
+});
 </script>
 
 <style scoped>

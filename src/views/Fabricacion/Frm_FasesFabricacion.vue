@@ -22,6 +22,7 @@
           severity="secondary"
           @click="router.push({ name: 'Fabricacion' })"
         />
+        <Button label="Nueva fase" icon="pi pi-plus" @click="openNewPhase" />
       </div>
     </header>
 
@@ -80,10 +81,20 @@
           </template>
           <template #headerActions>
             <Button
-              label="Nueva fase"
-              icon="pi pi-plus"
-              @click="openNewPhase"
+              icon="pi pi-refresh"
+              text
+              rounded
+              title="Refrescar"
+              @click="refreshPhases(false)"
             />
+            <Button
+              icon="pi pi-ellipsis-v"
+              text
+              rounded
+              title="Más acciones"
+              @click="openTableMenu($event)"
+            />
+            <Menu ref="tableMenu" :model="tableMenuItems" popup />
           </template>
 
           <Column field="code" header="Código" sortable style="width: 135px">
@@ -156,29 +167,21 @@
               >
             </template>
           </Column>
-          <Column header="Acciones" style="width: 125px">
+          <Column header="Acciones" style="width: 85px">
             <template #body="{ data }">
               <div class="row-actions">
                 <Button
-                  icon="pi pi-pencil"
+                  icon="pi pi-ellipsis-v"
                   text
                   rounded
-                  severity="secondary"
-                  title="Editar fase"
-                  @click="openEditPhase(data)"
-                />
-                <Button
-                  :icon="data.active ? 'pi pi-eye-slash' : 'pi pi-eye'"
-                  text
-                  rounded
-                  :severity="data.active ? 'danger' : 'success'"
-                  :title="data.active ? 'Desactivar fase' : 'Activar fase'"
-                  @click="togglePhase(data)"
+                  title="Acciones de la fase"
+                  @click="openRowMenu($event, data)"
                 />
               </div>
             </template>
           </Column>
         </GenericDataTable>
+        <Menu ref="rowMenu" :model="rowMenuItems" popup />
       </div>
     </section>
 
@@ -484,6 +487,7 @@ import Dialog from "primevue/dialog";
 import FloatLabel from "primevue/floatlabel";
 import InputNumber from "primevue/inputnumber";
 import InputText from "primevue/inputtext";
+import Menu from "primevue/menu";
 import MultiSelect from "primevue/multiselect";
 import Select from "primevue/select";
 import Textarea from "primevue/textarea";
@@ -524,6 +528,9 @@ const router = useRouter();
 const toast = useToast();
 const auth = useAuthStore();
 const phaseTable = ref<InstanceType<typeof GenericDataTable>>();
+const tableMenu = ref();
+const rowMenu = ref();
+const selectedPhase = ref<Phase | null>(null);
 const categoryTable = ref<InstanceType<typeof GenericDataTable>>();
 const saving = ref(false);
 const categorySaving = ref(false);
@@ -741,6 +748,40 @@ const togglePhase = async (phase: Phase) => {
     });
   }
 };
+
+const openTableMenu = (event: Event) => tableMenu.value?.toggle(event);
+const openRowMenu = (event: Event, phase: Phase) => {
+  selectedPhase.value = phase;
+  rowMenu.value?.toggle(event);
+};
+const tableMenuItems = computed(() => [
+  {
+    label: "Refrescar",
+    icon: "pi pi-refresh",
+    command: () => refreshPhases(false),
+  },
+  {
+    label: "Exportar Excel",
+    icon: "pi pi-file-excel",
+    command: () => phaseTable.value?.exportToExcel?.(),
+  },
+]);
+const rowMenuItems = computed(() => {
+  const phase = selectedPhase.value;
+  if (!phase) return [];
+  return [
+    {
+      label: "Editar fase",
+      icon: "pi pi-pencil",
+      command: () => openEditPhase(phase),
+    },
+    {
+      label: phase.active ? "Desactivar fase" : "Activar fase",
+      icon: phase.active ? "pi pi-eye-slash" : "pi pi-eye",
+      command: () => togglePhase(phase),
+    },
+  ];
+});
 
 const openCategoryMaintenance = async () => {
   categoryMaintenanceVisible.value = true;
