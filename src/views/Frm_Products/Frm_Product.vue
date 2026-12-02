@@ -997,15 +997,107 @@
                   <InlineMessage v-else severity="warn" class="w-full">
                     La ruta no contiene operaciones aplicables.
                   </InlineMessage>
+                </div>
+                <div class="manufacturing-material-card">
+                  <div class="manufacturing-material-card__header">
+                    <div>
+                      <b>Materiales por operación</b>
+                      <small>
+                        Define cuándo debe estar disponible cada componente y
+                        en qué fase se consume.
+                      </small>
+                    </div>
+                    <div class="manufacturing-material-card__actions">
+                      <Tag
+                        :value="`${manufacturingMaterialAssignedCount} de ${manufacturingMaterialRows.length} asignados`"
+                        :severity="manufacturingMaterialConfigurationComplete ? 'success' : 'warn'"
+                      />
+                      <Select
+                        v-model="manufacturingMaterialAvailabilityPolicy"
+                        :options="manufacturingMaterialPolicies"
+                        optionLabel="label"
+                        optionValue="value"
+                        class="manufacturing-material-policy"
+                      />
+                    </div>
+                  </div>
                   <InlineMessage
-                    v-if="manufacturingMaterialAvailabilityPolicy === 'COMPLETE'"
+                    v-if="!selectedBomId && !bomForm.lines.length"
                     severity="info"
                     class="w-full"
                   >
-                    Inicio con disponibilidad completa: la futura orden de esta
-                    pieza no podrá comenzar hasta que todos sus componentes
-                    directos estén disponibles, reservados y liberados.
+                    Añade y guarda una lista de materiales para configurar su
+                    entrega a las fases.
                   </InlineMessage>
+                  <InlineMessage
+                    v-else-if="manufacturingMaterialAvailabilityPolicy === 'COMPLETE'"
+                    severity="info"
+                    class="w-full"
+                  >
+                    Todos los componentes directos deberán estar disponibles
+                    antes de iniciar la futura orden de fabricación.
+                  </InlineMessage>
+                  <DataTable
+                    v-else
+                    :value="manufacturingMaterialRows"
+                    :loading="manufacturingMaterialsLoading"
+                    dataKey="componentId"
+                    scrollable
+                    class="manufacturing-material-table"
+                  >
+                    <template #empty>
+                      <div class="p-4 text-center text-color-secondary">
+                        La revisión seleccionada no tiene componentes directos.
+                      </div>
+                    </template>
+                    <Column header="Componente" frozen style="min-width: 300px">
+                      <template #body="{ data }">
+                        <div class="manufacturing-material-component">
+                          <b>{{ data.sequence }} · {{ data.componentCode }}</b>
+                          <span>{{ data.componentDescription }}</span>
+                          <small>{{ formatBomQuantity(data.quantity) }} {{ data.uomDescription }}</small>
+                        </div>
+                      </template>
+                    </Column>
+                    <Column header="Disponible antes de" style="min-width: 310px">
+                      <template #body="{ data }">
+                        <Select
+                          v-model="data.availableOperationId"
+                          :options="manufacturingMaterialOperationOptions"
+                          optionLabel="label"
+                          optionValue="value"
+                          placeholder="Seleccionar operación"
+                          filter
+                          class="w-full"
+                        />
+                      </template>
+                    </Column>
+                    <Column header="Se consume en" style="min-width: 310px">
+                      <template #body="{ data }">
+                        <Select
+                          v-model="data.consumeOperationId"
+                          :options="manufacturingMaterialOperationOptions"
+                          optionLabel="label"
+                          optionValue="value"
+                          placeholder="Seleccionar operación"
+                          filter
+                          class="w-full"
+                        />
+                      </template>
+                    </Column>
+                    <Column header="Validación" style="min-width: 190px">
+                      <template #body="{ data }">
+                        <Tag
+                          :value="manufacturingMaterialRowStatus(data).label"
+                          :severity="manufacturingMaterialRowStatus(data).severity"
+                        />
+                      </template>
+                    </Column>
+                  </DataTable>
+                  <small class="manufacturing-times-note">
+                    Los conjuntos fantasma siguen siendo agrupadores lógicos:
+                    en la orden se desplegarán sus componentes físicos.
+                  </small>
                 </div>
                 <InlineMessage
                   v-if="manufacturingPendingTimeCount"
@@ -2264,6 +2356,17 @@ type ManufacturingOperationTime = {
   defaultWaitMinutes: number | null;
   defaultSubcontractMinutes: number | null;
 };
+type ManufacturingMaterialOperation = {
+  componentId: number;
+  componentCode: string;
+  componentDescription: string;
+  quantity: number;
+  uomDescription: string;
+  sequence: number;
+  manufacturingNature: string;
+  availableOperationId: number | null;
+  consumeOperationId: number | null;
+};
 const manufacturingTimeColumns: Array<{
   key: ManufacturingTimeKey;
   defaultKey:
@@ -2303,6 +2406,13 @@ const manufacturingTimeRows = ref<ManufacturingOperationTime[]>([]);
 const manufacturingTimesLoading = ref(false);
 const manufacturingTimesRevisionId = ref<number | null>(null);
 const manufacturingMaterialAvailabilityPolicy = ref("COMPLETE");
+const manufacturingMaterialPolicies = [
+  { label: "Disponibilidad completa", value: "COMPLETE" },
+  { label: "Por operación", value: "BY_OPERATION" },
+];
+const manufacturingMaterialRows = ref<ManufacturingMaterialOperation[]>([]);
+const manufacturingMaterialsLoading = ref(false);
+let manufacturingMaterialsRequest = 0;
 let manufacturingTimesRequest = 0;
 const productBoms = ref<ProductBom[]>([]);
 const selectedBomId = ref<number | null>(null);
@@ -2844,6 +2954,151 @@ const directBomLines = (lines: BomLine[]) => {
     (line) => !inheritedOrigins.has(bomComponentKey(line.componentId)),
   );
 };
+const formatBomQuantity = (value: number) =>
+  new Intl.NumberFormat("es-ES", { maximumFractionDigits: 3 }).format(value);
+const syncManufacturingMaterialRows = () => {
+  const current = new Map(
+    manufacturingMaterialRows.value.map((row) => [row.componentId, row]),
+  );
+  manufacturingMaterialRows.value = directBomLines(bomForm.value.lines)
+    .filter((line) => line.componentId != null)
+    .map((line) => {
+      const saved = current.get(Number(line.componentId));
+      return {
+        componentId: Number(line.componentId),
+        componentCode: line.componentCode,
+        componentDescription: line.componentDescription,
+        quantity: Number(line.quantity),
+        uomDescription: line.uomDescription,
+        sequence: Number(line.sequence),
+        manufacturingNature: line.manufacturingNature,
+        availableOperationId: saved?.availableOperationId ?? null,
+        consumeOperationId: saved?.consumeOperationId ?? null,
+      };
+    });
+};
+const manufacturingMaterialOperationOptions = computed(() =>
+  manufacturingTimeRows.value
+    .filter((row) => row.enabled)
+    .map((row) => ({
+      value: row.operationId,
+      label: `${row.sequence} · ${row.phaseCode} — ${row.description || row.phaseDescription}`,
+    })),
+);
+const manufacturingMaterialAncestors = (operationId: number) => {
+  const bySequence = new Map(
+    manufacturingTimeRows.value.map((row) => [row.sequence, row]),
+  );
+  const operation = manufacturingTimeRows.value.find(
+    (row) => row.operationId === operationId,
+  );
+  const result = new Set<number>();
+  const visit = (sequence: number, visiting: Set<number>) => {
+    if (visiting.has(sequence)) return;
+    const predecessor = bySequence.get(sequence);
+    if (!predecessor) return;
+    const next = new Set(visiting).add(sequence);
+    if (predecessor.enabled) result.add(predecessor.operationId);
+    predecessor.predecessorSequences.forEach((item) => visit(item, next));
+  };
+  operation?.predecessorSequences.forEach((sequence) =>
+    visit(sequence, new Set<number>()),
+  );
+  return result;
+};
+const manufacturingMaterialRowValid = (
+  row: ManufacturingMaterialOperation,
+) => {
+  if (!row.availableOperationId || !row.consumeOperationId) return false;
+  const enabledOperationIds = new Set(
+    manufacturingTimeRows.value
+      .filter((operation) => operation.enabled)
+      .map((operation) => operation.operationId),
+  );
+  if (
+    !enabledOperationIds.has(row.availableOperationId) ||
+    !enabledOperationIds.has(row.consumeOperationId)
+  ) {
+    return false;
+  }
+  if (row.availableOperationId === row.consumeOperationId) return true;
+  return manufacturingMaterialAncestors(row.consumeOperationId).has(
+    row.availableOperationId,
+  );
+};
+const manufacturingMaterialRowStatus = (
+  row: ManufacturingMaterialOperation,
+) => {
+  if (!row.availableOperationId || !row.consumeOperationId) {
+    return { label: "Pendiente", severity: "warn" };
+  }
+  if (!manufacturingMaterialRowValid(row)) {
+    return { label: "Ruta no válida", severity: "danger" };
+  }
+  return { label: "Configurado", severity: "success" };
+};
+const manufacturingMaterialAssignedCount = computed(
+  () =>
+    manufacturingMaterialRows.value.filter(manufacturingMaterialRowValid)
+      .length,
+);
+const manufacturingMaterialConfigurationComplete = computed(
+  () =>
+    manufacturingMaterialAvailabilityPolicy.value === "COMPLETE" ||
+    (manufacturingMaterialRows.value.length > 0 &&
+      manufacturingMaterialAssignedCount.value ===
+        manufacturingMaterialRows.value.length),
+);
+const loadManufacturingMaterialOperations = async () => {
+  const request = ++manufacturingMaterialsRequest;
+  syncManufacturingMaterialRows();
+  const productId = product.value.pkid;
+  const revisionId = product.value.manufacturingProcessRevisionId;
+  const bomId = selectedBomId.value;
+  if (!productId || !revisionId || !bomId) return;
+  manufacturingMaterialsLoading.value = true;
+  try {
+    const { data } = await axios.get(
+      backendUrl(
+        `/WebGetProductManufacturingMaterialOperations/${productId}/${revisionId}`,
+      ),
+      { params: { bomId } },
+    );
+    if (request !== manufacturingMaterialsRequest) return;
+    manufacturingMaterialAvailabilityPolicy.value =
+      data.materialAvailabilityPolicy || "COMPLETE";
+    manufacturingMaterialRows.value = (data.materials || []).map(
+      (item: any) => ({
+        componentId: Number(item.componentId),
+        componentCode: item.componentCode || "",
+        componentDescription: item.componentDescription || "",
+        quantity: Number(item.quantity ?? 1),
+        uomDescription: item.uomDescription || "",
+        sequence: Number(item.sequence ?? 10),
+        manufacturingNature: item.manufacturingNature || "PHYSICAL",
+        availableOperationId:
+          item.availableOperationId == null
+            ? null
+            : Number(item.availableOperationId),
+        consumeOperationId:
+          item.consumeOperationId == null
+            ? null
+            : Number(item.consumeOperationId),
+      }),
+    );
+  } catch (error: any) {
+    if (request !== manufacturingMaterialsRequest) return;
+    toast.add({
+      severity: "error",
+      summary: "No se cargó la asignación de materiales",
+      detail: error.response?.data || "Revisa la lista y el proceso seleccionados.",
+      life: 4000,
+    });
+  } finally {
+    if (request === manufacturingMaterialsRequest)
+      manufacturingMaterialsLoading.value = false;
+  }
+};
 const bomTreeNodes = computed(() =>
   directBomLines(bomForm.value.lines).map((line) => toBomTreeNode(line)),
 );
@@ -3302,6 +3557,53 @@ const saveBom = async (showSuccess = true): Promise<boolean> => {
   }
 };
 
+const validateManufacturingMaterialOperations = () => {
+  if (
+    manufacturingMaterialAvailabilityPolicy.value !== "BY_OPERATION" ||
+    !manufacturingMaterialRows.value.length
+  ) {
+    return true;
+  }
+  const invalid = manufacturingMaterialRows.value.find(
+    (row) => !manufacturingMaterialRowValid(row),
+  );
+  if (!invalid) return true;
+  toast.add({
+    severity: "warn",
+    summary: "Materiales por operación incompletos",
+    detail: invalid.availableOperationId && invalid.consumeOperationId
+      ? `${invalid.componentCode}: la disponibilidad debe estar en la misma fase o antes del consumo.`
+      : `${invalid.componentCode}: selecciona la operación de disponibilidad y la de consumo.`,
+    life: 5000,
+  });
+  return false;
+};
+
+const saveManufacturingMaterialOperations = async (
+  productId: number,
+  revisionId: number,
+  bomId: number,
+  rows: ManufacturingMaterialOperation[],
+) => {
+  await axios.post(
+    backendUrl(
+      `/WebSaveProductManufacturingMaterialOperations/${productId}/${revisionId}/${bomId}`,
+    ),
+    {
+      materialAvailabilityPolicy:
+        manufacturingMaterialAvailabilityPolicy.value,
+      assignments:
+        manufacturingMaterialAvailabilityPolicy.value === "BY_OPERATION"
+          ? rows.map((row) => ({
+              componentId: row.componentId,
+              availableOperationId: row.availableOperationId,
+              consumeOperationId: row.consumeOperationId,
+            }))
+          : [],
+    },
+  );
+};
+
 const bomReportRows = (): ReportRow[] => {
   const rows: ReportRow[] = [];
   const quantityFormatter = (value: unknown) => {
@@ -3638,6 +3940,7 @@ const loadCatalogs = async () => {
 
 const save = async () => {
   if (!(await validate())) return;
+  if (!validateManufacturingMaterialOperations()) return;
 
   const missingTechnical = isManufacturingStrategy.value
     ? applicableTechnicalAttributes.value.find(
@@ -3666,6 +3969,9 @@ const save = async () => {
   }
 
   try {
+    const materialAssignments = manufacturingMaterialRows.value.map((row) => ({
+      ...row,
+    }));
     const applicableIds = new Set(
       applicableTechnicalAttributes.value.map((item) => item.pkid),
     );
@@ -3709,10 +4015,27 @@ const save = async () => {
     );
     if (hasBomToSave && !(await saveBom(false))) return;
 
+    const savedBomId = selectedBomId.value;
+    const hasMaterialOperationsToSave = Boolean(
+      savedProductId &&
+        selectedRevisionId &&
+        savedBomId,
+    );
+    if (hasMaterialOperationsToSave) {
+      await saveManufacturingMaterialOperations(
+        savedProductId,
+        selectedRevisionId!,
+        savedBomId!,
+        materialAssignments,
+      );
+    }
+
     toast.add({
       severity: "success",
-      summary: hasBomToSave
-        ? "Producto y lista de materiales guardados"
+      summary: hasMaterialOperationsToSave
+        ? "Producto, materiales y operaciones guardados"
+        : hasBomToSave
+          ? "Producto y lista de materiales guardados"
         : hasManufacturingTimesToSave
           ? "Producto y tiempos de fabricación guardados"
           : "Guardado correctamente",
@@ -3750,6 +4073,26 @@ const generateCode = async () => {
 watch(
   () => product.value.manufacturingProcessRevisionId,
   (revisionId) => loadManufacturingTimes(revisionId),
+);
+
+watch(
+  () => [
+    product.value.pkid,
+    product.value.manufacturingProcessRevisionId,
+    selectedBomId.value,
+  ],
+  () => loadManufacturingMaterialOperations(),
+);
+
+watch(
+  () =>
+    directBomLines(bomForm.value.lines)
+      .map(
+        (line) =>
+          `${line.componentId ?? ""}:${line.sequence}:${line.quantity}:${line.uomId ?? ""}`,
+      )
+      .join("|"),
+  () => syncManufacturingMaterialRows(),
 );
 
 watch(
@@ -5106,6 +5449,49 @@ const handleImageSelected = (event: Event) => {
 }
 .manufacturing-times-card .p-inline-message {
   margin-top: 0.75rem;
+}
+.manufacturing-material-card {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 1rem;
+  padding: 0.9rem;
+  border: 1px solid #dfe8c8;
+  border-radius: 10px;
+  background: #fff;
+}
+.manufacturing-material-card__header,
+.manufacturing-material-card__actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.manufacturing-material-card__header b,
+.manufacturing-material-card__header small,
+.manufacturing-material-component b,
+.manufacturing-material-component span,
+.manufacturing-material-component small {
+  display: block;
+}
+.manufacturing-material-card__header small,
+.manufacturing-material-component span,
+.manufacturing-material-component small {
+  margin-top: 0.15rem;
+  color: var(--text-color-secondary);
+}
+.manufacturing-material-policy {
+  min-width: 230px;
+}
+.manufacturing-material-component {
+  min-width: 0;
+}
+.manufacturing-material-component span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.manufacturing-material-component small {
+  font-size: 0.75rem;
 }
 .manufacturing-nature-row > small {
   color: var(--text-color-secondary);
