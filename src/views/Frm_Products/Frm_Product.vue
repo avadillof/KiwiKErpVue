@@ -999,25 +999,37 @@
                   </InlineMessage>
                 </div>
                 <div class="manufacturing-material-card">
+                  <div class="manufacturing-material-policy-card">
+                    <div class="manufacturing-material-policy-card__copy">
+                      <b>Política de disponibilidad de materiales</b>
+                      <small>{{ manufacturingMaterialPolicyDescription }}</small>
+                    </div>
+                    <FloatLabel variant="on">
+                      <Select
+                        id="manufacturingMaterialAvailabilityPolicy"
+                        v-model="manufacturingMaterialAvailabilityPolicy"
+                        :options="manufacturingMaterialPolicies"
+                        optionLabel="label"
+                        optionValue="value"
+                        class="manufacturing-material-policy"
+                      />
+                      <label for="manufacturingMaterialAvailabilityPolicy">
+                        Cuándo exigir disponibilidad
+                      </label>
+                    </FloatLabel>
+                  </div>
                   <div class="manufacturing-material-card__header">
                     <div>
-                      <b>Materiales por operación</b>
+                      <b>Entrega y consumo por componente</b>
                       <small>
-                        Define cuándo debe estar disponible cada componente y
-                        en qué fase se consume.
+                        Define cuándo se prepara cada componente para producción
+                        y en qué fase se consume realmente.
                       </small>
                     </div>
                     <div class="manufacturing-material-card__actions">
                       <Tag
                         :value="manufacturingMaterialAssignmentLabel"
                         :severity="manufacturingMaterialAssignmentSeverity"
-                      />
-                      <Select
-                        v-model="manufacturingMaterialAvailabilityPolicy"
-                        :options="manufacturingMaterialPolicies"
-                        optionLabel="label"
-                        optionValue="value"
-                        class="manufacturing-material-policy"
                       />
                     </div>
                   </div>
@@ -1028,19 +1040,6 @@
                   >
                     Añade y guarda una lista de materiales para configurar su
                     entrega a las fases.
-                  </InlineMessage>
-                  <InlineMessage
-                    v-if="
-                      (selectedBomId || bomForm.lines.length) &&
-                      manufacturingMaterialAvailabilityPolicy === 'COMPLETE'
-                    "
-                    severity="info"
-                    class="w-full"
-                  >
-                    Todos los componentes directos deberán estar disponibles
-                    antes de iniciar la futura orden de fabricación. Las
-                    operaciones inferiores indican cuándo se entregan y
-                    consumen, sin cambiar esta política.
                   </InlineMessage>
                   <DataTable
                     v-if="selectedBomId || bomForm.lines.length"
@@ -1064,7 +1063,10 @@
                         </div>
                       </template>
                     </Column>
-                    <Column header="Disponible antes de" style="min-width: 310px">
+                    <Column
+                      header="Preparar / entregar antes de"
+                      style="min-width: 310px"
+                    >
                       <template #body="{ data }">
                         <Select
                           v-model="data.availableOperationId"
@@ -1079,23 +1081,24 @@
                     </Column>
                     <Column header="Se consume en" style="min-width: 310px">
                       <template #body="{ data }">
-                        <Select
-                          v-model="data.consumeOperationId"
-                          :options="manufacturingMaterialOperationOptions"
-                          optionLabel="label"
-                          optionValue="value"
-                          placeholder="Seleccionar operación"
-                          filter
-                          class="w-full"
-                        />
-                      </template>
-                    </Column>
-                    <Column header="Validación" style="min-width: 190px">
-                      <template #body="{ data }">
-                        <Tag
-                          :value="manufacturingMaterialRowStatus(data).label"
-                          :severity="manufacturingMaterialRowStatus(data).severity"
-                        />
+                        <div class="manufacturing-material-consumption">
+                          <Select
+                            v-model="data.consumeOperationId"
+                            :options="manufacturingMaterialOperationOptions"
+                            optionLabel="label"
+                            optionValue="value"
+                            placeholder="Seleccionar operación"
+                            filter
+                            class="w-full"
+                          />
+                          <small
+                            v-if="manufacturingMaterialRowError(data)"
+                            class="manufacturing-material-error"
+                          >
+                            <i class="pi pi-exclamation-triangle"></i>
+                            {{ manufacturingMaterialRowError(data) }}
+                          </small>
+                        </div>
                       </template>
                     </Column>
                   </DataTable>
@@ -2415,6 +2418,11 @@ const manufacturingMaterialPolicies = [
   { label: "Disponibilidad completa", value: "COMPLETE" },
   { label: "Por operación", value: "BY_OPERATION" },
 ];
+const manufacturingMaterialPolicyDescription = computed(() =>
+  manufacturingMaterialAvailabilityPolicy.value === "COMPLETE"
+    ? "Todos los componentes se comprueban y reservan antes de iniciar la orden. Las fases inferiores sólo organizan su entrega y consumo."
+    : "Cada componente se comprueba y reserva cuando la orden alcanza la fase indicada para prepararlo o entregarlo.",
+);
 const manufacturingMaterialRows = ref<ManufacturingMaterialOperation[]>([]);
 const manufacturingMaterialsLoading = ref(false);
 let manufacturingMaterialsRequest = 0;
@@ -3031,16 +3039,22 @@ const manufacturingMaterialRowValid = (
     row.availableOperationId,
   );
 };
-const manufacturingMaterialRowStatus = (
+const manufacturingMaterialRowError = (
   row: ManufacturingMaterialOperation,
 ) => {
+  if (
+    manufacturingMaterialAvailabilityPolicy.value === "COMPLETE" &&
+    !manufacturingMaterialMappingStarted.value
+  ) {
+    return "";
+  }
   if (!row.availableOperationId || !row.consumeOperationId) {
-    return { label: "Pendiente", severity: "warn" };
+    return "Selecciona las dos fases.";
   }
   if (!manufacturingMaterialRowValid(row)) {
-    return { label: "Ruta no válida", severity: "danger" };
+    return "La entrega debe producirse en la misma fase o antes del consumo.";
   }
-  return { label: "Configurado", severity: "success" };
+  return "";
 };
 const manufacturingMaterialAssignedCount = computed(
   () =>
@@ -5492,6 +5506,27 @@ const handleImageSelected = (event: Event) => {
   border-radius: 10px;
   background: #fff;
 }
+.manufacturing-material-policy-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid #dfe8c8;
+  border-left: 4px solid var(--primary-color);
+  border-radius: 10px;
+  background: #fbfcf7;
+}
+.manufacturing-material-policy-card__copy b,
+.manufacturing-material-policy-card__copy small {
+  display: block;
+}
+.manufacturing-material-policy-card__copy small {
+  max-width: 920px;
+  margin-top: 0.2rem;
+  color: var(--text-color-secondary);
+  line-height: 1.4;
+}
 .manufacturing-material-card__header,
 .manufacturing-material-card__actions {
   display: flex;
@@ -5514,6 +5549,18 @@ const handleImageSelected = (event: Event) => {
 }
 .manufacturing-material-policy {
   min-width: 230px;
+}
+.manufacturing-material-consumption {
+  display: grid;
+  gap: 0.3rem;
+}
+.manufacturing-material-error {
+  color: var(--red-600, #b42318);
+  font-size: 0.75rem;
+  line-height: 1.25;
+}
+.manufacturing-material-error i {
+  margin-right: 0.25rem;
 }
 .manufacturing-material-component {
   min-width: 0;
@@ -5741,6 +5788,14 @@ const handleImageSelected = (event: Event) => {
   }
   .manufacturing-process-row {
     grid-template-columns: 1fr;
+  }
+  .manufacturing-material-policy-card,
+  .manufacturing-material-card__header {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .manufacturing-material-policy {
+    width: 100%;
   }
   .bom-toolbar,
   .bom-lines-header,
