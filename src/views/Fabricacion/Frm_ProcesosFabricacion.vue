@@ -26,15 +26,21 @@
     </header>
 
     <section class="table-panel">
-      <Toolbar class="panel-navigation">
+      <Toolbar class="maintenance-toolbar">
         <template #start>
-          <div class="panel-heading">
-            <h2>Directorio de procesos</h2>
-            <p>Consulta las revisiones, operaciones y dependencias configuradas.</p>
+          <div class="workspace-heading">
+            <span>Directorio de procesos</span>
+            <small>Consulta las revisiones, operaciones y dependencias configuradas.</small>
           </div>
         </template>
         <template #end>
-          <Button label="Nuevo proceso" icon="pi pi-plus" @click="openNew" />
+          <Button
+            class="new-document"
+            label="Nuevo proceso"
+            icon="pi pi-plus"
+            size="small"
+            @click="openNew"
+          />
         </template>
       </Toolbar>
       <GenericDataTable
@@ -1948,21 +1954,31 @@ onBeforeUnmount(() => {
   border-radius: 13px;
   background: #fff;
 }
-.panel-navigation {
-  padding: 12px 18px;
+.maintenance-toolbar {
+  padding: 13px 17px;
   border: 0;
-  border-bottom: 2px solid #9cc10a;
+  border-bottom: 1px solid #e8ecf0;
   border-radius: 0;
-  background: #fbfdf7;
+  background: #fff;
 }
-.panel-heading h2 {
-  margin: 0;
+.workspace-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.workspace-heading span {
+  color: #344054;
   font-size: 1rem;
+  font-weight: 800;
 }
-.panel-heading p {
-  margin: 3px 0 0;
-  color: #7d8797;
-  font-size: 0.78rem;
+.workspace-heading small {
+  color: #8a93a2;
+  font-size: 0.82rem;
+}
+.maintenance-toolbar :deep(.new-document) {
+  border-color: #9cc10a;
+  background: #9cc10a;
+  color: #253000;
 }
 .table-panel :deep(.table-container) {
   min-height: calc(100vh - 305px);

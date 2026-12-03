@@ -37,18 +37,24 @@
     </section>
 
     <section class="phase-panel">
-      <Toolbar class="panel-navigation">
+      <Toolbar class="maintenance-toolbar">
         <template #start>
-          <div class="panel-heading">
-            <h2>Fases de fabricación</h2>
-            <p>
+          <div class="workspace-heading">
+            <span>Fases de fabricación</span>
+            <small>
               Los tiempos se asignarán por producto y proceso, no en este catálogo
               general.
-            </p>
+            </small>
           </div>
         </template>
         <template #end>
-          <Button label="Nueva fase" icon="pi pi-plus" @click="openNewPhase" />
+          <Button
+            class="new-document"
+            label="Nueva fase"
+            icon="pi pi-plus"
+            size="small"
+            @click="openNewPhase"
+          />
         </template>
       </Toolbar>
 
@@ -1001,24 +1007,31 @@ onMounted(async () => {
   background: #fff;
   box-shadow: 0 5px 18px rgba(31, 41, 55, 0.055);
 }
-.panel-navigation {
-  padding: 12px 18px;
+.maintenance-toolbar {
+  padding: 13px 17px;
   border: 0;
-  border-bottom: 2px solid #9cc10a;
+  border-bottom: 1px solid #e8ecf0;
   border-radius: 0;
-  background: #fbfdf7;
+  background: #fff;
 }
-.panel-heading {
-  padding: 0;
+.workspace-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
 }
-.panel-heading h2 {
-  margin: 0;
+.workspace-heading span {
+  color: #344054;
   font-size: 1rem;
+  font-weight: 800;
 }
-.panel-heading p {
-  margin: 3px 0 0;
-  color: #7d8797;
-  font-size: 0.78rem;
+.workspace-heading small {
+  color: #8a93a2;
+  font-size: 0.82rem;
+}
+.maintenance-toolbar :deep(.new-document) {
+  border-color: #9cc10a;
+  background: #9cc10a;
+  color: #253000;
 }
 .phase-table-shell {
   height: 620px;
