@@ -173,6 +173,12 @@ const routes = [
         component: () => import('./views/Compras/Frm_AjustesCompras.vue')
       },
       {
+        path: '/almacen',
+        name: 'Almacen',
+        meta: { perm: PERM.WAREHOUSE_ACCESS },
+        component: () => import('./views/Almacen/Frm_Almacen.vue')
+      },
+      {
         path: '/fabricacion',
         name: 'Fabricacion',
         meta: { perm: PERM.MANUFACTURING_ACCESS },

@@ -62,6 +62,19 @@ export const APP_MODULES: AppModule[] = [
     requiredPermission: 'PURCHASES'
   },
   {
+    id: 'almacen',
+    nombre: 'Almacén',
+    descripcion: 'Controla existencias, ubicaciones, movimientos, reservas, lotes y números de serie.',
+    funcionalidades: ['Almacenes y ubicaciones', 'Existencias disponibles', 'Movimientos', 'Reservas', 'Lotes y series'],
+    icono: 'pi pi-warehouse',
+    ruta: 'Almacen',
+    colorIcono: '#16846e',
+    bgIcono: '#e8f8f4',
+    disponible: true,
+    dashboardLevel: true,
+    requiredPermission: 'WAREHOUSE'
+  },
+  {
     id: 'fabricacion',
     nombre: 'Fabricación',
     descripcion: 'Define productos fabricables, sus características técnicas y la estructura jerárquica de sus listas de materiales.',

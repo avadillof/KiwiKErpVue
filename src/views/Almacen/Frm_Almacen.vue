@@ -1,0 +1,1470 @@
+<template>
+  <main class="warehouse-page">
+    <Toast />
+    <header class="page-toolbar">
+      <div class="toolbar-title">
+        <span class="toolbar-icon"><i class="pi pi-warehouse"></i></span>
+        <div>
+          <span class="breadcrumb">KiwiKERP / Almacén</span>
+          <h1>Gestión de almacén</h1>
+          <p>
+            Existencias, ubicaciones, reservas y trazabilidad desde un único
+            libro de movimientos.
+          </p>
+        </div>
+      </div>
+      <Button
+        label="Inicio"
+        icon="pi pi-home"
+        text
+        severity="secondary"
+        @click="router.push({ name: 'Dashboard' })"
+      />
+    </header>
+
+    <section class="kpi-row">
+      <article v-for="item in kpis" :key="item.label" class="kpi-card">
+        <span class="kpi-icon" :class="item.css"
+          ><i :class="item.icon"></i></span
+        ><span
+          ><strong>{{ fmt(item.value) }}</strong
+          ><b>{{ item.label }}</b
+          ><small>{{ item.detail }}</small></span
+        >
+      </article>
+    </section>
+
+    <Tabs v-model:value="activeTab" class="warehouse-tabs">
+      <TabList>
+        <Tab value="stock"><i class="pi pi-box"></i> Existencias</Tab>
+        <Tab value="movements"
+          ><i class="pi pi-arrow-right-arrow-left"></i> Movimientos</Tab
+        >
+        <Tab value="reservations"><i class="pi pi-lock"></i> Reservas</Tab>
+        <Tab value="master"
+          ><i class="pi pi-map-marker"></i> Almacenes y ubicaciones</Tab
+        >
+      </TabList>
+      <TabPanels>
+        <TabPanel value="stock">
+          <section class="panel-intro">
+            <div>
+              <h2>Existencias por ubicación</h2>
+              <p>
+                La cantidad disponible descuenta las reservas activas de la
+                existencia física.
+              </p>
+            </div>
+            <Select
+              v-model="warehouseFilter"
+              :options="warehouseFilterOptions"
+              optionLabel="label"
+              optionValue="value"
+              @change="stockTable?.refresh(false)"
+            />
+          </section>
+          <GenericDataTable
+            ref="stockTable"
+            endpoint="WebGetWarehouseStock"
+            dataKey="stockKey"
+            :requestConfig="auth.portalRequestConfig"
+            :params="{ warehouseId: warehouseFilter || undefined }"
+            :showPaginator="true"
+            :filterable="true"
+            :showActions="false"
+            :pageSize="25"
+            :pageSizeOptions="[25, 50, 100]"
+            @load-error="loadError('existencias', $event)"
+          >
+            <Column
+              field="productCode"
+              header="Producto"
+              sortable
+              style="width: 150px"
+              ><template #body="{ data }"
+                ><strong>{{ data.productCode }}</strong></template
+              ></Column
+            >
+            <Column
+              field="productDescription"
+              header="Descripción"
+              sortable
+              style="min-width: 260px"
+            />
+            <Column
+              field="warehouseName"
+              header="Almacén"
+              style="min-width: 150px"
+            />
+            <Column field="locationCode" header="Ubicación" style="width: 135px"
+              ><template #body="{ data }"
+                ><span class="code-pill">{{
+                  data.locationCode
+                }}</span></template
+              ></Column
+            >
+            <Column field="lotCode" header="Lote" style="width: 130px"
+              ><template #body="{ data }">{{
+                data.lotCode || "—"
+              }}</template></Column
+            >
+            <Column field="serialCode" header="Serie" style="width: 145px"
+              ><template #body="{ data }">{{
+                data.serialCode || "—"
+              }}</template></Column
+            >
+            <Column
+              field="physical"
+              header="Físico"
+              bodyClass="number-cell"
+              style="width: 110px"
+              ><template #body="{ data }">{{
+                qty(data.physical)
+              }}</template></Column
+            >
+            <Column
+              field="reserved"
+              header="Reservado"
+              bodyClass="number-cell"
+              style="width: 110px"
+              ><template #body="{ data }">{{
+                qty(data.reserved)
+              }}</template></Column
+            >
+            <Column
+              field="available"
+              header="Disponible"
+              bodyClass="number-cell"
+              style="width: 115px"
+              ><template #body="{ data }"
+                ><span
+                  :class="[
+                    'stock-pill',
+                    Number(data.available) <= 0 ? 'empty' : 'ok',
+                  ]"
+                  >{{ qty(data.available) }}</span
+                ></template
+              ></Column
+            >
+          </GenericDataTable>
+        </TabPanel>
+
+        <TabPanel value="movements">
+          <section class="panel-intro">
+            <div>
+              <h2>Libro de movimientos</h2>
+              <p>
+                Cada entrada, salida o traslado conserva producto, ubicación,
+                lote, serie y documento de origen.
+              </p>
+            </div>
+            <Button
+              label="Nuevo movimiento"
+              icon="pi pi-plus"
+              @click="openMovement"
+            />
+          </section>
+          <GenericDataTable
+            ref="movementTable"
+            endpoint="WebGetWarehouseMovements"
+            dataKey="pkid"
+            :requestConfig="auth.portalRequestConfig"
+            :showPaginator="true"
+            :filterable="true"
+            :showActions="false"
+            :pageSize="25"
+            :pageSizeOptions="[25, 50, 100]"
+            @load-error="loadError('movimientos', $event)"
+          >
+            <Column
+              field="createdAt"
+              header="Fecha"
+              sortable
+              style="width: 165px"
+              ><template #body="{ data }">{{
+                dateTime(data.createdAt)
+              }}</template></Column
+            >
+            <Column field="type" header="Movimiento" style="width: 175px"
+              ><template #body="{ data }"
+                ><span class="movement-tag">{{
+                  movementLabel(data.type)
+                }}</span></template
+              ></Column
+            >
+            <Column field="productCode" header="Producto" style="width: 135px"
+              ><template #body="{ data }"
+                ><strong>{{ data.productCode }}</strong></template
+              ></Column
+            >
+            <Column
+              field="productDescription"
+              header="Descripción"
+              style="min-width: 220px"
+            />
+            <Column
+              field="sourceLocation"
+              header="Origen"
+              style="min-width: 145px"
+              ><template #body="{ data }">{{
+                data.sourceLocation || "—"
+              }}</template></Column
+            >
+            <Column
+              field="destinationLocation"
+              header="Destino"
+              style="min-width: 145px"
+              ><template #body="{ data }">{{
+                data.destinationLocation || "—"
+              }}</template></Column
+            >
+            <Column field="lotCode" header="Lote / serie" style="width: 165px"
+              ><template #body="{ data }"
+                ><span>{{ data.lotCode || "—" }}</span
+                ><small v-if="data.serialCode" class="cell-sub">{{
+                  data.serialCode
+                }}</small></template
+              ></Column
+            >
+            <Column
+              field="quantity"
+              header="Cantidad"
+              bodyClass="number-cell"
+              style="width: 110px"
+              ><template #body="{ data }">{{
+                qty(data.quantity)
+              }}</template></Column
+            >
+            <Column
+              field="referenceCode"
+              header="Documento"
+              style="width: 150px"
+              ><template #body="{ data }">{{
+                data.referenceCode || "—"
+              }}</template></Column
+            >
+          </GenericDataTable>
+        </TabPanel>
+
+        <TabPanel value="reservations">
+          <section class="panel-intro">
+            <div>
+              <h2>Reservas de existencias</h2>
+              <p>
+                Una reserva compromete material, pero no lo mueve de su
+                ubicación.
+              </p>
+            </div>
+            <Button
+              label="Nueva reserva"
+              icon="pi pi-plus"
+              @click="openReservation"
+            />
+          </section>
+          <GenericDataTable
+            ref="reservationTable"
+            endpoint="WebGetWarehouseReservations"
+            dataKey="pkid"
+            :requestConfig="auth.portalRequestConfig"
+            :showPaginator="true"
+            :filterable="true"
+            :showActions="false"
+            :pageSize="25"
+            @load-error="loadError('reservas', $event)"
+          >
+            <Column field="createdAt" header="Fecha" style="width: 160px"
+              ><template #body="{ data }">{{
+                dateTime(data.createdAt)
+              }}</template></Column
+            >
+            <Column field="productCode" header="Producto" style="width: 135px"
+              ><template #body="{ data }"
+                ><strong>{{ data.productCode }}</strong></template
+              ></Column
+            >
+            <Column
+              field="productDescription"
+              header="Descripción"
+              style="min-width: 220px"
+            />
+            <Column
+              field="warehouseName"
+              header="Almacén"
+              style="min-width: 140px"
+            />
+            <Column
+              field="locationName"
+              header="Ubicación"
+              style="min-width: 140px"
+            />
+            <Column
+              field="quantity"
+              header="Cantidad"
+              bodyClass="number-cell"
+              style="width: 105px"
+              ><template #body="{ data }">{{
+                qty(data.quantity)
+              }}</template></Column
+            >
+            <Column field="sourceType" header="Origen" style="width: 135px" />
+            <Column field="sourceCode" header="Documento" style="width: 150px"
+              ><template #body="{ data }">{{
+                data.sourceCode || "—"
+              }}</template></Column
+            >
+            <Column field="status" header="Estado" style="width: 110px"
+              ><template #body="{ data }"
+                ><span
+                  :class="[
+                    'status-tag',
+                    data.status === 'ACTIVE' ? 'active' : 'released',
+                  ]"
+                  >{{ data.status === "ACTIVE" ? "Activa" : "Liberada" }}</span
+                ></template
+              ></Column
+            >
+            <Column header="Acciones" style="width: 85px"
+              ><template #body="{ data }"
+                ><Button
+                  v-if="data.status === 'ACTIVE'"
+                  icon="pi pi-unlock"
+                  text
+                  rounded
+                  title="Liberar reserva"
+                  @click="releaseReservation(data)" /></template
+            ></Column>
+          </GenericDataTable>
+        </TabPanel>
+
+        <TabPanel value="master">
+          <section class="panel-intro">
+            <div>
+              <h2>Almacenes</h2>
+              <p>
+                Centros físicos desde los que se recibe, almacena, fabrica y
+                expide.
+              </p>
+            </div>
+            <Button
+              label="Nuevo almacén"
+              icon="pi pi-plus"
+              @click="openWarehouse()"
+            />
+          </section>
+          <GenericDataTable
+            ref="warehouseTable"
+            endpoint="WebGetWarehouses"
+            dataKey="pkid"
+            :requestConfig="auth.portalRequestConfig"
+            :showPaginator="true"
+            :filterable="true"
+            :showActions="false"
+            :pageSize="10"
+            @load-error="loadError('almacenes', $event)"
+          >
+            <Column field="code" header="Código" sortable style="width: 140px"
+              ><template #body="{ data }"
+                ><span class="code-pill">{{ data.code }}</span></template
+              ></Column
+            >
+            <Column
+              field="name"
+              header="Almacén"
+              sortable
+              style="min-width: 260px"
+              ><template #body="{ data }"
+                ><strong>{{ data.name }}</strong
+                ><small v-if="data.description" class="cell-sub">{{
+                  data.description
+                }}</small></template
+              ></Column
+            >
+            <Column
+              field="locationCount"
+              header="Ubicaciones"
+              bodyClass="number-cell"
+              style="width: 115px"
+            />
+            <Column
+              field="defaultWarehouse"
+              header="Principal"
+              style="width: 100px"
+              ><template #body="{ data }"
+                ><i
+                  v-if="data.defaultWarehouse"
+                  class="pi pi-check-circle default-icon"
+                ></i
+                ><span v-else>—</span></template
+              ></Column
+            >
+            <Column field="active" header="Estado" style="width: 105px"
+              ><template #body="{ data }"
+                ><span
+                  :class="['status-tag', data.active ? 'active' : 'released']"
+                  >{{ data.active ? "Activo" : "Inactivo" }}</span
+                ></template
+              ></Column
+            >
+            <Column header="Acciones" style="width: 120px"
+              ><template #body="{ data }"
+                ><Button
+                  icon="pi pi-pencil"
+                  text
+                  rounded
+                  title="Editar"
+                  @click="openWarehouse(data)" /><Button
+                  :icon="data.active ? 'pi pi-eye-slash' : 'pi pi-eye'"
+                  text
+                  rounded
+                  :disabled="data.defaultWarehouse"
+                  :title="data.active ? 'Desactivar' : 'Activar'"
+                  @click="toggleWarehouse(data)" /></template
+            ></Column>
+          </GenericDataTable>
+          <section class="panel-intro locations-title">
+            <div>
+              <h2>Ubicaciones</h2>
+              <p>
+                Zonas jerárquicas de recepción, almacenamiento, producción,
+                calidad y expedición.
+              </p>
+            </div>
+            <Button
+              label="Nueva ubicación"
+              icon="pi pi-plus"
+              @click="openLocation()"
+            />
+          </section>
+          <GenericDataTable
+            ref="locationTable"
+            endpoint="WebGetWarehouseLocations"
+            dataKey="pkid"
+            :requestConfig="auth.portalRequestConfig"
+            :showPaginator="true"
+            :filterable="true"
+            :showActions="false"
+            :pageSize="15"
+            @load-error="loadError('ubicaciones', $event)"
+          >
+            <Column
+              field="warehouseName"
+              header="Almacén"
+              sortable
+              style="min-width: 170px"
+            />
+            <Column field="code" header="Código" sortable style="width: 135px"
+              ><template #body="{ data }"
+                ><span class="code-pill">{{ data.code }}</span></template
+              ></Column
+            >
+            <Column
+              field="name"
+              header="Ubicación"
+              sortable
+              style="min-width: 230px"
+              ><template #body="{ data }"
+                ><strong>{{ data.name }}</strong></template
+              ></Column
+            >
+            <Column
+              field="parentName"
+              header="Ubicación superior"
+              style="min-width: 170px"
+              ><template #body="{ data }">{{
+                data.parentName || "—"
+              }}</template></Column
+            >
+            <Column field="type" header="Tipo" style="width: 145px"
+              ><template #body="{ data }">{{
+                locationTypeLabel(data.type)
+              }}</template></Column
+            >
+            <Column field="active" header="Estado" style="width: 105px"
+              ><template #body="{ data }"
+                ><span
+                  :class="['status-tag', data.active ? 'active' : 'released']"
+                  >{{ data.active ? "Activa" : "Inactiva" }}</span
+                ></template
+              ></Column
+            >
+            <Column header="Acciones" style="width: 120px"
+              ><template #body="{ data }"
+                ><Button
+                  icon="pi pi-pencil"
+                  text
+                  rounded
+                  title="Editar"
+                  @click="openLocation(data)" /><Button
+                  :icon="data.active ? 'pi pi-eye-slash' : 'pi pi-eye'"
+                  text
+                  rounded
+                  :title="data.active ? 'Desactivar' : 'Activar'"
+                  @click="toggleLocation(data)" /></template
+            ></Column>
+          </GenericDataTable>
+        </TabPanel>
+      </TabPanels>
+    </Tabs>
+
+    <Dialog
+      v-model:visible="warehouseDialog"
+      modal
+      :header="warehouseForm.pkid ? 'Editar almacén' : 'Nuevo almacén'"
+      :style="{ width: 'min(720px,96vw)' }"
+      class="kiwik-dialog"
+    >
+      <div class="form-grid two">
+        <FloatLabel variant="on"
+          ><InputText
+            id="warehouseCode"
+            v-model="warehouseForm.code"
+            :disabled="!!warehouseForm.pkid"
+            class="w-full"
+          /><label for="warehouseCode">Código *</label></FloatLabel
+        ><FloatLabel variant="on"
+          ><InputText
+            id="warehouseName"
+            v-model="warehouseForm.name"
+            class="w-full"
+          /><label for="warehouseName">Nombre *</label></FloatLabel
+        ><FloatLabel variant="on" class="span-two"
+          ><Textarea
+            id="warehouseDescription"
+            v-model="warehouseForm.description"
+            rows="4"
+            autoResize
+            class="w-full"
+          /><label for="warehouseDescription">Descripción</label></FloatLabel
+        ><label class="check-card span-two"
+          ><Checkbox v-model="warehouseForm.defaultWarehouse" binary /><span
+            ><strong>Almacén principal</strong
+            ><small
+              >Será el propuesto por defecto en entradas, salidas y
+              fabricación.</small
+            ></span
+          ></label
+        >
+      </div>
+      <template #footer
+        ><DialogFooter
+          :saving="saving"
+          save-label="Guardar almacén"
+          @cancel="warehouseDialog = false"
+          @save="saveWarehouse"
+      /></template>
+    </Dialog>
+
+    <Dialog
+      v-model:visible="locationDialog"
+      modal
+      :header="locationForm.pkid ? 'Editar ubicación' : 'Nueva ubicación'"
+      :style="{ width: 'min(780px,96vw)' }"
+      class="kiwik-dialog"
+    >
+      <div class="form-grid two">
+        <FloatLabel variant="on"
+          ><Select
+            id="locationWarehouse"
+            v-model="locationForm.warehouseId"
+            :options="options.warehouses"
+            optionLabel="label"
+            optionValue="id"
+            class="w-full"
+            @change="locationForm.parentId = null"
+          /><label for="locationWarehouse">Almacén *</label></FloatLabel
+        ><FloatLabel variant="on"
+          ><Select
+            id="locationParent"
+            v-model="locationForm.parentId"
+            :options="locationParentOptions"
+            optionLabel="label"
+            optionValue="id"
+            showClear
+            class="w-full"
+          /><label for="locationParent">Ubicación superior</label></FloatLabel
+        ><FloatLabel variant="on"
+          ><InputText
+            id="locationCode"
+            v-model="locationForm.code"
+            :disabled="!!locationForm.pkid"
+            class="w-full"
+          /><label for="locationCode">Código *</label></FloatLabel
+        ><FloatLabel variant="on"
+          ><InputText
+            id="locationName"
+            v-model="locationForm.name"
+            class="w-full"
+          /><label for="locationName">Nombre *</label></FloatLabel
+        ><FloatLabel variant="on" class="span-two"
+          ><Select
+            id="locationType"
+            v-model="locationForm.type"
+            :options="locationTypes"
+            optionLabel="label"
+            optionValue="value"
+            class="w-full"
+          /><label for="locationType">Tipo *</label></FloatLabel
+        >
+      </div>
+      <template #footer
+        ><DialogFooter
+          :saving="saving"
+          save-label="Guardar ubicación"
+          @cancel="locationDialog = false"
+          @save="saveLocation"
+      /></template>
+    </Dialog>
+
+    <Dialog
+      v-model:visible="movementDialog"
+      modal
+      header="Nuevo movimiento de almacén"
+      :style="{ width: 'min(940px,97vw)' }"
+      class="kiwik-dialog"
+    >
+      <div class="dialog-note">
+        <i class="pi pi-info-circle"></i
+        ><span
+          >Las cantidades siempre son positivas. El tipo de movimiento determina
+          si entran, salen o se trasladan.</span
+        >
+      </div>
+      <div class="form-grid three">
+        <FloatLabel variant="on"
+          ><Select
+            id="movementType"
+            v-model="movementForm.type"
+            :options="movementTypes"
+            optionLabel="label"
+            optionValue="value"
+            class="w-full"
+          /><label for="movementType">Tipo *</label></FloatLabel
+        ><FloatLabel variant="on" class="span-two"
+          ><AutoComplete
+            id="movementProduct"
+            v-model="movementForm.product"
+            :suggestions="productSuggestions"
+            optionLabel="label"
+            dropdown
+            forceSelection
+            class="w-full"
+            @complete="searchProducts"
+          /><label for="movementProduct">Producto *</label></FloatLabel
+        ><FloatLabel variant="on"
+          ><Select
+            id="movementSource"
+            v-model="movementForm.sourceLocationId"
+            :options="options.locations"
+            optionLabel="label"
+            optionValue="id"
+            showClear
+            class="w-full"
+          /><label for="movementSource">Ubicación de origen</label></FloatLabel
+        ><FloatLabel variant="on"
+          ><Select
+            id="movementDestination"
+            v-model="movementForm.destinationLocationId"
+            :options="options.locations"
+            optionLabel="label"
+            optionValue="id"
+            showClear
+            class="w-full"
+          /><label for="movementDestination"
+            >Ubicación de destino</label
+          ></FloatLabel
+        ><FloatLabel variant="on"
+          ><InputNumber
+            id="movementQuantity"
+            v-model="movementForm.quantity"
+            :min="0.000001"
+            :maxFractionDigits="6"
+            class="w-full"
+          /><label for="movementQuantity">Cantidad *</label></FloatLabel
+        ><FloatLabel variant="on"
+          ><InputText
+            id="movementLot"
+            v-model="movementForm.lotCode"
+            class="w-full"
+          /><label for="movementLot">Lote</label></FloatLabel
+        ><FloatLabel variant="on"
+          ><InputText
+            id="movementSerial"
+            v-model="movementForm.serialCode"
+            class="w-full"
+          /><label for="movementSerial">Número de serie</label></FloatLabel
+        ><FloatLabel variant="on"
+          ><InputText
+            id="movementReference"
+            v-model="movementForm.referenceCode"
+            class="w-full"
+          /><label for="movementReference"
+            >Documento / referencia</label
+          ></FloatLabel
+        ><FloatLabel variant="on" class="span-three"
+          ><Textarea
+            id="movementNotes"
+            v-model="movementForm.notes"
+            rows="3"
+            autoResize
+            class="w-full"
+          /><label for="movementNotes">Notas</label></FloatLabel
+        >
+      </div>
+      <template #footer
+        ><DialogFooter
+          :saving="saving"
+          save-label="Registrar movimiento"
+          @cancel="movementDialog = false"
+          @save="saveMovement"
+      /></template>
+    </Dialog>
+
+    <Dialog
+      v-model:visible="reservationDialog"
+      modal
+      header="Nueva reserva"
+      :style="{ width: 'min(860px,97vw)' }"
+      class="kiwik-dialog"
+    >
+      <div class="form-grid three">
+        <FloatLabel variant="on" class="span-two"
+          ><AutoComplete
+            id="reservationProduct"
+            v-model="reservationForm.product"
+            :suggestions="productSuggestions"
+            optionLabel="label"
+            dropdown
+            forceSelection
+            class="w-full"
+            @complete="searchProducts"
+          /><label for="reservationProduct">Producto *</label></FloatLabel
+        ><FloatLabel variant="on"
+          ><InputNumber
+            id="reservationQuantity"
+            v-model="reservationForm.quantity"
+            :min="0.000001"
+            :maxFractionDigits="6"
+            class="w-full"
+          /><label for="reservationQuantity">Cantidad *</label></FloatLabel
+        ><FloatLabel variant="on" class="span-two"
+          ><Select
+            id="reservationLocation"
+            v-model="reservationForm.locationId"
+            :options="options.locations"
+            optionLabel="label"
+            optionValue="id"
+            class="w-full"
+          /><label for="reservationLocation">Ubicación *</label></FloatLabel
+        ><FloatLabel variant="on"
+          ><Select
+            id="reservationSource"
+            v-model="reservationForm.sourceType"
+            :options="reservationSources"
+            optionLabel="label"
+            optionValue="value"
+            class="w-full"
+          /><label for="reservationSource">Origen *</label></FloatLabel
+        ><FloatLabel variant="on"
+          ><InputText
+            id="reservationLot"
+            v-model="reservationForm.lotCode"
+            class="w-full"
+          /><label for="reservationLot">Lote</label></FloatLabel
+        ><FloatLabel variant="on"
+          ><InputText
+            id="reservationSerial"
+            v-model="reservationForm.serialCode"
+            class="w-full"
+          /><label for="reservationSerial">Número de serie</label></FloatLabel
+        ><FloatLabel variant="on"
+          ><InputText
+            id="reservationReference"
+            v-model="reservationForm.sourceCode"
+            class="w-full"
+          /><label for="reservationReference"
+            >Documento / referencia</label
+          ></FloatLabel
+        >
+      </div>
+      <template #footer
+        ><DialogFooter
+          :saving="saving"
+          save-label="Crear reserva"
+          @cancel="reservationDialog = false"
+          @save="saveReservation"
+      /></template>
+    </Dialog>
+  </main>
+</template>
+
+<script setup lang="ts">
+import { computed, defineComponent, h, onMounted, reactive, ref } from "vue";
+import { useRouter } from "vue-router";
+import axios from "axios";
+import AutoComplete from "primevue/autocomplete";
+import Button from "primevue/button";
+import Checkbox from "primevue/checkbox";
+import Column from "primevue/column";
+import Dialog from "primevue/dialog";
+import FloatLabel from "primevue/floatlabel";
+import InputNumber from "primevue/inputnumber";
+import InputText from "primevue/inputtext";
+import Select from "primevue/select";
+import Tab from "primevue/tab";
+import TabList from "primevue/tablist";
+import TabPanel from "primevue/tabpanel";
+import TabPanels from "primevue/tabpanels";
+import Tabs from "primevue/tabs";
+import Textarea from "primevue/textarea";
+import Toast from "primevue/toast";
+import { useToast } from "primevue/usetoast";
+import GenericDataTable from "@/components/shared/GenericDataTable.vue";
+import { backendUrl } from "@/services/backendUrl";
+import { useAuthStore } from "@/stores/authStore";
+
+const DialogFooter = defineComponent({
+  props: { saving: Boolean, saveLabel: { type: String, default: "Guardar" } },
+  emits: ["cancel", "save"],
+  setup(props, { emit }) {
+    return () =>
+      h("div", { class: "dialog-footer" }, [
+        h("div", { class: "kiwik-separator" }),
+        h("div", [
+          h(Button, {
+            label: "Cancelar",
+            text: true,
+            onClick: () => emit("cancel"),
+          }),
+          h(Button, {
+            label: props.saveLabel,
+            icon: "pi pi-check",
+            loading: props.saving,
+            onClick: () => emit("save"),
+          }),
+        ]),
+      ]);
+  },
+});
+const router = useRouter(),
+  auth = useAuthStore(),
+  toast = useToast();
+const activeTab = ref("stock"),
+  saving = ref(false),
+  warehouseFilter = ref<number | null>(null),
+  productSuggestions = ref<any[]>([]);
+const stockTable = ref<any>(),
+  movementTable = ref<any>(),
+  reservationTable = ref<any>(),
+  warehouseTable = ref<any>(),
+  locationTable = ref<any>();
+const warehouseDialog = ref(false),
+  locationDialog = ref(false),
+  movementDialog = ref(false),
+  reservationDialog = ref(false);
+const stats = reactive({
+  warehouses: 0,
+  locations: 0,
+  productsWithStock: 0,
+  activeReservations: 0,
+});
+const options = reactive<{ warehouses: any[]; locations: any[] }>({
+  warehouses: [],
+  locations: [],
+});
+const warehouseForm = reactive<any>({}),
+  locationForm = reactive<any>({}),
+  movementForm = reactive<any>({}),
+  reservationForm = reactive<any>({});
+const locationTypes = [
+  { value: "RECEIVING", label: "Recepción" },
+  { value: "STORAGE", label: "Almacenamiento" },
+  { value: "PRODUCTION", label: "Producción / curso" },
+  { value: "QUALITY", label: "Control de calidad" },
+  { value: "SHIPPING", label: "Expediciones" },
+  { value: "QUARANTINE", label: "Cuarentena / bloqueado" },
+  { value: "EXTERNAL", label: "Ubicación externa" },
+];
+const movementTypes = [
+  { value: "OPENING", label: "Existencia inicial" },
+  { value: "PURCHASE_RECEIPT", label: "Recepción de compra" },
+  { value: "PRODUCTION_OUTPUT", label: "Entrada de fabricación" },
+  { value: "RETURN", label: "Devolución recibida" },
+  { value: "TRANSFER", label: "Transferencia" },
+  { value: "ISSUE", label: "Salida manual" },
+  { value: "PRODUCTION_CONSUMPTION", label: "Consumo de fabricación" },
+  { value: "SALES_DELIVERY", label: "Salida de venta" },
+  { value: "ADJUSTMENT_IN", label: "Ajuste positivo" },
+  { value: "ADJUSTMENT_OUT", label: "Ajuste negativo" },
+];
+const reservationSources = [
+  { value: "MANUAL", label: "Manual" },
+  { value: "SALES_ORDER", label: "Pedido de venta" },
+  { value: "MANUFACTURING_ORDER", label: "Orden de fabricación" },
+  { value: "TRANSFER", label: "Transferencia" },
+];
+const kpis = computed(() => [
+  {
+    label: "Almacenes activos",
+    value: stats.warehouses,
+    detail: "Centros disponibles",
+    icon: "pi pi-warehouse",
+    css: "green",
+  },
+  {
+    label: "Ubicaciones activas",
+    value: stats.locations,
+    detail: "Zonas y posiciones",
+    icon: "pi pi-map-marker",
+    css: "blue",
+  },
+  {
+    label: "Productos con movimientos",
+    value: stats.productsWithStock,
+    detail: "Con historial de almacén",
+    icon: "pi pi-box",
+    css: "purple",
+  },
+  {
+    label: "Reservas activas",
+    value: stats.activeReservations,
+    detail: "Cantidad comprometida",
+    icon: "pi pi-lock",
+    css: "orange",
+  },
+]);
+const warehouseFilterOptions = computed(() => [
+  { value: null, label: "Todos los almacenes" },
+  ...options.warehouses.map((w) => ({ value: w.id, label: w.label })),
+]);
+const locationParentOptions = computed(() =>
+  options.locations.filter(
+    (l) =>
+      l.warehouseId === locationForm.warehouseId && l.id !== locationForm.pkid,
+  ),
+);
+const fmt = (v: any) => Number(v || 0).toLocaleString("es-ES");
+const qty = (v: any) =>
+  Number(v || 0).toLocaleString("es-ES", {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 6,
+  });
+const dateTime = (v: any) =>
+  v
+    ? new Intl.DateTimeFormat("es-ES", {
+        dateStyle: "short",
+        timeStyle: "short",
+      }).format(new Date(String(v).replace(" ", "T")))
+    : "—";
+const movementLabel = (v: string) =>
+  movementTypes.find((x) => x.value === v)?.label || v;
+const locationTypeLabel = (v: string) =>
+  locationTypes.find((x) => x.value === v)?.label || v;
+const message = (e: any, fallback: string) =>
+  typeof e?.response?.data === "string" ? e.response.data : fallback;
+const notify = (severity: string, summary: string, detail: string) =>
+  toast.add({ severity, summary, detail, life: 5000 });
+const loadError = (what: string, e: any) =>
+  notify(
+    "error",
+    `No se pudieron cargar ${what}`,
+    message(e, "Revisa la conexión con el servidor."),
+  );
+async function loadOptions() {
+  const { data } = await axios.get(
+    backendUrl("/WebGetWarehouseOptions"),
+    auth.portalRequestConfig(),
+  );
+  options.warehouses = data?.warehouses || [];
+  options.locations = data?.locations || [];
+}
+async function loadStats() {
+  try {
+    Object.assign(
+      stats,
+      (
+        await axios.get(
+          backendUrl("/WebGetWarehouseStatistics"),
+          auth.portalRequestConfig(),
+        )
+      ).data || {},
+    );
+  } catch {
+    /* El módulo sigue disponible sin indicadores. */
+  }
+}
+async function searchProducts(event: any) {
+  try {
+    productSuggestions.value =
+      (
+        await axios.get(backendUrl("/WebSearchWarehouseProducts"), {
+          ...auth.portalRequestConfig(),
+          params: { query: event.query || "" },
+        })
+      ).data || [];
+  } catch {
+    productSuggestions.value = [];
+  }
+}
+function openWarehouse(data?: any) {
+  Object.assign(warehouseForm, {
+    pkid: data?.pkid || null,
+    code: data?.code || "",
+    name: data?.name || "",
+    description: data?.description || "",
+    defaultWarehouse: !!data?.defaultWarehouse,
+  });
+  warehouseDialog.value = true;
+}
+function openLocation(data?: any) {
+  Object.assign(locationForm, {
+    pkid: data?.pkid || null,
+    warehouseId: data?.warehouseId || options.warehouses[0]?.id || null,
+    parentId: data?.parentId || null,
+    code: data?.code || "",
+    name: data?.name || "",
+    type: data?.type || "STORAGE",
+  });
+  locationDialog.value = true;
+}
+function openMovement() {
+  Object.assign(movementForm, {
+    type: "OPENING",
+    product: null,
+    sourceLocationId: null,
+    destinationLocationId: null,
+    quantity: 1,
+    lotCode: "",
+    serialCode: "",
+    referenceCode: "",
+    notes: "",
+  });
+  movementDialog.value = true;
+}
+function openReservation() {
+  Object.assign(reservationForm, {
+    product: null,
+    locationId: null,
+    quantity: 1,
+    lotCode: "",
+    serialCode: "",
+    sourceType: "MANUAL",
+    sourceCode: "",
+  });
+  reservationDialog.value = true;
+}
+async function perform(
+  action: () => Promise<any>,
+  success: string,
+  after: () => void,
+) {
+  saving.value = true;
+  try {
+    await action();
+    notify("success", success, "Los datos se han actualizado correctamente.");
+    after();
+    await Promise.all([loadOptions(), loadStats()]);
+  } catch (e) {
+    notify(
+      "error",
+      "No se pudo completar la operación",
+      message(e, "Revisa los datos indicados."),
+    );
+  } finally {
+    saving.value = false;
+  }
+}
+const saveWarehouse = () =>
+  perform(
+    () =>
+      axios.post(
+        backendUrl("/WebSaveWarehouse"),
+        warehouseForm,
+        auth.portalRequestConfig(),
+      ),
+    "Almacén guardado",
+    () => {
+      warehouseDialog.value = false;
+      warehouseTable.value?.refresh(false);
+    },
+  );
+const saveLocation = () =>
+  perform(
+    () =>
+      axios.post(
+        backendUrl("/WebSaveWarehouseLocation"),
+        locationForm,
+        auth.portalRequestConfig(),
+      ),
+    "Ubicación guardada",
+    () => {
+      locationDialog.value = false;
+      locationTable.value?.refresh(false);
+    },
+  );
+const saveMovement = () =>
+  perform(
+    () =>
+      axios.post(
+        backendUrl("/WebSaveWarehouseMovement"),
+        {
+          ...movementForm,
+          productId: movementForm.product?.id,
+          referenceType: "MANUAL",
+        },
+        auth.portalRequestConfig(),
+      ),
+    "Movimiento registrado",
+    () => {
+      movementDialog.value = false;
+      movementTable.value?.refresh(false);
+      stockTable.value?.refresh(false);
+    },
+  );
+const saveReservation = () =>
+  perform(
+    () =>
+      axios.post(
+        backendUrl("/WebSaveWarehouseReservation"),
+        { ...reservationForm, productId: reservationForm.product?.id },
+        auth.portalRequestConfig(),
+      ),
+    "Reserva creada",
+    () => {
+      reservationDialog.value = false;
+      reservationTable.value?.refresh(false);
+      stockTable.value?.refresh(false);
+    },
+  );
+async function toggleWarehouse(data: any) {
+  try {
+    await axios.post(
+      backendUrl(`/WebToggleWarehouse/${data.pkid}`),
+      {},
+      auth.portalRequestConfig(),
+    );
+    warehouseTable.value?.refresh(false);
+    await loadOptions();
+  } catch (e) {
+    notify(
+      "warn",
+      "No se pudo cambiar el almacén",
+      message(e, "Revisa sus dependencias."),
+    );
+  }
+}
+async function toggleLocation(data: any) {
+  try {
+    await axios.post(
+      backendUrl(`/WebToggleWarehouseLocation/${data.pkid}`),
+      {},
+      auth.portalRequestConfig(),
+    );
+    locationTable.value?.refresh(false);
+    await loadOptions();
+  } catch (e) {
+    notify(
+      "warn",
+      "No se pudo cambiar la ubicación",
+      message(e, "Revisa sus ubicaciones hijas."),
+    );
+  }
+}
+async function releaseReservation(data: any) {
+  try {
+    await axios.post(
+      backendUrl(`/WebReleaseWarehouseReservation/${data.pkid}`),
+      {},
+      auth.portalRequestConfig(),
+    );
+    reservationTable.value?.refresh(false);
+    stockTable.value?.refresh(false);
+    await loadStats();
+    notify(
+      "success",
+      "Reserva liberada",
+      "La cantidad vuelve a estar disponible.",
+    );
+  } catch (e) {
+    notify(
+      "error",
+      "No se pudo liberar",
+      message(e, "La reserva ya no está activa."),
+    );
+  }
+}
+onMounted(async () => {
+  try {
+    await Promise.all([loadOptions(), loadStats()]);
+  } catch (e) {
+    loadError("la configuración de almacén", e);
+  }
+});
+</script>
+
+<style scoped>
+.warehouse-page {
+  width: 100%;
+  padding: 18px 16px 94px;
+  color: #243044;
+  background: linear-gradient(180deg, #f4fbf8 0%, #fff 30%);
+}
+.page-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 15px 20px;
+  border: 1px solid #d6ebe4;
+  border-radius: 15px;
+  background: #fff;
+  box-shadow: 0 6px 18px rgba(31, 41, 55, 0.055);
+}
+.toolbar-title {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.toolbar-icon {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  place-items: center;
+  border-radius: 12px;
+  color: #fff;
+  background: linear-gradient(135deg, #42b99b, #16846e);
+  box-shadow: 0 7px 16px rgba(22, 132, 110, 0.22);
+}
+.breadcrumb {
+  color: #8a93a2;
+  font-size: 0.82rem;
+  font-weight: 650;
+}
+.toolbar-title h1 {
+  margin: 3px 0 0;
+  font-size: 1.45rem;
+}
+.toolbar-title p {
+  margin: 3px 0 0;
+  color: #7d8797;
+  font-size: 0.8rem;
+}
+.kpi-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin: 16px 0;
+}
+.kpi-card {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 14px 16px;
+  border: 1px solid #e0e9e5;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 4px 14px rgba(31, 41, 55, 0.05);
+}
+.kpi-icon {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border-radius: 11px;
+  color: #fff;
+}
+.kpi-icon.green {
+  background: linear-gradient(135deg, #42b99b, #16846e);
+}
+.kpi-icon.blue {
+  background: linear-gradient(135deg, #38a4d8, #2875b6);
+}
+.kpi-icon.purple {
+  background: linear-gradient(135deg, #8d78dc, #6250ad);
+}
+.kpi-icon.orange {
+  background: linear-gradient(135deg, #e8a25c, #c96a1e);
+}
+.kpi-card > span:last-child {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+.kpi-card strong {
+  font-size: 1.25rem;
+}
+.kpi-card b {
+  font-size: 0.8rem;
+}
+.kpi-card small {
+  color: #87909e;
+  font-size: 0.7rem;
+}
+.warehouse-tabs {
+  border: 1px solid #dfe7e3;
+  border-radius: 14px;
+  background: #fff;
+  overflow: hidden;
+}
+.panel-intro {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  margin-bottom: 12px;
+}
+.panel-intro h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+.panel-intro p {
+  margin: 3px 0 0;
+  color: #7d8797;
+  font-size: 0.78rem;
+}
+.locations-title {
+  margin-top: 28px;
+  padding-top: 22px;
+  border-top: 1px solid #e3e8e5;
+}
+.code-pill {
+  font-weight: 800;
+  color: #52670b;
+}
+.cell-sub {
+  display: block;
+  margin-top: 3px;
+  color: #87909e;
+  font-size: 0.7rem;
+}
+.number-cell {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.stock-pill {
+  display: inline-flex;
+  min-width: 70px;
+  justify-content: flex-end;
+  padding: 4px 8px;
+  border-radius: 7px;
+  font-weight: 800;
+}
+.stock-pill.ok {
+  color: #14705d;
+  background: #dcf7ed;
+}
+.stock-pill.empty {
+  color: #9e3f36;
+  background: #fde7e5;
+}
+.movement-tag,
+.status-tag {
+  display: inline-flex;
+  padding: 4px 8px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 800;
+}
+.movement-tag {
+  color: #365d73;
+  background: #e7f2f8;
+}
+.status-tag.active {
+  color: #14705d;
+  background: #dcf7ed;
+}
+.status-tag.released {
+  color: #6e7480;
+  background: #eef0f2;
+}
+.default-icon {
+  color: #86a906;
+}
+.form-grid {
+  display: grid;
+  gap: 16px;
+  padding-top: 10px;
+}
+.form-grid.two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.form-grid.three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.span-two {
+  grid-column: span 2;
+}
+.span-three {
+  grid-column: span 3;
+}
+.check-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 13px;
+  border: 1px solid #e1e8d0;
+  border-radius: 10px;
+  background: #fafcf6;
+}
+.check-card span {
+  display: flex;
+  flex-direction: column;
+}
+.check-card small {
+  margin-top: 2px;
+  color: #7d8797;
+}
+.dialog-note {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-bottom: 12px;
+  padding: 11px 13px;
+  border-radius: 9px;
+  color: #27617c;
+  background: #eef8fc;
+  font-size: 0.8rem;
+}
+:deep(.dialog-footer) {
+  width: 100%;
+}
+:deep(.dialog-footer > div:last-child) {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+:deep(.kiwik-separator) {
+  height: 1px;
+  margin: 2px 0 12px;
+  background: linear-gradient(90deg, #9cc10a 0 72%, transparent 72%);
+}
+@media (max-width: 1050px) {
+  .kpi-row {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .form-grid.three {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .span-three {
+    grid-column: span 2;
+  }
+}
+@media (max-width: 680px) {
+  .warehouse-page {
+    padding: 10px 8px 80px;
+  }
+  .page-toolbar,
+  .panel-intro {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .kpi-row,
+  .form-grid.two,
+  .form-grid.three {
+    grid-template-columns: 1fr;
+  }
+  .span-two,
+  .span-three {
+    grid-column: span 1;
+  }
+}
+</style>
