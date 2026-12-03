@@ -2303,6 +2303,7 @@ import ProductLookup from "@/components/shared/ProductLookup.vue";
 import {
   buildReportPdf,
   type ReportRow,
+  type ReportVisual,
 } from "@/services/Informes/reportEngine";
 
 import Tabs from "primevue/tabs";
@@ -2514,6 +2515,11 @@ type BomLine = {
   notes: string;
   manufacturingNature: string;
   manufacturingProcess: string;
+  manufacturingProcessId: number | null;
+  manufacturingProcessRevisionId: number | null;
+  stockPhysical: number;
+  stockReserved: number;
+  stockAvailable: number;
   children?: BomLine[];
 };
 
@@ -3408,6 +3414,12 @@ const normalizeBomLine = (line: any): BomLine => ({
   notes: line.notes || "",
   manufacturingNature: line.manufacturingNature || "PHYSICAL",
   manufacturingProcess: line.manufacturingProcess || "",
+  manufacturingProcessId: line.manufacturingProcessId ?? null,
+  manufacturingProcessRevisionId:
+    line.manufacturingProcessRevisionId ?? null,
+  stockPhysical: Number(line.stockPhysical ?? 0),
+  stockReserved: Number(line.stockReserved ?? 0),
+  stockAvailable: Number(line.stockAvailable ?? 0),
   children: (line.children || []).map(normalizeBomLine),
 });
 
@@ -3479,6 +3491,11 @@ const addBomLine = () => {
     notes: "",
     manufacturingNature: "PHYSICAL",
     manufacturingProcess: "",
+    manufacturingProcessId: null,
+    manufacturingProcessRevisionId: null,
+    stockPhysical: 0,
+    stockReserved: 0,
+    stockAvailable: 0,
     children: [],
   });
 };
@@ -3685,6 +3702,9 @@ const bomReportRows = (): ReportRow[] => {
           manufacturingNatureLabels[line.manufacturingNature] ||
           "Producto físico",
         manufacturingProcess: line.manufacturingProcess || "Sin asignar",
+        stockPhysical: quantityFormatter(line.stockPhysical),
+        stockReserved: quantityFormatter(line.stockReserved),
+        stockAvailable: quantityFormatter(line.stockAvailable),
         _hasChildren: hasChildren,
         _continuation: ancestorContinuation.join(","),
         _isLast: isLast,
@@ -3699,6 +3719,250 @@ const bomReportRows = (): ReportRow[] => {
   return rows;
 };
 
+type BomRouteNode = {
+  code: string;
+  description: string;
+  level: number;
+  parentIndex: number | null;
+  nature: string;
+  processId: number | null;
+  processRevisionId: number | null;
+  processLabel: string;
+  stockPhysical: number | null;
+  stockReserved: number | null;
+  stockAvailable: number | null;
+};
+
+const splitCanvasText = (
+  context: CanvasRenderingContext2D,
+  text: string,
+  maxWidth: number,
+) => {
+  const words = text.split(/\s+/).filter(Boolean);
+  const lines: string[] = [];
+  let current = "";
+  words.forEach((word) => {
+    const candidate = current ? `${current} ${word}` : word;
+    if (context.measureText(candidate).width > maxWidth && current) {
+      lines.push(current);
+      current = word;
+    } else {
+      current = candidate;
+    }
+  });
+  if (current) lines.push(current);
+  return lines.length ? lines : [""];
+};
+
+const processRouteSummary = (process: any, revisionId: number | null) => {
+  const revision = (process?.revisions || []).find(
+    (item: any) => Number(item.pkid) === Number(revisionId),
+  );
+  const operations = [...(revision?.operations || [])].sort(
+    (left: any, right: any) => Number(left.sequence) - Number(right.sequence),
+  );
+  if (!operations.length) return "Sin fases configuradas";
+  const bySequence = new Map<number, any>(
+    operations.map((operation: any) => [Number(operation.sequence), operation]),
+  );
+  const memo = new Map<number, number>();
+  const stageOf = (sequence: number, visiting = new Set<number>()): number => {
+    if (memo.has(sequence)) return memo.get(sequence)!;
+    if (visiting.has(sequence)) return 0;
+    visiting.add(sequence);
+    const operation = bySequence.get(sequence);
+    const predecessors = (operation?.predecessorSequences || []).map(Number);
+    const stage = predecessors.length
+      ? Math.max(...predecessors.map((item: number) => stageOf(item, visiting))) +
+        1
+      : 0;
+    visiting.delete(sequence);
+    memo.set(sequence, stage);
+    return stage;
+  };
+  const stages = new Map<number, string[]>();
+  operations.forEach((operation: any) => {
+    const stage = stageOf(Number(operation.sequence));
+    const phase = `${operation.sequence} ${operation.phaseCode || ""} ${operation.phaseDescription || operation.description || "Fase"}`
+      .replace(/\s+/g, " ")
+      .trim();
+    stages.set(stage, [...(stages.get(stage) || []), phase]);
+  });
+  return [...stages.entries()]
+    .sort(([left], [right]) => left - right)
+    .map(
+      ([stage, phases]) =>
+        `Etapa ${stage + 1}: ${phases.join("  +  ")}`,
+    )
+    .join("  →  ");
+};
+
+const buildBomRouteAppendix = async (): Promise<ReportVisual[]> => {
+  const nodes: BomRouteNode[] = [];
+  const rootProcess = manufacturingProcesses.value.find(
+    (item: any) =>
+      Number(item.revisionId) ===
+      Number(product.value.manufacturingProcessRevisionId),
+  );
+  nodes.push({
+    code: product.value.code || "Producto",
+    description: product.value.description || "",
+    level: 0,
+    parentIndex: null,
+    nature: product.value.manufacturingNature || "PHYSICAL",
+    processId: rootProcess?.processId ?? null,
+    processRevisionId: product.value.manufacturingProcessRevisionId,
+    processLabel: selectedManufacturingProcessLabel.value,
+    stockPhysical: null,
+    stockReserved: null,
+    stockAvailable: null,
+  });
+  const visit = (lines: BomLine[], level: number, parentIndex: number) => {
+    directBomLines(lines).forEach((line) => {
+      const currentIndex = nodes.length;
+      nodes.push({
+        code: line.componentCode,
+        description: line.componentDescription,
+        level,
+        parentIndex,
+        nature: line.manufacturingNature,
+        processId: line.manufacturingProcessId,
+        processRevisionId: line.manufacturingProcessRevisionId,
+        processLabel: line.manufacturingProcess || "Sin proceso asignado",
+        stockPhysical: line.stockPhysical,
+        stockReserved: line.stockReserved,
+        stockAvailable: line.stockAvailable,
+      });
+      visit(line.children || [], level + 1, currentIndex);
+    });
+  };
+  visit(bomForm.value.lines, 1, 0);
+
+  const processIds = [
+    ...new Set(
+      nodes
+        .map((node) => node.processId)
+        .filter((value): value is number => value != null),
+    ),
+  ];
+  const processDetails = new Map<number, any>();
+  await Promise.all(
+    processIds.map(async (processId) => {
+      try {
+        const response = await axios.get(
+          backendUrl(`/WebGetManufacturingProcess/${processId}`),
+        );
+        processDetails.set(processId, response.data);
+      } catch (error) {
+        console.warn("No se pudo cargar el detalle del proceso", processId, error);
+      }
+    }),
+  );
+
+  const formatStock = (value: number | null) =>
+    value == null
+      ? ""
+      : new Intl.NumberFormat("es-ES", { maximumFractionDigits: 3 }).format(
+          value,
+        );
+  const chunks: BomRouteNode[][] = [];
+  for (let index = 0; index < nodes.length; index += 7) {
+    chunks.push(nodes.slice(index, index + 7));
+  }
+  return chunks.map((chunk, chunkIndex) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 1800;
+    canvas.height = 190 + chunk.length * 150;
+    const context = canvas.getContext("2d")!;
+    context.fillStyle = "#fbfcf8";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.fillStyle = "#253000";
+    context.font = "700 34px Arial";
+    context.fillText("Ruta global de fabricación", 55, 60);
+    context.font = "22px Arial";
+    context.fillStyle = "#68724f";
+    context.fillText(
+      "Cada conjunto fabricado muestra su proceso y la secuencia de fases. Los componentes sin proceso se abastecen desde almacén.",
+      55,
+      100,
+    );
+    const positions = new Map<number, { x: number; y: number }>();
+    chunk.forEach((node, localIndex) => {
+      const globalIndex = chunkIndex * 7 + localIndex;
+      const x = 70 + node.level * 85;
+      const y = 145 + localIndex * 150;
+      positions.set(globalIndex, { x, y });
+      const parent =
+        node.parentIndex == null ? null : positions.get(node.parentIndex);
+      context.strokeStyle = "#9cc10a";
+      context.lineWidth = 4;
+      if (parent) {
+        const parentX = parent.x + 30;
+        const parentY = parent.y + 55;
+        context.beginPath();
+        context.moveTo(parentX, parentY);
+        context.lineTo(x - 25, parentY);
+        context.lineTo(x - 25, y + 55);
+        context.lineTo(x, y + 55);
+        context.stroke();
+      } else if (node.parentIndex != null) {
+        context.setLineDash([12, 9]);
+        context.beginPath();
+        context.moveTo(20, y + 55);
+        context.lineTo(x, y + 55);
+        context.stroke();
+        context.setLineDash([]);
+      }
+
+      const width = canvas.width - x - 65;
+      context.fillStyle =
+        node.nature === "PHANTOM" ? "#f4f1ff" : "#ffffff";
+      context.strokeStyle = node.processId ? "#9cc10a" : "#cfd7bf";
+      context.lineWidth = node.processId ? 5 : 2;
+      context.beginPath();
+      context.roundRect(x, y, width, 120, 14);
+      context.fill();
+      context.stroke();
+
+      context.fillStyle = "#253000";
+      context.font = "700 25px Arial";
+      context.fillText(`${node.code} — ${node.description}`, x + 24, y + 34);
+      context.font = "20px Arial";
+      context.fillStyle = "#59604d";
+      const processText = node.processId
+        ? `${node.processLabel}. ${processRouteSummary(processDetails.get(node.processId), node.processRevisionId)}`
+        : node.nature === "PHANTOM"
+          ? "Conjunto fantasma: despliega sus componentes físicos, sin stock ni orden propia."
+          : "Sin proceso: componente suministrado desde almacén.";
+      const processLines = splitCanvasText(context, processText, width - 390);
+      processLines.slice(0, 3).forEach((line, lineIndex) => {
+        context.fillText(line, x + 24, y + 67 + lineIndex * 23);
+      });
+      if (node.stockPhysical != null) {
+        context.fillStyle = "#edf5dc";
+        context.beginPath();
+        context.roundRect(x + width - 345, y + 55, 320, 45, 10);
+        context.fill();
+        context.fillStyle = "#33430b";
+        context.font = "700 18px Arial";
+        context.fillText(
+          `Físico ${formatStock(node.stockPhysical)}  ·  Reservado ${formatStock(node.stockReserved)}  ·  Disponible ${formatStock(node.stockAvailable)}`,
+          x + width - 328,
+          y + 84,
+        );
+      }
+    });
+    return {
+      title: `Anexo · Ruta global de fabricación${chunks.length > 1 ? ` (${chunkIndex + 1}/${chunks.length})` : ""}`,
+      caption:
+        "La jerarquía une la formación de materiales con el proceso preferente de cada conjunto. Las fases de una misma etapa pueden ejecutarse en paralelo.",
+      imageData: canvas.toDataURL("image/png"),
+      pixelWidth: canvas.width,
+      pixelHeight: canvas.height,
+    };
+  });
+};
+
 const generateBomPdf = async () => {
   const rows = bomReportRows();
   if (!rows.length) {
@@ -3711,6 +3975,7 @@ const generateBomPdf = async () => {
     return;
   }
   try {
+    const routeAppendix = await buildBomRouteAppendix();
     const validity = [
       bomForm.value.validFrom
         ? `Desde ${bomForm.value.validFrom.toLocaleDateString("es-ES")}`
@@ -3735,6 +4000,9 @@ const generateBomPdf = async () => {
         { key: "unit", header: "Unidad" },
         { key: "nature", header: "Naturaleza" },
         { key: "manufacturingProcess", header: "Proceso de fabricación" },
+        { key: "stockPhysical", header: "Stock físico", align: "right" },
+        { key: "stockReserved", header: "Reservado", align: "right" },
+        { key: "stockAvailable", header: "Disponible", align: "right" },
       ],
       rows,
       dottedRows: true,
@@ -3745,6 +4013,7 @@ const generateBomPdf = async () => {
         continuationKey: "_continuation",
         lastKey: "_isLast",
       },
+      appendixVisual: routeAppendix,
       company: {
         name: companyStore.companyInfo.nameCompany,
         slogan: companyStore.companyInfo.sloganCompany,
@@ -3962,6 +4231,7 @@ const loadCatalogs = async () => {
     manufacturingProcesses.value = (processResponse.data?.content || [])
       .filter((item: any) => item.active && item.currentRevisionId)
       .map((item: any) => ({
+        processId: item.pkid,
         revisionId: item.currentRevisionId,
         displayName: `${item.code} — ${item.description} · Rev. ${item.currentRevision || "-"}`,
       }));

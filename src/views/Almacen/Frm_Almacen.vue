@@ -671,7 +671,7 @@
             class="w-full"
             @complete="searchProducts"
           /><label for="movementProduct">Producto *</label></FloatLabel
-        ><FloatLabel variant="on"
+        ><FloatLabel v-if="movementNeedsSource" variant="on"
           ><Select
             id="movementSource"
             v-model="movementForm.sourceLocationId"
@@ -680,8 +680,8 @@
             optionValue="id"
             showClear
             class="w-full"
-          /><label for="movementSource">Ubicación de origen</label></FloatLabel
-        ><FloatLabel variant="on"
+          /><label for="movementSource">Ubicación de origen *</label></FloatLabel
+        ><FloatLabel v-if="movementNeedsDestination" variant="on"
           ><Select
             id="movementDestination"
             v-model="movementForm.destinationLocationId"
@@ -691,28 +691,23 @@
             showClear
             class="w-full"
           /><label for="movementDestination"
-            >Ubicación de destino</label
+            >Ubicación de destino *</label
           ></FloatLabel
         ><FloatLabel variant="on"
           ><InputNumber
             id="movementQuantity"
             v-model="movementForm.quantity"
-            :min="0.000001"
-            :maxFractionDigits="6"
+            :min="movementUsesSerial ? 1 : 0.000001"
+            :maxFractionDigits="movementUsesSerial ? 0 : 6"
+            :useGrouping="false"
             class="w-full"
           /><label for="movementQuantity">Cantidad *</label></FloatLabel
-        ><FloatLabel variant="on"
+        ><FloatLabel v-if="movementUsesLot" variant="on"
           ><InputText
             id="movementLot"
             v-model="movementForm.lotCode"
             class="w-full"
-          /><label for="movementLot">Lote</label></FloatLabel
-        ><FloatLabel variant="on"
-          ><InputText
-            id="movementSerial"
-            v-model="movementForm.serialCode"
-            class="w-full"
-          /><label for="movementSerial">Número de serie</label></FloatLabel
+          /><label for="movementLot">Lote *</label></FloatLabel
         ><FloatLabel variant="on"
           ><InputText
             id="movementReference"
@@ -721,7 +716,42 @@
           /><label for="movementReference"
             >Documento / referencia</label
           ></FloatLabel
-        ><FloatLabel variant="on" class="span-three"
+        ><section
+          v-if="movementUsesSerial"
+          class="serial-entry-panel span-three"
+        >
+          <div class="serial-entry-heading">
+            <span><i class="pi pi-hashtag"></i></span>
+            <div>
+              <strong>Números de serie</strong>
+              <small
+                >Este producto se controla por serie. Introduce una serie
+                diferente para cada unidad.</small
+              >
+            </div>
+            <b>{{ movementSerialCount }} unidades</b>
+          </div>
+          <div v-if="movementSerialCount" class="serial-entry-grid">
+            <FloatLabel
+              v-for="(_, index) in movementForm.serialCodes"
+              :key="index"
+              variant="on"
+            >
+              <InputText
+                :id="`movementSerial-${index}`"
+                v-model="movementForm.serialCodes[index]"
+                class="w-full"
+              />
+              <label :for="`movementSerial-${index}`"
+                >Serie unidad {{ Number(index) + 1 }} *</label
+              >
+            </FloatLabel>
+          </div>
+          <small v-else class="serial-entry-error"
+            >La cantidad debe ser un número entero mayor que cero.</small
+          >
+        </section>
+        <FloatLabel variant="on" class="span-three"
           ><Textarea
             id="movementNotes"
             v-model="movementForm.notes"
@@ -819,7 +849,15 @@
 </template>
 
 <script setup lang="ts">
-import { computed, defineComponent, h, onMounted, reactive, ref } from "vue";
+import {
+  computed,
+  defineComponent,
+  h,
+  onMounted,
+  reactive,
+  ref,
+  watch,
+} from "vue";
 import { useRouter } from "vue-router";
 import axios from "axios";
 import AutoComplete from "primevue/autocomplete";
@@ -918,6 +956,35 @@ const movementTypes = [
   { value: "ADJUSTMENT_IN", label: "Ajuste positivo" },
   { value: "ADJUSTMENT_OUT", label: "Ajuste negativo" },
 ];
+const sourceMovementTypes = [
+  "TRANSFER",
+  "ISSUE",
+  "PRODUCTION_CONSUMPTION",
+  "SALES_DELIVERY",
+  "ADJUSTMENT_OUT",
+];
+const destinationMovementTypes = [
+  "OPENING",
+  "PURCHASE_RECEIPT",
+  "PRODUCTION_OUTPUT",
+  "RETURN",
+  "TRANSFER",
+  "ADJUSTMENT_IN",
+];
+const movementNeedsSource = computed(() =>
+  sourceMovementTypes.includes(movementForm.type),
+);
+const movementNeedsDestination = computed(() =>
+  destinationMovementTypes.includes(movementForm.type),
+);
+const movementUsesSerial = computed(
+  () => !!movementForm.product?.serialTracking,
+);
+const movementUsesLot = computed(() => !!movementForm.product?.lotTracking);
+const movementSerialCount = computed(() => {
+  const quantity = Number(movementForm.quantity);
+  return Number.isInteger(quantity) && quantity > 0 ? quantity : 0;
+});
 const reservationSources = [
   { value: "MANUAL", label: "Manual" },
   { value: "SALES_ORDER", label: "Pedido de venta" },
@@ -1056,12 +1123,41 @@ function openMovement() {
     destinationLocationId: null,
     quantity: 1,
     lotCode: "",
-    serialCode: "",
+    serialCodes: [],
     referenceCode: "",
     notes: "",
   });
   movementDialog.value = true;
 }
+function syncMovementSerials() {
+  if (!movementUsesSerial.value || !movementSerialCount.value) {
+    movementForm.serialCodes = [];
+    return;
+  }
+  const current = Array.isArray(movementForm.serialCodes)
+    ? movementForm.serialCodes
+    : [];
+  movementForm.serialCodes = Array.from(
+    { length: movementSerialCount.value },
+    (_, index) => current[index] || "",
+  );
+}
+watch(
+  () => [
+    movementForm.product?.id,
+    movementForm.product?.serialTracking,
+    movementForm.quantity,
+  ],
+  syncMovementSerials,
+);
+watch(
+  () => movementForm.type,
+  () => {
+    if (!movementNeedsSource.value) movementForm.sourceLocationId = null;
+    if (!movementNeedsDestination.value)
+      movementForm.destinationLocationId = null;
+  },
+);
 function openReservation() {
   Object.assign(reservationForm, {
     product: null,
@@ -1123,7 +1219,46 @@ const saveLocation = () =>
       locationTable.value?.refresh(false);
     },
   );
-const saveMovement = () =>
+const saveMovement = () => {
+  if (
+    movementNeedsSource.value &&
+    movementNeedsDestination.value &&
+    movementForm.sourceLocationId === movementForm.destinationLocationId
+  ) {
+    notify(
+      "warn",
+      "Ubicaciones incorrectas",
+      "El origen y el destino deben ser distintos.",
+    );
+    return;
+  }
+  if (movementUsesSerial.value) {
+    const serials = (movementForm.serialCodes || []).map((value: any) =>
+      String(value || "").trim(),
+    );
+    if (
+      serials.length !== movementSerialCount.value ||
+      serials.some((value: string) => !value)
+    ) {
+      notify(
+        "warn",
+        "Faltan números de serie",
+        "Introduce una serie diferente para cada unidad.",
+      );
+      return;
+    }
+    if (
+      new Set(serials.map((value: string) => value.toUpperCase())).size !==
+      serials.length
+    ) {
+      notify(
+        "warn",
+        "Series repetidas",
+        "Cada unidad debe tener un número de serie diferente.",
+      );
+      return;
+    }
+  }
   perform(
     () =>
       axios.post(
@@ -1142,6 +1277,7 @@ const saveMovement = () =>
       stockTable.value?.refresh(false);
     },
   );
+};
 const saveReservation = () =>
   perform(
     () =>
@@ -1452,6 +1588,49 @@ onMounted(async () => {
   background: #eef8fc;
   font-size: 0.8rem;
 }
+.serial-entry-panel {
+  padding: 14px;
+  border: 1px solid #dfe8c8;
+  border-radius: 10px;
+  background: #f8fbed;
+}
+.serial-entry-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 15px;
+}
+.serial-entry-heading > span {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border-radius: 9px;
+  color: #607d09;
+  background: #e8f2c9;
+}
+.serial-entry-heading div {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+.serial-entry-heading small,
+.serial-entry-error {
+  color: #768292;
+  font-size: 0.72rem;
+}
+.serial-entry-heading b {
+  padding: 5px 9px;
+  border-radius: 999px;
+  color: #47620a;
+  background: #e2f4d0;
+  font-size: 0.72rem;
+}
+.serial-entry-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
 :deep(.dialog-footer) {
   width: 100%;
 }
@@ -1472,6 +1651,9 @@ onMounted(async () => {
   .form-grid.three {
     grid-template-columns: repeat(2, 1fr);
   }
+  .serial-entry-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   .span-three {
     grid-column: span 2;
   }
@@ -1487,7 +1669,8 @@ onMounted(async () => {
   }
   .kpi-row,
   .form-grid.two,
-  .form-grid.three {
+  .form-grid.three,
+  .serial-entry-grid {
     grid-template-columns: 1fr;
   }
   .span-two,

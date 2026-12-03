@@ -129,6 +129,8 @@ export interface ReportPdfInput {
    * Un array genera una página por elemento; el primero ocupa tras la cabecera.
    */
   visual?: ReportVisual | ReportVisual[];
+  /** Páginas visuales añadidas como anexo después de las tablas. */
+  appendixVisual?: ReportVisual | ReportVisual[];
   company: ReportCompany;
 }
 
@@ -364,6 +366,42 @@ export async function buildReportPdf(input: ReportPdfInput): Promise<string> {
       }
     });
     startY = ((doc as any).lastAutoTable?.finalY ?? startY) + 9;
+  }
+  const appendixVisuals: ReportVisual[] = input.appendixVisual
+    ? Array.isArray(input.appendixVisual)
+      ? input.appendixVisual
+      : [input.appendixVisual]
+    : [];
+  for (const visual of appendixVisuals) {
+    doc.addPage();
+    drawSmallHeader();
+    let visualY = 21;
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9);
+    doc.setTextColor(73, 94, 16);
+    doc.text(visual.title, 12, visualY);
+    visualY += 4;
+    if (visual.caption) {
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(7.5);
+      doc.setTextColor(105);
+      const captionLines = doc.splitTextToSize(visual.caption, 273) as string[];
+      doc.text(captionLines, 12, visualY);
+      visualY += captionLines.length * 3.4 + 1.6;
+    }
+    const availableWidth = 273;
+    const availableHeight = Math.max(30, 187 - visualY);
+    const imageScale = Math.min(
+      availableWidth / Math.max(visual.pixelWidth, 1),
+      availableHeight / Math.max(visual.pixelHeight, 1)
+    );
+    const imageWidth = visual.pixelWidth * imageScale;
+    const imageHeight = visual.pixelHeight * imageScale;
+    const imageX = 12 + (availableWidth - imageWidth) / 2;
+    doc.setFillColor(251, 252, 248);
+    doc.setDrawColor(216, 226, 195);
+    doc.roundedRect(imageX - 1.5, visualY - 1.5, imageWidth + 3, imageHeight + 3, 2, 2, 'FD');
+    doc.addImage(visual.imageData, 'PNG', imageX, visualY, imageWidth, imageHeight, undefined, 'FAST');
   }
   // Pie en segunda pasada: aquí sí se conoce el total de páginas.
   const totalPages = doc.getNumberOfPages();
