@@ -9,14 +9,18 @@
           y no puede abrirse por su dirección, tampoco para administradores.
         </p>
       </div>
-      <Tag :value="`${enabledCount} de ${modules.length} activos`" severity="success" />
+      <Tag
+        :value="`${enabledCount} de ${modules.length} activos`"
+        severity="success"
+      />
     </header>
 
     <div class="modules-warning">
       <i class="pi pi-info-circle" />
       <span>
         Esta configuración actúa antes que los permisos de usuario. No elimina
-        datos y puede reactivarse en cualquier momento.
+        datos y puede reactivarse en cualquier momento. Arrastra las tarjetas
+        para decidir el orden de los iconos en el menú.
       </span>
     </div>
 
@@ -24,12 +28,24 @@
       <i class="pi pi-spin pi-spinner" /> Cargando módulos…
     </div>
     <div v-else class="modules-grid">
-      <label
-        v-for="module in modules"
+      <article
+        v-for="(module, index) in modules"
         :key="module.code"
         class="module-card"
-        :class="{ 'module-card--disabled': !module.enabled }"
+        :class="{
+          'module-card--disabled': !module.enabled,
+          'module-card--dragging': draggedIndex === index,
+          'module-card--drop-target': dragOverIndex === index,
+        }"
+        draggable="true"
+        @dragstart="startDrag(index, $event)"
+        @dragover.prevent="dragOverIndex = index"
+        @drop.prevent="dropAt(index)"
+        @dragend="finishDrag"
       >
+        <span class="module-drag" title="Arrastrar para ordenar">
+          <i class="pi pi-bars" />
+        </span>
         <span
           class="module-icon"
           :style="{ color: module.colorIcono, background: module.bgIcono }"
@@ -39,10 +55,17 @@
         <span class="module-copy">
           <strong>{{ module.nombre }}</strong>
           <small>{{ module.descripcion }}</small>
-          <em>{{ module.enabled ? "Visible y accesible" : "Oculto para todos" }}</em>
+          <em>{{
+            module.enabled ? "Visible y accesible" : "Oculto para todos"
+          }}</em>
         </span>
-        <Checkbox v-model="module.enabled" binary />
-      </label>
+        <Checkbox
+          v-model="module.enabled"
+          binary
+          :aria-label="`Mostrar u ocultar ${module.nombre}`"
+          @click.stop
+        />
+      </article>
     </div>
 
     <footer class="modules-footer">
@@ -78,6 +101,7 @@ type ModuleRow = {
   colorIcono: string;
   bgIcono: string;
   enabled: boolean;
+  order: number;
 };
 
 const authStore = useAuthStore();
@@ -86,6 +110,8 @@ const toast = useToast();
 const loading = ref(false);
 const saving = ref(false);
 const modules = ref<ModuleRow[]>([]);
+const draggedIndex = ref<number | null>(null);
+const dragOverIndex = ref<number | null>(null);
 const enabledCount = computed(
   () => modules.value.filter((module) => module.enabled).length,
 );
@@ -104,20 +130,58 @@ const moduleDefinitions = () => {
 };
 
 const apply = (saved: any[]) => {
-  const states = new Map(
-    (saved || []).map((item) => [String(item.code), item.enabled !== false]),
+  const savedRows = [...(saved || [])].sort(
+    (left, right) => Number(left?.order ?? 999) - Number(right?.order ?? 999),
   );
-  modules.value = [...moduleDefinitions().entries()].map(
-    ([code, definition]) => ({
+  const states = new Map(savedRows.map((item) => [String(item.code), item]));
+  const definitions = moduleDefinitions();
+  const orderedCodes = [
+    ...savedRows
+      .map((item) => String(item.code))
+      .filter((code) => definitions.has(code)),
+    ...[...definitions.keys()].filter((code) => !states.has(code)),
+  ];
+  modules.value = orderedCodes.map((code, index) => {
+    const definition = definitions.get(code)!;
+    const savedState = states.get(code);
+    return {
       code,
       nombre: definition.nombre,
       descripcion: definition.descripcion,
       icono: definition.icono,
       colorIcono: definition.colorIcono,
       bgIcono: definition.bgIcono,
-      enabled: states.get(code) ?? true,
-    }),
-  );
+      enabled: savedState?.enabled !== false,
+      order: index + 1,
+    };
+  });
+};
+
+const startDrag = (index: number, event: DragEvent) => {
+  draggedIndex.value = index;
+  dragOverIndex.value = index;
+  if (event.dataTransfer) {
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData("text/plain", modules.value[index].code);
+  }
+};
+
+const dropAt = (targetIndex: number) => {
+  if (draggedIndex.value === null || draggedIndex.value === targetIndex) {
+    finishDrag();
+    return;
+  }
+  const [moved] = modules.value.splice(draggedIndex.value, 1);
+  modules.value.splice(targetIndex, 0, moved);
+  modules.value.forEach((module, index) => {
+    module.order = index + 1;
+  });
+  finishDrag();
+};
+
+const finishDrag = () => {
+  draggedIndex.value = null;
+  dragOverIndex.value = null;
 };
 
 const load = async () => {
@@ -151,6 +215,7 @@ const save = async () => {
         modules: Object.fromEntries(
           modules.value.map((module) => [module.code, module.enabled]),
         ),
+        order: modules.value.map((module) => module.code),
       },
       requestConfig(),
     );
@@ -159,7 +224,8 @@ const save = async () => {
     toast.add({
       severity: "success",
       summary: "Módulos actualizados",
-      detail: "El menú y los accesos se han actualizado para todos los usuarios.",
+      detail:
+        "El menú y los accesos se han actualizado para todos los usuarios.",
       life: 3500,
     });
   } catch (error: any) {
@@ -237,8 +303,29 @@ onMounted(load);
   border: 1px solid #dfe5eb;
   border-radius: 13px;
   background: #fff;
-  cursor: pointer;
-  transition: border-color 0.15s, box-shadow 0.15s, opacity 0.15s;
+  cursor: grab;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s,
+    opacity 0.15s;
+}
+.module-card:active {
+  cursor: grabbing;
+}
+.module-card--dragging {
+  opacity: 0.42;
+}
+.module-card--drop-target {
+  border-color: #9cc10a;
+  box-shadow: 0 0 0 2px rgba(156, 193, 10, 0.18);
+}
+.module-drag {
+  display: grid;
+  width: 22px;
+  flex: 0 0 22px;
+  place-items: center;
+  color: #9aa3ae;
+  font-size: 0.82rem;
 }
 .module-card:hover {
   border-color: #bace78;

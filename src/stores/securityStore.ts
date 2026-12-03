@@ -11,6 +11,15 @@ const defaultApplicationModules = () => ({
   REPORTS: true
 });
 
+const defaultApplicationModuleOrder = () => [
+  'SALES',
+  'PURCHASES',
+  'WAREHOUSE',
+  'MANUFACTURING',
+  'TASKS',
+  'REPORTS'
+];
+
 export const useSecurityStore = defineStore('security', {
   state: () => ({
     admin: false,
@@ -18,6 +27,7 @@ export const useSecurityStore = defineStore('security', {
     categories: [] as any[],
     attributes: [] as any[],
     applicationModules: defaultApplicationModules() as Record<string, boolean>,
+    applicationModuleOrder: defaultApplicationModuleOrder() as string[],
     applicationModulesLoaded: false,
     loaded: false
   }),
@@ -29,6 +39,7 @@ export const useSecurityStore = defineStore('security', {
       this.categories = [];
       this.attributes = [];
       this.applicationModules = defaultApplicationModules();
+      this.applicationModuleOrder = defaultApplicationModuleOrder();
       this.applicationModulesLoaded = false;
       this.loaded = false;
     },
@@ -52,6 +63,7 @@ export const useSecurityStore = defineStore('security', {
         // Durante un despliegue escalonado se mantienen todos los módulos
         // disponibles hasta que exista el nuevo endpoint.
         this.applicationModules = defaultApplicationModules();
+        this.applicationModuleOrder = defaultApplicationModuleOrder();
         this.applicationModulesLoaded = true;
       }
 
@@ -60,14 +72,29 @@ export const useSecurityStore = defineStore('security', {
 
     setApplicationModules(items: any[]) {
       const modules = defaultApplicationModules();
-      for (const item of items || []) {
+      const sortedItems = [...(items || [])].sort((left, right) =>
+        Number(left?.order ?? 999) - Number(right?.order ?? 999)
+      );
+      const order: string[] = [];
+      for (const item of sortedItems) {
         const code = String(item?.code || '').toUpperCase();
         if (Object.prototype.hasOwnProperty.call(modules, code)) {
           modules[code as keyof typeof modules] = item?.enabled !== false;
+          if (!order.includes(code)) order.push(code);
         }
       }
       this.applicationModules = modules;
+      this.applicationModuleOrder = [
+        ...order,
+        ...defaultApplicationModuleOrder().filter((code) => !order.includes(code))
+      ];
       this.applicationModulesLoaded = true;
+    },
+
+    applicationModulePosition(code?: string): number {
+      if (!code) return Number.MAX_SAFE_INTEGER;
+      const position = this.applicationModuleOrder.indexOf(String(code).toUpperCase());
+      return position < 0 ? Number.MAX_SAFE_INTEGER : position;
     },
 
     isApplicationModuleEnabled(code?: string): boolean {

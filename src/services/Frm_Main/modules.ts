@@ -152,7 +152,7 @@ export const APP_MODULES: AppModule[] = [
 export function visibleAppModules(): AppModule[] {
   const authStore = useAuthStore();
   const securityStore = useSecurityStore();
-  return APP_MODULES.filter((module) => {
+  const visible = APP_MODULES.filter((module) => {
     if (module.hidden) return false;
     if (!securityStore.isApplicationModuleEnabled(module.applicationModule)) return false;
     if (module.adminOnly) {
@@ -165,4 +165,17 @@ export function visibleAppModules(): AppModule[] {
     }
     return true;
   });
+
+  // Mantiene los accesos especiales en su sitio y reordena únicamente los
+  // módulos configurables en los mismos huecos del menú.
+  const orderedApplicationModules = visible
+    .filter((module) => module.applicationModule)
+    .sort((left, right) =>
+      securityStore.applicationModulePosition(left.applicationModule)
+      - securityStore.applicationModulePosition(right.applicationModule)
+    );
+  let orderedIndex = 0;
+  return visible.map((module) =>
+    module.applicationModule ? orderedApplicationModules[orderedIndex++] : module
+  );
 }
