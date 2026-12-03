@@ -1,107 +1,100 @@
+import axios from 'axios';
+import { defineStore } from 'pinia';
 import { backendUrl } from '@/services/backendUrl';
-import { defineStore } from 'pinia'
-import axios from 'axios'
 
+const defaultApplicationModules = () => ({
+  SALES: true,
+  PURCHASES: true,
+  WAREHOUSE: true,
+  MANUFACTURING: true,
+  TASKS: true,
+  REPORTS: true
+});
 
 export const useSecurityStore = defineStore('security', {
+  state: () => ({
+    admin: false,
+    modules: [] as any[],
+    categories: [] as any[],
+    attributes: [] as any[],
+    applicationModules: defaultApplicationModules() as Record<string, boolean>,
+    applicationModulesLoaded: false,
+    loaded: false
+  }),
 
-    state: () => ({
+  actions: {
+    clearSecurity() {
+      this.admin = false;
+      this.modules = [];
+      this.categories = [];
+      this.attributes = [];
+      this.applicationModules = defaultApplicationModules();
+      this.applicationModulesLoaded = false;
+      this.loaded = false;
+    },
 
-        admin: false,
+    async loadSecurity(userPk: number) {
+      this.clearSecurity();
 
-        modules: [] as any[],
+      const response = await axios.post(backendUrl('/WebLoadSecurityUser'), {
+        pkid: userPk
+      });
 
-        categories: [] as any[],
+      this.admin = response.data.admin;
+      this.modules = response.data.modules;
+      this.categories = response.data.categories;
+      this.attributes = response.data.attributes;
 
-        attributes: [] as any[],
+      try {
+        const moduleResponse = await axios.get(backendUrl('/WebApplicationModules'));
+        this.setApplicationModules(moduleResponse.data);
+      } catch {
+        // Durante un despliegue escalonado se mantienen todos los módulos
+        // disponibles hasta que exista el nuevo endpoint.
+        this.applicationModules = defaultApplicationModules();
+        this.applicationModulesLoaded = true;
+      }
 
-        loaded: false
+      this.loaded = true;
+    },
 
-    }),
-
-
-
-    actions: {
-
-        clearSecurity() {
-
-            this.admin = false;
-            this.modules = [];
-            this.categories = [];
-            this.attributes = [];
-            this.loaded = false;
-
-        },
-
-
-        async loadSecurity(userPk: number) {
-
-            this.clearSecurity();
-
-
-            const response = await axios.post(
-                backendUrl('/WebLoadSecurityUser'),
-                {
-                    pkid: userPk
-                }
-            );
-
-
-            this.admin = response.data.admin;
-
-            this.modules = response.data.modules;
-
-            this.categories = response.data.categories;
-
-            this.attributes = response.data.attributes;
-
-            this.loaded = true;
-
-        },
-
-
-        hasModule(module: string): boolean {
-
-            if (this.admin)
-                return true;
-
-            return this.modules.some(
-                m => m.module === module && m.active
-            );
-
-        },
-
-
-        hasCategory(categoryPk: number): boolean {
-
-            if (this.admin)
-                return true;
-
-            return this.categories.some(
-                c => c.categoryPk === categoryPk && c.active
-            );
-
-        },
-
-
-        hasPermission(code: string): boolean {
-
-            if (this.admin)
-                return true;
-
-            // Compat legacy: el codigo bueno también vale si el usuario
-            // solo tiene la fila vieja (003/004 de 3 dígitos, typo REPORTINNG).
-            const aliases: string[] = [code];
-            if (code === 'ENTI_CON_0003') aliases.push('ENTI_CON_003');
-            if (code === 'ENTI_CON_0004') aliases.push('ENTI_CON_004');
-            if (code === 'REPORTING_GEN_0002') aliases.push('REPORTINNG_GEN_0002');
-
-            return this.attributes.some(
-                a => aliases.includes(a.code) && a.active
-            );
-
+    setApplicationModules(items: any[]) {
+      const modules = defaultApplicationModules();
+      for (const item of items || []) {
+        const code = String(item?.code || '').toUpperCase();
+        if (Object.prototype.hasOwnProperty.call(modules, code)) {
+          modules[code as keyof typeof modules] = item?.enabled !== false;
         }
+      }
+      this.applicationModules = modules;
+      this.applicationModulesLoaded = true;
+    },
 
+    isApplicationModuleEnabled(code?: string): boolean {
+      if (!code) return true;
+      return this.applicationModules[String(code).toUpperCase()] !== false;
+    },
+
+    hasModule(module: string): boolean {
+      if (this.admin) return true;
+      return this.modules.some((item) => item.module === module && item.active);
+    },
+
+    hasCategory(categoryPk: number): boolean {
+      if (this.admin) return true;
+      return this.categories.some((item) => item.categoryPk === categoryPk && item.active);
+    },
+
+    hasPermission(code: string): boolean {
+      if (this.admin) return true;
+
+      // Compatibilidad con los códigos antiguos que permanecen en algunas bases.
+      const aliases: string[] = [code];
+      if (code === 'ENTI_CON_0003') aliases.push('ENTI_CON_003');
+      if (code === 'ENTI_CON_0004') aliases.push('ENTI_CON_004');
+      if (code === 'REPORTING_GEN_0002') aliases.push('REPORTINNG_GEN_0002');
+
+      return this.attributes.some((attribute) => aliases.includes(attribute.code) && attribute.active);
     }
-
-})
+  }
+});

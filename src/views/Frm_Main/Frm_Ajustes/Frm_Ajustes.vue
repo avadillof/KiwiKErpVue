@@ -16,6 +16,7 @@
       <TabList>
         <Tab v-if="can(PERM.SYS_COMPANY)" value="0"><i class="pi pi-building"></i><span>Empresa</span></Tab>
         <Tab v-if="can(PERM.SYS_COMPANY)" value="1"><i class="pi pi-sliders-h"></i><span>Preferencias</span></Tab>
+        <Tab v-if="aiAuth.user?.admin" value="6"><i class="pi pi-th-large"></i><span>Módulos</span></Tab>
         <Tab v-if="can(PERM.SYS_USERS)" value="2"><i class="pi pi-users"></i><span>Usuarios</span></Tab>
         <Tab v-if="canAny([PERM.SYS_BANK, PERM.SYS_TAX, PERM.CERT_ACCESS, PERM.PROD_FAMILIES_NAV])" value="3"><i class="pi pi-database"></i><span>Datos maestros</span></Tab>
         <Tab v-if="can(PERM.SYS_TECH)" value="4"><i class="pi pi-sparkles"></i><span>Inteligencia artificial</span></Tab>
@@ -266,6 +267,10 @@
             </div>
           </div>
 
+        </TabPanel>
+
+        <TabPanel v-if="aiAuth.user?.admin" value="6">
+          <ApplicationModulesPanel v-if="activeTab === '6'" />
         </TabPanel>
 
         <TabPanel v-if="can(PERM.SYS_USERS)" value="2">
@@ -825,6 +830,7 @@
 <script setup lang="ts">
 import AiSettingsPanel from './AiSettingsPanel.vue';
 import BackupPanel from './BackupPanel.vue';
+import ApplicationModulesPanel from './ApplicationModulesPanel.vue';
 import { useAuthStore } from '@/stores/authStore';
 const aiAuth=useAuthStore();
 import { useSecurityStore } from '@/stores/securityStore';
@@ -834,6 +840,7 @@ const can = (perm: string) => aiAuth.user?.admin === true || securityStore.hasPe
 const canAny = (perms: string[]) => aiAuth.user?.admin === true || perms.some((p) => securityStore.hasPermission(p));
 const firstAllowedTab = (): string => {
   if (can(PERM.SYS_COMPANY)) return '0';
+  if (aiAuth.user?.admin) return '6';
   if (can(PERM.SYS_USERS)) return '2';
   if (canAny([PERM.SYS_BANK, PERM.SYS_TAX, PERM.CERT_ACCESS, PERM.PROD_FAMILIES_NAV])) return '3';
   if (can(PERM.SYS_TECH)) return '4';
@@ -841,6 +848,7 @@ const firstAllowedTab = (): string => {
 };
 const isTabAllowed = (tab: string): boolean => {
   if (tab === '0' || tab === '1') return can(PERM.SYS_COMPANY);
+  if (tab === '6') return aiAuth.user?.admin === true;
   if (tab === '2') return can(PERM.SYS_USERS);
   if (tab === '3') return canAny([PERM.SYS_BANK, PERM.SYS_TAX, PERM.CERT_ACCESS, PERM.PROD_FAMILIES_NAV]);
   return can(PERM.SYS_TECH);

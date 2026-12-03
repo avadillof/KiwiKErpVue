@@ -48,7 +48,7 @@ const routes = [
     alias: '/ventas/tpv',
     name: 'TPV',
     component: () => import('./views/TPV/Frm_Tpv.vue'),
-    meta: { requiresAuth: true, perm: PERM.SALES_OPTIONS }
+    meta: { requiresAuth: true, perm: PERM.SALES_OPTIONS, applicationModule: 'SALES' }
   },
   {
     path: '/portal',
@@ -91,133 +91,133 @@ const routes = [
       {
         path: '/ventas',
         name: 'Ventas', // Este nombre debe coincidir con el 'ruta' en tu lista
-        meta: { perm: PERM.SALES_OPTIONS },
+        meta: { perm: PERM.SALES_OPTIONS, applicationModule: 'SALES' },
         component: Pn_VentasHub
       },
       {
         path: '/ventas/clientes',
         name: 'Clientes', // <--- Este nombre debe coincidir EXACTAMENTE con la 'ruta' en tu lista
-        meta: { perm: PERM.SALES_OPTIONS },
+        meta: { perm: PERM.SALES_OPTIONS, applicationModule: 'SALES' },
         component: Frm_Clientes
       },
       {
         path: '/ventas/presupuestos',
         name: 'Presupuestos',
-        meta: { perm: PERM.SALES_NAV_QUOTES },
+        meta: { perm: PERM.SALES_NAV_QUOTES, applicationModule: 'SALES' },
         component: Frm_Presupuestos
       },
       {
         path: '/ventas/pedidos',
         name: 'Pedidos',
-        meta: { perm: PERM.SALES_NAV_ORDERS },
+        meta: { perm: PERM.SALES_NAV_ORDERS, applicationModule: 'SALES' },
         component: Frm_Pedidos
       },
       {
         path: '/ventas/albaranes',
         name: 'Albaranes',
-        meta: { perm: PERM.SALES_NAV_DELIVERY },
+        meta: { perm: PERM.SALES_NAV_DELIVERY, applicationModule: 'SALES' },
         component: Frm_Albaranes
       },
 {
         path: '/ventas/facturas',
         name: 'Facturas',
-        meta: { perm: PERM.SALES_NAV_INVOICES },
+        meta: { perm: PERM.SALES_NAV_INVOICES, applicationModule: 'SALES' },
         component: Frm_Facturas
       },
       {
         path: '/ventas/rectificativas',
         name: 'Rectificativas',
-        meta: { perm: PERM.SALES_NAV_CREDIT },
+        meta: { perm: PERM.SALES_NAV_CREDIT, applicationModule: 'SALES' },
         component: () => import('./views/Ventas/Frm_Rectificativas/Frm_Rectificativas.vue')
       },
       {
         path: '/ventas/lista-precios',
         name: 'ListaPrecios',
-        meta: { perm: PERM.SALES_NAV_PRICELIST },
+        meta: { perm: PERM.SALES_NAV_PRICELIST, applicationModule: 'SALES' },
         component: () => import('./views/Ventas/Frm_ListaPrecios.vue')
       },
       {
         path: '/ventas/ajustes',
         name: 'AjustesVentas',
-        meta: { perm: PERM.SALES_SETTINGS },
+        meta: { perm: PERM.SALES_SETTINGS, applicationModule: 'SALES' },
         component: () => import('./views/Ventas/Frm_AjustesVentas/Frm_AjustesVentas.vue')
       },
       {
         path: '/ventas/informes',
         name: 'InformesVentas',
-        meta: { perm: PERM.RPT_SALES },
+        meta: { perm: PERM.RPT_SALES, applicationModule: 'REPORTS' },
         component: () => import('./views/Ventas/Frm_InformesVentas.vue')
       },
       {
         path: '/compras',
         name: 'Compras',
-        meta: { perm: PERM.PURCHASE_OPTIONS },
+        meta: { perm: PERM.PURCHASE_OPTIONS, applicationModule: 'PURCHASES' },
         component: Pn_ComprasHub
       },
       {
         path: '/compras/albaranes',
         name: 'AlbaranesCompra',
-        meta: { perm: PERM.PURCHASE_NAV_DELIVERY },
+        meta: { perm: PERM.PURCHASE_NAV_DELIVERY, applicationModule: 'PURCHASES' },
         component: Frm_AlbaranesCompra
       },
       {
         path: '/compras/facturas',
         name: 'FacturasCompra',
-        meta: { perm: PERM.PURCHASE_NAV_INVOICES },
+        meta: { perm: PERM.PURCHASE_NAV_INVOICES, applicationModule: 'PURCHASES' },
         component: Frm_FacturasCompra
       },
       {
         path: '/compras/ajustes',
         name: 'AjustesCompras',
-        meta: { perm: PERM.PURCHASE_SETTINGS },
+        meta: { perm: PERM.PURCHASE_SETTINGS, applicationModule: 'PURCHASES' },
         component: () => import('./views/Compras/Frm_AjustesCompras.vue')
       },
       {
         path: '/almacen',
         name: 'Almacen',
-        meta: { perm: PERM.WAREHOUSE_ACCESS },
+        meta: { perm: PERM.WAREHOUSE_ACCESS, applicationModule: 'WAREHOUSE' },
         component: () => import('./views/Almacen/Frm_Almacen.vue')
       },
       {
         path: '/fabricacion',
         name: 'Fabricacion',
-        meta: { perm: PERM.MANUFACTURING_ACCESS },
+        meta: { perm: PERM.MANUFACTURING_ACCESS, applicationModule: 'MANUFACTURING' },
         component: () => import('./views/Fabricacion/Pn_FabricacionHub.vue')
       },
       {
         path: '/fabricacion/productos',
         name: 'ProductosFabricacion',
-        meta: { perm: PERM.MANUFACTURING_PRODUCTS },
+        meta: { perm: PERM.MANUFACTURING_PRODUCTS, applicationModule: 'MANUFACTURING' },
         component: Frm_Products
       },
       {
         path: '/fabricacion/fases',
         name: 'FabricacionFases',
-        meta: { perm: PERM.MANUFACTURING_PHASES },
+        meta: { perm: PERM.MANUFACTURING_PHASES, applicationModule: 'MANUFACTURING' },
         component: () => import('./views/Fabricacion/Frm_FasesFabricacion.vue')
       },
       {
         path: '/fabricacion/centros-trabajo',
         name: 'FabricacionCentrosTrabajo',
-        meta: { perm: PERM.MANUFACTURING_WORK_CENTERS },
+        meta: { perm: PERM.MANUFACTURING_WORK_CENTERS, applicationModule: 'MANUFACTURING' },
         component: () => import('./views/Fabricacion/Frm_CentrosTrabajo.vue')
       },
       {
         path: '/fabricacion/procesos',
         name: 'FabricacionProcesos',
-        meta: { perm: PERM.MANUFACTURING_PHASES },
+        meta: { perm: PERM.MANUFACTURING_PHASES, applicationModule: 'MANUFACTURING' },
         component: () => import('./views/Fabricacion/Frm_ProcesosFabricacion.vue')
       },
       {
         path: '/tareas',
         name: 'Tareas',
-        meta: { perm: PERM.TASK_ACCESS },
+        meta: { perm: PERM.TASK_ACCESS, applicationModule: 'TASKS' },
         component: () => import('./views/Tasks/Frm_Tareas.vue')
       },
       {
         path: '/tareas/pendientes',
         name: 'TareasPendientes',
-        meta: { perm: PERM.TASK_BILLING_PENDING },
+        meta: { perm: PERM.TASK_BILLING_PENDING, applicationModule: 'TASKS' },
         component: () => import('./views/Tasks/Frm_BillingPending.vue')
       },
       {
@@ -327,11 +327,15 @@ router.beforeEach(async (to, from) => {
     catch { return { name: 'Dashboard' }; }
   }
   if (requiereAutenticacion && authStore.isAuthenticated) {
+    const applicationModule = to.matched
+      .map((record) => (record.meta as any)?.applicationModule)
+      .find(Boolean) as string | undefined;
     const needModule = to.matched.map((r) => (r.meta as any)?.module).find(Boolean) as string | undefined;
     const needPerm = to.matched.map((r) => (r.meta as any)?.perm).find(Boolean) as string | undefined;
-    if (needModule || needPerm) {
+    if (applicationModule || needModule || needPerm) {
       if (to.name === 'Dashboard') return true;
       if (!securityStore.loaded) return { name: 'Dashboard' };
+      if (applicationModule && !securityStore.isApplicationModuleEnabled(applicationModule)) return { name: 'Dashboard' };
       if (needModule && !securityStore.hasModule(needModule)) return { name: 'Dashboard' };
       if (needPerm && !securityStore.hasPermission(needPerm)) return { name: 'Dashboard' };
     }

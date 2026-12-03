@@ -20,6 +20,8 @@ export interface AppModule {
   adminOnly?: boolean;
   /** Requiere permiso de módulo (no admin). */
   requiredPermission?: string;
+  /** Activación global para toda la empresa; nunca la omite un administrador. */
+  applicationModule?: string;
 }
 
 export const APP_MODULES: AppModule[] = [
@@ -46,7 +48,8 @@ export const APP_MODULES: AppModule[] = [
     bgIcono: '#e9f4fc',
     disponible: true,
     dashboardLevel: true,
-    requiredPermission: 'SALES'
+    requiredPermission: 'SALES',
+    applicationModule: 'SALES'
   },
   {
     id: 'compras',
@@ -59,7 +62,8 @@ export const APP_MODULES: AppModule[] = [
     bgIcono: '#fff2e8',
     disponible: true,
     dashboardLevel: true,
-    requiredPermission: 'PURCHASES'
+    requiredPermission: 'PURCHASES',
+    applicationModule: 'PURCHASES'
   },
   {
     id: 'almacen',
@@ -72,7 +76,8 @@ export const APP_MODULES: AppModule[] = [
     bgIcono: '#e8f8f4',
     disponible: true,
     dashboardLevel: true,
-    requiredPermission: 'WAREHOUSE'
+    requiredPermission: 'WAREHOUSE',
+    applicationModule: 'WAREHOUSE'
   },
   {
     id: 'fabricacion',
@@ -85,7 +90,8 @@ export const APP_MODULES: AppModule[] = [
     bgIcono: '#edf4dc',
     disponible: true,
     dashboardLevel: true,
-    requiredPermission: 'MANUFACTURING'
+    requiredPermission: 'MANUFACTURING',
+    applicationModule: 'MANUFACTURING'
   },
   {
     id: 'informes',
@@ -111,7 +117,8 @@ export const APP_MODULES: AppModule[] = [
     bgIcono: '#eef4d8',
     disponible: true,
     dashboardLevel: true,
-    requiredPermission: 'TASKS'
+    requiredPermission: 'TASKS',
+    applicationModule: 'TASKS'
   },
   {
     id: 'informes-ventas',
@@ -123,7 +130,8 @@ export const APP_MODULES: AppModule[] = [
     colorIcono: '#16a085',
     bgIcono: '#e8f8f4',
     disponible: true,
-    requiredPermission: 'SALES'
+    requiredPermission: 'SALES',
+    applicationModule: 'REPORTS'
   },
   {
     id: 'ajustes',
@@ -146,6 +154,7 @@ export function visibleAppModules(): AppModule[] {
   const securityStore = useSecurityStore();
   return APP_MODULES.filter((module) => {
     if (module.hidden) return false;
+    if (!securityStore.isApplicationModuleEnabled(module.applicationModule)) return false;
     if (module.adminOnly) {
       if (authStore.user?.admin === true) return true;
       try { return securityStore.hasPermission(PERM.SYS_ACCESS); } catch { return false; }

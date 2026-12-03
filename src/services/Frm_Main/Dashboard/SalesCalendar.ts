@@ -3,6 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { backendUrl } from '@/services/backendUrl';
 import { useAuthStore } from '@/stores/authStore';
+import { useSecurityStore } from '@/stores/securityStore';
 
 export interface SalesCalendarEvent {
   type: 'invoice' | 'order' | 'quote' | 'delivery' | 'task' | 'purchase_invoice' | 'purchase_delivery';
@@ -59,16 +60,27 @@ function startOfMonth(date: Date): Date {
 
 export function useSalesCalendar() {
   const auth = useAuthStore();
+  const security = useSecurityStore();
   const router = useRouter();
+
+  const canSales = computed(() => security.isApplicationModuleEnabled('SALES'));
+  const canPurchases = computed(() => security.isApplicationModuleEnabled('PURCHASES'));
+  const canTasks = computed(() => security.isApplicationModuleEnabled('TASKS'));
 
   const anchor = ref<Date>(startOfMonth(new Date()));
   const events = ref<SalesCalendarEvent[]>([]);
   const area = ref<'all' | 'sales' | 'purchases'>('all');
 
   const visibleEvents = computed(() => {
-    if (area.value === 'sales') return events.value.filter((item) => SALES_AREA_TYPES.includes(item.type) || item.type === 'task');
-    if (area.value === 'purchases') return events.value.filter((item) => PURCHASES_AREA_TYPES.includes(item.type) || item.type === 'task');
-    return events.value;
+    const enabledEvents = events.value.filter((item) => {
+      if (SALES_AREA_TYPES.includes(item.type)) return canSales.value;
+      if (PURCHASES_AREA_TYPES.includes(item.type)) return canPurchases.value;
+      if (item.type === 'task') return canTasks.value;
+      return false;
+    });
+    if (area.value === 'sales') return enabledEvents.filter((item) => SALES_AREA_TYPES.includes(item.type) || item.type === 'task');
+    if (area.value === 'purchases') return enabledEvents.filter((item) => PURCHASES_AREA_TYPES.includes(item.type) || item.type === 'task');
+    return enabledEvents;
   });
 
   const byDay = computed(() => {
@@ -150,12 +162,15 @@ export function useSalesCalendar() {
     try {
       const from = isoDay(anchor.value);
       const to = isoDay(new Date(anchor.value.getFullYear(), anchor.value.getMonth() + 2, 0));
-      const { data } = await axios.get(backendUrl('/WebGetSalesCalendarEvents'), {
-        ...auth.portalRequestConfig(),
-        params: { from, to }
-      });
-      const sales: SalesCalendarEvent[] = Array.isArray(data?.events) ? data.events : [];
-      events.value = [...sales, ...(await loadMyTaskEvents())];
+      let commercial: SalesCalendarEvent[] = [];
+      if (canSales.value || canPurchases.value) {
+        const { data } = await axios.get(backendUrl('/WebGetSalesCalendarEvents'), {
+          ...auth.portalRequestConfig(),
+          params: { from, to }
+        });
+        commercial = Array.isArray(data?.events) ? data.events : [];
+      }
+      events.value = [...commercial, ...(canTasks.value ? await loadMyTaskEvents() : [])];
     } catch (e: any) {
       events.value = [];
       error.value = typeof e.response?.data === 'string' ? e.response.data : 'No se pudo cargar el calendario comercial.';
@@ -221,6 +236,9 @@ export function useSalesCalendar() {
   return {
     anchor,
     area,
+    canSales,
+    canPurchases,
+    canTasks,
     events,
     loading,
     error,

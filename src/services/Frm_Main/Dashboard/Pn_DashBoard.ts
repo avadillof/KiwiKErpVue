@@ -30,6 +30,9 @@ export function DashboardController() {
         try { return securityStore.hasPermission(perm); } catch { return false; }
     };
 
+    const moduleEnabled = (code: string): boolean =>
+        securityStore.isApplicationModuleEnabled(code);
+
     /** Permiso exigido por cada ruta navegable desde el panel. */
     const ROUTE_PERMS: Record<string, string> = {
         Tareas: PERM.TASK_ACCESS,
@@ -54,18 +57,19 @@ export function DashboardController() {
     const stats = ref<Stats>({ quotes: null, orders: null, invoices: null, rects: null, tasks: null, billing: null, purchaseDeliveries: null, purchaseInvoices: null, manufacturing: null });
 
     async function loadStats() {
-        const paths = [
+        const paths = moduleEnabled('SALES') ? [
             "/WebGetSalesQuoteStatistics",
             "/WebGetSalesOrderStatistics",
             "/WebGetSalesInvoiceStatistics",
             "/WebGetSalesRecInvoiceSummary",
-        ];
+        ] : [];
         const settled = await Promise.allSettled(
             paths.map((p) => axios.get(backendUrl(p), apiConfig()))
         );
-        const [q, o, f, r] = settled.map((s) => (s.status === "fulfilled" ? s.value.data : null));
+        const [q = null, o = null, f = null, r = null] = settled.map((s) => (s.status === "fulfilled" ? s.value.data : null));
         let t: Stats['tasks'] = null;
         try {
+            if (!moduleEnabled('TASKS')) throw new Error('Módulo desactivado');
             const { data } = await axios.get(backendUrl("/WebGetTaskStats"), {
                 ...apiConfig(),
                 params: { userPkid: authStore.user?.pkid ?? '' }
@@ -76,18 +80,21 @@ export function DashboardController() {
         }
         let b: Stats['billing'] = null;
         try {
+            if (!moduleEnabled('TASKS')) throw new Error('Módulo desactivado');
             const list = await getBillingPending(authStore.user?.admin === true ? null : (authStore.user?.pkid ?? null));
             b = { count: list.length, hours: list.reduce((acc, x) => acc + Number(x.pendingHours ?? 0), 0) };
         } catch {
             b = null;
         }
-        const purchasePaths = ['/WebGetPurchasesDeliveryStatistics', '/WebGetPurchasesInvoiceStatistics'];
+        const purchasePaths = moduleEnabled('PURCHASES')
+            ? ['/WebGetPurchasesDeliveryStatistics', '/WebGetPurchasesInvoiceStatistics']
+            : [];
         const purchaseSettled = await Promise.allSettled(
             purchasePaths.map((p) => axios.get(backendUrl(p), apiConfig()))
         );
-        const [pd, pi] = purchaseSettled.map((s) => (s.status === 'fulfilled' ? s.value.data : null));
+        const [pd = null, pi = null] = purchaseSettled.map((s) => (s.status === 'fulfilled' ? s.value.data : null));
         let manufacturing = null;
-        if (canCard(PERM.MANUFACTURING_ACCESS)) {
+        if (moduleEnabled('MANUFACTURING') && canCard(PERM.MANUFACTURING_ACCESS)) {
             try { manufacturing = (await axios.get(backendUrl('/WebGetManufacturingStatistics'), apiConfig())).data; }
             catch { manufacturing = null; }
         }
@@ -124,6 +131,7 @@ export function DashboardController() {
                 sub: t ? (t.overdue ? `${fmt(t.overdue)} vencidas` : 'Al día') : 'Pendiente de carga',
                 route: 'Tareas',
                 perm: PERM.TASK_ACCESS,
+                module: 'TASKS',
                 area: 'general',
                 gradient: 'linear-gradient(135deg,#9cc10a,#648506)'
             },
@@ -133,6 +141,7 @@ export function DashboardController() {
                 sub: b ? `${fmt(Math.round(b.hours * 100) / 100)} h sin facturar` : 'Pendiente de carga',
                 route: 'TareasPendientes',
                 perm: PERM.TASK_BILLING_PENDING,
+                module: 'TASKS',
                 area: 'general',
                 gradient: 'linear-gradient(135deg,#e46e8e,#b74267)'
             },
@@ -142,6 +151,7 @@ export function DashboardController() {
                 sub: q ? `${fmtMoney(q.pendingAmount)} por confirmar` : 'Pendiente de carga',
                 route: 'Presupuestos',
                 perm: PERM.SALES_NAV_QUOTES,
+                module: 'SALES',
                 area: 'sales',
                 gradient: 'linear-gradient(135deg,#8d78dc,#6250ad)'
             },
@@ -151,6 +161,7 @@ export function DashboardController() {
                 sub: o ? `${fmt(o.deliveryPendingQuantity)} uds. a servir` : 'Pendiente de carga',
                 route: 'Pedidos',
                 perm: PERM.SALES_NAV_ORDERS,
+                module: 'SALES',
                 area: 'sales',
                 gradient: 'linear-gradient(135deg,#f3ae48,#dc7c22)'
             },
@@ -160,6 +171,7 @@ export function DashboardController() {
                 sub: f ? `${fmtMoney(f.pendingAmount)} en cartera` : 'Pendiente de carga',
                 route: 'Facturas',
                 perm: PERM.SALES_NAV_INVOICES,
+                module: 'SALES',
                 area: 'sales',
                 gradient: 'linear-gradient(135deg,#e46e8e,#b74267)'
             },
@@ -169,6 +181,7 @@ export function DashboardController() {
                 sub: f ? 'Requieren seguimiento' : 'Pendiente de carga',
                 route: 'Facturas',
                 perm: PERM.SALES_NAV_INVOICES,
+                module: 'SALES',
                 area: 'sales',
                 gradient: 'linear-gradient(135deg,#f28b82,#c53030)'
             },
@@ -178,6 +191,7 @@ export function DashboardController() {
                 sub: r ? 'Confirmadas / emitidas' : 'Pendiente de carga',
                 route: 'Rectificativas',
                 perm: PERM.SALES_NAV_CREDIT,
+                module: 'SALES',
                 area: 'sales',
                 gradient: 'linear-gradient(135deg,#e56b6f,#bd3e43)'
             },
@@ -186,6 +200,7 @@ export function DashboardController() {
                 value: pd?.draftCount ?? null,
                 sub: pd ? 'Pendientes de confirmar' : 'Pendiente de carga',
                 route: 'AlbaranesCompra', perm: PERM.PURCHASE_NAV_DELIVERY, area: 'purchases',
+                module: 'PURCHASES',
                 gradient: 'linear-gradient(135deg,#4fb3bf,#287c87)'
             },
             {
@@ -193,6 +208,7 @@ export function DashboardController() {
                 value: pd?.pendingInvoiceCount ?? null,
                 sub: pd ? 'Recepciones confirmadas' : 'Pendiente de carga',
                 route: 'AlbaranesCompra', perm: PERM.PURCHASE_NAV_DELIVERY, area: 'purchases',
+                module: 'PURCHASES',
                 gradient: 'linear-gradient(135deg,#e8a25c,#c96a1e)'
             },
             {
@@ -200,6 +216,7 @@ export function DashboardController() {
                 value: pi?.pendingCount ?? null,
                 sub: pi ? 'Borradores o por pagar' : 'Pendiente de carga',
                 route: 'FacturasCompra', perm: PERM.PURCHASE_NAV_INVOICES, area: 'purchases',
+                module: 'PURCHASES',
                 gradient: 'linear-gradient(135deg,#5d8fc7,#37679d)'
             },
             {
@@ -207,6 +224,7 @@ export function DashboardController() {
                 value: pi?.overdueCount ?? null,
                 sub: pi ? 'Requieren revisión' : 'Pendiente de carga',
                 route: 'FacturasCompra', perm: PERM.PURCHASE_NAV_INVOICES, area: 'purchases',
+                module: 'PURCHASES',
                 gradient: 'linear-gradient(135deg,#ef8c73,#bd4e36)'
             },
             {
@@ -214,6 +232,7 @@ export function DashboardController() {
                 value: manufacturing?.manufacturingProducts ?? null,
                 sub: manufacturing ? `${fmt(manufacturing.productsWithBom)} con lista de materiales` : 'Pendiente de carga',
                 route: 'Fabricacion', perm: PERM.MANUFACTURING_ACCESS, area: 'manufacturing',
+                module: 'MANUFACTURING',
                 gradient: 'linear-gradient(135deg,#9cc10a,#536d12)'
             },
             {
@@ -221,9 +240,10 @@ export function DashboardController() {
                 value: manufacturing?.activeBoms ?? null,
                 sub: manufacturing ? `${fmt(manufacturing.draftBoms)} en borrador` : 'Pendiente de carga',
                 route: 'Fabricacion', perm: PERM.MANUFACTURING_ACCESS, area: 'manufacturing',
+                module: 'MANUFACTURING',
                 gradient: 'linear-gradient(135deg,#38a4d8,#2875b6)'
             },
-        ].filter((k) => canCard((k as any).perm));
+        ].filter((k) => moduleEnabled((k as any).module) && canCard((k as any).perm));
     });
 
     const generalActionCards = computed(() => actionCards.value.filter((card: any) => card.area === 'general'));

@@ -93,17 +93,18 @@
       </div>
     </section>
 
-    <SalesCalendar />
-    <CompanySnapshot />
+    <SalesCalendar v-if="showCalendar" />
+    <CompanySnapshot v-if="showCompanySnapshot" />
   </main>
 </template>
 
 <script lang="ts">
-import { defineComponent, watch } from 'vue';
+import { computed, defineComponent, watch } from 'vue';
 import { DashboardController } from '../../../services/Frm_Main/Dashboard/Pn_DashBoard';
 import { useMessagesStore } from '@/stores/messagesStore';
 import SalesCalendar from './SalesCalendar.vue';
 import CompanySnapshot from './CompanySnapshot.vue';
+import { useSecurityStore } from '@/stores/securityStore';
 
 export default defineComponent({
   name: 'Pn_DashBoard',
@@ -111,11 +112,31 @@ export default defineComponent({
   setup() {
     const { recents, generalActionCards, salesActionCards, purchaseActionCards, manufacturingActionCards, fmt, navegarA, refresh } = DashboardController();
     const messagesStore = useMessagesStore();
+    const security = useSecurityStore();
+    const showCalendar = computed(() =>
+      security.isApplicationModuleEnabled('SALES')
+      || security.isApplicationModuleEnabled('PURCHASES')
+      || security.isApplicationModuleEnabled('TASKS')
+    );
+    const showCompanySnapshot = computed(() =>
+      security.isApplicationModuleEnabled('SALES')
+      || security.isApplicationModuleEnabled('PURCHASES')
+    );
     watch(
       () => messagesStore.feedVersion,
       () => refresh()
     );
-    return { recents, generalActionCards, salesActionCards, purchaseActionCards, manufacturingActionCards, fmt, navegarA };
+    return {
+      recents,
+      generalActionCards,
+      salesActionCards,
+      purchaseActionCards,
+      manufacturingActionCards,
+      fmt,
+      navegarA,
+      showCalendar,
+      showCompanySnapshot
+    };
   }
 });
 </script>

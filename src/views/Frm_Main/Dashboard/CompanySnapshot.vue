@@ -17,7 +17,7 @@
     </div>
 
     <div v-if="activeTab === 'summary'" class="summary-grid">
-      <article class="area-summary area-summary--sales">
+      <article v-if="canSales" class="area-summary area-summary--sales">
         <header><span class="area-summary__icon"><i class="pi pi-shopping-cart" /></span><div><small>VENTAS</small><strong>Actividad con clientes</strong></div></header>
         <div class="summary-kpis">
           <div><small>Facturado</small><strong>{{ money(invoices?.issuedAmount) }}</strong></div>
@@ -239,11 +239,17 @@ export default {
       : null);
     const auth = useAuthStore();
     const security = useSecurityStore();
-    const canPurchases = computed(() => auth.user?.admin === true || security.hasPermission(PERM.PURCHASE_OPTIONS));
-    const activeTab = ref<'summary' | 'sales' | 'purchases'>('summary');
+    const canSales = computed(() => security.isApplicationModuleEnabled('SALES'));
+    const canPurchases = computed(() =>
+      security.isApplicationModuleEnabled('PURCHASES')
+      && (auth.user?.admin === true || security.hasPermission(PERM.PURCHASE_OPTIONS))
+    );
+    const activeTab = ref<'summary' | 'sales' | 'purchases'>(
+      canSales.value && canPurchases.value ? 'summary' : canSales.value ? 'sales' : 'purchases'
+    );
     const tabs = computed(() => [
-      { value: 'summary' as const, label: 'Resumen', icon: 'pi pi-th-large' },
-      { value: 'sales' as const, label: 'Ventas', icon: 'pi pi-shopping-cart' },
+      ...(canSales.value && canPurchases.value ? [{ value: 'summary' as const, label: 'Resumen', icon: 'pi pi-th-large' }] : []),
+      ...(canSales.value ? [{ value: 'sales' as const, label: 'Ventas', icon: 'pi pi-shopping-cart' }] : []),
       ...(canPurchases.value ? [{ value: 'purchases' as const, label: 'Compras', icon: 'pi pi-truck' }] : [])
     ]);
 
@@ -396,6 +402,7 @@ export default {
       tabs,
       purchaseMonthlyBars,
       purchaseSuppliers,
+      canSales,
       canPurchases
     };
   }
