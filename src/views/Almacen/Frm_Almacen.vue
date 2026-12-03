@@ -340,32 +340,43 @@
         </TabPanel>
 
         <TabPanel value="master">
-          <section class="panel-intro">
-            <div>
-              <h2>Almacenes</h2>
-              <p>
-                Centros físicos desde los que se recibe, almacena, fabrica y
-                expide.
-              </p>
-            </div>
-            <Button
-              label="Nuevo almacén"
-              icon="pi pi-plus"
-              @click="openWarehouse()"
-            />
-          </section>
-          <GenericDataTable
-            ref="warehouseTable"
-            class="warehouse-master-table"
-            endpoint="WebGetWarehouses"
-            dataKey="pkid"
-            :requestConfig="auth.portalRequestConfig"
-            :showPaginator="true"
-            :filterable="true"
-            :showActions="false"
-            :pageSize="10"
-            @load-error="loadError('almacenes', $event)"
-          >
+          <Tabs v-model:value="activeMasterTab" class="warehouse-master-tabs">
+            <TabList>
+              <Tab value="warehouses"
+                ><i class="pi pi-warehouse"></i> Almacenes</Tab
+              >
+              <Tab value="locations"
+                ><i class="pi pi-map-marker"></i> Ubicaciones</Tab
+              >
+            </TabList>
+            <TabPanels>
+              <TabPanel value="warehouses">
+                <section class="panel-intro">
+                  <div>
+                    <h2>Almacenes</h2>
+                    <p>
+                      Centros físicos desde los que se recibe, almacena,
+                      fabrica y expide.
+                    </p>
+                  </div>
+                  <Button
+                    label="Nuevo almacén"
+                    icon="pi pi-plus"
+                    @click="openWarehouse()"
+                  />
+                </section>
+                <GenericDataTable
+                  ref="warehouseTable"
+                  class="warehouse-master-table"
+                  endpoint="WebGetWarehouses"
+                  dataKey="pkid"
+                  :requestConfig="auth.portalRequestConfig"
+                  :showPaginator="true"
+                  :filterable="true"
+                  :showActions="false"
+                  :pageSize="10"
+                  @load-error="loadError('almacenes', $event)"
+                >
             <Column field="code" header="Código" sortable style="width: 140px"
               ><template #body="{ data }"
                 ><span class="code-pill">{{ data.code }}</span></template
@@ -424,33 +435,35 @@
                   :title="data.active ? 'Desactivar' : 'Activar'"
                   @click="toggleWarehouse(data)" /></template
             ></Column>
-          </GenericDataTable>
-          <section class="panel-intro locations-title">
-            <div>
-              <h2>Ubicaciones</h2>
-              <p>
-                Zonas jerárquicas de recepción, almacenamiento, producción,
-                calidad y expedición.
-              </p>
-            </div>
-            <Button
-              label="Nueva ubicación"
-              icon="pi pi-plus"
-              @click="openLocation()"
-            />
-          </section>
-          <GenericDataTable
-            ref="locationTable"
-            class="warehouse-master-table"
-            endpoint="WebGetWarehouseLocations"
-            dataKey="pkid"
-            :requestConfig="auth.portalRequestConfig"
-            :showPaginator="true"
-            :filterable="true"
-            :showActions="false"
-            :pageSize="15"
-            @load-error="loadError('ubicaciones', $event)"
-          >
+                </GenericDataTable>
+              </TabPanel>
+              <TabPanel value="locations">
+                <section class="panel-intro">
+                  <div>
+                    <h2>Ubicaciones</h2>
+                    <p>
+                      Zonas jerárquicas de recepción, almacenamiento,
+                      producción, calidad y expedición.
+                    </p>
+                  </div>
+                  <Button
+                    label="Nueva ubicación"
+                    icon="pi pi-plus"
+                    @click="openLocation()"
+                  />
+                </section>
+                <GenericDataTable
+                  ref="locationTable"
+                  class="warehouse-master-table"
+                  endpoint="WebGetWarehouseLocations"
+                  dataKey="pkid"
+                  :requestConfig="auth.portalRequestConfig"
+                  :showPaginator="true"
+                  :filterable="true"
+                  :showActions="false"
+                  :pageSize="15"
+                  @load-error="loadError('ubicaciones', $event)"
+                >
             <Column
               field="warehouseName"
               header="Almacén"
@@ -506,7 +519,10 @@
                   :title="data.active ? 'Desactivar' : 'Activar'"
                   @click="toggleLocation(data)" /></template
             ></Column>
-          </GenericDataTable>
+                </GenericDataTable>
+              </TabPanel>
+            </TabPanels>
+          </Tabs>
         </TabPanel>
       </TabPanels>
     </Tabs>
@@ -854,6 +870,7 @@ const router = useRouter(),
   auth = useAuthStore(),
   toast = useToast();
 const activeTab = ref("stock"),
+  activeMasterTab = ref("warehouses"),
   saving = ref(false),
   warehouseFilter = ref<number | null>(null),
   productSuggestions = ref<any[]>([]);
@@ -1314,7 +1331,12 @@ onMounted(async () => {
   min-height: clamp(390px, calc(100vh - 390px), 650px);
 }
 .warehouse-master-table {
-  min-height: 320px;
+  min-height: clamp(390px, calc(100vh - 455px), 650px);
+}
+.warehouse-master-tabs {
+  border: 1px solid #e1e9e5;
+  border-radius: 12px;
+  overflow: hidden;
 }
 .panel-intro {
   display: flex;
@@ -1331,11 +1353,6 @@ onMounted(async () => {
   margin: 3px 0 0;
   color: #7d8797;
   font-size: 0.78rem;
-}
-.locations-title {
-  margin-top: 28px;
-  padding-top: 22px;
-  border-top: 1px solid #e3e8e5;
 }
 .code-pill {
   font-weight: 800;
