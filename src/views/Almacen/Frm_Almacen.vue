@@ -37,6 +37,7 @@
     <Tabs v-model:value="activeTab" class="warehouse-tabs">
       <TabList>
         <Tab value="stock"><i class="pi pi-box"></i> Existencias</Tab>
+        <Tab value="serials"><i class="pi pi-qrcode"></i> Números de serie</Tab>
         <Tab value="movements"
           ><i class="pi pi-arrow-right-arrow-left"></i> Movimientos</Tab
         >
@@ -147,6 +148,67 @@
                 ></template
               ></Column
             >
+          </GenericDataTable>
+        </TabPanel>
+
+        <TabPanel value="serials">
+          <section class="panel-intro">
+            <div>
+              <h2>Gestión de números de serie generados</h2>
+              <p>
+                El estado se calcula para cada serie según sus movimientos y
+                reservas activas, nunca por el saldo total del artículo.
+              </p>
+            </div>
+          </section>
+          <GenericDataTable
+            ref="serialTable"
+            class="warehouse-data-table"
+            endpoint="WebGetWarehouseSerials"
+            dataKey="pkid"
+            :requestConfig="auth.portalRequestConfig"
+            :showPaginator="true"
+            :filterable="true"
+            :showActions="false"
+            :pageSize="25"
+            :pageSizeOptions="[25, 50, 100]"
+            @load-error="loadError('los números de serie', $event)"
+          >
+            <template #headerActions>
+              <Button
+                icon="pi pi-refresh"
+                text
+                rounded
+                title="Refrescar estados"
+                @click="serialTable?.refresh(false)"
+              />
+            </template>
+            <Column field="serialCode" header="Número de serie" sortable style="width: 180px">
+              <template #body="{ data }"><strong>{{ data.serialCode }}</strong></template>
+            </Column>
+            <Column field="productCode" header="Producto" sortable style="width: 145px">
+              <template #body="{ data }"><span class="code-pill">{{ data.productCode }}</span></template>
+            </Column>
+            <Column field="productDescription" header="Descripción" sortable style="min-width: 260px" />
+            <Column field="lotCode" header="Lote" style="width: 130px">
+              <template #body="{ data }">{{ data.lotCode || "—" }}</template>
+            </Column>
+            <Column field="locations" header="Ubicación actual" style="min-width: 180px">
+              <template #body="{ data }">{{ data.locations || "—" }}</template>
+            </Column>
+            <Column field="physical" header="Físico" bodyClass="number-cell" style="width: 95px">
+              <template #body="{ data }">{{ qty(data.physical) }}</template>
+            </Column>
+            <Column field="reserved" header="Reservado" bodyClass="number-cell" style="width: 105px">
+              <template #body="{ data }">{{ qty(data.reserved) }}</template>
+            </Column>
+            <Column field="availabilityStatus" header="Situación" style="width: 135px">
+              <template #body="{ data }">
+                <span :class="['serial-status', serialStatusClass(data.availabilityStatus)]">
+                  {{ serialStatusLabel(data.availabilityStatus) }}
+                </span>
+              </template>
+            </Column>
           </GenericDataTable>
         </TabPanel>
 
@@ -913,6 +975,7 @@ const activeTab = ref("stock"),
   warehouseFilter = ref<number | null>(null),
   productSuggestions = ref<any[]>([]);
 const stockTable = ref<any>(),
+  serialTable = ref<any>(),
   movementTable = ref<any>(),
   reservationTable = ref<any>(),
   warehouseTable = ref<any>(),
@@ -1048,6 +1111,18 @@ const movementLabel = (v: string) =>
   movementTypes.find((x) => x.value === v)?.label || v;
 const locationTypeLabel = (v: string) =>
   locationTypes.find((x) => x.value === v)?.label || v;
+const serialStatusLabels: Record<string, string> = {
+  AVAILABLE: "Disponible",
+  RESERVED: "Reservado",
+  GENERATED: "Generado",
+  BLOCKED: "Bloqueado",
+  CONSUMED: "Consumido",
+  UNVERIFIED: "Sin verificar",
+};
+const serialStatusLabel = (value: string) =>
+  serialStatusLabels[value] || "Sin verificar";
+const serialStatusClass = (value: string) =>
+  String(value || "UNVERIFIED").toLowerCase();
 const message = (e: any, fallback: string) =>
   typeof e?.response?.data === "string" ? e.response.data : fallback;
 const notify = (severity: string, summary: string, detail: string) =>
@@ -1275,6 +1350,7 @@ const saveMovement = () => {
       movementDialog.value = false;
       movementTable.value?.refresh(false);
       stockTable.value?.refresh(false);
+      serialTable.value?.refresh(false);
     },
   );
 };
@@ -1291,6 +1367,7 @@ const saveReservation = () =>
       reservationDialog.value = false;
       reservationTable.value?.refresh(false);
       stockTable.value?.refresh(false);
+      serialTable.value?.refresh(false);
     },
   );
 async function toggleWarehouse(data: any) {
@@ -1336,6 +1413,7 @@ async function releaseReservation(data: any) {
     );
     reservationTable.value?.refresh(false);
     stockTable.value?.refresh(false);
+    serialTable.value?.refresh(false);
     await loadStats();
     notify(
       "success",
@@ -1539,6 +1617,34 @@ onMounted(async () => {
 .status-tag.released {
   color: #6e7480;
   background: #eef0f2;
+}
+.serial-status {
+  display: inline-flex;
+  padding: 4px 9px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 800;
+}
+.serial-status.available {
+  color: #14705d;
+  background: #dcf7ed;
+}
+.serial-status.reserved {
+  color: #99540e;
+  background: #fff0d9;
+}
+.serial-status.generated,
+.serial-status.unverified {
+  color: #6e7480;
+  background: #eef0f2;
+}
+.serial-status.blocked {
+  color: #a13d36;
+  background: #fde7e5;
+}
+.serial-status.consumed {
+  color: #68479b;
+  background: #f0eafa;
 }
 .default-icon {
   color: #86a906;

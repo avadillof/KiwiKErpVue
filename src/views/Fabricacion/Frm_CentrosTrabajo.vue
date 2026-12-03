@@ -21,20 +21,24 @@
           severity="secondary"
           @click="router.push({ name: 'Fabricacion' })"
         />
-        <Button label="Nuevo centro" icon="pi pi-plus" @click="openNew" />
       </div>
     </header>
 
     <section class="data-panel">
-      <div class="panel-heading">
-        <div>
-          <h2>Maestro de centros</h2>
-          <p>
-            Una fase puede admitir varios centros compatibles y señalar uno como
-            preferente.
-          </p>
-        </div>
-      </div>
+      <Toolbar class="panel-navigation">
+        <template #start>
+          <div class="panel-heading">
+            <h2>Maestro de centros</h2>
+            <p>
+              Una fase puede admitir varios centros compatibles y señalar uno como
+              preferente.
+            </p>
+          </div>
+        </template>
+        <template #end>
+          <Button label="Nuevo centro" icon="pi pi-plus" @click="openNew" />
+        </template>
+      </Toolbar>
       <div class="table-shell">
         <GenericDataTable
           ref="table"
@@ -517,10 +521,15 @@ const rowMenuItems = computed(() => {
   background: #fff;
   box-shadow: 0 5px 18px rgba(31, 41, 55, 0.055);
 }
-.panel-heading {
-  padding: 14px 18px;
+.panel-navigation {
+  padding: 12px 18px;
+  border: 0;
   border-bottom: 2px solid #9cc10a;
+  border-radius: 0;
   background: #fbfdf7;
+}
+.panel-heading {
+  padding: 0;
 }
 .panel-heading h2 {
   margin: 0;

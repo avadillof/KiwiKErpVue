@@ -3889,7 +3889,9 @@ const buildBomRouteAppendix = async (): Promise<ReportVisual[]> => {
     const positions = new Map<number, { x: number; y: number }>();
     chunk.forEach((node, localIndex) => {
       const globalIndex = chunkIndex * 7 + localIndex;
-      const x = 70 + node.level * 85;
+      // Se reserva un canal a la izquierda de cada nivel. Los conectores
+      // recorren ese margen y sólo tocan las cajas en su borde.
+      const x = 170 + node.level * 100;
       const y = 145 + localIndex * 150;
       positions.set(globalIndex, { x, y });
       const parent =
@@ -3897,24 +3899,39 @@ const buildBomRouteAppendix = async (): Promise<ReportVisual[]> => {
       context.strokeStyle = "#9cc10a";
       context.lineWidth = 4;
       if (parent) {
-        const parentX = parent.x + 30;
-        const parentY = parent.y + 55;
+        const parentY = parent.y + 60;
+        const childY = y + 60;
+        const gutterX = Math.max(35, Math.min(parent.x, x) - 48);
         context.beginPath();
-        context.moveTo(parentX, parentY);
-        context.lineTo(x - 25, parentY);
-        context.lineTo(x - 25, y + 55);
-        context.lineTo(x, y + 55);
+        context.moveTo(parent.x, parentY);
+        context.lineTo(gutterX, parentY);
+        context.lineTo(gutterX, childY);
+        context.lineTo(x, childY);
         context.stroke();
+        context.fillStyle = "#9cc10a";
+        context.beginPath();
+        context.arc(parent.x, parentY, 7, 0, Math.PI * 2);
+        context.fill();
+        context.beginPath();
+        context.arc(x, childY, 7, 0, Math.PI * 2);
+        context.fill();
       } else if (node.parentIndex != null) {
+        const childY = y + 60;
+        const gutterX = Math.max(35, x - 48);
         context.setLineDash([12, 9]);
         context.beginPath();
-        context.moveTo(20, y + 55);
-        context.lineTo(x, y + 55);
+        context.moveTo(gutterX, 126);
+        context.lineTo(gutterX, childY);
+        context.lineTo(x, childY);
         context.stroke();
         context.setLineDash([]);
+        context.fillStyle = "#9cc10a";
+        context.beginPath();
+        context.arc(x, childY, 7, 0, Math.PI * 2);
+        context.fill();
       }
 
-      const width = canvas.width - x - 65;
+      const width = canvas.width - x - 80;
       context.fillStyle =
         node.nature === "PHANTOM" ? "#f4f1ff" : "#ffffff";
       context.strokeStyle = node.processId ? "#9cc10a" : "#cfd7bf";

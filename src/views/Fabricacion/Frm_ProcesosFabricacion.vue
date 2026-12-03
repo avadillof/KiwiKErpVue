@@ -21,11 +21,22 @@
           text
           severity="secondary"
           @click="router.push({ name: 'Fabricacion' })"
-        /><Button label="Nuevo proceso" icon="pi pi-plus" @click="openNew" />
+        />
       </div>
     </header>
 
     <section class="table-panel">
+      <Toolbar class="panel-navigation">
+        <template #start>
+          <div class="panel-heading">
+            <h2>Directorio de procesos</h2>
+            <p>Consulta las revisiones, operaciones y dependencias configuradas.</p>
+          </div>
+        </template>
+        <template #end>
+          <Button label="Nuevo proceso" icon="pi pi-plus" @click="openNew" />
+        </template>
+      </Toolbar>
       <GenericDataTable
         ref="processTable"
         endpoint="WebGetManufacturingProcesses"
@@ -1931,10 +1942,27 @@ onBeforeUnmount(() => {
   min-height: calc(100vh - 285px);
   flex-direction: column;
   margin-top: 16px;
-  padding: 8px;
+  overflow: hidden;
+  padding: 0;
   border: 1px solid #e1e7d5;
   border-radius: 13px;
   background: #fff;
+}
+.panel-navigation {
+  padding: 12px 18px;
+  border: 0;
+  border-bottom: 2px solid #9cc10a;
+  border-radius: 0;
+  background: #fbfdf7;
+}
+.panel-heading h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+.panel-heading p {
+  margin: 3px 0 0;
+  color: #7d8797;
+  font-size: 0.78rem;
 }
 .table-panel :deep(.table-container) {
   min-height: calc(100vh - 305px);
