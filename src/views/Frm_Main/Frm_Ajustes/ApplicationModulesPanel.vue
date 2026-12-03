@@ -123,10 +123,9 @@ const apply = (saved: any[]) => {
 const load = async () => {
   loading.value = true;
   try {
-    const response = await axios.get(
-      backendUrl("/WebApplicationModules"),
-      requestConfig(),
-    );
+    // La disponibilidad se necesita antes de construir el menú y es una
+    // consulta global de solo lectura. El guardado continúa autenticado.
+    const response = await axios.get(backendUrl("/WebApplicationModules"));
     apply(response.data);
   } catch (error: any) {
     toast.add({
