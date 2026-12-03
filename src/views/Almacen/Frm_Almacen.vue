@@ -65,6 +65,7 @@
           </section>
           <GenericDataTable
             ref="stockTable"
+            class="warehouse-data-table"
             endpoint="WebGetWarehouseStock"
             dataKey="stockKey"
             :requestConfig="auth.portalRequestConfig"
@@ -166,6 +167,7 @@
           </section>
           <GenericDataTable
             ref="movementTable"
+            class="warehouse-data-table"
             endpoint="WebGetWarehouseMovements"
             dataKey="pkid"
             :requestConfig="auth.portalRequestConfig"
@@ -263,6 +265,7 @@
           </section>
           <GenericDataTable
             ref="reservationTable"
+            class="warehouse-data-table"
             endpoint="WebGetWarehouseReservations"
             dataKey="pkid"
             :requestConfig="auth.portalRequestConfig"
@@ -353,6 +356,7 @@
           </section>
           <GenericDataTable
             ref="warehouseTable"
+            class="warehouse-master-table"
             endpoint="WebGetWarehouses"
             dataKey="pkid"
             :requestConfig="auth.portalRequestConfig"
@@ -437,6 +441,7 @@
           </section>
           <GenericDataTable
             ref="locationTable"
+            class="warehouse-master-table"
             endpoint="WebGetWarehouseLocations"
             dataKey="pkid"
             :requestConfig="auth.portalRequestConfig"
@@ -1304,6 +1309,12 @@ onMounted(async () => {
   border-radius: 14px;
   background: #fff;
   overflow: hidden;
+}
+.warehouse-data-table {
+  min-height: clamp(390px, calc(100vh - 390px), 650px);
+}
+.warehouse-master-table {
+  min-height: 320px;
 }
 .panel-intro {
   display: flex;
