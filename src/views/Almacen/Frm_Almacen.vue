@@ -110,11 +110,6 @@
                 data.lotCode || "—"
               }}</template></Column
             >
-            <Column field="serialCode" header="Serie" style="width: 145px"
-              ><template #body="{ data }">{{
-                data.serialCode || "—"
-              }}</template></Column
-            >
             <Column
               field="physical"
               header="Físico"
