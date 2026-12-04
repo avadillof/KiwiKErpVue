@@ -1128,7 +1128,7 @@
                     binary
                     :disabled="isLogicalManufacturingProduct"
                   />
-                  Generar número de serie</label
+                  Control individual por número de serie</label
                 >
                 <label
                   ><Checkbox

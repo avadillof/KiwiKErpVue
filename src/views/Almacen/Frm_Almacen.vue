@@ -410,6 +410,9 @@
               <Tab value="locations"
                 ><i class="pi pi-map-marker"></i> Ubicaciones</Tab
               >
+              <Tab value="serial-settings"
+                ><i class="pi pi-hashtag"></i> Numeración de series</Tab
+              >
             </TabList>
             <TabPanels>
               <TabPanel value="warehouses">
@@ -582,6 +585,88 @@
                   @click="toggleLocation(data)" /></template
             ></Column>
                 </GenericDataTable>
+              </TabPanel>
+              <TabPanel value="serial-settings">
+                <section class="panel-intro">
+                  <div>
+                    <h2>Numeración corporativa de series</h2>
+                    <p>
+                      Esta secuencia es independiente de compras, movimientos
+                      y órdenes de fabricación. Todos ellos conservan su
+                      documento como origen de la serie.
+                    </p>
+                  </div>
+                  <Button
+                    label="Guardar numeración"
+                    icon="pi pi-save"
+                    :loading="saving"
+                    @click="saveSerialSettings"
+                  />
+                </section>
+                <section class="serial-settings-card">
+                  <div class="serial-settings-grid">
+                    <FloatLabel variant="on">
+                      <InputText
+                        id="serialPrefix"
+                        v-model="serialSettings.prefix"
+                        maxlength="30"
+                        class="w-full"
+                      />
+                      <label for="serialPrefix">Prefijo *</label>
+                    </FloatLabel>
+                    <FloatLabel variant="on">
+                      <InputText
+                        id="serialSeparator"
+                        v-model="serialSettings.separator"
+                        maxlength="3"
+                        class="w-full"
+                      />
+                      <label for="serialSeparator">Separador</label>
+                    </FloatLabel>
+                    <FloatLabel variant="on">
+                      <InputNumber
+                        id="serialPadding"
+                        v-model="serialSettings.padding"
+                        :min="4"
+                        :max="12"
+                        :useGrouping="false"
+                        class="w-full"
+                      />
+                      <label for="serialPadding">Dígitos del contador *</label>
+                    </FloatLabel>
+                  </div>
+                  <div class="serial-settings-options">
+                    <label class="check-card">
+                      <Checkbox
+                        v-model="serialSettings.includeYear"
+                        binary
+                      />
+                      <span>
+                        <strong>Incluir el año</strong>
+                        <small>Ejemplo: SER-2026-00000001.</small>
+                      </span>
+                    </label>
+                    <label class="check-card">
+                      <Checkbox
+                        v-model="serialSettings.resetAnnually"
+                        binary
+                        :disabled="!serialSettings.includeYear"
+                      />
+                      <span>
+                        <strong>Reiniciar cada año</strong>
+                        <small>El contador comenzará de nuevo en 1.</small>
+                      </span>
+                    </label>
+                  </div>
+                  <div class="serial-preview">
+                    <span>Próximo número previsto</span>
+                    <strong>{{ serialSettingsPreview }}</strong>
+                    <small>
+                      La numeración definitiva se reserva en el servidor al
+                      contabilizar el movimiento.
+                    </small>
+                  </div>
+                </section>
               </TabPanel>
             </TabPanels>
           </Tabs>
@@ -787,13 +872,32 @@
             <div>
               <strong>Números de serie</strong>
               <small
-                >Este producto se controla por serie. Introduce una serie
-                diferente para cada unidad.</small
+                >Cada serie representa una única unidad y debe coincidir con
+                la cantidad del movimiento.</small
               >
             </div>
             <b>{{ movementSerialCount }} unidades</b>
           </div>
-          <div v-if="movementSerialCount" class="serial-entry-grid">
+          <Select
+            v-if="!movementNeedsSource"
+            v-model="movementForm.serialMode"
+            :options="serialEntryModes"
+            optionLabel="label"
+            optionValue="value"
+            class="serial-mode-select"
+          />
+          <div v-if="movementAutoGeneratesSerials" class="serial-auto-note">
+            <i class="pi pi-sparkles"></i>
+            <span>
+              Se generarán {{ movementSerialCount }} número(s) con la secuencia
+              <strong>{{ serialSettingsPreview }}</strong> al registrar el
+              movimiento.
+            </span>
+          </div>
+          <div
+            v-else-if="movementSerialCount"
+            class="serial-entry-grid"
+          >
             <FloatLabel
               v-for="(_, index) in movementForm.serialCodes"
               :key="index"
@@ -805,7 +909,8 @@
                 class="w-full"
               />
               <label :for="`movementSerial-${index}`"
-                >Serie unidad {{ Number(index) + 1 }} *</label
+                >{{ movementNeedsSource ? "Serie existente" : "Serie unidad" }}
+                {{ Number(index) + 1 }} *</label
               >
             </FloatLabel>
           </div>
@@ -998,6 +1103,14 @@ const warehouseForm = reactive<any>({}),
   locationForm = reactive<any>({}),
   movementForm = reactive<any>({}),
   reservationForm = reactive<any>({});
+const serialSettings = reactive({
+  prefix: "SER",
+  separator: "-",
+  includeYear: true,
+  resetAnnually: true,
+  padding: 8,
+  nextNumber: 1,
+});
 const locationTypes = [
   { value: "RECEIVING", label: "Recepción" },
   { value: "STORAGE", label: "Almacenamiento" },
@@ -1034,6 +1147,10 @@ const destinationMovementTypes = [
   "TRANSFER",
   "ADJUSTMENT_IN",
 ];
+const serialEntryModes = [
+  { value: "AUTO", label: "Generar automáticamente" },
+  { value: "MANUAL", label: "Introducir o escanear las series" },
+];
 const movementNeedsSource = computed(() =>
   sourceMovementTypes.includes(movementForm.type),
 );
@@ -1047,6 +1164,19 @@ const movementUsesLot = computed(() => !!movementForm.product?.lotTracking);
 const movementSerialCount = computed(() => {
   const quantity = Number(movementForm.quantity);
   return Number.isInteger(quantity) && quantity > 0 ? quantity : 0;
+});
+const movementAutoGeneratesSerials = computed(
+  () =>
+    movementUsesSerial.value &&
+    !movementNeedsSource.value &&
+    movementForm.serialMode === "AUTO",
+);
+const serialSettingsPreview = computed(() => {
+  const separator = serialSettings.separator || "";
+  const year = serialSettings.includeYear
+    ? `${new Date().getFullYear()}${separator}`
+    : "";
+  return `${String(serialSettings.prefix || "SER").toUpperCase()}${separator}${year}${String(serialSettings.nextNumber || 1).padStart(serialSettings.padding || 8, "0")}`;
 });
 const reservationSources = [
   { value: "MANUAL", label: "Manual" },
@@ -1141,6 +1271,44 @@ async function loadOptions() {
   options.warehouses = data?.warehouses || [];
   options.locations = data?.locations || [];
 }
+async function loadSerialSettings() {
+  const { data } = await axios.get(
+    backendUrl("/WebGetWarehouseSerialSettings"),
+    auth.portalRequestConfig(),
+  );
+  Object.assign(serialSettings, {
+    prefix: data?.prefix || "SER",
+    separator: data?.separator ?? "-",
+    includeYear: data?.includeYear !== false,
+    resetAnnually: data?.resetAnnually !== false,
+    padding: Number(data?.padding || 8),
+    nextNumber: Number(data?.nextNumber || 1),
+  });
+}
+async function saveSerialSettings() {
+  saving.value = true;
+  try {
+    const { data } = await axios.post(
+      backendUrl("/WebSaveWarehouseSerialSettings"),
+      serialSettings,
+      auth.portalRequestConfig(),
+    );
+    Object.assign(serialSettings, data || {});
+    notify(
+      "success",
+      "Numeración guardada",
+      `Las nuevas series utilizarán el prefijo ${serialSettings.prefix}.`,
+    );
+  } catch (e) {
+    notify(
+      "error",
+      "No se pudo guardar la numeración",
+      message(e, "Revisa el prefijo y el formato indicado."),
+    );
+  } finally {
+    saving.value = false;
+  }
+}
 async function loadStats() {
   try {
     Object.assign(
@@ -1198,6 +1366,7 @@ function openMovement() {
     destinationLocationId: null,
     quantity: 1,
     lotCode: "",
+    serialMode: "AUTO",
     serialCodes: [],
     referenceCode: "",
     notes: "",
@@ -1205,7 +1374,11 @@ function openMovement() {
   movementDialog.value = true;
 }
 function syncMovementSerials() {
-  if (!movementUsesSerial.value || !movementSerialCount.value) {
+  if (
+    !movementUsesSerial.value ||
+    !movementSerialCount.value ||
+    movementAutoGeneratesSerials.value
+  ) {
     movementForm.serialCodes = [];
     return;
   }
@@ -1222,6 +1395,8 @@ watch(
     movementForm.product?.id,
     movementForm.product?.serialTracking,
     movementForm.quantity,
+    movementForm.serialMode,
+    movementForm.type,
   ],
   syncMovementSerials,
 );
@@ -1231,6 +1406,13 @@ watch(
     if (!movementNeedsSource.value) movementForm.sourceLocationId = null;
     if (!movementNeedsDestination.value)
       movementForm.destinationLocationId = null;
+    if (movementNeedsSource.value) movementForm.serialMode = "MANUAL";
+  },
+);
+watch(
+  () => serialSettings.includeYear,
+  (includeYear) => {
+    if (!includeYear) serialSettings.resetAnnually = false;
   },
 );
 function openReservation() {
@@ -1248,13 +1430,13 @@ function openReservation() {
 async function perform(
   action: () => Promise<any>,
   success: string,
-  after: () => void,
+  after: (response?: any) => void,
 ) {
   saving.value = true;
   try {
-    await action();
+    const response = await action();
     notify("success", success, "Los datos se han actualizado correctamente.");
-    after();
+    after(response);
     await Promise.all([loadOptions(), loadStats()]);
   } catch (e) {
     notify(
@@ -1307,7 +1489,7 @@ const saveMovement = () => {
     );
     return;
   }
-  if (movementUsesSerial.value) {
+  if (movementUsesSerial.value && !movementAutoGeneratesSerials.value) {
     const serials = (movementForm.serialCodes || []).map((value: any) =>
       String(value || "").trim(),
     );
@@ -1342,15 +1524,25 @@ const saveMovement = () => {
           ...movementForm,
           productId: movementForm.product?.id,
           referenceType: "MANUAL",
+          autoGenerateSerials: movementAutoGeneratesSerials.value,
         },
         auth.portalRequestConfig(),
       ),
     "Movimiento registrado",
-    () => {
+    (response: any) => {
       movementDialog.value = false;
       movementTable.value?.refresh(false);
       stockTable.value?.refresh(false);
       serialTable.value?.refresh(false);
+      const generated = response?.data?.serialCodes || [];
+      if (movementAutoGeneratesSerials.value && generated.length) {
+        notify(
+          "success",
+          `${generated.length} serie(s) generada(s)`,
+          generated.join(", "),
+        );
+        serialSettings.nextNumber += generated.length;
+      }
     },
   );
 };
@@ -1430,7 +1622,7 @@ async function releaseReservation(data: any) {
 }
 onMounted(async () => {
   try {
-    await Promise.all([loadOptions(), loadStats()]);
+    await Promise.all([loadOptions(), loadStats(), loadSerialSettings()]);
   } catch (e) {
     loadError("la configuración de almacén", e);
   }
@@ -1737,6 +1929,66 @@ onMounted(async () => {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 14px;
 }
+.serial-mode-select {
+  width: min(390px, 100%);
+  margin-bottom: 14px;
+}
+.serial-auto-note {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid #cae28c;
+  border-radius: 9px;
+  color: #40530d;
+  background: #f3f8e8;
+  font-size: 0.8rem;
+}
+.serial-auto-note span {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.serial-settings-card {
+  padding: 22px;
+  border: 1px solid #dfe8c8;
+  border-radius: 12px;
+  background: #fff;
+}
+.serial-settings-grid {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr;
+  gap: 16px;
+}
+.serial-settings-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 18px;
+}
+.serial-preview {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  margin-top: 18px;
+  padding: 16px;
+  border-left: 4px solid #9cc10a;
+  border-radius: 8px;
+  background: #f6f9ee;
+}
+.serial-preview span {
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+.serial-preview strong {
+  color: #47620a;
+  font-size: 1.15rem;
+  letter-spacing: 0.04em;
+}
+.serial-preview small {
+  margin-left: auto;
+  color: #768292;
+}
 :deep(.dialog-footer) {
   width: 100%;
 }
@@ -1760,6 +2012,9 @@ onMounted(async () => {
   .serial-entry-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+  .serial-settings-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   .span-three {
     grid-column: span 2;
   }
@@ -1778,6 +2033,17 @@ onMounted(async () => {
   .form-grid.three,
   .serial-entry-grid {
     grid-template-columns: 1fr;
+  }
+  .serial-settings-grid,
+  .serial-settings-options {
+    grid-template-columns: 1fr;
+  }
+  .serial-preview {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .serial-preview small {
+    margin-left: 0;
   }
   .span-two,
   .span-three {
