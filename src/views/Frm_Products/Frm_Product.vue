@@ -1324,45 +1324,52 @@
                       </span>
                     </div>
                     <div class="bom-toolbar__actions">
-                      <Button
-                        label="Reporte Materiales"
-                        icon="pi pi-file-pdf"
-                        :disabled="!bomForm.lines.length"
-                        @click="generateBomPdf"
-                      />
-                      <Button
-                        label="Copiar formación"
-                        icon="pi pi-copy"
-                        :disabled="!bomForm.pkid"
-                        @click="openBomCopy"
-                      />
-                      <Button
-                        label="Dónde se usa"
-                        icon="pi pi-search"
-                        @click="openBomWhereUsed"
-                      />
-                      <Select
-                        v-model="selectedBomId"
-                        :options="productBoms"
-                        optionLabel="displayLabel"
-                        optionValue="pkid"
-                        placeholder="Seleccionar revisión"
-                        @change="selectBomRevision"
-                      />
-                      <Button
-                        label="Nueva revisión"
-                        icon="pi pi-plus"
-                        outlined
-                        @click="newBomRevision"
-                      />
-                      <Button
-                        v-if="bomForm.pkid"
-                        icon="pi pi-trash"
-                        severity="danger"
-                        text
-                        title="Eliminar revisión"
-                        @click="confirmDeleteBom"
-                      />
+                      <div class="bom-toolbar__group bom-toolbar__revision">
+                        <span class="bom-toolbar__group-label">Revisión seleccionada</span>
+                        <div class="bom-toolbar__revision-controls">
+                          <Select
+                            v-model="selectedBomId"
+                            :options="productBoms"
+                            optionLabel="displayLabel"
+                            optionValue="pkid"
+                            placeholder="Seleccionar revisión"
+                            @change="selectBomRevision"
+                          />
+                          <Button
+                            label="Nueva revisión"
+                            icon="pi pi-plus"
+                            outlined
+                            @click="newBomRevision"
+                          />
+                          <Button
+                            v-if="bomForm.pkid"
+                            icon="pi pi-trash"
+                            severity="danger"
+                            text
+                            rounded
+                            title="Eliminar revisión"
+                            aria-label="Eliminar revisión"
+                            @click="confirmDeleteBom"
+                          />
+                        </div>
+                      </div>
+                      <div class="bom-toolbar__group bom-toolbar__tools">
+                        <span class="bom-toolbar__group-label">Herramientas</span>
+                        <Button
+                          label="Acciones"
+                          icon="pi pi-ellipsis-v"
+                          outlined
+                          aria-haspopup="true"
+                          aria-controls="bom-actions-menu"
+                          @click="toggleBomActions"
+                        />
+                        <Menu
+                          id="bom-actions-menu"
+                          ref="bomActionsMenu"
+                          :model="bomActionItems"
+                          popup
+                        />
+                      </div>
                     </div>
                   </div>
 
@@ -2298,6 +2305,7 @@ import InputNumber from "primevue/inputnumber";
 import Textarea from "primevue/textarea";
 import Message from "primevue/message";
 import Tag from "primevue/tag";
+import Menu from "primevue/menu";
 import SupplierLookup from "@/components/shared/SupplierLookup.vue";
 import ProductLookup from "@/components/shared/ProductLookup.vue";
 import {
@@ -2342,6 +2350,7 @@ const productCategoryTypes = ref<any[]>([]);
 const productTechnicalClasses = ref<any[]>([]);
 const productTechnicalAttributes = ref<TechnicalAttribute[]>([]);
 const manufacturingProcesses = ref<any[]>([]);
+const bomActionsMenu = ref();
 type ManufacturingTimeKey =
   | "setupMinutes"
   | "unitMinutes"
@@ -4149,6 +4158,30 @@ const openBomWhereUsed = async () => {
   }
 };
 
+const bomActionItems = computed(() => [
+  {
+    label: "Reporte Materiales",
+    icon: "pi pi-file-pdf",
+    disabled: !bomForm.value.lines.length,
+    command: generateBomPdf,
+  },
+  {
+    label: "Copiar formación",
+    icon: "pi pi-copy",
+    disabled: !bomForm.value.pkid,
+    command: openBomCopy,
+  },
+  {
+    label: "Dónde se usa",
+    icon: "pi pi-search",
+    command: openBomWhereUsed,
+  },
+]);
+
+const toggleBomActions = (event: Event) => {
+  bomActionsMenu.value?.toggle(event);
+};
+
 const confirmDeleteBom = () => {
   if (!bomForm.value.pkid) return;
   confirm.require({
@@ -5936,13 +5969,33 @@ const handleImageSelected = (event: Event) => {
 }
 .bom-toolbar__actions {
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   justify-content: flex-end;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: 0.8rem;
 }
-.bom-toolbar__actions .p-select {
-  min-width: 280px;
+.bom-toolbar__group {
+  display: grid;
+  gap: 0.35rem;
+}
+.bom-toolbar__group-label {
+  color: var(--text-color-secondary);
+  font-size: 0.68rem;
+  font-weight: 750;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.bom-toolbar__revision-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+.bom-toolbar__revision .p-select {
+  min-width: 360px;
+}
+.bom-toolbar__tools {
+  padding-left: 0.8rem;
+  border-left: 1px solid var(--surface-border);
 }
 .bom-header-grid {
   display: grid;
@@ -6090,8 +6143,19 @@ const handleImageSelected = (event: Event) => {
     align-items: stretch;
     flex-direction: column;
   }
-  .bom-toolbar__actions .p-select {
+  .bom-toolbar__revision-controls {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .bom-toolbar__revision .p-select {
     min-width: 0;
+    width: 100%;
+  }
+  .bom-toolbar__tools {
+    padding-top: 0.75rem;
+    padding-left: 0;
+    border-top: 1px solid var(--surface-border);
+    border-left: 0;
   }
   .bom-header-grid {
     grid-template-columns: 1fr;
