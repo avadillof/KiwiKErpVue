@@ -2526,6 +2526,8 @@ type BomLine = {
   manufacturingProcess: string;
   manufacturingProcessId: number | null;
   manufacturingProcessRevisionId: number | null;
+  materialAvailabilityPolicy: string;
+  componentBomId: number | null;
   stockPhysical: number;
   stockReserved: number;
   stockAvailable: number;
@@ -3426,6 +3428,8 @@ const normalizeBomLine = (line: any): BomLine => ({
   manufacturingProcessId: line.manufacturingProcessId ?? null,
   manufacturingProcessRevisionId:
     line.manufacturingProcessRevisionId ?? null,
+  materialAvailabilityPolicy: line.materialAvailabilityPolicy || "COMPLETE",
+  componentBomId: line.componentBomId ?? null,
   stockPhysical: Number(line.stockPhysical ?? 0),
   stockReserved: Number(line.stockReserved ?? 0),
   stockAvailable: Number(line.stockAvailable ?? 0),
@@ -3502,6 +3506,8 @@ const addBomLine = () => {
     manufacturingProcess: "",
     manufacturingProcessId: null,
     manufacturingProcessRevisionId: null,
+    materialAvailabilityPolicy: "COMPLETE",
+    componentBomId: null,
     stockPhysical: 0,
     stockReserved: 0,
     stockAvailable: 0,
@@ -3691,6 +3697,13 @@ const bomReportRows = (): ReportRow[] => {
     }
     return unit;
   };
+  const availabilityLabel = (line: BomLine) => {
+    if (line.manufacturingNature === "PHANTOM") return "No aplica · Fantasma";
+    if (!line.manufacturingProcessId) return "Desde almacén";
+    return line.materialAvailabilityPolicy === "BY_OPERATION"
+      ? "Por operación"
+      : "Completa";
+  };
   const visit = (
     lines: BomLine[],
     level: number,
@@ -3711,6 +3724,7 @@ const bomReportRows = (): ReportRow[] => {
           manufacturingNatureLabels[line.manufacturingNature] ||
           "Producto físico",
         manufacturingProcess: line.manufacturingProcess || "Sin asignar",
+        availabilityPolicy: availabilityLabel(line),
         stockPhysical: quantityFormatter(line.stockPhysical),
         stockReserved: quantityFormatter(line.stockReserved),
         stockAvailable: quantityFormatter(line.stockAvailable),
@@ -3731,12 +3745,17 @@ const bomReportRows = (): ReportRow[] => {
 type BomRouteNode = {
   code: string;
   description: string;
+  productId: number | null;
+  bomId: number | null;
   level: number;
   parentIndex: number | null;
   nature: string;
   processId: number | null;
   processRevisionId: number | null;
   processLabel: string;
+  materialAvailabilityPolicy: string;
+  materialCount: number;
+  materialWaits: Array<{ operation: string; components: string[] }>;
   stockPhysical: number | null;
   stockReserved: number | null;
   stockAvailable: number | null;
@@ -3816,12 +3835,18 @@ const buildBomRouteAppendix = async (): Promise<ReportVisual[]> => {
   nodes.push({
     code: product.value.code || "Producto",
     description: product.value.description || "",
+    productId: product.value.pkid,
+    bomId: selectedBomId.value,
     level: 0,
     parentIndex: null,
     nature: product.value.manufacturingNature || "PHYSICAL",
     processId: rootProcess?.processId ?? null,
     processRevisionId: product.value.manufacturingProcessRevisionId,
     processLabel: selectedManufacturingProcessLabel.value,
+    materialAvailabilityPolicy:
+      manufacturingMaterialAvailabilityPolicy.value || "COMPLETE",
+    materialCount: directBomLines(bomForm.value.lines).length,
+    materialWaits: [],
     stockPhysical: null,
     stockReserved: null,
     stockAvailable: null,
@@ -3832,12 +3857,18 @@ const buildBomRouteAppendix = async (): Promise<ReportVisual[]> => {
       nodes.push({
         code: line.componentCode,
         description: line.componentDescription,
+        productId: line.componentId,
+        bomId: line.componentBomId,
         level,
         parentIndex,
         nature: line.manufacturingNature,
         processId: line.manufacturingProcessId,
         processRevisionId: line.manufacturingProcessRevisionId,
         processLabel: line.manufacturingProcess || "Sin proceso asignado",
+        materialAvailabilityPolicy:
+          line.materialAvailabilityPolicy || "COMPLETE",
+        materialCount: directBomLines(line.children || []).length,
+        materialWaits: [],
         stockPhysical: line.stockPhysical,
         stockReserved: line.stockReserved,
         stockAvailable: line.stockAvailable,
@@ -3868,6 +3899,71 @@ const buildBomRouteAppendix = async (): Promise<ReportVisual[]> => {
     }),
   );
 
+  const materialDetails = new Map<string, any>();
+  const materialConfigurations = new Map<string, BomRouteNode>();
+  nodes.forEach((node) => {
+    if (node.productId && node.processRevisionId && node.bomId) {
+      materialConfigurations.set(
+        `${node.productId}/${node.processRevisionId}/${node.bomId}`,
+        node,
+      );
+    }
+  });
+  await Promise.all(
+    [...materialConfigurations.entries()].map(async ([key, node]) => {
+      try {
+        const response = await axios.get(
+          backendUrl(
+            `/WebGetProductManufacturingMaterialOperations/${node.productId}/${node.processRevisionId}`,
+          ),
+          { params: { bomId: node.bomId } },
+        );
+        materialDetails.set(key, response.data);
+      } catch (error) {
+        console.warn(
+          "No se pudo cargar la disponibilidad de materiales",
+          node.code,
+          error,
+        );
+      }
+    }),
+  );
+  nodes.forEach((node) => {
+    if (!node.productId || !node.processRevisionId || !node.bomId) return;
+    const materialDetail = materialDetails.get(
+      `${node.productId}/${node.processRevisionId}/${node.bomId}`,
+    );
+    if (!materialDetail) return;
+    node.materialAvailabilityPolicy =
+      materialDetail.materialAvailabilityPolicy || "COMPLETE";
+    node.materialCount = (materialDetail.materials || []).length;
+    if (node.materialAvailabilityPolicy !== "BY_OPERATION") return;
+    const process = node.processId ? processDetails.get(node.processId) : null;
+    const revision = (process?.revisions || []).find(
+      (item: any) => Number(item.pkid) === Number(node.processRevisionId),
+    );
+    const operationsById = new Map<number, any>(
+      (revision?.operations || []).map((operation: any) => [
+        Number(operation.pkid),
+        operation,
+      ]),
+    );
+    const waits = new Map<string, string[]>();
+    (materialDetail.materials || []).forEach((material: any) => {
+      const operation = operationsById.get(Number(material.consumeOperationId));
+      if (!operation) return;
+      const operationLabel = `${operation.sequence} ${operation.phaseCode || operation.phaseDescription || "Fase"}`;
+      waits.set(operationLabel, [
+        ...(waits.get(operationLabel) || []),
+        material.componentCode || material.componentDescription || "Material",
+      ]);
+    });
+    node.materialWaits = [...waits.entries()].map(([operation, components]) => ({
+      operation,
+      components,
+    }));
+  });
+
   const formatStock = (value: number | null) =>
     value == null
       ? ""
@@ -3875,13 +3971,14 @@ const buildBomRouteAppendix = async (): Promise<ReportVisual[]> => {
           value,
         );
   const chunks: BomRouteNode[][] = [];
-  for (let index = 0; index < nodes.length; index += 7) {
-    chunks.push(nodes.slice(index, index + 7));
+  const nodesPerPage = 6;
+  for (let index = 0; index < nodes.length; index += nodesPerPage) {
+    chunks.push(nodes.slice(index, index + nodesPerPage));
   }
   return chunks.map((chunk, chunkIndex) => {
     const canvas = document.createElement("canvas");
     canvas.width = 1800;
-    canvas.height = 190 + chunk.length * 150;
+    canvas.height = 205 + chunk.length * 175;
     const context = canvas.getContext("2d")!;
     context.fillStyle = "#fbfcf8";
     context.fillRect(0, 0, canvas.width, canvas.height);
@@ -3895,21 +3992,26 @@ const buildBomRouteAppendix = async (): Promise<ReportVisual[]> => {
       55,
       100,
     );
+    context.font = "700 17px Arial";
+    context.fillStyle = "#33430b";
+    context.fillText("● Disponibilidad completa: bloqueo antes de iniciar", 55, 132);
+    context.fillStyle = "#a35b00";
+    context.fillText("● Por operación: espera en la fase indicada", 470, 132);
     const positions = new Map<number, { x: number; y: number }>();
     chunk.forEach((node, localIndex) => {
-      const globalIndex = chunkIndex * 7 + localIndex;
+      const globalIndex = chunkIndex * nodesPerPage + localIndex;
       // Se reserva un canal a la izquierda de cada nivel. Los conectores
       // recorren ese margen y sólo tocan las cajas en su borde.
       const x = 170 + node.level * 100;
-      const y = 145 + localIndex * 150;
+      const y = 160 + localIndex * 175;
       positions.set(globalIndex, { x, y });
       const parent =
         node.parentIndex == null ? null : positions.get(node.parentIndex);
       context.strokeStyle = "#9cc10a";
       context.lineWidth = 4;
       if (parent) {
-        const parentY = parent.y + 60;
-        const childY = y + 60;
+        const parentY = parent.y + 76;
+        const childY = y + 76;
         const gutterX = Math.max(35, Math.min(parent.x, x) - 48);
         context.beginPath();
         context.moveTo(parent.x, parentY);
@@ -3925,7 +4027,7 @@ const buildBomRouteAppendix = async (): Promise<ReportVisual[]> => {
         context.arc(x, childY, 7, 0, Math.PI * 2);
         context.fill();
       } else if (node.parentIndex != null) {
-        const childY = y + 60;
+        const childY = y + 76;
         const gutterX = Math.max(35, x - 48);
         context.setLineDash([12, 9]);
         context.beginPath();
@@ -3946,13 +4048,19 @@ const buildBomRouteAppendix = async (): Promise<ReportVisual[]> => {
       context.strokeStyle = node.processId ? "#9cc10a" : "#cfd7bf";
       context.lineWidth = node.processId ? 5 : 2;
       context.beginPath();
-      context.roundRect(x, y, width, 120, 14);
+      context.roundRect(x, y, width, 152, 14);
       context.fill();
       context.stroke();
 
       context.fillStyle = "#253000";
       context.font = "700 25px Arial";
-      context.fillText(`${node.code} — ${node.description}`, x + 24, y + 34);
+      const reservesRightColumn = node.processId || node.stockPhysical != null;
+      const titleLines = splitCanvasText(
+        context,
+        `${node.code} — ${node.description}`,
+        width - (reservesRightColumn ? 440 : 48),
+      );
+      context.fillText(titleLines[0], x + 24, y + 34);
       context.font = "20px Arial";
       context.fillStyle = "#59604d";
       const processText = node.processId
@@ -3960,28 +4068,62 @@ const buildBomRouteAppendix = async (): Promise<ReportVisual[]> => {
         : node.nature === "PHANTOM"
           ? "Conjunto fantasma: despliega sus componentes físicos, sin stock ni orden propia."
           : "Sin proceso: componente suministrado desde almacén.";
-      const processLines = splitCanvasText(context, processText, width - 390);
-      processLines.slice(0, 3).forEach((line, lineIndex) => {
+      const processLines = splitCanvasText(context, processText, width - 440);
+      processLines.slice(0, 2).forEach((line, lineIndex) => {
         context.fillText(line, x + 24, y + 67 + lineIndex * 23);
       });
+
+      if (node.processId && node.materialCount > 0) {
+        const byOperation =
+          node.materialAvailabilityPolicy === "BY_OPERATION";
+        const policyLabel = byOperation
+          ? "Disponibilidad por operación"
+          : "Disponibilidad completa";
+        context.font = "700 17px Arial";
+        context.fillStyle = byOperation ? "#fff0d6" : "#edf5dc";
+        context.beginPath();
+        context.roundRect(x + width - 345, y + 16, 320, 36, 9);
+        context.fill();
+        context.fillStyle = byOperation ? "#8b4d00" : "#33430b";
+        context.fillText(policyLabel, x + width - 328, y + 40);
+
+        let waitText =
+          "Bloqueo inicial · espera todos los materiales antes de comenzar";
+        if (byOperation && node.materialWaits.length) {
+          const firstWait = node.materialWaits[0];
+          const additionalWaits = node.materialWaits.length - 1;
+          waitText = `Espera antes de ${firstWait.operation} · ${firstWait.components.join(", ")}${additionalWaits ? ` · +${additionalWaits} espera${additionalWaits > 1 ? "s" : ""}` : ""}`;
+        } else if (byOperation) {
+          waitText =
+            "Por operación · puntos de entrega y consumo pendientes de configurar";
+        }
+        context.fillStyle = byOperation ? "#fff7e8" : "#f3f8e8";
+        context.beginPath();
+        context.roundRect(x + 24, y + 111, width - 48, 28, 8);
+        context.fill();
+        context.fillStyle = byOperation ? "#8b4d00" : "#40530d";
+        context.font = "700 16px Arial";
+        const waitLines = splitCanvasText(context, waitText, width - 80);
+        context.fillText(waitLines[0], x + 40, y + 131);
+      }
       if (node.stockPhysical != null) {
         context.fillStyle = "#edf5dc";
         context.beginPath();
-        context.roundRect(x + width - 345, y + 55, 320, 45, 10);
+        context.roundRect(x + width - 345, y + 60, 320, 40, 10);
         context.fill();
         context.fillStyle = "#33430b";
-        context.font = "700 18px Arial";
+        context.font = "700 16px Arial";
         context.fillText(
           `Físico ${formatStock(node.stockPhysical)}  ·  Reservado ${formatStock(node.stockReserved)}  ·  Disponible ${formatStock(node.stockAvailable)}`,
           x + width - 328,
-          y + 84,
+          y + 86,
         );
       }
     });
     return {
       title: `Anexo · Ruta global de fabricación${chunks.length > 1 ? ` (${chunkIndex + 1}/${chunks.length})` : ""}`,
       caption:
-        "La jerarquía une la formación de materiales con el proceso preferente de cada conjunto. Las fases de una misma etapa pueden ejecutarse en paralelo.",
+        "La jerarquía une la formación de materiales con el proceso preferente de cada conjunto. Las marcas verdes exigen disponibilidad completa; las naranjas señalan la fase que espera materiales.",
       imageData: canvas.toDataURL("image/png"),
       pixelWidth: canvas.width,
       pixelHeight: canvas.height,
@@ -4002,6 +4144,10 @@ const generateBomPdf = async () => {
   }
   try {
     const routeAppendix = await buildBomRouteAppendix();
+    const materialPolicyLabel =
+      manufacturingMaterialAvailabilityPolicy.value === "BY_OPERATION"
+        ? "Por operación"
+        : "Completa";
     const validity = [
       bomForm.value.validFrom
         ? `Desde ${bomForm.value.validFrom.toLocaleDateString("es-ES")}`
@@ -4016,7 +4162,7 @@ const generateBomPdf = async () => {
       code: "RPT-FAB-001",
       title: "Lista de materiales",
       subtitle: `${product.value.code} — ${product.value.description}`,
-      filtersText: `Revisión ${bomForm.value.revision} · ${bomStatusLabel(bomForm.value.status)} · Proceso: ${selectedManufacturingProcessLabel.value}${validity ? ` · ${validity}` : ""}${bomForm.value.description ? ` · ${bomForm.value.description}` : ""}`,
+      filtersText: `Revisión ${bomForm.value.revision} · ${bomStatusLabel(bomForm.value.status)} · Proceso: ${selectedManufacturingProcessLabel.value} · Disponibilidad: ${materialPolicyLabel}${validity ? ` · ${validity}` : ""}${bomForm.value.description ? ` · ${bomForm.value.description}` : ""}`,
       columns: [
         { key: "position", header: "Pos.", align: "right" },
         { key: "level", header: "Nivel", align: "center" },
@@ -4026,6 +4172,7 @@ const generateBomPdf = async () => {
         { key: "unit", header: "Unidad" },
         { key: "nature", header: "Naturaleza" },
         { key: "manufacturingProcess", header: "Proceso de fabricación" },
+        { key: "availabilityPolicy", header: "Tipo disponibilidad" },
         { key: "stockPhysical", header: "Stock físico", align: "right" },
         { key: "stockReserved", header: "Reservado", align: "right" },
         { key: "stockAvailable", header: "Disponible", align: "right" },
