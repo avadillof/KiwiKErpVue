@@ -1124,22 +1124,6 @@
               <div class="manufacturing-options">
                 <label
                   ><Checkbox
-                    v-model="product.manufacturingSerialNumber"
-                    binary
-                    :disabled="isLogicalManufacturingProduct"
-                  />
-                  Control individual por número de serie</label
-                >
-                <label
-                  ><Checkbox
-                    v-model="product.manufacturingLotTracking"
-                    binary
-                    :disabled="isLogicalManufacturingProduct"
-                  />
-                  Control por lotes</label
-                >
-                <label
-                  ><Checkbox
                     v-model="product.manufacturingCertificateRequired"
                     binary
                     :disabled="isLogicalManufacturingProduct"
@@ -1591,6 +1575,47 @@
           </TabPanel>
         </TabPanels>
       </Tabs>
+      <Panel class="stock-traceability-panel">
+        <template #header>
+          <div class="manufacturing-panel__header">
+            <div class="manufacturing-panel__icon">
+              <i class="pi pi-box"></i>
+            </div>
+            <div>
+              <b>Control de almacén y trazabilidad</b>
+              <small
+                >Se aplica tanto a productos comprados como fabricados.</small
+              >
+            </div>
+          </div>
+        </template>
+        <InlineMessage
+          v-if="isLogicalManufacturingProduct"
+          severity="info"
+          class="w-full mb-3"
+        >
+          Los conjuntos fantasma no tienen existencia propia y no pueden usar
+          números de serie ni lotes.
+        </InlineMessage>
+        <div class="manufacturing-options">
+          <label
+            ><Checkbox
+              v-model="product.manufacturingSerialNumber"
+              binary
+              :disabled="isLogicalManufacturingProduct"
+            />
+            Control individual por número de serie</label
+          >
+          <label
+            ><Checkbox
+              v-model="product.manufacturingLotTracking"
+              binary
+              :disabled="isLogicalManufacturingProduct"
+            />
+            Control por lotes</label
+          >
+        </div>
+      </Panel>
     </div>
 
     <template #footer>
@@ -4647,7 +4672,11 @@ watch(
 watch(
   () => product.value.manufacturingNature,
   (nature) => {
-    if (nature === "PHANTOM") resetManufacturingConfiguration();
+    if (nature === "PHANTOM") {
+      resetManufacturingConfiguration();
+      product.value.manufacturingSerialNumber = false;
+      product.value.manufacturingLotTracking = false;
+    }
   },
 );
 watch(
@@ -4699,8 +4728,6 @@ const availableSupplyStrategies = computed(() =>
 );
 
 const resetManufacturingConfiguration = () => {
-  product.value.manufacturingSerialNumber = false;
-  product.value.manufacturingLotTracking = false;
   product.value.manufacturingCertificateRequired = false;
   product.value.manufacturingQualityControl = false;
   product.value.manufacturingMaterialTraceability = false;
@@ -5796,6 +5823,10 @@ const handleImageSelected = (event: Event) => {
 }
 .manufacturing-panel {
   margin: 0 0 20px;
+  border-left: 4px solid var(--primary-color);
+}
+.stock-traceability-panel {
+  margin-top: 1rem;
   border-left: 4px solid var(--primary-color);
 }
 .manufacturing-panel__header {

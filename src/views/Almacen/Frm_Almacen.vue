@@ -912,6 +912,13 @@
           <small v-else class="serial-entry-error"
             >La cantidad debe ser un número entero mayor que cero.</small
           >
+          <div
+            v-if="movementNeedsDestination && movementForm.destinationLocationId"
+            class="serial-destination-note"
+          >
+            <i class="pi pi-info-circle"></i>
+            <span>{{ movementSerialDestinationHelp }}</span>
+          </div>
         </section>
         <FloatLabel variant="on" class="span-three"
           ><Textarea
@@ -1048,7 +1055,7 @@ const DialogFooter = defineComponent({
   emits: ["cancel", "save"],
   setup(props, { emit }) {
     return () =>
-      h("div", { class: "dialog-footer" }, [
+      h("div", { class: "dialog-footer warehouse-dialog-footer" }, [
         h("div", { class: "kiwik-separator" }),
         h("div", [
           h(Button, {
@@ -1166,6 +1173,30 @@ const movementAutoGeneratesSerials = computed(
     !movementNeedsSource.value &&
     movementForm.serialMode === "AUTO",
 );
+const movementDestinationType = computed(
+  () =>
+    options.locations.find(
+      (location: any) => location.id === movementForm.destinationLocationId,
+    )?.type || "",
+);
+const movementSerialDestinationHelp = computed(() => {
+  switch (movementDestinationType.value) {
+    case "STORAGE":
+    case "SHIPPING":
+      return "Las series quedarán disponibles al registrar el movimiento.";
+    case "RECEIVING":
+      return "Las series quedarán en recepción hasta trasladarlas a una ubicación utilizable.";
+    case "PRODUCTION":
+      return "Las series quedarán en producción y todavía no estarán disponibles para reserva o salida.";
+    case "QUALITY":
+    case "QUARANTINE":
+      return "Las series quedarán bloqueadas hasta trasladarlas a una ubicación utilizable.";
+    case "EXTERNAL":
+      return "Las series quedarán en ubicación externa y no se considerarán disponibles.";
+    default:
+      return "El estado de las series se calculará según la ubicación de destino.";
+  }
+});
 const serialSettingsPreview = computed(() => {
   const separator = serialSettings.separator || "";
   const year = serialSettings.includeYear
@@ -1240,6 +1271,9 @@ const serialStatusLabels: Record<string, string> = {
   AVAILABLE: "Disponible",
   RESERVED: "Reservado",
   GENERATED: "Generado",
+  RECEIVING: "En recepción",
+  IN_PRODUCTION: "En producción",
+  EXTERNAL: "En ubicación externa",
   BLOCKED: "Bloqueado",
   CONSUMED: "Consumido",
   UNVERIFIED: "Sin verificar",
@@ -1825,6 +1859,15 @@ onMounted(async () => {
   color: #6e7480;
   background: #eef0f2;
 }
+.serial-status.receiving,
+.serial-status.in_production {
+  color: #155e75;
+  background: #e0f2fe;
+}
+.serial-status.external {
+  color: #5b5568;
+  background: #eeeaf4;
+}
 .serial-status.blocked {
   color: #a13d36;
   background: #fde7e5;
@@ -1984,18 +2027,39 @@ onMounted(async () => {
   margin-left: auto;
   color: #768292;
 }
-:deep(.dialog-footer) {
-  width: 100%;
-}
-:deep(.dialog-footer > div:last-child) {
+.serial-destination-note {
   display: flex;
-  justify-content: flex-end;
-  gap: 8px;
+  align-items: flex-start;
+  gap: 0.55rem;
+  color: #52616f;
+  font-size: 0.82rem;
 }
-:deep(.kiwik-separator) {
+.serial-destination-note i {
+  margin-top: 0.12rem;
+  color: #789600;
+}
+:deep(.warehouse-dialog-footer) {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  width: 100%;
+  min-width: 0;
+}
+:deep(.warehouse-dialog-footer > .kiwik-separator) {
+  display: block;
+  flex: 0 0 100%;
+  width: 100%;
+  min-width: 100%;
   height: 1px;
   margin: 2px 0 12px;
   background: linear-gradient(90deg, #9cc10a 0 72%, transparent 72%);
+}
+:deep(.warehouse-dialog-footer > div:last-child) {
+  display: flex;
+  flex: 1 1 100%;
+  justify-content: flex-end;
+  gap: 8px;
+  width: 100%;
 }
 @media (max-width: 1050px) {
   .kpi-row {
