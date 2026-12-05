@@ -813,7 +813,45 @@
             class="w-full"
             @complete="searchProducts"
           /><label for="movementProduct">Producto *</label></FloatLabel
-        ><FloatLabel v-if="movementNeedsSource" variant="on"
+        ><div v-if="isManualIssue" class="issue-source">
+          <FloatLabel v-if="movementUsesSerial" variant="on"
+            ><InputText
+              id="issueSerialSource"
+              :modelValue="issueSerialSourceLabel"
+              readonly
+              class="w-full"
+            /><label for="issueSerialSource"
+              >Ubicación de origen *</label
+            ></FloatLabel
+          ><FloatLabel v-else variant="on"
+            ><Select
+              id="issueStockSource"
+              v-model="movementForm.sourceLocationId"
+              :options="issueStockOptions"
+              optionLabel="label"
+              optionValue="id"
+              optionDisabled="disabled"
+              :loading="issueLoading"
+              showClear
+              class="w-full"
+            /><label for="issueStockSource"
+              >Ubicación de origen *</label
+            ></FloatLabel
+          >
+          <small :class="{ 'serial-entry-error': !!issueSourceProblem }">{{
+            issueSourceProblem || issueSourceHelp
+          }}</small>
+          <Button
+            v-if="movementForm.product?.id && !movementUsesSerial"
+            label="Actualizar disponibilidad"
+            icon="pi pi-refresh"
+            text
+            size="small"
+            :loading="issueLoading"
+            @click="loadIssueAvailability"
+          />
+        </div>
+        <FloatLabel v-else-if="movementNeedsSource" variant="on"
           ><Select
             id="movementSource"
             v-model="movementForm.sourceLocationId"
@@ -844,7 +882,9 @@
             :useGrouping="false"
             class="w-full"
           /><label for="movementQuantity">Cantidad *</label></FloatLabel
-        ><FloatLabel v-if="movementUsesLot" variant="on"
+        ><FloatLabel
+          v-if="movementUsesLot && !(isManualIssue && movementUsesSerial)"
+          variant="on"
           ><InputText
             id="movementLot"
             v-model="movementForm.lotCode"
@@ -873,6 +913,42 @@
             </div>
             <b>{{ movementSerialCount }} unidades</b>
           </div>
+          <div v-if="isManualIssue" class="issue-serials">
+            <Button
+              label="Seleccionar series"
+              icon="pi pi-list-check"
+              outlined
+              :disabled="!movementForm.product?.id || !movementSerialCount"
+              @click="openSerialPicker"
+            />
+            <ul v-if="issueSelection.length">
+              <li v-for="serial in issueSelection" :key="serial.serialCode">
+                <b>{{ serial.serialCode }}</b>
+                <span
+                  >{{ serial.warehouseName }} · {{ serial.locationLabel
+                  }}<template v-if="serial.lotCode">
+                    · Lote {{ serial.lotCode }}</template
+                  ></span
+                >
+                <Button
+                  icon="pi pi-times"
+                  text
+                  rounded
+                  size="small"
+                  :aria-label="`Quitar la serie ${serial.serialCode}`"
+                  @click="removeIssueSerial(serial.serialCode)"
+                />
+              </li>
+            </ul>
+            <small
+              :class="{
+                'serial-entry-error':
+                  issueSelection.length !== movementSerialCount,
+              }"
+              >{{ issueSelection.length }} de {{ movementSerialCount }} series
+              seleccionadas.</small
+            >
+          </div>
           <Select
             v-if="!movementNeedsSource"
             v-model="movementForm.serialMode"
@@ -890,7 +966,7 @@
             </span>
           </div>
           <div
-            v-else-if="movementSerialCount"
+            v-else-if="movementSerialCount && !isManualIssue"
             class="serial-entry-grid"
           >
             <FloatLabel
@@ -909,7 +985,7 @@
               >
             </FloatLabel>
           </div>
-          <small v-else class="serial-entry-error"
+          <small v-else-if="!movementSerialCount" class="serial-entry-error"
             >La cantidad debe ser un número entero mayor que cero.</small
           >
           <div
@@ -937,6 +1013,75 @@
           @cancel="movementDialog = false"
           @save="saveMovement"
       /></template>
+    </Dialog>
+
+    <Dialog
+      v-model:visible="serialPickerDialog"
+      modal
+      header="Seleccionar series"
+      :style="{ width: 'min(820px,97vw)' }"
+      class="kiwik-dialog"
+    >
+      <div class="serial-picker-toolbar">
+        <InputText
+          v-model="serialSearch"
+          placeholder="Buscar por serie, almacén, ubicación o lote"
+          aria-label="Buscar series"
+          class="w-full"
+        />
+        <Button
+          label="Actualizar"
+          icon="pi pi-refresh"
+          text
+          :loading="issueLoading"
+          @click="loadIssueAvailability"
+        />
+      </div>
+      <div class="dialog-note">
+        <i class="pi pi-info-circle"></i><span>{{ serialPickerHelp }}</span>
+      </div>
+      <div class="serial-picker-list">
+        <label
+          v-for="serial in filteredIssueSerials"
+          :key="serialKey(serial)"
+          :class="{ disabled: isSerialDisabled(serial) }"
+        >
+          <Checkbox
+            v-model="pickerKeys"
+            :value="serialKey(serial)"
+            :disabled="isSerialDisabled(serial)"
+          />
+          <b>{{ serial.serialCode }}</b>
+          <span
+            >{{ serial.warehouseName }} · {{ serial.locationLabel
+            }}<template v-if="serial.lotCode">
+              · Lote {{ serial.lotCode }}</template
+            ></span
+          >
+        </label>
+        <p v-if="!filteredIssueSerials.length">
+          {{
+            issueLoading
+              ? "Cargando series…"
+              : serialSearch
+                ? "Ninguna serie coincide con la búsqueda."
+                : "Este producto no tiene series disponibles para salida."
+          }}
+        </p>
+      </div>
+      <template #footer>
+        <span
+          >{{ pickerKeys.length }} de {{ movementSerialCount }}
+          seleccionadas</span
+        >
+        <Button label="Cancelar" text @click="serialPickerDialog = false" />
+        <Button
+          label="Confirmar selección"
+          icon="pi pi-check"
+          :disabled="issueLoading || pickerKeys.length !== movementSerialCount"
+          @click="confirmSerialPicker"
+        />
+      </template>
     </Dialog>
 
     <Dialog
@@ -1387,7 +1532,206 @@ function openLocation(data?: any) {
   });
   locationDialog.value = true;
 }
+const isManualIssue = computed(() => movementForm.type === "ISSUE");
+const issueData = reactive<{ serials: any[]; stock: any[] }>({
+  serials: [],
+  stock: [],
+});
+const issueLoading = ref(false),
+  issueLoaded = ref(false),
+  issueError = ref(""),
+  issueSelection = ref<any[]>([]),
+  serialPickerDialog = ref(false),
+  serialSearch = ref(""),
+  pickerKeys = ref<string[]>([]);
+let issueRequest = 0;
+
+const serialKey = (serial: any) =>
+  `${serial.serialCode}|${serial.locationId}|${serial.lotCode || ""}`;
+const matchesLotTracking = (row: any) =>
+  movementUsesLot.value ? !!row.lotCode : !row.lotCode;
+const issueSerials = computed(() => issueData.serials.filter(matchesLotTracking));
+const pickerAnchor = computed(() =>
+  issueSerials.value.find((s) => serialKey(s) === pickerKeys.value[0]),
+);
+const filteredIssueSerials = computed(() => {
+  const search = serialSearch.value.trim().toLowerCase();
+  return issueSerials.value.filter((s) =>
+    `${s.serialCode} ${s.warehouseName} ${s.locationLabel} ${s.lotCode || ""}`
+      .toLowerCase()
+      .includes(search),
+  );
+});
+const isSerialDisabled = (serial: any) => {
+  if (pickerKeys.value.includes(serialKey(serial))) return false;
+  if (pickerKeys.value.length >= movementSerialCount.value) return true;
+  const anchor = pickerAnchor.value;
+  return (
+    !!anchor &&
+    (anchor.locationId !== serial.locationId ||
+      (anchor.lotCode || "") !== (serial.lotCode || ""))
+  );
+};
+const serialPickerHelp = computed(() => {
+  const anchor = pickerAnchor.value;
+  if (!anchor)
+    return "Una salida tiene un único origen: al elegir la primera serie, el resto debe estar en la misma ubicación (y lote). Para sacar unidades de dos ubicaciones, registra dos salidas.";
+  return `Sólo se pueden añadir series de ${anchor.warehouseName} · ${anchor.locationLabel}${anchor.lotCode ? ` y del lote ${anchor.lotCode}` : ""}, porque la salida admite un único origen. Para otras ubicaciones, registra otra salida.`;
+});
+const issueSerialSourceLabel = computed(() => {
+  const first = issueSelection.value[0];
+  return first ? `${first.warehouseName} · ${first.locationLabel}` : "";
+});
+const issueStockRows = computed(() => {
+  const lot = String(movementForm.lotCode || "").trim().toLowerCase();
+  return issueData.stock.filter(
+    (row) =>
+      matchesLotTracking(row) &&
+      (!movementUsesLot.value || String(row.lotCode).toLowerCase() === lot),
+  );
+});
+const issueQuantity = computed(() => Number(movementForm.quantity || 0));
+const issueStockOptions = computed(() =>
+  issueStockRows.value.map((row) => ({
+    id: row.locationId,
+    available: Number(row.available),
+    disabled: Number(row.available) < issueQuantity.value,
+    label: `${row.warehouseName} · ${row.locationLabel} (${qty(row.available)} disponibles)`,
+  })),
+);
+const issueCoveringOptions = computed(() =>
+  issueQuantity.value > 0
+    ? issueStockOptions.value.filter((o) => !o.disabled)
+    : [],
+);
+const issueSourceProblem = computed(() => {
+  if (!movementForm.product?.id) return "";
+  if (issueError.value) return issueError.value;
+  if (!issueLoaded.value) return "";
+  if (movementUsesSerial.value)
+    return issueSerials.value.length
+      ? ""
+      : "No hay series disponibles para salida: no se ofrecen las reservadas, bloqueadas, consumidas, expedidas o sin entrada.";
+  if (movementUsesLot.value && !String(movementForm.lotCode || "").trim())
+    return "Indica el lote para determinar el origen.";
+  if (!issueStockRows.value.length)
+    return "No hay existencias utilizables (almacenamiento o expediciones, sin reservar).";
+  if (issueQuantity.value > 0 && !issueCoveringOptions.value.length) {
+    const max = Math.max(...issueStockOptions.value.map((o) => o.available));
+    return `Ninguna ubicación cubre la cantidad por sí sola (máximo ${qty(max)}). Reduce la cantidad o registra varias salidas.`;
+  }
+  return "";
+});
+const issueSourceHelp = computed(() => {
+  if (!movementForm.product?.id) return "Elige primero el producto.";
+  if (issueLoading.value) return "Consultando existencias…";
+  if (movementUsesSerial.value)
+    return "Se rellena a partir de las series seleccionadas.";
+  return issueCoveringOptions.value.length === 1
+    ? "Única ubicación que cubre la cantidad."
+    : "Elige una ubicación con existencia suficiente.";
+});
+
+async function loadIssueAvailability() {
+  const productId = movementForm.product?.id;
+  const request = ++issueRequest;
+  issueError.value = "";
+  if (!isManualIssue.value || !productId) return;
+  issueLoading.value = true;
+  try {
+    const { data } = await axios.get(
+      backendUrl(`/WebGetWarehouseIssueAvailability?productId=${productId}`),
+      auth.portalRequestConfig(),
+    );
+    if (request !== issueRequest) return;
+    issueData.serials = data?.serials || [];
+    issueData.stock = data?.stock || [];
+    issueLoaded.value = true;
+    // Descarta lo que haya dejado de estar disponible en el mismo origen.
+    const keys = new Set(issueData.serials.map(serialKey));
+    pickerKeys.value = pickerKeys.value.filter((key) => keys.has(key));
+    issueSelection.value = issueSelection.value.filter((s) =>
+      keys.has(serialKey(s)),
+    );
+    applyIssueSource();
+  } catch (e) {
+    if (request !== issueRequest) return;
+    issueData.serials = [];
+    issueData.stock = [];
+    issueSelection.value = [];
+    pickerKeys.value = [];
+    issueLoaded.value = false;
+    issueError.value = message(e, "No se pudo consultar la disponibilidad.");
+    applyIssueSource();
+  } finally {
+    if (request === issueRequest) issueLoading.value = false;
+  }
+}
+function applyIssueSource() {
+  if (!isManualIssue.value) return;
+  if (movementUsesSerial.value) {
+    const first = issueSelection.value[0];
+    movementForm.sourceLocationId = first?.locationId ?? null;
+    movementForm.lotCode = first?.lotCode || "";
+    return;
+  }
+  const covering = issueCoveringOptions.value;
+  if (covering.length === 1) movementForm.sourceLocationId = covering[0]!.id;
+  else if (!covering.some((o) => o.id === movementForm.sourceLocationId))
+    movementForm.sourceLocationId = null;
+}
+function resetIssue() {
+  issueRequest++;
+  issueData.serials = [];
+  issueData.stock = [];
+  issueSelection.value = [];
+  pickerKeys.value = [];
+  issueLoading.value = false;
+  issueLoaded.value = false;
+  issueError.value = "";
+  serialPickerDialog.value = false;
+}
+function openSerialPicker() {
+  serialSearch.value = "";
+  pickerKeys.value = issueSelection.value
+    .slice(0, movementSerialCount.value)
+    .map(serialKey);
+  serialPickerDialog.value = true;
+  loadIssueAvailability();
+}
+function confirmSerialPicker() {
+  issueSelection.value = issueSerials.value.filter((s) =>
+    pickerKeys.value.includes(serialKey(s)),
+  );
+  applyIssueSource();
+  serialPickerDialog.value = false;
+}
+function removeIssueSerial(code: string) {
+  issueSelection.value = issueSelection.value.filter(
+    (s) => s.serialCode !== code,
+  );
+  applyIssueSource();
+}
+watch(
+  [() => movementForm.type, () => movementForm.product?.id],
+  ([type], [previousType]) => {
+    resetIssue();
+    if (type === "ISSUE" || previousType === "ISSUE") {
+      movementForm.sourceLocationId = null;
+      movementForm.lotCode = "";
+    }
+    loadIssueAvailability();
+  },
+);
+watch(
+  () => [movementForm.quantity, movementForm.lotCode],
+  () => {
+    if (!movementUsesSerial.value) applyIssueSource();
+  },
+);
+
 function openMovement() {
+  resetIssue();
   Object.assign(movementForm, {
     type: "OPENING",
     product: null,
@@ -1460,6 +1804,7 @@ async function perform(
   action: () => Promise<any>,
   success: string,
   after: (response?: any) => void,
+  failed?: () => void,
 ) {
   saving.value = true;
   try {
@@ -1473,6 +1818,7 @@ async function perform(
       "No se pudo completar la operación",
       message(e, "Revisa los datos indicados."),
     );
+    failed?.();
   } finally {
     saving.value = false;
   }
@@ -1518,7 +1864,36 @@ const saveMovement = () => {
     );
     return;
   }
-  if (movementUsesSerial.value && !movementAutoGeneratesSerials.value) {
+  if (isManualIssue.value) {
+    if (
+      movementUsesSerial.value &&
+      (!movementSerialCount.value ||
+        issueSelection.value.length !== movementSerialCount.value)
+    ) {
+      notify(
+        "warn",
+        "Revisa las series",
+        "Selecciona tantas series distintas como indica la cantidad.",
+      );
+      return;
+    }
+    if (
+      !movementForm.sourceLocationId ||
+      (!movementUsesSerial.value && issueSourceProblem.value)
+    ) {
+      notify(
+        "warn",
+        "Sin origen válido",
+        issueSourceProblem.value || "Selecciona la ubicación de origen.",
+      );
+      return;
+    }
+  }
+  if (
+    !isManualIssue.value &&
+    movementUsesSerial.value &&
+    !movementAutoGeneratesSerials.value
+  ) {
     const serials = (movementForm.serialCodes || []).map((value: any) =>
       String(value || "").trim(),
     );
@@ -1554,6 +1929,12 @@ const saveMovement = () => {
           productId: movementForm.product?.id,
           referenceType: "MANUAL",
           autoGenerateSerials: movementAutoGeneratesSerials.value,
+          ...(isManualIssue.value
+            ? {
+                serialCodes: issueSelection.value.map((s) => s.serialCode),
+                lotCode: movementUsesLot.value ? movementForm.lotCode : "",
+              }
+            : {}),
         },
         auth.portalRequestConfig(),
       ),
@@ -1572,6 +1953,9 @@ const saveMovement = () => {
         );
         serialSettings.nextNumber += generated.length;
       }
+    },
+    () => {
+      if (isManualIssue.value) loadIssueAvailability();
     },
   );
 };
@@ -1659,6 +2043,52 @@ onMounted(async () => {
 </script>
 
 <style scoped>
+.issue-source,
+.issue-serials {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+.issue-source > .p-floatlabel {
+  width: 100%;
+}
+.issue-source .serial-entry-error,
+.issue-serials .serial-entry-error {
+  color: #b42318;
+}
+.issue-serials ul {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.issue-serials li,
+.serial-picker-list label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0;
+  border-bottom: 1px solid #e5e9f0;
+}
+.serial-picker-toolbar {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.serial-picker-list {
+  max-height: 45vh;
+  overflow-y: auto;
+}
+.serial-picker-list label {
+  cursor: pointer;
+}
+.serial-picker-list label.disabled {
+  cursor: default;
+  opacity: 0.5;
+}
 .warehouse-page {
   width: 100%;
   padding: 18px 16px 94px;
