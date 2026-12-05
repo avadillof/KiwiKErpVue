@@ -3,28 +3,15 @@ import { useAuthStore } from './stores/authStore';
 import { useSecurityStore } from './stores/securityStore';
 import { PERM, TPV_GROUP_ID } from './services/Frm_Main/permissions';
 
-// 1. Importaciones tradicionales
+// 1. Importaciones eager: solo el shell de la app y las pantallas imprescindibles
+// antes de autenticar. El resto de módulos se cargan bajo demanda para reducir
+// el bundle inicial.
 
 import Frm_Login from './views/Frm_Login/Frm_Login.vue';
 import Frm_Installation from './views/Installation/Frm_Installation.vue';
 import Frm_ServiceUnavailable from './views/System/Frm_ServiceUnavailable.vue';
 import Frm_Main from './views/Frm_Main/Frm_Main.vue';
 import { getInstallationState } from './services/Installation/installationService';
-import Pn_DashBoard from './views/Frm_Main/Dashboard/Pn_DashBoard.vue';
-import Pn_VentasHub from './views/Ventas/Pn_VentasHub.vue'
-import Frm_Clientes from './views/Ventas/Frm_Clientes/Frm_Clientes.vue';
-import Frm_Presupuestos from './views/Ventas/Frm_Presupuestos/Frm_Presupuestos.vue';
-import Frm_Pedidos from './views/Ventas/Frm_Pedidos/Frm_Pedidos.vue';
-import Frm_Albaranes from './views/Ventas/Frm_Albaranes/Frm_Albaranes.vue';
-import Frm_Facturas from './views/Ventas/Frm_Facturas/Frm_Facturas.vue';
-import Frm_Products from './views/Frm_Products/Frm_Products.vue';
-import Frm_SalesTax from './views/Frm_SalexTax/Frm_SalesTax.vue';
-import Frm_Certificates from './views/security/Frm_Certificates/Frm_Certificates.vue';
-import Pn_ComprasHub from './views/Compras/Pn_ComprasHub.vue';
-import Frm_AlbaranesCompra from './views/Compras/Frm_AlbaranesCompra.vue';
-import Frm_FacturasCompra from './views/Compras/Frm_FacturasCompra.vue';
-
-import Frm_FamiliasProductos from './views/Frm_Products/Frm_FamiliasProductos/Frm_FamiliasProductos.vue';
 
 // 2. Definición de rutas con jerarquía (Layout Persistente)
 const routes = [
@@ -80,7 +67,7 @@ const routes = [
       {
         path: '', // Ruta por defecto dentro de Frm_Main
         name: 'Dashboard',
-        component: Pn_DashBoard
+        component: () => import('./views/Frm_Main/Dashboard/Pn_DashBoard.vue')
       },
       {
         path: 'Frm_Ajustes', // URL: /Frm_Main/ajustes
@@ -92,37 +79,37 @@ const routes = [
         path: '/ventas',
         name: 'Ventas', // Este nombre debe coincidir con el 'ruta' en tu lista
         meta: { perm: PERM.SALES_OPTIONS, applicationModule: 'SALES' },
-        component: Pn_VentasHub
+        component: () => import('./views/Ventas/Pn_VentasHub.vue')
       },
       {
         path: '/ventas/clientes',
         name: 'Clientes', // <--- Este nombre debe coincidir EXACTAMENTE con la 'ruta' en tu lista
         meta: { perm: PERM.SALES_OPTIONS, applicationModule: 'SALES' },
-        component: Frm_Clientes
+        component: () => import('./views/Ventas/Frm_Clientes/Frm_Clientes.vue')
       },
       {
         path: '/ventas/presupuestos',
         name: 'Presupuestos',
         meta: { perm: PERM.SALES_NAV_QUOTES, applicationModule: 'SALES' },
-        component: Frm_Presupuestos
+        component: () => import('./views/Ventas/Frm_Presupuestos/Frm_Presupuestos.vue')
       },
       {
         path: '/ventas/pedidos',
         name: 'Pedidos',
         meta: { perm: PERM.SALES_NAV_ORDERS, applicationModule: 'SALES' },
-        component: Frm_Pedidos
+        component: () => import('./views/Ventas/Frm_Pedidos/Frm_Pedidos.vue')
       },
       {
         path: '/ventas/albaranes',
         name: 'Albaranes',
         meta: { perm: PERM.SALES_NAV_DELIVERY, applicationModule: 'SALES' },
-        component: Frm_Albaranes
+        component: () => import('./views/Ventas/Frm_Albaranes/Frm_Albaranes.vue')
       },
 {
         path: '/ventas/facturas',
         name: 'Facturas',
         meta: { perm: PERM.SALES_NAV_INVOICES, applicationModule: 'SALES' },
-        component: Frm_Facturas
+        component: () => import('./views/Ventas/Frm_Facturas/Frm_Facturas.vue')
       },
       {
         path: '/ventas/rectificativas',
@@ -152,19 +139,19 @@ const routes = [
         path: '/compras',
         name: 'Compras',
         meta: { perm: PERM.PURCHASE_OPTIONS, applicationModule: 'PURCHASES' },
-        component: Pn_ComprasHub
+        component: () => import('./views/Compras/Pn_ComprasHub.vue')
       },
       {
         path: '/compras/albaranes',
         name: 'AlbaranesCompra',
         meta: { perm: PERM.PURCHASE_NAV_DELIVERY, applicationModule: 'PURCHASES' },
-        component: Frm_AlbaranesCompra
+        component: () => import('./views/Compras/Frm_AlbaranesCompra.vue')
       },
       {
         path: '/compras/facturas',
         name: 'FacturasCompra',
         meta: { perm: PERM.PURCHASE_NAV_INVOICES, applicationModule: 'PURCHASES' },
-        component: Frm_FacturasCompra
+        component: () => import('./views/Compras/Frm_FacturasCompra.vue')
       },
       {
         path: '/compras/ajustes',
@@ -188,7 +175,7 @@ const routes = [
         path: '/fabricacion/productos',
         name: 'ProductosFabricacion',
         meta: { perm: PERM.MANUFACTURING_PRODUCTS, applicationModule: 'MANUFACTURING' },
-        component: Frm_Products
+        component: () => import('./views/Frm_Products/Frm_Products.vue')
       },
       {
         path: '/fabricacion/fases',
@@ -230,13 +217,13 @@ const routes = [
         path: '/Frm_Products',
         name: 'Productos', // <--- Este nombre debe coincidir EXACTAMENTE con la 'ruta' en tu lista
         meta: { module: 'PRODUCTS' },
-        component: Frm_Products
+        component: () => import('./views/Frm_Products/Frm_Products.vue')
       },
       {
         path: '/Frm_SalexTax',
         name: 'Taxas', // <--- Este nombre debe coincidir EXACTAMENTE con la 'ruta' en tu lista
         meta: { perm: PERM.SYS_TAX },
-        component: Frm_SalesTax
+        component: () => import('./views/Frm_SalexTax/Frm_SalesTax.vue')
       },
       {
         path: '/configuracion/cuentas-bancarias',
@@ -248,13 +235,13 @@ const routes = [
         path: '/security/Frm_Certificates',
         name: 'Certificates', // <--- Este nombre debe coincidir EXACTAMENTE con la 'ruta' en tu lista
         meta: { perm: PERM.CERT_ACCESS },
-        component: Frm_Certificates
+        component: () => import('./views/security/Frm_Certificates/Frm_Certificates.vue')
       },
       {
         path: '/Frm_Products/Frm_FamiliasProductos',
         name: 'FamiliasProductos',
         meta: { perm: PERM.PROD_FAMILIES_NAV },
-        component: Frm_FamiliasProductos
+        component: () => import('./views/Frm_Products/Frm_FamiliasProductos/Frm_FamiliasProductos.vue')
       },
       {
         path: '/configuracion/etiquetas',

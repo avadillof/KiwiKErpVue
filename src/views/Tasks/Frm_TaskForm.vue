@@ -470,11 +470,59 @@
         <div class="kiwik-separator"></div>
 
         <template #footer>
+            <Button v-if="form.pkid && securityStore.hasPermission(PERM.TASK_EDIT)" label="Enviar por correo"
+                icon="pi pi-envelope" severity="secondary" outlined @click="openEmailDialog" />
             <Button v-if="securityStore.hasPermission(PERM.TASK_EDIT)" label="Guardar" icon="pi pi-check" :loading="saving" @click="save" />
         </template>
 
         <ConfirmDialog />
 
+    </Dialog>
+
+    <Dialog v-model:visible="emailDialogVisible" modal header="Enviar tarea por correo"
+        :style="{ width: '36rem', maxWidth: '95vw' }" :dismissableMask="true">
+        <div v-if="emailLoading" class="email-loading">
+            <i class="pi pi-spin pi-spinner"></i>
+            <span>Cargando destinatarios…</span>
+        </div>
+        <template v-else>
+            <p v-if="emailEntityName" class="email-intro">
+                Se enviará {{ form.type === 'INCIDENT' ? 'la incidencia' : 'la tarea' }}
+                <strong>{{ form.code }} · {{ form.name }}</strong> a los usuarios de
+                <strong>{{ emailEntityName }}</strong>.
+            </p>
+            <Message v-if="!emailRecipients.length" severity="warn" :closable="false">
+                {{ emailEntityName
+                    ? 'La empresa no tiene contactos activos con correo electrónico.'
+                    : 'La tarea no tiene una empresa asociada. Añade una empresa para poder avisar a sus usuarios.' }}
+            </Message>
+            <template v-else>
+                <div class="email-recipients-head">
+                    <span>{{ emailRecipients.length }} destinatario{{ emailRecipients.length === 1 ? '' : 's' }}</span>
+                    <Button label="Todos" text size="small" @click="selectAllEmailRecipients" />
+                    <Button label="Ninguno" text size="small" @click="selectedRecipientIds = []" />
+                </div>
+                <div class="email-recipient-list">
+                    <label v-for="r in emailRecipients" :key="r.pkid" class="email-recipient">
+                        <Checkbox v-model="selectedRecipientIds" :value="r.pkid" :inputId="`task-mail-${r.pkid}`" />
+                        <span class="email-recipient-text">
+                            <strong>{{ r.name || r.email }}</strong>
+                            <small>{{ r.email }}<template v-if="r.defaultContact"> · Contacto principal</template></small>
+                        </span>
+                    </label>
+                </div>
+                <small class="mail-hint">
+                    <i class="pi pi-info-circle"></i>
+                    Cada destinatario recibirá un correo individual con un enlace personal al portal de tareas.
+                </small>
+            </template>
+        </template>
+        <template #footer>
+            <Button label="Cancelar" severity="secondary" text @click="emailDialogVisible = false" />
+            <Button :label="emailSending ? 'Enviando…' : `Enviar a ${selectedRecipientIds.length}`"
+                icon="pi pi-send" :loading="emailSending"
+                :disabled="emailSending || !selectedRecipientIds.length" @click="sendTaskEmailNow" />
+        </template>
     </Dialog>
 </template>
 
@@ -521,6 +569,7 @@ import {
     getTask,
     getTaskChecklist,
     getTaskComments,
+    getTaskEmailRecipients,
     getTaskTimes,
     getUsers,
     isTaskLocked,
@@ -528,10 +577,12 @@ import {
     saveTaskChecklistItem,
     saveTaskComment,
     saveTaskTime,
+    sendTaskEmail as sendTaskEmailApi,
     unlinkTaskInvoice,
     type TaskChecklistItemDTO,
     type TaskCommentDTO,
     type TaskDTO,
+    type TaskEmailRecipient,
     type TaskTimeDTO
 } from '@/services/Tasks/taskService';
 
@@ -546,6 +597,12 @@ const emit = defineEmits<{
 
 const visible = ref(false);
 const saving = ref(false);
+const emailDialogVisible = ref(false);
+const emailLoading = ref(false);
+const emailSending = ref(false);
+const emailRecipients = ref<TaskEmailRecipient[]>([]);
+const emailEntityName = ref('');
+const selectedRecipientIds = ref<number[]>([]);
 const form = ref<TaskDTO>(emptyTask());
 const entitieLabel = ref('');
 const userOptions = ref<{ label: string; value: number }[]>([]);
@@ -669,7 +726,73 @@ async function open(pkid: number | null = null, presetState?: string) {
     visible.value = true;
 }
 
-    defineExpose({ open, visible });
+async function openEmailDialog() {
+    if (!form.value.pkid) {
+        toast.add({
+            severity: 'info',
+            summary: 'Guarda la tarea',
+            detail: 'Primero guarda la tarea para poder enviarla por correo.',
+            life: companyStore.companyInfo.toastDuration ?? 3000
+        });
+        return;
+    }
+    emailDialogVisible.value = true;
+    emailLoading.value = true;
+    emailRecipients.value = [];
+    selectedRecipientIds.value = [];
+    emailEntityName.value = form.value.entitieName ?? '';
+    try {
+        const data = await getTaskEmailRecipients(form.value.pkid);
+        emailEntityName.value = data.entityName || emailEntityName.value;
+        emailRecipients.value = data.recipients ?? [];
+        selectedRecipientIds.value = emailRecipients.value.map((r) => r.pkid);
+    } catch (e: any) {
+        emailDialogVisible.value = false;
+        toast.add({
+            severity: 'error',
+            summary: 'No se pudieron cargar los destinatarios',
+            detail: e?.response?.data?.message ?? 'Revisa la empresa de la tarea y sus contactos.',
+            life: companyStore.companyInfo.toastDuration ?? 3000
+        });
+    } finally {
+        emailLoading.value = false;
+    }
+}
+
+async function openEmail(task: TaskDTO) {
+    form.value = { ...emptyTask(), ...task };
+    await openEmailDialog();
+}
+
+function selectAllEmailRecipients() {
+    selectedRecipientIds.value = emailRecipients.value.map((r) => r.pkid);
+}
+
+async function sendTaskEmailNow() {
+    if (!form.value.pkid || !selectedRecipientIds.value.length) return;
+    emailSending.value = true;
+    try {
+        const res = await sendTaskEmailApi(form.value.pkid, selectedRecipientIds.value);
+        toast.add({
+            severity: res.failed ? 'warn' : 'success',
+            summary: res.sent ? 'Correo enviado' : 'Sin envíos',
+            detail: `${res.sent} de ${res.total} enviados${res.failed ? ` · ${res.failed} con error` : ''}`,
+            life: companyStore.companyInfo.toastDuration ?? 3000
+        });
+        if (res.sent) emailDialogVisible.value = false;
+    } catch (e: any) {
+        toast.add({
+            severity: 'error',
+            summary: 'No se pudo enviar',
+            detail: e?.response?.data?.message ?? 'Revisa la configuración de correo del servidor.',
+            life: companyStore.companyInfo.toastDuration ?? 3000
+        });
+    } finally {
+        emailSending.value = false;
+    }
+}
+
+    defineExpose({ open, openEmail, visible });
 
 async function loadUsers() {
     if (userOptions.value.length) return;
@@ -1267,6 +1390,68 @@ async function unlinkInvoice(linkPkid: number) {
     margin-top: 0.35rem;
     color: #899184;
     font-size: 0.75rem;
+}
+.email-loading {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 1.5rem 0;
+    color: #687386;
+}
+.email-intro {
+    margin: 0 0 0.9rem;
+    color: #344054;
+    line-height: 1.5;
+}
+.email-recipients-head {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    margin-bottom: 0.35rem;
+    color: #687386;
+    font-size: 0.8rem;
+}
+.email-recipients-head > span {
+    margin-right: auto;
+    font-weight: 700;
+    color: #46520f;
+}
+.email-recipient-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    max-height: 19rem;
+    overflow-y: auto;
+    padding: 0.25rem;
+    border: 1px solid #edf0e4;
+    border-radius: 8px;
+    background: #fbfcfa;
+}
+.email-recipient {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    padding: 0.55rem 0.6rem;
+    border-radius: 6px;
+    cursor: pointer;
+}
+.email-recipient:hover {
+    background: #f2f6e5;
+}
+.email-recipient-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+.email-recipient-text strong {
+    color: #344054;
+    font-size: 0.85rem;
+}
+.email-recipient-text small {
+    color: #899184;
+    font-size: 0.75rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 .assign-label {
     display: block;

@@ -54,6 +54,31 @@ export interface TaskBillingLinkDTO {
   createdAt?: string | null;
 }
 
+export interface TaskEmailRecipient {
+  pkid: number;
+  name: string;
+  email: string;
+  defaultContact: boolean;
+}
+
+export interface TaskEmailRecipients {
+  taskPkid: number;
+  taskCode: string;
+  taskName: string;
+  taskType: TaskType;
+  entityPkid: number | null;
+  entityName: string;
+  recipients: TaskEmailRecipient[];
+}
+
+export interface TaskEmailSendResult {
+  total: number;
+  sent: number;
+  failed: number;
+  recipients: string[];
+  failedRecipients: string[];
+}
+
 export interface TaskTimeDTO {
   pkid: number | null;
   taskPkid: number | null;
@@ -220,6 +245,27 @@ export async function getTask(pkid: number, requesterPkid?: number | null): Prom
   if (requesterPkid != null) p.requesterPkid = requesterPkid;
   const { data } = await axios.get(backendUrl('/WebGetTask'), { params: p });
   return data as TaskDTO;
+}
+
+export async function getTaskEmailRecipients(taskPkid: number): Promise<TaskEmailRecipients> {
+  const { data } = await axios.get(backendUrl('/WebGetTaskEmailRecipients'), {
+    params: { pkid: taskPkid }
+  });
+  return data as TaskEmailRecipients;
+}
+
+export async function sendTaskEmail(taskPkid: number, contactPkids?: number[]): Promise<TaskEmailSendResult> {
+  const { data } = await axios.post(backendUrl('/WebSendTaskEmail'), {
+    pkid: taskPkid,
+    contactPkids: contactPkids ?? []
+  });
+  return {
+    total: Number(data?.total ?? 0),
+    sent: Number(data?.sent ?? 0),
+    failed: Number(data?.failed ?? 0),
+    recipients: Array.isArray(data?.recipients) ? data.recipients : [],
+    failedRecipients: Array.isArray(data?.failedRecipients) ? data.failedRecipients : []
+  };
 }
 
 export async function saveTask(task: TaskDTO): Promise<TaskDTO> {

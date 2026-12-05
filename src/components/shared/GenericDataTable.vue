@@ -83,7 +83,6 @@ import Paginator from 'primevue/paginator';
 import Select from 'primevue/select'; // Importación correcta v4
 import Message from 'primevue/message';
 import { HelperString } from '@/libs/HelperString';
-import * as XLSX from 'xlsx';
 import { useCompanyStore } from '../../stores/companyStore';
 import { useSlots } from 'vue';
 
@@ -343,7 +342,10 @@ defineExpose({
 
 
 
-  exportToExcel: () => {
+  exportToExcel: async () => {
+    // Carga diferida: xlsx es pesado y solo se necesita al exportar.
+    const XLSX = await import('xlsx');
+
     // 1. Preparamos los datos (si necesitas formatearlos)
     const worksheet = XLSX.utils.json_to_sheet(tableData.value);
 

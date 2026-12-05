@@ -37,7 +37,7 @@
           :key="k.key"
           type="button"
           class="action-card"
-          :class="{ 'action-card--quiet': !k.value }"
+          :class="{ 'action-card--quiet': k.value === 0, 'action-card--pending': k.value != null && k.value > 0 }"
           @click="navegarA(k.route)"
         >
           <span class="action-icon" :style="{ background: k.gradient }"><i :class="k.icon" /></span>
@@ -56,7 +56,7 @@
           <div><span>Área de Ventas</span><small>Clientes, entregas y cobros</small></div>
         </div>
         <div class="actions-grid">
-          <button v-for="k in salesActionCards" :key="k.key" type="button" class="action-card" :class="{ 'action-card--quiet': !k.value }" @click="navegarA(k.route)">
+          <button v-for="k in salesActionCards" :key="k.key" type="button" class="action-card" :class="{ 'action-card--quiet': k.value === 0, 'action-card--pending': k.value != null && k.value > 0 }" @click="navegarA(k.route)">
             <span class="action-icon" :style="{ background: k.gradient }"><i :class="k.icon" /></span>
             <span class="action-copy"><strong>{{ k.value == null ? '—' : fmt(k.value) }}</strong><span>{{ k.label }}</span><small>{{ k.sub }}</small></span>
             <i class="pi pi-chevron-right action-arrow" />
@@ -70,7 +70,7 @@
           <div><span>Área de Compras</span><small>Proveedores, recepciones y pagos</small></div>
         </div>
         <div class="actions-grid">
-          <button v-for="k in purchaseActionCards" :key="k.key" type="button" class="action-card" :class="{ 'action-card--quiet': !k.value }" @click="navegarA(k.route)">
+          <button v-for="k in purchaseActionCards" :key="k.key" type="button" class="action-card" :class="{ 'action-card--quiet': k.value === 0, 'action-card--pending': k.value != null && k.value > 0 }" @click="navegarA(k.route)">
             <span class="action-icon" :style="{ background: k.gradient }"><i :class="k.icon" /></span>
             <span class="action-copy"><strong>{{ k.value == null ? '—' : fmt(k.value) }}</strong><span>{{ k.label }}</span><small>{{ k.sub }}</small></span>
             <i class="pi pi-chevron-right action-arrow" />
@@ -84,7 +84,7 @@
           <div><span>Área de Fabricación</span><small>Productos técnicos y estructuras de materiales</small></div>
         </div>
         <div class="actions-grid">
-          <button v-for="k in manufacturingActionCards" :key="k.key" type="button" class="action-card" :class="{ 'action-card--quiet': !k.value }" @click="navegarA(k.route)">
+          <button v-for="k in manufacturingActionCards" :key="k.key" type="button" class="action-card" :class="{ 'action-card--quiet': k.value === 0, 'action-card--pending': k.value != null && k.value > 0 }" @click="navegarA(k.route)">
             <span class="action-icon" :style="{ background: k.gradient }"><i :class="k.icon" /></span>
             <span class="action-copy"><strong>{{ k.value == null ? '—' : fmt(k.value) }}</strong><span>{{ k.label }}</span><small>{{ k.sub }}</small></span>
             <i class="pi pi-chevron-right action-arrow" />
@@ -170,23 +170,27 @@ export default defineComponent({
 .area-actions__heading { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
 .area-actions__heading > div { display: flex; flex-direction: column; }
 .area-actions__heading span { color: #253047; font-size: .92rem; font-weight: 800; }
-.area-actions__heading small { color: #8992a1; font-size: .74rem; }
+.area-actions__heading small { color: #596475; font-size: .86rem; }
 .area-actions__icon { display: grid; width: 34px; height: 34px; place-items: center; border-radius: 9px; background: #eef4dc; color: #648506 !important; }
 .area-actions--purchases .area-actions__icon { background: #fbe9d7; color: #c96a1e !important; }
 .area-actions--manufacturing .area-actions__icon { background: #edf4dc; color: #536d12 !important; }
 .action-card { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border: 1px solid #e3e8d2; border-radius: 12px; background: #fff; text-align: left; cursor: pointer; box-shadow: 0 4px 14px rgba(31,41,55,.05); transition: transform .16s ease, box-shadow .16s ease, border-color .16s ease; }
 .action-card:hover { transform: translateY(-3px); border-color: #cfe0a8; box-shadow: 0 10px 24px rgba(31,41,55,.1); }
-.action-card--quiet { opacity: .62; }
+.action-card--pending { border-left: 4px solid var(--kiwi); background: #fcfef7; }
+.action-card--quiet { background: #f5f6f7; border-color: #e2e5e9; box-shadow: none; }
+.action-card--quiet .action-icon { background: #e7ebdf !important; color: #5b654d; box-shadow: none; }
+.action-card--quiet .action-copy strong { color: #596475; font-size: 1.05rem; }
+.action-card:focus-visible, .recent-chip:focus-visible { outline: 2px solid var(--kiwi-dark); outline-offset: 3px; }
 .action-icon { display: grid; width: 44px; height: 44px; flex: 0 0 auto; place-items: center; border-radius: 12px; color: #fff; box-shadow: inset 0 1px rgba(255,255,255,.25), 0 4px 10px rgba(38,48,68,.12); }
 .action-icon i { font-size: 1.15rem; }
 .action-copy { display: flex; min-width: 0; flex: 1; flex-direction: column; }
 .action-copy strong { font-size: 1.3rem; line-height: 1.1; color: #172033; font-variant-numeric: tabular-nums; }
-.action-copy > span { font-size: .82rem; font-weight: 700; color: #202939; }
-.action-copy small { overflow: hidden; color: #7d8797; font-size: .7rem; margin-top: 2px; text-overflow: ellipsis; white-space: nowrap; }
+.action-copy > span { font-size: .92rem; font-weight: 700; color: #202939; }
+.action-copy small { color: #596475; font-size: .86rem; margin-top: 3px; line-height: 1.4; overflow-wrap: anywhere; }
 .action-arrow { flex: 0 0 auto; color: #c3cad6; font-size: .75rem; }
 
-@media (max-width: 1400px) { .actions-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-@media (max-width: 1180px) { .actions-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 1400px) { .actions-grid:not(.actions-grid--general) { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 1180px) { .actions-grid:not(.actions-grid--general) { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 720px) {
   .dashboard { padding: 18px 15px 78px; }
   .dashboard-hero { min-height: auto; padding: 27px 24px; }

@@ -52,8 +52,10 @@
             <div>
               <h2>Existencias por ubicación</h2>
               <p>
-                La cantidad disponible descuenta las reservas activas de la
-                existencia física.
+                La cantidad disponible descuenta las reservas activas. En
+                productos con serie, «Pendiente conciliar» muestra la
+                existencia histórica sin número de serie; no se ofrece como
+                serie seleccionable hasta regularizarla.
               </p>
             </div>
             <Select
@@ -66,7 +68,7 @@
           </section>
           <GenericDataTable
             ref="stockTable"
-            class="warehouse-data-table"
+            class="warehouse-data-table warehouse-stock-table"
             endpoint="WebGetWarehouseStock"
             dataKey="stockKey"
             :requestConfig="auth.portalRequestConfig"
@@ -114,6 +116,7 @@
               field="physical"
               header="Físico"
               bodyClass="number-cell"
+              headerClass="number-header"
               style="width: 110px"
               ><template #body="{ data }">{{
                 qty(data.physical)
@@ -123,6 +126,7 @@
               field="reserved"
               header="Reservado"
               bodyClass="number-cell"
+              headerClass="number-header"
               style="width: 110px"
               ><template #body="{ data }">{{
                 qty(data.reserved)
@@ -132,6 +136,7 @@
               field="available"
               header="Disponible"
               bodyClass="number-cell"
+              headerClass="number-header"
               style="width: 115px"
               ><template #body="{ data }"
                 ><span
@@ -141,6 +146,33 @@
                   ]"
                   >{{ qty(data.available) }}</span
                 ></template
+              ></Column
+            >
+            <Column
+              field="serializedPhysical"
+              header="Serializado"
+              bodyClass="number-cell"
+              headerClass="number-header"
+              style="width: 115px"
+              ><template #body="{ data }">{{
+                data.serialTracking ? qty(data.serializedPhysical) : "—"
+              }}</template></Column
+            >
+            <Column
+              field="pendingPhysical"
+              header="Pendiente conciliar"
+              bodyClass="number-cell"
+              headerClass="number-header"
+              style="width: 150px"
+              ><template #body="{ data }"
+                ><span
+                  v-if="data.pendingReconciliation"
+                  class="stock-pill pending"
+                  :title="`Existencia sin número de serie: ${qty(
+                    data.pendingPhysical,
+                  )}. No se ofrece como serie seleccionable.`"
+                  >{{ qty(data.pendingPhysical) }}</span
+                ><span v-else>—</span></template
               ></Column
             >
           </GenericDataTable>
@@ -898,19 +930,47 @@
               :key="index"
               variant="on"
             >
+              <Select
+                v-if="movementNeedsSource"
+                :id="`movementSerial-${index}`"
+                v-model="movementForm.serialCodes[index]"
+                :options="availableSerialOptions"
+                optionLabel="serialCode"
+                optionValue="serialCode"
+                filter
+                showClear
+                :loading="loadingAvailableSerials"
+                class="w-full"
+              />
               <InputText
+                v-else
                 :id="`movementSerial-${index}`"
                 v-model="movementForm.serialCodes[index]"
                 class="w-full"
               />
               <label :for="`movementSerial-${index}`"
-                >{{ movementNeedsSource ? "Serie existente" : "Serie unidad" }}
+                >{{
+                  movementNeedsSource ? "Serie disponible" : "Serie unidad"
+                }}
                 {{ Number(index) + 1 }} *</label
               >
             </FloatLabel>
           </div>
           <small v-else class="serial-entry-error"
             >La cantidad debe ser un número entero mayor que cero.</small
+          >
+          <small
+            v-if="
+              movementNeedsSource &&
+              movementUsesSerial &&
+              movementForm.sourceLocationId &&
+              !loadingAvailableSerials &&
+              !availableSerialOptions.length
+            "
+            class="serial-entry-error"
+            >No hay series disponibles en la ubicación de origen para este
+            producto y lote. La existencia histórica sin serie queda pendiente
+            de conciliación y no se ofrece como serie seleccionable.</small
           >
           <div
             v-if="movementNeedsDestination && movementForm.destinationLocationId"
@@ -1080,7 +1140,10 @@ const activeTab = ref("stock"),
   activeMasterTab = ref("warehouses"),
   saving = ref(false),
   warehouseFilter = ref<number | null>(null),
-  productSuggestions = ref<any[]>([]);
+  productSuggestions = ref<any[]>([]),
+  availableSerialOptions = ref<any[]>([]),
+  loadingAvailableSerials = ref(false);
+let availableSerialRequest = 0;
 const stockTable = ref<any>(),
   serialTable = ref<any>(),
   movementTable = ref<any>(),
@@ -1366,6 +1429,47 @@ async function searchProducts(event: any) {
     productSuggestions.value = [];
   }
 }
+async function loadAvailableSerials() {
+  const productId = movementForm.product?.id;
+  const locationId = movementForm.sourceLocationId;
+  if (
+    !movementNeedsSource.value ||
+    !movementUsesSerial.value ||
+    !productId ||
+    !locationId
+  ) {
+    availableSerialOptions.value = [];
+    return;
+  }
+  const request = ++availableSerialRequest;
+  loadingAvailableSerials.value = true;
+  try {
+    const { data } = await axios.get(
+      backendUrl("/WebGetWarehouseAvailableSerials"),
+      {
+        ...auth.portalRequestConfig(),
+        params: {
+          productId,
+          locationId,
+          lotCode: movementForm.lotCode || undefined,
+          movementType: movementForm.type || undefined,
+          size: Math.max(500, movementSerialCount.value || 0),
+        },
+      },
+    );
+    if (request === availableSerialRequest) {
+      availableSerialOptions.value = (data?.content || []).filter(
+        (row: any) => Number(row.available) > 0,
+      );
+    }
+  } catch {
+    if (request === availableSerialRequest) availableSerialOptions.value = [];
+  } finally {
+    if (request === availableSerialRequest) {
+      loadingAvailableSerials.value = false;
+    }
+  }
+}
 function openWarehouse(data?: any) {
   Object.assign(warehouseForm, {
     pkid: data?.pkid || null,
@@ -1400,6 +1504,7 @@ function openMovement() {
     referenceCode: "",
     notes: "",
   });
+  availableSerialOptions.value = [];
   movementDialog.value = true;
 }
 function syncMovementSerials() {
@@ -1436,6 +1541,19 @@ watch(
     if (!movementNeedsDestination.value)
       movementForm.destinationLocationId = null;
     if (movementNeedsSource.value) movementForm.serialMode = "MANUAL";
+  },
+);
+watch(
+  () => [
+    movementForm.product?.id,
+    movementForm.sourceLocationId,
+    movementForm.lotCode,
+    movementForm.type,
+  ],
+  () => {
+    movementForm.serialCodes = [];
+    availableSerialOptions.value = [];
+    loadAvailableSerials();
   },
 );
 watch(
@@ -1819,6 +1937,10 @@ onMounted(async () => {
   color: #9e3f36;
   background: #fde7e5;
 }
+.stock-pill.pending {
+  color: #8a6200;
+  background: #fff1c2;
+}
 .movement-tag,
 .status-tag {
   display: inline-flex;
@@ -2109,4 +2231,18 @@ onMounted(async () => {
     grid-column: span 1;
   }
 }
+/* Acotado a Existencias: conserva el tema y las demás tablas. */
+.warehouse-page,.warehouse-tabs,.warehouse-stock-table{min-width:0;max-width:100%}
+.warehouse-stock-table :deep(.datatable-wrapper),
+.warehouse-stock-table :deep(.p-datatable){min-width:0;max-width:100%}
+.warehouse-stock-table :deep(.p-datatable-table-container){overflow-x:auto;max-width:100%}
+.warehouse-stock-table :deep(.p-datatable-table){min-width:1080px}
+.warehouse-stock-table :deep(.custom-header-table .p-datatable-thead > tr > th){
+  background:#f0f4e7 !important;color:#34432b !important;
+  border-bottom-color:#cfdbb8;box-shadow:none;
+}
+.warehouse-stock-table :deep(.custom-header-table .p-datatable-thead > tr > th:hover){background:#e5edd8 !important}
+.warehouse-stock-table :deep(.number-header .p-datatable-column-header-content){justify-content:flex-end}
+.warehouse-stock-table :deep(.number-header),
+.warehouse-stock-table :deep(.number-cell){text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 </style>

@@ -233,8 +233,8 @@
                     <Column field="attachmentCount" header="Docs." sortable headerClass="center-head" bodyClass="center-cell" style="width: 82px">
                         <template #body="{ data }"><span v-if="Number(data.attachmentCount || 0)" class="attachment-cell"><i class="pi pi-paperclip"></i>{{ data.attachmentCount }}</span><span v-else>—</span></template>
                     </Column>
-                    <Column header="Acciones" frozen alignFrozen="right" style="width: 94px">
-                        <template #body="{ data }"><div class="table-actions"><Button icon="pi pi-pencil" text rounded size="small" title="Abrir tarea" @click="openEdit(data)" /><Button v-if="securityStore.hasPermission(PERM.TASK_DELETE)" icon="pi pi-trash" text rounded size="small" severity="danger" title="Descartar" :disabled="data.state === 'DESCARTADA'" @click="askDiscard(data)" /></div></template>
+                    <Column header="Acciones" frozen alignFrozen="right" style="width: 130px">
+                        <template #body="{ data }"><div class="table-actions"><Button icon="pi pi-pencil" text rounded size="small" title="Abrir tarea" @click="openEdit(data)" /><Button v-if="securityStore.hasPermission(PERM.TASK_EDIT) && data.entitiePkid" icon="pi pi-envelope" text rounded size="small" title="Enviar por correo a los contactos de la empresa" @click="openTaskEmail(data)" /><Button v-if="securityStore.hasPermission(PERM.TASK_DELETE)" icon="pi pi-trash" text rounded size="small" severity="danger" title="Descartar" :disabled="data.state === 'DESCARTADA'" @click="askDiscard(data)" /></div></template>
                     </Column>
                 </DataTable>
             </section>
@@ -319,6 +319,10 @@
                                     @click.stop="quickComplete(task)" />
                                 <Button icon="pi pi-pencil" text rounded size="small" title="Editar"
                                     @click.stop="openEdit(task)" />
+                                <Button v-if="securityStore.hasPermission(PERM.TASK_EDIT) && task.entitiePkid"
+                                    icon="pi pi-envelope" text rounded size="small"
+                                    title="Enviar por correo a los contactos de la empresa"
+                                    @click.stop="openTaskEmail(task)" />
                                 <Button icon="pi pi-trash" text rounded size="small" severity="danger"
                                     title="Descartar" @click.stop="askDiscard(task)" />
                             </footer>
@@ -617,6 +621,10 @@ function openNew(state?: TaskState) {
 
 function openEdit(task: TaskDTO) {
     if (task.pkid) taskFormRef.value?.open(task.pkid);
+}
+
+function openTaskEmail(task: TaskDTO) {
+    void taskFormRef.value?.openEmail(task);
 }
 
 function onDragStart(task: TaskDTO) {
