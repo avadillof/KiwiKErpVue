@@ -1117,26 +1117,45 @@
             class="w-full"
           /><label for="reconciliationReason">Motivo *</label></FloatLabel
         >
-        <section class="span-two serial-entry-grid">
-          <FloatLabel
-            v-for="(_, index) in regularizationForm.serialCodes"
-            :key="index"
-            variant="on"
-            ><InputText
-              :id="`reconciliationSerial-${index}`"
-              v-model="regularizationForm.serialCodes[index]"
-              class="w-full"
-            /><label :for="`reconciliationSerial-${index}`"
-              >Serie unidad {{ Number(index) + 1 }} *</label
-            ></FloatLabel
-          >
+        <section class="span-two">
+          <Select
+            v-model="regularizationForm.serialMode"
+            :options="serialEntryModes"
+            optionLabel="label"
+            optionValue="value"
+            class="serial-mode-select"
+          />
+          <div v-if="regularizationAutoGenerates" class="serial-auto-note">
+            <i class="pi pi-sparkles"></i>
+            <span>
+              Se generarán {{ regularizationUnits }} número(s) con la secuencia
+              <strong>{{ serialSettingsPreview }}</strong> al confirmar. Al
+              terminar podrás copiarlos o imprimirlos para etiquetar las
+              unidades.
+            </span>
+          </div>
+          <div v-else class="serial-entry-grid">
+            <FloatLabel
+              v-for="(_, index) in regularizationForm.serialCodes"
+              :key="index"
+              variant="on"
+              ><InputText
+                :id="`reconciliationSerial-${index}`"
+                v-model="regularizationForm.serialCodes[index]"
+                class="w-full"
+              /><label :for="`reconciliationSerial-${index}`"
+                >Serie unidad {{ Number(index) + 1 }} *</label
+              ></FloatLabel
+            >
+          </div>
         </section>
       </div>
       <div v-if="regularizationPreview" class="preview-card">
         <i class="pi pi-check-circle"></i
         ><span
-          >Vista previa validada. Se vincularán
-          {{ regularizationForm.serialCodes.length }} series sin alterar las
+          >Vista previa validada. Se
+          {{ regularizationAutoGenerates ? "generarán y vincularán" : "vincularán" }}
+          {{ regularizationUnits }} series sin alterar las
           {{ qty(regularizationPreview.physical) }} unidades físicas.</span
         >
       </div>
@@ -1160,6 +1179,52 @@
               icon="pi pi-check"
               :loading="saving"
               @click="confirmRegularization"
+            />
+          </div></div
+      ></template>
+    </Dialog>
+
+    <Dialog
+      v-model:visible="generatedSerialsDialog"
+      modal
+      header="Series generadas"
+      :style="{ width: 'min(640px,97vw)' }"
+      class="kiwik-dialog"
+    >
+      <div class="dialog-note">
+        <i class="pi pi-tag"></i
+        ><span
+          >Etiqueta cada unidad de {{ generatedSerials.productCode }} en
+          {{ generatedSerials.locationCode }} con una de estas series. Ya están
+          vinculadas al stock existente.</span
+        >
+      </div>
+      <div class="generated-serials-grid">
+        <span
+          v-for="code in generatedSerials.codes"
+          :key="code"
+          class="code-pill"
+          >{{ code }}</span
+        >
+      </div>
+      <template #footer
+        ><div class="dialog-footer warehouse-dialog-footer">
+          <div class="kiwik-separator"></div>
+          <div>
+            <Button
+              label="Copiar"
+              icon="pi pi-copy"
+              text
+              @click="copyGeneratedSerials"
+            /><Button
+              label="Imprimir"
+              icon="pi pi-print"
+              text
+              @click="printGeneratedSerials"
+            /><Button
+              label="Cerrar"
+              icon="pi pi-check"
+              @click="generatedSerialsDialog = false"
             />
           </div></div
       ></template>
@@ -1646,9 +1711,16 @@ const regularizationScope = reactive<any>({});
 const regularizationForm = reactive<any>({
   counted: null,
   reason: "",
+  serialMode: "AUTO",
   serialCodes: [],
 });
 const regularizationPreview = ref<any>(null);
+const generatedSerialsDialog = ref(false);
+const generatedSerials = reactive<{
+  productCode: string;
+  locationCode: string;
+  codes: string[];
+}>({ productCode: "", locationCode: "", codes: [] });
 const stats = reactive({
   warehouses: 0,
   locations: 0,
@@ -1731,6 +1803,13 @@ const movementAutoGeneratesSerials = computed(
     !movementNeedsSource.value &&
     movementForm.serialMode === "AUTO",
 );
+const regularizationAutoGenerates = computed(
+  () => regularizationForm.serialMode === "AUTO",
+);
+const regularizationUnits = computed(() => {
+  const pending = Number(regularizationScope.pending);
+  return Number.isInteger(pending) && pending > 0 ? pending : 0;
+});
 const movementDestinationType = computed(
   () =>
     options.locations.find(
@@ -1889,20 +1968,72 @@ function openSerialRegularization(scope: any) {
   Object.assign(regularizationForm, {
     counted: Number(scope.physical),
     reason: "",
+    serialMode: "AUTO",
     serialCodes: Array.from({ length: Number(scope.pending) }, () => ""),
   });
   regularizationPreview.value = null;
   regularizationDialog.value = true;
 }
 function regularizationPayload() {
+  const auto = regularizationAutoGenerates.value;
   return {
     productId: regularizationScope.productId,
     locationId: regularizationScope.locationId,
     lotId: regularizationScope.lotId || null,
     counted: regularizationForm.counted,
     reason: regularizationForm.reason,
-    serialCodes: regularizationForm.serialCodes,
+    autoGenerateSerials: auto,
+    serialCodes: auto ? [] : regularizationForm.serialCodes,
   };
+}
+function copyGeneratedSerials() {
+  const text = generatedSerials.codes.join("\n");
+  navigator.clipboard
+    .writeText(text)
+    .then(() =>
+      notify(
+        "success",
+        "Series copiadas",
+        `${generatedSerials.codes.length} serie(s) copiada(s) al portapapeles.`,
+      ),
+    )
+    .catch(() =>
+      notify(
+        "warn",
+        "No se pudo copiar",
+        "Selecciona las series y cópialas manualmente.",
+      ),
+    );
+}
+function printGeneratedSerials() {
+  const win = window.open("", "_blank", "width=720,height=900");
+  if (!win) {
+    notify(
+      "warn",
+      "No se pudo abrir la impresión",
+      "Permite las ventanas emergentes para imprimir las series.",
+    );
+    return;
+  }
+  const doc = win.document;
+  doc.title = "Series generadas";
+  const style = doc.createElement("style");
+  style.textContent =
+    "body{font-family:Arial,sans-serif;margin:24px}h1{font-size:16px}" +
+    ".s{display:inline-block;margin:6px;padding:10px 14px;border:1px solid #333;" +
+    "border-radius:4px;font:600 15px monospace}";
+  doc.head.appendChild(style);
+  const title = doc.createElement("h1");
+  title.textContent = `${generatedSerials.productCode} · ${generatedSerials.locationCode}`;
+  doc.body.appendChild(title);
+  for (const code of generatedSerials.codes) {
+    const item = doc.createElement("div");
+    item.className = "s";
+    item.textContent = code;
+    doc.body.appendChild(item);
+  }
+  win.focus();
+  win.print();
 }
 async function previewRegularization() {
   saving.value = true;
@@ -1926,7 +2057,8 @@ async function previewRegularization() {
 async function confirmRegularization() {
   saving.value = true;
   try {
-    await axios.post(
+    const auto = regularizationAutoGenerates.value;
+    const { data } = await axios.post(
       backendUrl("/WebConfirmWarehouseSerialReconciliation"),
       {
         ...regularizationPayload(),
@@ -1939,6 +2071,16 @@ async function confirmRegularization() {
       "Series regularizadas",
       "Las series se vincularon al stock existente sin crear movimientos.",
     );
+    const codes: string[] = data?.serialCodes || [];
+    if (auto && codes.length) {
+      Object.assign(generatedSerials, {
+        productCode: regularizationScope.productCode,
+        locationCode: regularizationScope.locationCode,
+        codes,
+      });
+      serialSettings.nextNumber += codes.length;
+      generatedSerialsDialog.value = true;
+    }
     regularizationDialog.value = false;
     regularizationPreview.value = null;
     reconciliationTable.value?.refresh(false);
@@ -2160,6 +2302,12 @@ watch(
   () => serialSettings.includeYear,
   (includeYear) => {
     if (!includeYear) serialSettings.resetAnnually = false;
+  },
+);
+watch(
+  () => regularizationForm.serialMode,
+  () => {
+    regularizationPreview.value = null;
   },
 );
 function openReservation() {
@@ -2843,6 +2991,13 @@ onMounted(async () => {
 .serial-mode-select {
   width: min(390px, 100%);
   margin-bottom: 14px;
+}
+.generated-serials-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-height: 320px;
+  overflow-y: auto;
 }
 .serial-auto-note {
   display: flex;
