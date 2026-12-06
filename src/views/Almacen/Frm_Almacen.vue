@@ -53,11 +53,17 @@
               <h2>Existencias por ubicación</h2>
               <p>
                 La cantidad disponible descuenta las reservas activas. En
-                productos con serie, «Pendiente conciliar» muestra la
-                existencia histórica sin número de serie; no se ofrece como
-                serie seleccionable hasta regularizarla.
+                productos con serie, «Pendiente conciliar» muestra la existencia
+                histórica sin número de serie; no se ofrece como serie
+                seleccionable hasta regularizarla.
               </p>
             </div>
+            <Button
+              label="Conciliación de stock y series"
+              icon="pi pi-check-square"
+              outlined
+              @click="openReconciliation()"
+            />
           </section>
           <GenericDataTable
             ref="stockTable"
@@ -144,14 +150,15 @@
                     class="stock-tag"
                     :value="qty(data.physical)"
                     severity="info"
-                    rounded />
+                    rounded
+                  />
                   <Tag
                     v-if="data.totalPhysical != null"
                     class="stock-tag stock-tag--total"
                     :value="`Total: ${qty(data.totalPhysical)}`"
                     rounded
-                    title="Total de la pieza en todas las ubicaciones" />
-                </div></template
+                    title="Total de la pieza en todas las ubicaciones"
+                  /></div></template
             ></Column>
             <Column
               field="reserved"
@@ -164,17 +171,16 @@
                   <Tag
                     class="stock-tag"
                     :value="qty(data.reserved)"
-                    :severity="
-                      Number(data.reserved) > 0 ? 'warn' : 'secondary'
-                    "
-                    rounded />
+                    :severity="Number(data.reserved) > 0 ? 'warn' : 'secondary'"
+                    rounded
+                  />
                   <Tag
                     v-if="data.totalReserved != null"
                     class="stock-tag stock-tag--total"
                     :value="`Total: ${qty(data.totalReserved)}`"
                     rounded
-                    title="Total reservado de la pieza en todas las ubicaciones" />
-                </div></template
+                    title="Total reservado de la pieza en todas las ubicaciones"
+                  /></div></template
             ></Column>
             <Column
               field="available"
@@ -190,14 +196,15 @@
                     :severity="
                       Number(data.available) > 0 ? 'success' : 'danger'
                     "
-                    rounded />
+                    rounded
+                  />
                   <Tag
                     v-if="data.totalAvailable != null"
                     class="stock-tag stock-tag--total"
                     :value="`Total: ${qty(data.totalAvailable)}`"
                     rounded
-                    title="Total disponible de la pieza en todas las ubicaciones" />
-                </div></template
+                    title="Total disponible de la pieza en todas las ubicaciones"
+                  /></div></template
             ></Column>
             <Column
               field="serializedPhysical"
@@ -217,15 +224,17 @@
               style="width: 155px"
               ><template #body="{ data }"
                 ><div class="stock-cell">
-                  <Tag
+                  <Button
                     v-if="data.pendingReconciliation"
-                    class="stock-tag"
-                    :value="qty(data.pendingPhysical)"
+                    class="reconciliation-link"
+                    :label="qty(data.pendingPhysical)"
+                    icon="pi pi-exclamation-triangle"
                     severity="warn"
-                    rounded
+                    text
                     :title="`Existencia sin número de serie en esta ubicación: ${qty(
                       data.pendingPhysical,
-                    )}. No se ofrece como serie seleccionable.`"
+                    )}. Abrir conciliación.`"
+                    @click="openReconciliation(data)"
                   /><span v-else>—</span>
                   <Tag
                     v-if="
@@ -235,10 +244,8 @@
                     :value="`Total: ${qty(data.totalPendingPhysical)}`"
                     rounded
                     title="Total pendiente de conciliar de la pieza en todas las ubicaciones"
-                  />
-                </div></template
-              ></Column
-            >
+                  /></div></template
+            ></Column>
           </GenericDataTable>
         </TabPanel>
 
@@ -281,28 +288,70 @@
                 @click="openTableMenu($event, serialTable)"
               />
             </template>
-            <Column field="serialCode" header="Número de serie" sortable style="width: 180px">
-              <template #body="{ data }"><strong>{{ data.serialCode }}</strong></template>
+            <Column
+              field="serialCode"
+              header="Número de serie"
+              sortable
+              style="width: 180px"
+            >
+              <template #body="{ data }"
+                ><strong>{{ data.serialCode }}</strong></template
+              >
             </Column>
-            <Column field="productCode" header="Producto" sortable style="width: 145px">
-              <template #body="{ data }"><span class="code-pill">{{ data.productCode }}</span></template>
+            <Column
+              field="productCode"
+              header="Producto"
+              sortable
+              style="width: 145px"
+            >
+              <template #body="{ data }"
+                ><span class="code-pill">{{ data.productCode }}</span></template
+              >
             </Column>
-            <Column field="productDescription" header="Descripción" sortable style="min-width: 260px" />
+            <Column
+              field="productDescription"
+              header="Descripción"
+              sortable
+              style="min-width: 260px"
+            />
             <Column field="lotCode" header="Lote" style="width: 130px">
               <template #body="{ data }">{{ data.lotCode || "—" }}</template>
             </Column>
-            <Column field="locations" header="Ubicación actual" style="min-width: 180px">
+            <Column
+              field="locations"
+              header="Ubicación actual"
+              style="min-width: 180px"
+            >
               <template #body="{ data }">{{ data.locations || "—" }}</template>
             </Column>
-            <Column field="physical" header="Físico" bodyClass="number-cell" style="width: 95px">
+            <Column
+              field="physical"
+              header="Físico"
+              bodyClass="number-cell"
+              style="width: 95px"
+            >
               <template #body="{ data }">{{ qty(data.physical) }}</template>
             </Column>
-            <Column field="reserved" header="Reservado" bodyClass="number-cell" style="width: 105px">
+            <Column
+              field="reserved"
+              header="Reservado"
+              bodyClass="number-cell"
+              style="width: 105px"
+            >
               <template #body="{ data }">{{ qty(data.reserved) }}</template>
             </Column>
-            <Column field="availabilityStatus" header="Situación" style="width: 135px">
+            <Column
+              field="availabilityStatus"
+              header="Situación"
+              style="width: 135px"
+            >
               <template #body="{ data }">
-                <span :class="['serial-status', serialStatusClass(data.availabilityStatus)]">
+                <span
+                  :class="[
+                    'serial-status',
+                    serialStatusClass(data.availabilityStatus),
+                  ]"
+                >
                   {{ serialStatusLabel(data.availabilityStatus) }}
                 </span>
               </template>
@@ -606,60 +655,67 @@
                       @click="openTableMenu($event, warehouseTable)"
                     />
                   </template>
-            <Column field="code" header="Código" sortable style="width: 140px"
-              ><template #body="{ data }"
-                ><span class="code-pill">{{ data.code }}</span></template
-              ></Column
-            >
-            <Column
-              field="name"
-              header="Almacén"
-              sortable
-              style="min-width: 260px"
-              ><template #body="{ data }"
-                ><strong>{{ data.name }}</strong
-                ><small v-if="data.description" class="cell-sub">{{
-                  data.description
-                }}</small></template
-              ></Column
-            >
-            <Column
-              field="locationCount"
-              header="Ubicaciones"
-              bodyClass="number-cell"
-              style="width: 115px"
-            />
-            <Column
-              field="defaultWarehouse"
-              header="Principal"
-              style="width: 100px"
-              ><template #body="{ data }"
-                ><i
-                  v-if="data.defaultWarehouse"
-                  class="pi pi-check-circle default-icon"
-                ></i
-                ><span v-else>—</span></template
-              ></Column
-            >
-            <Column field="active" header="Estado" style="width: 105px"
-              ><template #body="{ data }"
-                ><span
-                  :class="['status-tag', data.active ? 'active' : 'released']"
-                  >{{ data.active ? "Activo" : "Inactivo" }}</span
-                ></template
-              ></Column
-            >
-            <Column header="Acciones" style="width: 85px">
-              <template #body="{ data }">
-                <Button
-                  icon="pi pi-ellipsis-v"
-                  text
-                  rounded
-                  title="Acciones del almacén"
-                  @click="openRowMenu($event, 'warehouse', data)"
-                />
-              </template>
-            </Column>
+                  <Column
+                    field="code"
+                    header="Código"
+                    sortable
+                    style="width: 140px"
+                    ><template #body="{ data }"
+                      ><span class="code-pill">{{ data.code }}</span></template
+                    ></Column
+                  >
+                  <Column
+                    field="name"
+                    header="Almacén"
+                    sortable
+                    style="min-width: 260px"
+                    ><template #body="{ data }"
+                      ><strong>{{ data.name }}</strong
+                      ><small v-if="data.description" class="cell-sub">{{
+                        data.description
+                      }}</small></template
+                    ></Column
+                  >
+                  <Column
+                    field="locationCount"
+                    header="Ubicaciones"
+                    bodyClass="number-cell"
+                    style="width: 115px"
+                  />
+                  <Column
+                    field="defaultWarehouse"
+                    header="Principal"
+                    style="width: 100px"
+                    ><template #body="{ data }"
+                      ><i
+                        v-if="data.defaultWarehouse"
+                        class="pi pi-check-circle default-icon"
+                      ></i
+                      ><span v-else>—</span></template
+                    ></Column
+                  >
+                  <Column field="active" header="Estado" style="width: 105px"
+                    ><template #body="{ data }"
+                      ><span
+                        :class="[
+                          'status-tag',
+                          data.active ? 'active' : 'released',
+                        ]"
+                        >{{ data.active ? "Activo" : "Inactivo" }}</span
+                      ></template
+                    ></Column
+                  >
+                  <Column header="Acciones" style="width: 85px">
+                    <template #body="{ data }">
+                      <Button
+                        icon="pi pi-ellipsis-v"
+                        text
+                        rounded
+                        title="Acciones del almacén"
+                        @click="openRowMenu($event, 'warehouse', data)"
+                      />
+                    </template>
+                  </Column>
                 </GenericDataTable>
               </TabPanel>
               <TabPanel value="locations">
@@ -710,58 +766,65 @@
                       @click="openTableMenu($event, locationTable)"
                     />
                   </template>
-            <Column
-              field="warehouseName"
-              header="Almacén"
-              sortable
-              style="min-width: 170px"
-            />
-            <Column field="code" header="Código" sortable style="width: 135px"
-              ><template #body="{ data }"
-                ><span class="code-pill">{{ data.code }}</span></template
-              ></Column
-            >
-            <Column
-              field="name"
-              header="Ubicación"
-              sortable
-              style="min-width: 230px"
-              ><template #body="{ data }"
-                ><strong>{{ data.name }}</strong></template
-              ></Column
-            >
-            <Column
-              field="parentName"
-              header="Ubicación superior"
-              style="min-width: 170px"
-              ><template #body="{ data }">{{
-                data.parentName || "—"
-              }}</template></Column
-            >
-            <Column field="type" header="Tipo" style="width: 145px"
-              ><template #body="{ data }">{{
-                locationTypeLabel(data.type)
-              }}</template></Column
-            >
-            <Column field="active" header="Estado" style="width: 105px"
-              ><template #body="{ data }"
-                ><span
-                  :class="['status-tag', data.active ? 'active' : 'released']"
-                  >{{ data.active ? "Activa" : "Inactiva" }}</span
-                ></template
-              ></Column
-            >
-            <Column header="Acciones" style="width: 85px">
-              <template #body="{ data }">
-                <Button
-                  icon="pi pi-ellipsis-v"
-                  text
-                  rounded
-                  title="Acciones de la ubicación"
-                  @click="openRowMenu($event, 'location', data)"
-                />
-              </template>
-            </Column>
+                  <Column
+                    field="warehouseName"
+                    header="Almacén"
+                    sortable
+                    style="min-width: 170px"
+                  />
+                  <Column
+                    field="code"
+                    header="Código"
+                    sortable
+                    style="width: 135px"
+                    ><template #body="{ data }"
+                      ><span class="code-pill">{{ data.code }}</span></template
+                    ></Column
+                  >
+                  <Column
+                    field="name"
+                    header="Ubicación"
+                    sortable
+                    style="min-width: 230px"
+                    ><template #body="{ data }"
+                      ><strong>{{ data.name }}</strong></template
+                    ></Column
+                  >
+                  <Column
+                    field="parentName"
+                    header="Ubicación superior"
+                    style="min-width: 170px"
+                    ><template #body="{ data }">{{
+                      data.parentName || "—"
+                    }}</template></Column
+                  >
+                  <Column field="type" header="Tipo" style="width: 145px"
+                    ><template #body="{ data }">{{
+                      locationTypeLabel(data.type)
+                    }}</template></Column
+                  >
+                  <Column field="active" header="Estado" style="width: 105px"
+                    ><template #body="{ data }"
+                      ><span
+                        :class="[
+                          'status-tag',
+                          data.active ? 'active' : 'released',
+                        ]"
+                        >{{ data.active ? "Activa" : "Inactiva" }}</span
+                      ></template
+                    ></Column
+                  >
+                  <Column header="Acciones" style="width: 85px">
+                    <template #body="{ data }">
+                      <Button
+                        icon="pi pi-ellipsis-v"
+                        text
+                        rounded
+                        title="Acciones de la ubicación"
+                        @click="openRowMenu($event, 'location', data)"
+                      />
+                    </template>
+                  </Column>
                 </GenericDataTable>
               </TabPanel>
               <TabPanel value="serial-settings">
@@ -769,9 +832,9 @@
                   <div>
                     <h2>Numeración corporativa de series</h2>
                     <p>
-                      Esta secuencia es independiente de compras, movimientos
-                      y órdenes de fabricación. Todos ellos conservan su
-                      documento como origen de la serie.
+                      Esta secuencia es independiente de compras, movimientos y
+                      órdenes de fabricación. Todos ellos conservan su documento
+                      como origen de la serie.
                     </p>
                   </div>
                   <Button
@@ -815,10 +878,7 @@
                   </div>
                   <div class="serial-settings-options">
                     <label class="check-card">
-                      <Checkbox
-                        v-model="serialSettings.includeYear"
-                        binary
-                      />
+                      <Checkbox v-model="serialSettings.includeYear" binary />
                       <span>
                         <strong>Incluir el año</strong>
                         <small>Ejemplo: SER-2026-00000001.</small>
@@ -854,6 +914,237 @@
 
     <Menu ref="tableMenu" :model="tableMenuItems" popup />
     <Menu ref="rowMenu" :model="rowMenuItems" popup />
+
+    <Dialog
+      v-model:visible="reconciliationDialog"
+      modal
+      header="Conciliación de stock y series"
+      :style="{ width: 'min(1500px,98vw)' }"
+      class="kiwik-dialog reconciliation-dialog"
+    >
+      <div class="dialog-note">
+        <i class="pi pi-info-circle"></i>
+        <span
+          >Diagnóstico de solo lectura. El saldo físico procede del libro de
+          movimientos; las series identifican unidades existentes sin crear
+          entradas nuevas.</span
+        >
+      </div>
+      <div class="reconciliation-toolbar">
+        <Select
+          v-model="reconciliationFilters.warehouseId"
+          :options="warehouseFilterOptions"
+          optionLabel="label"
+          optionValue="value"
+          placeholder="Todos los almacenes"
+          @change="reconciliationTable?.refresh(false)"
+        />
+        <label
+          ><Checkbox
+            v-model="reconciliationFilters.onlyMismatches"
+            binary
+            @change="reconciliationTable?.refresh(false)"
+          />
+          Solo descuadres</label
+        >
+        <Button
+          label="Limpiar ámbito"
+          icon="pi pi-filter-slash"
+          text
+          @click="clearReconciliationScope"
+        />
+      </div>
+      <GenericDataTable
+        ref="reconciliationTable"
+        endpoint="WebGetWarehouseStockReconciliation"
+        dataKey="stockKey"
+        :requestConfig="auth.portalRequestConfig"
+        :params="reconciliationFilters"
+        :showPaginator="true"
+        :filterable="true"
+        :pageSize="25"
+        :pageSizeOptions="[25, 50, 100]"
+      >
+        <Column field="productCode" header="Producto"
+          ><template #body="{ data }"
+            ><strong>{{ data.productCode }}</strong
+            ><small class="cell-subtitle">{{
+              data.productDescription
+            }}</small></template
+          ></Column
+        >
+        <Column field="warehouseName" header="Almacén" />
+        <Column field="locationCode" header="Ubicación"
+          ><template #body="{ data }"
+            >{{ data.locationCode }} · {{ data.locationName }}</template
+          ></Column
+        >
+        <Column field="lotCode" header="Lote"
+          ><template #body="{ data }">{{
+            data.lotCode || "—"
+          }}</template></Column
+        >
+        <Column field="physical" header="Físico"
+          ><template #body="{ data }">{{
+            qty(data.physical)
+          }}</template></Column
+        >
+        <Column field="identified" header="Identificadas"
+          ><template #body="{ data }">{{
+            qty(data.identified)
+          }}</template></Column
+        >
+        <Column field="reserved" header="Reservadas"
+          ><template #body="{ data }">{{
+            qty(data.reserved)
+          }}</template></Column
+        >
+        <Column field="blocked" header="Bloqueadas"
+          ><template #body="{ data }">{{ qty(data.blocked) }}</template></Column
+        >
+        <Column field="pending" header="Pendientes"
+          ><template #body="{ data }">{{ qty(data.pending) }}</template></Column
+        >
+        <Column field="availableForIssue" header="Disponibles salida"
+          ><template #body="{ data }"
+            ><Tag
+              :value="qty(data.availableForIssue)"
+              :severity="
+                Number(data.availableForIssue) > 0 ? 'success' : 'secondary'
+              " /></template
+        ></Column>
+        <Column field="status" header="Resultado"
+          ><template #body="{ data }"
+            ><Tag
+              :value="data.status === 'OK' ? 'Cuadra' : 'Requiere revisión'"
+              :severity="data.status === 'OK' ? 'success' : 'warn'" /></template
+        ></Column>
+        <Column header="Acciones"
+          ><template #body="{ data }"
+            ><div class="row-actions">
+              <Button
+                icon="pi pi-history"
+                text
+                rounded
+                title="Historial"
+                @click="loadReconciliationHistory(data)"
+              /><Button
+                v-if="canReconcile && Number(data.pending) > 0"
+                icon="pi pi-hashtag"
+                text
+                rounded
+                title="Regularizar series"
+                @click="openSerialRegularization(data)"
+              /></div></template
+        ></Column>
+      </GenericDataTable>
+      <section v-if="reconciliationHistory.length" class="history-panel">
+        <h3>Historial del ámbito seleccionado</h3>
+        <div
+          v-for="(item, index) in reconciliationHistory"
+          :key="index"
+          class="history-row"
+        >
+          <span>{{ dateTime(item.createdAt) }}</span><strong>{{
+            item.type
+          }}</strong
+          ><span>{{ item.serialCode || "Sin serie" }}</span
+          ><span>{{ qty(item.quantity) }}</span
+          ><span>{{ item.direction }}</span>
+        </div>
+      </section>
+    </Dialog>
+
+    <Dialog
+      v-model:visible="regularizationDialog"
+      modal
+      header="Regularizar series"
+      :style="{ width: 'min(900px,97vw)' }"
+      class="kiwik-dialog"
+    >
+      <div class="dialog-note warning">
+        <i class="pi pi-exclamation-triangle"></i
+        ><span
+          >Esta acción identifica stock existente. No crea una entrada ni
+          modifica el saldo físico o los movimientos anteriores.</span
+        >
+      </div>
+      <div class="regularization-summary">
+        <strong
+          >{{ regularizationScope.productCode }} ·
+          {{ regularizationScope.locationCode }}</strong
+        ><span
+          >Físico: {{ qty(regularizationScope.physical) }} · Identificado:
+          {{ qty(regularizationScope.identified) }} · Pendiente:
+          {{ qty(regularizationScope.pending) }}</span
+        >
+      </div>
+      <div class="form-grid two">
+        <FloatLabel variant="on"
+          ><InputNumber
+            id="reconciliationCounted"
+            v-model="regularizationForm.counted"
+            :minFractionDigits="0"
+            :maxFractionDigits="6"
+            class="w-full"
+          /><label for="reconciliationCounted"
+            >Recuento físico confirmado *</label
+          ></FloatLabel
+        >
+        <FloatLabel variant="on"
+          ><InputText
+            id="reconciliationReason"
+            v-model="regularizationForm.reason"
+            class="w-full"
+          /><label for="reconciliationReason">Motivo *</label></FloatLabel
+        >
+        <section class="span-two serial-entry-grid">
+          <FloatLabel
+            v-for="(_, index) in regularizationForm.serialCodes"
+            :key="index"
+            variant="on"
+            ><InputText
+              :id="`reconciliationSerial-${index}`"
+              v-model="regularizationForm.serialCodes[index]"
+              class="w-full"
+            /><label :for="`reconciliationSerial-${index}`"
+              >Serie unidad {{ Number(index) + 1 }} *</label
+            ></FloatLabel
+          >
+        </section>
+      </div>
+      <div v-if="regularizationPreview" class="preview-card">
+        <i class="pi pi-check-circle"></i
+        ><span
+          >Vista previa validada. Se vincularán
+          {{ regularizationForm.serialCodes.length }} series sin alterar las
+          {{ qty(regularizationPreview.physical) }} unidades físicas.</span
+        >
+      </div>
+      <template #footer
+        ><div class="dialog-footer warehouse-dialog-footer">
+          <div class="kiwik-separator"></div>
+          <div>
+            <Button
+              label="Cancelar"
+              text
+              @click="regularizationDialog = false"
+            /><Button
+              v-if="!regularizationPreview"
+              label="Revisar vista previa"
+              icon="pi pi-eye"
+              :loading="saving"
+              @click="previewRegularization"
+            /><Button
+              v-else
+              label="Confirmar regularización"
+              icon="pi pi-check"
+              :loading="saving"
+              @click="confirmRegularization"
+            />
+          </div></div
+      ></template>
+    </Dialog>
 
     <Dialog
       v-model:visible="warehouseDialog"
@@ -1008,7 +1299,9 @@
             optionValue="id"
             showClear
             class="w-full"
-          /><label for="movementSource">Ubicación de origen *</label></FloatLabel
+          /><label for="movementSource"
+            >Ubicación de origen *</label
+          ></FloatLabel
         ><FloatLabel v-if="movementNeedsDestination" variant="on"
           ><Select
             id="movementDestination"
@@ -1044,7 +1337,8 @@
           /><label for="movementReference"
             >Documento / referencia</label
           ></FloatLabel
-        ><section
+        >
+        <section
           v-if="movementUsesSerial"
           class="serial-entry-panel span-three"
         >
@@ -1053,8 +1347,8 @@
             <div>
               <strong>Números de serie</strong>
               <small
-                >Cada serie representa una única unidad y debe coincidir con
-                la cantidad del movimiento.</small
+                >Cada serie representa una única unidad y debe coincidir con la
+                cantidad del movimiento.</small
               >
             </div>
             <b>{{ movementSerialCount }} unidades</b>
@@ -1075,10 +1369,7 @@
               movimiento.
             </span>
           </div>
-          <div
-            v-else-if="movementSerialCount"
-            class="serial-entry-grid"
-          >
+          <div v-else-if="movementSerialCount" class="serial-entry-grid">
             <FloatLabel
               v-for="(_, index) in movementForm.serialCodes"
               :key="index"
@@ -1103,9 +1394,7 @@
                 class="w-full"
               />
               <label :for="`movementSerial-${index}`"
-                >{{
-                  movementNeedsSource ? "Serie disponible" : "Serie unidad"
-                }}
+                >{{ movementNeedsSource ? "Serie disponible" : "Serie unidad" }}
                 {{ Number(index) + 1 }} *</label
               >
             </FloatLabel>
@@ -1127,7 +1416,9 @@
             de conciliación y no se ofrece como serie seleccionable.</small
           >
           <div
-            v-if="movementNeedsDestination && movementForm.destinationLocationId"
+            v-if="
+              movementNeedsDestination && movementForm.destinationLocationId
+            "
             class="serial-destination-note"
           >
             <i class="pi pi-info-circle"></i>
@@ -1266,6 +1557,8 @@ import { useToast } from "primevue/usetoast";
 import GenericDataTable from "@/components/shared/GenericDataTable.vue";
 import { backendUrl } from "@/services/backendUrl";
 import { useAuthStore } from "@/stores/authStore";
+import { useSecurityStore } from "@/stores/securityStore";
+import { PERM } from "@/services/Frm_Main/permissions";
 
 const DialogFooter = defineComponent({
   props: { saving: Boolean, saveLabel: { type: String, default: "Guardar" } },
@@ -1292,7 +1585,11 @@ const DialogFooter = defineComponent({
 });
 const router = useRouter(),
   auth = useAuthStore(),
+  security = useSecurityStore(),
   toast = useToast();
+const canReconcile = computed(() =>
+  security.hasPermission(PERM.WAREHOUSE_RECONCILE),
+);
 const activeTab = ref("stock"),
   activeMasterTab = ref("warehouses"),
   saving = ref(false),
@@ -1302,6 +1599,7 @@ const activeTab = ref("stock"),
   loadingAvailableSerials = ref(false);
 let availableSerialRequest = 0;
 const stockTable = ref<any>(),
+  reconciliationTable = ref<any>(),
   serialTable = ref<any>(),
   movementTable = ref<any>(),
   reservationTable = ref<any>(),
@@ -1315,7 +1613,23 @@ const tableMenu = ref<any>(),
 const warehouseDialog = ref(false),
   locationDialog = ref(false),
   movementDialog = ref(false),
-  reservationDialog = ref(false);
+  reservationDialog = ref(false),
+  reconciliationDialog = ref(false),
+  regularizationDialog = ref(false);
+const reconciliationFilters = reactive<any>({
+  warehouseId: null,
+  productId: null,
+  locationId: null,
+  onlyMismatches: true,
+});
+const reconciliationHistory = ref<any[]>([]);
+const regularizationScope = reactive<any>({});
+const regularizationForm = reactive<any>({
+  counted: null,
+  reason: "",
+  serialCodes: [],
+});
+const regularizationPreview = ref<any>(null);
 const stats = reactive({
   warehouses: 0,
   locations: 0,
@@ -1517,6 +1831,111 @@ const loadError = (what: string, e: any) =>
     `No se pudieron cargar ${what}`,
     message(e, "Revisa la conexión con el servidor."),
   );
+function openReconciliation(scope?: any) {
+  reconciliationFilters.warehouseId =
+    scope?.warehouseId ?? warehouseFilter.value ?? null;
+  reconciliationFilters.productId = scope?.productId ?? null;
+  reconciliationFilters.locationId = scope?.locationId ?? null;
+  reconciliationFilters.onlyMismatches = true;
+  reconciliationHistory.value = [];
+  reconciliationDialog.value = true;
+  setTimeout(() => reconciliationTable.value?.refresh(false));
+}
+function clearReconciliationScope() {
+  reconciliationFilters.productId = null;
+  reconciliationFilters.locationId = null;
+  reconciliationHistory.value = [];
+  reconciliationTable.value?.refresh(false);
+}
+async function loadReconciliationHistory(scope: any) {
+  try {
+    const { data } = await axios.get(
+      backendUrl("/WebGetWarehouseStockReconciliationHistory"),
+      {
+        ...auth.portalRequestConfig(),
+        params: {
+          productId: scope.productId,
+          locationId: scope.locationId,
+          lotId: scope.lotId || undefined,
+        },
+      },
+    );
+    reconciliationHistory.value = data || [];
+  } catch (e) {
+    loadError("el historial de conciliación", e);
+  }
+}
+function openSerialRegularization(scope: any) {
+  Object.assign(regularizationScope, scope);
+  Object.assign(regularizationForm, {
+    counted: Number(scope.physical),
+    reason: "",
+    serialCodes: Array.from({ length: Number(scope.pending) }, () => ""),
+  });
+  regularizationPreview.value = null;
+  regularizationDialog.value = true;
+}
+function regularizationPayload() {
+  return {
+    productId: regularizationScope.productId,
+    locationId: regularizationScope.locationId,
+    lotId: regularizationScope.lotId || null,
+    counted: regularizationForm.counted,
+    reason: regularizationForm.reason,
+    serialCodes: regularizationForm.serialCodes,
+  };
+}
+async function previewRegularization() {
+  saving.value = true;
+  try {
+    const { data } = await axios.post(
+      backendUrl("/WebPreviewWarehouseSerialReconciliation"),
+      regularizationPayload(),
+      auth.portalRequestConfig(),
+    );
+    regularizationPreview.value = data;
+  } catch (e) {
+    notify(
+      "error",
+      "No se puede preparar la regularización",
+      message(e, "Revisa el recuento, las reservas y las series."),
+    );
+  } finally {
+    saving.value = false;
+  }
+}
+async function confirmRegularization() {
+  saving.value = true;
+  try {
+    await axios.post(
+      backendUrl("/WebConfirmWarehouseSerialReconciliation"),
+      {
+        ...regularizationPayload(),
+        snapshot: regularizationPreview.value?.snapshot,
+      },
+      auth.portalRequestConfig(),
+    );
+    notify(
+      "success",
+      "Series regularizadas",
+      "Las series se vincularon al stock existente sin crear movimientos.",
+    );
+    regularizationDialog.value = false;
+    regularizationPreview.value = null;
+    reconciliationTable.value?.refresh(false);
+    stockTable.value?.refresh(false);
+    serialTable.value?.refresh(false);
+  } catch (e) {
+    regularizationPreview.value = null;
+    notify(
+      "error",
+      "No se pudo regularizar",
+      message(e, "El stock pudo cambiar. Genera una nueva vista previa."),
+    );
+  } finally {
+    saving.value = false;
+  }
+}
 async function loadOptions() {
   const { data } = await axios.get(
     backendUrl("/WebGetWarehouseOptions"),
@@ -2010,6 +2429,72 @@ onMounted(async () => {
   color: #243044;
   background: linear-gradient(180deg, #f4fbf8 0%, #fff 30%);
 }
+.reconciliation-link {
+  padding: 0.2rem 0.45rem;
+}
+.reconciliation-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin: 1rem 0;
+}
+.reconciliation-toolbar > label {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  white-space: nowrap;
+}
+.cell-subtitle {
+  display: block;
+  margin-top: 0.2rem;
+  color: #667085;
+  font-weight: 400;
+}
+.row-actions {
+  display: flex;
+  gap: 0.2rem;
+}
+.history-panel {
+  margin-top: 1rem;
+  padding: 1rem;
+  border: 1px solid #dfe9c5;
+  border-radius: 12px;
+  background: #fbfdf6;
+}
+.history-panel h3 {
+  margin: 0 0 0.75rem;
+}
+.history-row {
+  display: grid;
+  grid-template-columns: 150px 160px 1fr 100px 120px;
+  gap: 0.75rem;
+  padding: 0.45rem 0;
+  border-bottom: 1px solid #edf1e4;
+}
+.regularization-summary {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  margin: 1rem 0;
+  padding: 1rem;
+  border: 1px solid #dfe9c5;
+  border-radius: 10px;
+  background: #fbfdf6;
+}
+.preview-card {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  margin-top: 1rem;
+  padding: 0.85rem 1rem;
+  color: #245b28;
+  background: #eef9ef;
+  border-radius: 9px;
+}
+.dialog-note.warning {
+  background: #fff8e6;
+  color: #7a5411;
+}
 .page-toolbar {
   display: flex;
   align-items: center;
@@ -2480,12 +2965,32 @@ onMounted(async () => {
   }
 }
 /* Tabla de existencias: solo desbordamiento y alineación numérica. */
-.warehouse-page,.warehouse-tabs,.warehouse-stock-table{min-width:0;max-width:100%}
+.warehouse-page,
+.warehouse-tabs,
+.warehouse-stock-table {
+  min-width: 0;
+  max-width: 100%;
+}
 .warehouse-stock-table :deep(.datatable-wrapper),
-.warehouse-stock-table :deep(.p-datatable){min-width:0;max-width:100%}
-.warehouse-stock-table :deep(.p-datatable-table-container){overflow-x:auto;max-width:100%}
-.warehouse-stock-table :deep(.number-header .p-datatable-column-header-content){justify-content:flex-end}
+.warehouse-stock-table :deep(.p-datatable) {
+  min-width: 0;
+  max-width: 100%;
+}
+.warehouse-stock-table :deep(.p-datatable-table-container) {
+  overflow-x: auto;
+  max-width: 100%;
+}
+.warehouse-stock-table
+  :deep(.number-header .p-datatable-column-header-content) {
+  justify-content: flex-end;
+}
 .warehouse-stock-table :deep(.number-header),
-.warehouse-stock-table :deep(.number-cell){text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
-.warehouse-filter{min-width:220px}
+.warehouse-stock-table :deep(.number-cell) {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.warehouse-filter {
+  min-width: 220px;
+}
 </style>
