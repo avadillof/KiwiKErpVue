@@ -58,13 +58,6 @@
                 serie seleccionable hasta regularizarla.
               </p>
             </div>
-            <Select
-              v-model="warehouseFilter"
-              :options="warehouseFilterOptions"
-              optionLabel="label"
-              optionValue="value"
-              @change="stockTable?.refresh(false)"
-            />
           </section>
           <GenericDataTable
             ref="stockTable"
@@ -75,11 +68,38 @@
             :params="{ warehouseId: warehouseFilter || undefined }"
             :showPaginator="true"
             :filterable="true"
-            :showActions="false"
+            :showActions="true"
             :pageSize="25"
             :pageSizeOptions="[25, 50, 100]"
             @load-error="loadError('existencias', $event)"
           >
+            <template #panelOptions>
+              <Select
+                v-model="warehouseFilter"
+                :options="warehouseFilterOptions"
+                optionLabel="label"
+                optionValue="value"
+                placeholder="Todos los almacenes"
+                class="warehouse-filter"
+                @change="stockTable?.refresh(false)"
+              />
+            </template>
+            <template #headerActions>
+              <Button
+                icon="pi pi-refresh"
+                text
+                rounded
+                title="Refrescar"
+                @click="stockTable?.refresh(false)"
+              />
+              <Button
+                icon="pi pi-ellipsis-v"
+                text
+                rounded
+                title="Más acciones"
+                @click="openTableMenu($event, stockTable)"
+              />
+            </template>
             <Column
               field="productCode"
               header="Producto"
@@ -117,37 +137,68 @@
               header="Físico"
               bodyClass="number-cell"
               headerClass="number-header"
-              style="width: 110px"
-              ><template #body="{ data }">{{
-                qty(data.physical)
-              }}</template></Column
-            >
+              style="width: 125px"
+              ><template #body="{ data }"
+                ><div class="stock-cell">
+                  <Tag
+                    class="stock-tag"
+                    :value="qty(data.physical)"
+                    severity="info"
+                    rounded />
+                  <Tag
+                    v-if="data.totalPhysical != null"
+                    class="stock-tag stock-tag--total"
+                    :value="`Total: ${qty(data.totalPhysical)}`"
+                    rounded
+                    title="Total de la pieza en todas las ubicaciones" />
+                </div></template
+            ></Column>
             <Column
               field="reserved"
               header="Reservado"
               bodyClass="number-cell"
               headerClass="number-header"
-              style="width: 110px"
-              ><template #body="{ data }">{{
-                qty(data.reserved)
-              }}</template></Column
-            >
+              style="width: 125px"
+              ><template #body="{ data }"
+                ><div class="stock-cell">
+                  <Tag
+                    class="stock-tag"
+                    :value="qty(data.reserved)"
+                    :severity="
+                      Number(data.reserved) > 0 ? 'warn' : 'secondary'
+                    "
+                    rounded />
+                  <Tag
+                    v-if="data.totalReserved != null"
+                    class="stock-tag stock-tag--total"
+                    :value="`Total: ${qty(data.totalReserved)}`"
+                    rounded
+                    title="Total reservado de la pieza en todas las ubicaciones" />
+                </div></template
+            ></Column>
             <Column
               field="available"
               header="Disponible"
               bodyClass="number-cell"
               headerClass="number-header"
-              style="width: 115px"
+              style="width: 125px"
               ><template #body="{ data }"
-                ><span
-                  :class="[
-                    'stock-pill',
-                    Number(data.available) <= 0 ? 'empty' : 'ok',
-                  ]"
-                  >{{ qty(data.available) }}</span
-                ></template
-              ></Column
-            >
+                ><div class="stock-cell">
+                  <Tag
+                    class="stock-tag"
+                    :value="qty(data.available)"
+                    :severity="
+                      Number(data.available) > 0 ? 'success' : 'danger'
+                    "
+                    rounded />
+                  <Tag
+                    v-if="data.totalAvailable != null"
+                    class="stock-tag stock-tag--total"
+                    :value="`Total: ${qty(data.totalAvailable)}`"
+                    rounded
+                    title="Total disponible de la pieza en todas las ubicaciones" />
+                </div></template
+            ></Column>
             <Column
               field="serializedPhysical"
               header="Serializado"
@@ -163,16 +214,29 @@
               header="Pendiente conciliar"
               bodyClass="number-cell"
               headerClass="number-header"
-              style="width: 150px"
+              style="width: 155px"
               ><template #body="{ data }"
-                ><span
-                  v-if="data.pendingReconciliation"
-                  class="stock-pill pending"
-                  :title="`Existencia sin número de serie: ${qty(
-                    data.pendingPhysical,
-                  )}. No se ofrece como serie seleccionable.`"
-                  >{{ qty(data.pendingPhysical) }}</span
-                ><span v-else>—</span></template
+                ><div class="stock-cell">
+                  <Tag
+                    v-if="data.pendingReconciliation"
+                    class="stock-tag"
+                    :value="qty(data.pendingPhysical)"
+                    severity="warn"
+                    rounded
+                    :title="`Existencia sin número de serie en esta ubicación: ${qty(
+                      data.pendingPhysical,
+                    )}. No se ofrece como serie seleccionable.`"
+                  /><span v-else>—</span>
+                  <Tag
+                    v-if="
+                      data.serialTracking && data.totalPendingPhysical != null
+                    "
+                    class="stock-tag stock-tag--total"
+                    :value="`Total: ${qty(data.totalPendingPhysical)}`"
+                    rounded
+                    title="Total pendiente de conciliar de la pieza en todas las ubicaciones"
+                  />
+                </div></template
               ></Column
             >
           </GenericDataTable>
@@ -196,7 +260,7 @@
             :requestConfig="auth.portalRequestConfig"
             :showPaginator="true"
             :filterable="true"
-            :showActions="false"
+            :showActions="true"
             :pageSize="25"
             :pageSizeOptions="[25, 50, 100]"
             @load-error="loadError('los números de serie', $event)"
@@ -208,6 +272,13 @@
                 rounded
                 title="Refrescar estados"
                 @click="serialTable?.refresh(false)"
+              />
+              <Button
+                icon="pi pi-ellipsis-v"
+                text
+                rounded
+                title="Más acciones"
+                @click="openTableMenu($event, serialTable)"
               />
             </template>
             <Column field="serialCode" header="Número de serie" sortable style="width: 180px">
@@ -240,20 +311,25 @@
         </TabPanel>
 
         <TabPanel value="movements">
-          <section class="panel-intro">
-            <div>
-              <h2>Libro de movimientos</h2>
-              <p>
-                Cada entrada, salida o traslado conserva producto, ubicación,
-                lote, serie y documento de origen.
-              </p>
-            </div>
-            <Button
-              label="Nuevo movimiento"
-              icon="pi pi-plus"
-              @click="openMovement"
-            />
-          </section>
+          <Toolbar class="warehouse-toolbar">
+            <template #start>
+              <div class="workspace-heading">
+                <span>Libro de movimientos</span>
+                <small>
+                  Cada entrada, salida o traslado conserva producto, ubicación,
+                  lote, serie y documento de origen.
+                </small>
+              </div>
+            </template>
+            <template #end>
+              <Button
+                label="Nuevo movimiento"
+                icon="pi pi-plus"
+                size="small"
+                @click="openMovement"
+              />
+            </template>
+          </Toolbar>
           <GenericDataTable
             ref="movementTable"
             class="warehouse-data-table"
@@ -262,11 +338,27 @@
             :requestConfig="auth.portalRequestConfig"
             :showPaginator="true"
             :filterable="true"
-            :showActions="false"
+            :showActions="true"
             :pageSize="25"
             :pageSizeOptions="[25, 50, 100]"
             @load-error="loadError('movimientos', $event)"
           >
+            <template #headerActions>
+              <Button
+                icon="pi pi-refresh"
+                text
+                rounded
+                title="Refrescar"
+                @click="movementTable?.refresh(false)"
+              />
+              <Button
+                icon="pi pi-ellipsis-v"
+                text
+                rounded
+                title="Más acciones"
+                @click="openTableMenu($event, movementTable)"
+              />
+            </template>
             <Column
               field="createdAt"
               header="Fecha"
@@ -338,20 +430,25 @@
         </TabPanel>
 
         <TabPanel value="reservations">
-          <section class="panel-intro">
-            <div>
-              <h2>Reservas de existencias</h2>
-              <p>
-                Una reserva compromete material, pero no lo mueve de su
-                ubicación.
-              </p>
-            </div>
-            <Button
-              label="Nueva reserva"
-              icon="pi pi-plus"
-              @click="openReservation"
-            />
-          </section>
+          <Toolbar class="warehouse-toolbar">
+            <template #start>
+              <div class="workspace-heading">
+                <span>Reservas de existencias</span>
+                <small>
+                  Una reserva compromete material, pero no lo mueve de su
+                  ubicación.
+                </small>
+              </div>
+            </template>
+            <template #end>
+              <Button
+                label="Nueva reserva"
+                icon="pi pi-plus"
+                size="small"
+                @click="openReservation"
+              />
+            </template>
+          </Toolbar>
           <GenericDataTable
             ref="reservationTable"
             class="warehouse-data-table"
@@ -360,10 +457,26 @@
             :requestConfig="auth.portalRequestConfig"
             :showPaginator="true"
             :filterable="true"
-            :showActions="false"
+            :showActions="true"
             :pageSize="25"
             @load-error="loadError('reservas', $event)"
           >
+            <template #headerActions>
+              <Button
+                icon="pi pi-refresh"
+                text
+                rounded
+                title="Refrescar"
+                @click="reservationTable?.refresh(false)"
+              />
+              <Button
+                icon="pi pi-ellipsis-v"
+                text
+                rounded
+                title="Más acciones"
+                @click="openTableMenu($event, reservationTable)"
+              />
+            </template>
             <Column field="createdAt" header="Fecha" style="width: 160px"
               ><template #body="{ data }">{{
                 dateTime(data.createdAt)
@@ -415,16 +528,19 @@
                 ></template
               ></Column
             >
-            <Column header="Acciones" style="width: 85px"
-              ><template #body="{ data }"
-                ><Button
+            <Column header="Acciones" style="width: 85px">
+              <template #body="{ data }">
+                <Button
                   v-if="data.status === 'ACTIVE'"
-                  icon="pi pi-unlock"
+                  icon="pi pi-ellipsis-v"
                   text
                   rounded
-                  title="Liberar reserva"
-                  @click="releaseReservation(data)" /></template
-            ></Column>
+                  title="Acciones de la reserva"
+                  @click="openRowMenu($event, 'reservation', data)"
+                />
+                <span v-else>—</span>
+              </template>
+            </Column>
           </GenericDataTable>
         </TabPanel>
 
@@ -443,20 +559,25 @@
             </TabList>
             <TabPanels>
               <TabPanel value="warehouses">
-                <section class="panel-intro">
-                  <div>
-                    <h2>Almacenes</h2>
-                    <p>
-                      Centros físicos desde los que se recibe, almacena,
-                      fabrica y expide.
-                    </p>
-                  </div>
-                  <Button
-                    label="Nuevo almacén"
-                    icon="pi pi-plus"
-                    @click="openWarehouse()"
-                  />
-                </section>
+                <Toolbar class="warehouse-toolbar">
+                  <template #start>
+                    <div class="workspace-heading">
+                      <span>Almacenes</span>
+                      <small>
+                        Centros físicos desde los que se recibe, almacena,
+                        fabrica y expide.
+                      </small>
+                    </div>
+                  </template>
+                  <template #end>
+                    <Button
+                      label="Nuevo almacén"
+                      icon="pi pi-plus"
+                      size="small"
+                      @click="openWarehouse()"
+                    />
+                  </template>
+                </Toolbar>
                 <GenericDataTable
                   ref="warehouseTable"
                   class="warehouse-master-table"
@@ -465,10 +586,26 @@
                   :requestConfig="auth.portalRequestConfig"
                   :showPaginator="true"
                   :filterable="true"
-                  :showActions="false"
+                  :showActions="true"
                   :pageSize="10"
                   @load-error="loadError('almacenes', $event)"
                 >
+                  <template #headerActions>
+                    <Button
+                      icon="pi pi-refresh"
+                      text
+                      rounded
+                      title="Refrescar"
+                      @click="warehouseTable?.refresh(false)"
+                    />
+                    <Button
+                      icon="pi pi-ellipsis-v"
+                      text
+                      rounded
+                      title="Más acciones"
+                      @click="openTableMenu($event, warehouseTable)"
+                    />
+                  </template>
             <Column field="code" header="Código" sortable style="width: 140px"
               ><template #body="{ data }"
                 ><span class="code-pill">{{ data.code }}</span></template
@@ -512,38 +649,39 @@
                 ></template
               ></Column
             >
-            <Column header="Acciones" style="width: 120px"
-              ><template #body="{ data }"
-                ><Button
-                  icon="pi pi-pencil"
+            <Column header="Acciones" style="width: 85px">
+              <template #body="{ data }">
+                <Button
+                  icon="pi pi-ellipsis-v"
                   text
                   rounded
-                  title="Editar"
-                  @click="openWarehouse(data)" /><Button
-                  :icon="data.active ? 'pi pi-eye-slash' : 'pi pi-eye'"
-                  text
-                  rounded
-                  :disabled="data.defaultWarehouse"
-                  :title="data.active ? 'Desactivar' : 'Activar'"
-                  @click="toggleWarehouse(data)" /></template
-            ></Column>
+                  title="Acciones del almacén"
+                  @click="openRowMenu($event, 'warehouse', data)"
+                />
+              </template>
+            </Column>
                 </GenericDataTable>
               </TabPanel>
               <TabPanel value="locations">
-                <section class="panel-intro">
-                  <div>
-                    <h2>Ubicaciones</h2>
-                    <p>
-                      Zonas jerárquicas de recepción, almacenamiento,
-                      producción, calidad y expedición.
-                    </p>
-                  </div>
-                  <Button
-                    label="Nueva ubicación"
-                    icon="pi pi-plus"
-                    @click="openLocation()"
-                  />
-                </section>
+                <Toolbar class="warehouse-toolbar">
+                  <template #start>
+                    <div class="workspace-heading">
+                      <span>Ubicaciones</span>
+                      <small>
+                        Zonas jerárquicas de recepción, almacenamiento,
+                        producción, calidad y expedición.
+                      </small>
+                    </div>
+                  </template>
+                  <template #end>
+                    <Button
+                      label="Nueva ubicación"
+                      icon="pi pi-plus"
+                      size="small"
+                      @click="openLocation()"
+                    />
+                  </template>
+                </Toolbar>
                 <GenericDataTable
                   ref="locationTable"
                   class="warehouse-master-table"
@@ -552,10 +690,26 @@
                   :requestConfig="auth.portalRequestConfig"
                   :showPaginator="true"
                   :filterable="true"
-                  :showActions="false"
+                  :showActions="true"
                   :pageSize="15"
                   @load-error="loadError('ubicaciones', $event)"
                 >
+                  <template #headerActions>
+                    <Button
+                      icon="pi pi-refresh"
+                      text
+                      rounded
+                      title="Refrescar"
+                      @click="locationTable?.refresh(false)"
+                    />
+                    <Button
+                      icon="pi pi-ellipsis-v"
+                      text
+                      rounded
+                      title="Más acciones"
+                      @click="openTableMenu($event, locationTable)"
+                    />
+                  </template>
             <Column
               field="warehouseName"
               header="Almacén"
@@ -597,20 +751,17 @@
                 ></template
               ></Column
             >
-            <Column header="Acciones" style="width: 120px"
-              ><template #body="{ data }"
-                ><Button
-                  icon="pi pi-pencil"
+            <Column header="Acciones" style="width: 85px">
+              <template #body="{ data }">
+                <Button
+                  icon="pi pi-ellipsis-v"
                   text
                   rounded
-                  title="Editar"
-                  @click="openLocation(data)" /><Button
-                  :icon="data.active ? 'pi pi-eye-slash' : 'pi pi-eye'"
-                  text
-                  rounded
-                  :title="data.active ? 'Desactivar' : 'Activar'"
-                  @click="toggleLocation(data)" /></template
-            ></Column>
+                  title="Acciones de la ubicación"
+                  @click="openRowMenu($event, 'location', data)"
+                />
+              </template>
+            </Column>
                 </GenericDataTable>
               </TabPanel>
               <TabPanel value="serial-settings">
@@ -700,6 +851,9 @@
         </TabPanel>
       </TabPanels>
     </Tabs>
+
+    <Menu ref="tableMenu" :model="tableMenuItems" popup />
+    <Menu ref="rowMenu" :model="rowMenuItems" popup />
 
     <Dialog
       v-model:visible="warehouseDialog"
@@ -1097,14 +1251,17 @@ import Dialog from "primevue/dialog";
 import FloatLabel from "primevue/floatlabel";
 import InputNumber from "primevue/inputnumber";
 import InputText from "primevue/inputtext";
+import Menu from "primevue/menu";
 import Select from "primevue/select";
 import Tab from "primevue/tab";
 import TabList from "primevue/tablist";
 import TabPanel from "primevue/tabpanel";
 import TabPanels from "primevue/tabpanels";
 import Tabs from "primevue/tabs";
+import Tag from "primevue/tag";
 import Textarea from "primevue/textarea";
 import Toast from "primevue/toast";
+import Toolbar from "primevue/toolbar";
 import { useToast } from "primevue/usetoast";
 import GenericDataTable from "@/components/shared/GenericDataTable.vue";
 import { backendUrl } from "@/services/backendUrl";
@@ -1150,6 +1307,11 @@ const stockTable = ref<any>(),
   reservationTable = ref<any>(),
   warehouseTable = ref<any>(),
   locationTable = ref<any>();
+const tableMenu = ref<any>(),
+  rowMenu = ref<any>(),
+  menuTable = ref<any>(null),
+  rowTarget = ref<any>(null),
+  rowKind = ref<"reservation" | "warehouse" | "location" | null>(null);
 const warehouseDialog = ref(false),
   locationDialog = ref(false),
   movementDialog = ref(false),
@@ -1767,6 +1929,71 @@ async function releaseReservation(data: any) {
     );
   }
 }
+const tableMenuItems = computed(() => [
+  {
+    label: "Refrescar",
+    icon: "pi pi-refresh",
+    command: () => menuTable.value?.refresh(false),
+  },
+  {
+    label: "Exportar Excel",
+    icon: "pi pi-file-excel",
+    command: () => menuTable.value?.exportToExcel?.(),
+  },
+]);
+const openTableMenu = (event: Event, table: any) => {
+  menuTable.value = table;
+  tableMenu.value?.toggle(event);
+};
+const rowMenuItems = computed(() => {
+  const row = rowTarget.value;
+  if (!row) return [];
+  if (rowKind.value === "reservation") {
+    return [
+      {
+        label: "Liberar reserva",
+        icon: "pi pi-unlock",
+        command: () => releaseReservation(row),
+      },
+    ];
+  }
+  if (rowKind.value === "warehouse") {
+    return [
+      {
+        label: "Editar almacén",
+        icon: "pi pi-pencil",
+        command: () => openWarehouse(row),
+      },
+      {
+        label: row.active ? "Desactivar almacén" : "Activar almacén",
+        icon: row.active ? "pi pi-eye-slash" : "pi pi-eye",
+        disabled: !!row.defaultWarehouse,
+        command: () => toggleWarehouse(row),
+      },
+    ];
+  }
+  return [
+    {
+      label: "Editar ubicación",
+      icon: "pi pi-pencil",
+      command: () => openLocation(row),
+    },
+    {
+      label: row.active ? "Desactivar ubicación" : "Activar ubicación",
+      icon: row.active ? "pi pi-eye-slash" : "pi pi-eye",
+      command: () => toggleLocation(row),
+    },
+  ];
+});
+function openRowMenu(
+  event: Event,
+  kind: "reservation" | "warehouse" | "location",
+  row: any,
+) {
+  rowKind.value = kind;
+  rowTarget.value = row;
+  rowMenu.value?.toggle(event);
+}
 onMounted(async () => {
   try {
     await Promise.all([loadOptions(), loadStats(), loadSerialSettings()]);
@@ -1881,10 +2108,10 @@ onMounted(async () => {
   overflow: hidden;
 }
 .warehouse-data-table {
-  min-height: clamp(390px, calc(100vh - 390px), 650px);
+  height: clamp(390px, calc(100vh - 390px), 650px);
 }
 .warehouse-master-table {
-  min-height: clamp(390px, calc(100vh - 455px), 650px);
+  height: clamp(390px, calc(100vh - 455px), 650px);
 }
 .warehouse-master-tabs {
   border: 1px solid #e1e9e5;
@@ -1907,6 +2134,27 @@ onMounted(async () => {
   color: #7d8797;
   font-size: 0.78rem;
 }
+.warehouse-toolbar {
+  margin-bottom: 12px;
+  padding: 12px 16px;
+  border: 1px solid #d6ebe4;
+  border-radius: 12px;
+  background: #fff;
+}
+.workspace-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.workspace-heading span {
+  color: #344054;
+  font-size: 1rem;
+  font-weight: 800;
+}
+.workspace-heading small {
+  color: #8a93a2;
+  font-size: 0.82rem;
+}
 .code-pill {
   font-weight: 800;
   color: #52670b;
@@ -1921,25 +2169,24 @@ onMounted(async () => {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
-.stock-pill {
-  display: inline-flex;
-  min-width: 70px;
-  justify-content: flex-end;
-  padding: 4px 8px;
-  border-radius: 7px;
-  font-weight: 800;
+.stock-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
 }
-.stock-pill.ok {
-  color: #14705d;
-  background: #dcf7ed;
+.stock-tag--total {
+  background: #eef5d9 !important;
+  color: #4f6a0a !important;
+  border: 1px solid #dbe8b0;
+  font-size: 0.72rem;
+  font-weight: 700;
+  white-space: nowrap;
 }
-.stock-pill.empty {
-  color: #9e3f36;
-  background: #fde7e5;
-}
-.stock-pill.pending {
-  color: #8a6200;
-  background: #fff1c2;
+.stock-tag {
+  min-width: 64px;
+  justify-content: center;
+  font-variant-numeric: tabular-nums;
 }
 .movement-tag,
 .status-tag {
@@ -2205,7 +2452,8 @@ onMounted(async () => {
     padding: 10px 8px 80px;
   }
   .page-toolbar,
-  .panel-intro {
+  .panel-intro,
+  .warehouse-toolbar {
     align-items: flex-start;
     flex-direction: column;
   }
@@ -2231,18 +2479,13 @@ onMounted(async () => {
     grid-column: span 1;
   }
 }
-/* Acotado a Existencias: conserva el tema y las demás tablas. */
+/* Tabla de existencias: solo desbordamiento y alineación numérica. */
 .warehouse-page,.warehouse-tabs,.warehouse-stock-table{min-width:0;max-width:100%}
 .warehouse-stock-table :deep(.datatable-wrapper),
 .warehouse-stock-table :deep(.p-datatable){min-width:0;max-width:100%}
 .warehouse-stock-table :deep(.p-datatable-table-container){overflow-x:auto;max-width:100%}
-.warehouse-stock-table :deep(.p-datatable-table){min-width:1080px}
-.warehouse-stock-table :deep(.custom-header-table .p-datatable-thead > tr > th){
-  background:#f0f4e7 !important;color:#34432b !important;
-  border-bottom-color:#cfdbb8;box-shadow:none;
-}
-.warehouse-stock-table :deep(.custom-header-table .p-datatable-thead > tr > th:hover){background:#e5edd8 !important}
 .warehouse-stock-table :deep(.number-header .p-datatable-column-header-content){justify-content:flex-end}
 .warehouse-stock-table :deep(.number-header),
 .warehouse-stock-table :deep(.number-cell){text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.warehouse-filter{min-width:220px}
 </style>

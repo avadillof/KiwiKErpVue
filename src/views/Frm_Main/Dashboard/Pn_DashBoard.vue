@@ -1,10 +1,13 @@
 <template>
   <main class="dashboard">
     <section class="dashboard-hero">
-      <div class="hero-copy">
-        <span class="hero-eyebrow"><i class="pi pi-th-large"></i> Espacio de trabajo</span>
-        <h1>Panel de control</h1>
-        <p>Accede a las áreas de KiwiKERP y continúa con la gestión diaria de tu empresa.</p>
+      <div class="hero-main">
+        <span class="hero-icon"><i class="pi pi-th-large" /></span>
+        <div class="hero-copy">
+          <span class="hero-eyebrow">Espacio de trabajo</span>
+          <h1>Panel de control</h1>
+          <p>Accede a las áreas de KiwiKERP y continúa con la gestión diaria de tu empresa.</p>
+        </div>
       </div>
     </section>
 
@@ -20,7 +23,7 @@
           class="recent-chip"
           @click="navegarA(r.name)"
         >
-          <span class="recent-icon" :style="{ color: r.color }" style="background: #f1f3f6"
+          <span class="recent-icon" :style="{ color: r.color }"
             ><i :class="r.icon" /></span
           ><span>{{ r.label }}</span>
         </button>
@@ -142,9 +145,12 @@ export default defineComponent({
 </script>
 
 <style scoped>
-.dashboard { --kiwi: #9cc10a; --kiwi-dark: #648506; width: 100%; padding: 18px 18px 88px; color: #1f2937; }
-.dashboard-hero { position: relative; isolation:isolate; display: flex; align-items: center; justify-content: space-between; min-height: 96px; padding: 15px 24px; overflow: hidden; border: 1px solid #e7edcf; border-radius: 16px; background:#fff; box-shadow: 0 6px 18px rgba(31,41,55,.07); }
+.dashboard { --kiwi: #9cc10a; --kiwi-dark: #648506; width: 100%; padding: 18px 18px 88px; color: #243044; background: linear-gradient(180deg, #f7fbee 0%, #fff 32%); }
+.dashboard-hero { position: relative; isolation:isolate; display: flex; align-items: center; justify-content: space-between; min-height: 96px; padding: 15px 24px; overflow: hidden; border: 1px solid #e3e8d2; border-radius: 16px; background: linear-gradient(120deg, #fff 0%, #fbfdf3 62%, #f3f8e4 100%); box-shadow: 0 6px 18px rgba(31,41,55,.07); }
 .dashboard-hero::after { content:""; position:absolute; z-index:0; width:300px; height:300px; right:20px; top:50%; transform:translateY(-50%); background:url('/logos/logo512.png') center/contain no-repeat; filter:grayscale(1); opacity:.075; pointer-events:none; }
+.hero-main { position: relative; z-index: 1; display: flex; align-items: center; gap: 16px; }
+.hero-icon { display: grid; width: 52px; height: 52px; flex: 0 0 auto; place-items: center; border-radius: 13px; color: #fff; background: linear-gradient(135deg, #b1d70e, #719808); box-shadow: 0 9px 20px rgba(113,152,8,.24); }
+.hero-icon i { font-size: 1.35rem; }
 .hero-copy { position: relative; z-index: 1; max-width: 720px; }
 .hero-eyebrow,.section-kicker { color: var(--kiwi-dark); font-size: .78rem; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
 .hero-eyebrow { display: inline-flex; align-items: center; gap: 8px; }
@@ -158,15 +164,15 @@ export default defineComponent({
 .recents-row { display: flex; flex-wrap: wrap; gap: 10px; }
 .recent-chip { display: inline-flex; align-items: center; gap: 9px; padding: 7px 14px 7px 8px; border: 1px solid #e5e9f0; border-radius: 999px; background: #fff; color: #344054; font: inherit; font-size: .88rem; font-weight: 700; cursor: pointer; box-shadow: 0 3px 10px rgba(17,24,39,.05); transition: transform 160ms ease, border-color 160ms ease, box-shadow 160ms ease; }
 .recent-chip:hover { transform: translateY(-2px); border-color: #cfe0a8; box-shadow: 0 8px 18px rgba(17,24,39,.09); }
-.recent-icon { display: grid; width: 30px; height: 30px; place-items: center; border-radius: 50%; font-size: .8rem; }
+.recent-icon { display: grid; width: 30px; height: 30px; place-items: center; border-radius: 50%; font-size: .8rem; background: #f2f7e2; }
 
 .actions-section { margin-top: 22px; }
 .actions-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
 .actions-grid--general { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 760px; }
-.area-actions { margin-top: 18px; padding: 14px; border: 1px solid #e5e9f0; border-radius: 16px; background: #fbfcfd; }
+.area-actions { margin-top: 18px; padding: 14px; border: 1px solid #e6ecd7; border-radius: 16px; background: #fbfdf4; }
 .area-actions--sales { border-left: 4px solid #9cc10a; }
-.area-actions--purchases { border-left: 4px solid #dc7c22; background: #fffaf5; }
-.area-actions--manufacturing { border-left: 4px solid #6f8e11; background: #f9fbf3; }
+.area-actions--purchases { border-color: #f2e2d0; border-left: 4px solid #dc7c22; background: #fff8f1; }
+.area-actions--manufacturing { border-color: #e4ecd4; border-left: 4px solid #6f8e11; background: #f8fbf0; }
 .area-actions__heading { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
 .area-actions__heading > div { display: flex; flex-direction: column; }
 .area-actions__heading span { color: #253047; font-size: .92rem; font-weight: 800; }
@@ -176,10 +182,9 @@ export default defineComponent({
 .area-actions--manufacturing .area-actions__icon { background: #edf4dc; color: #536d12 !important; }
 .action-card { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border: 1px solid #e3e8d2; border-radius: 12px; background: #fff; text-align: left; cursor: pointer; box-shadow: 0 4px 14px rgba(31,41,55,.05); transition: transform .16s ease, box-shadow .16s ease, border-color .16s ease; }
 .action-card:hover { transform: translateY(-3px); border-color: #cfe0a8; box-shadow: 0 10px 24px rgba(31,41,55,.1); }
-.action-card--pending { border-left: 4px solid var(--kiwi); background: #fcfef7; }
-.action-card--quiet { background: #f5f6f7; border-color: #e2e5e9; box-shadow: none; }
-.action-card--quiet .action-icon { background: #e7ebdf !important; color: #5b654d; box-shadow: none; }
-.action-card--quiet .action-copy strong { color: #596475; font-size: 1.05rem; }
+.action-card--pending { border-left: 4px solid var(--kiwi); border-color: #dbe8b8; background: #fcfef7; }
+.action-card--quiet { background: #fff; border-color: #e7ecdd; box-shadow: 0 3px 10px rgba(31,41,55,.04); }
+.action-card--quiet .action-copy strong { color: #243044; }
 .action-card:focus-visible, .recent-chip:focus-visible { outline: 2px solid var(--kiwi-dark); outline-offset: 3px; }
 .action-icon { display: grid; width: 44px; height: 44px; flex: 0 0 auto; place-items: center; border-radius: 12px; color: #fff; box-shadow: inset 0 1px rgba(255,255,255,.25), 0 4px 10px rgba(38,48,68,.12); }
 .action-icon i { font-size: 1.15rem; }

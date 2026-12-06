@@ -54,33 +54,38 @@
       error
     }}</Message>
     <section class="list-card">
-      <div class="toolbar">
-        <div>
-          <h2>Listado de rectificativas</h2>
-          <small
-            >Los borradores reservan las cantidades que se van a abonar.</small
-          >
-        </div>
-        <div class="toolbar-actions">
-          <Button
-            v-if="securityStore.hasPermission(PERM.CREDIT_EMAIL)"
-            label="Enviar pendientes"
-            icon="pi pi-send"
-            outlined
-            v-tooltip.bottom="
-              'Envía por correo las rectificativas emitidas y nunca enviadas al contacto principal del cliente (máximo 50 por tanda). Queda registrado en cada rectificativa.'
-            "
-            :disabled="busy || sendingPending"
-            @click="openSendPending"
-          /><Button
-            class="corporate"
-            v-if="securityStore.hasPermission(PERM.CREDIT_EDIT)"
-            label="Nueva rectificativa"
-            icon="pi pi-plus"
-            @click="openNew"
-          />
-        </div>
-      </div>
+      <Toolbar class="list-toolbar">
+        <template #start>
+          <div class="workspace-heading">
+            <span>Listado de rectificativas</span>
+            <small
+              >Los borradores reservan las cantidades que se van a
+              abonar.</small
+            >
+          </div>
+        </template>
+        <template #end>
+          <div class="toolbar-actions">
+            <Button
+              v-if="securityStore.hasPermission(PERM.CREDIT_EMAIL)"
+              label="Enviar pendientes"
+              icon="pi pi-send"
+              outlined
+              v-tooltip.bottom="
+                'Envía por correo las rectificativas emitidas y nunca enviadas al contacto principal del cliente (máximo 50 por tanda). Queda registrado en cada rectificativa.'
+              "
+              :disabled="busy || sendingPending"
+              @click="openSendPending"
+            /><Button
+              class="corporate"
+              v-if="securityStore.hasPermission(PERM.CREDIT_EDIT)"
+              label="Nueva rectificativa"
+              icon="pi pi-plus"
+              @click="openNew"
+            />
+          </div>
+        </template>
+      </Toolbar>
       <GenericDataTable
         ref="tableRef"
         class="table compact-table custom-header-table"
@@ -1103,6 +1108,7 @@ import Password from "primevue/password";
 import Select from "primevue/select";
 import Tag from "primevue/tag";
 import Textarea from "primevue/textarea";
+import Toolbar from "primevue/toolbar";
 import { useAuthStore } from "@/stores/authStore";
 import { useSecurityStore } from "@/stores/securityStore";
 import { PERM } from "@/services/Frm_Main/permissions";
@@ -2116,18 +2122,27 @@ onUnmounted(() => {
   flex: 1 1 auto;
   min-height: 0;
 }
-.list-card .toolbar {
+.list-toolbar {
   flex: 0 0 auto;
-  min-height: 62px;
-  padding: 12px 16px;
+  padding: 13px 17px;
+  border: 0;
   border-bottom: 1px solid #e8ecf0;
+  border-radius: 0;
+  background: #fff;
 }
-.list-card .toolbar h2 {
-  margin: 0 0 3px;
+.workspace-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.workspace-heading span {
+  color: #344054;
   font-size: 1rem;
+  font-weight: 800;
 }
-.list-card .toolbar small {
-  font-size: 0.75rem;
+.workspace-heading small {
+  color: #8a93a2;
+  font-size: 0.82rem;
 }
 .list-card .toolbar-actions {
   display: flex;
@@ -2371,7 +2386,6 @@ onUnmounted(() => {
 }
 .hero,
 .heading,
-.toolbar,
 .filters,
 .actions {
   display: flex;
@@ -2379,8 +2393,7 @@ onUnmounted(() => {
   gap: 14px;
   flex-wrap: wrap;
 }
-.hero,
-.toolbar {
+.hero {
   justify-content: space-between;
 }
 .hero h1 {
@@ -2416,10 +2429,6 @@ small {
   border-color: #a78bfa;
   background: #ddd6fe;
   color: #432d7a;
-}
-.toolbar h2 {
-  margin: 0 0 5px;
-  font-size: 1.15rem;
 }
 .filters {
   margin: 18px 0;

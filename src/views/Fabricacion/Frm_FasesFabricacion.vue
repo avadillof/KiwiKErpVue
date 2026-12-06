@@ -350,20 +350,26 @@
       class="kiwik-dialog category-maintenance-dialog"
       @hide="categoriesMaintenanceClosed"
     >
-      <div class="maintenance-heading">
-        <div>
-          <strong>Categorías disponibles para las fases</strong
-          ><small
-            >Las categorías inactivas se conservan en las fases
-            históricas.</small
-          >
-        </div>
-        <Button
-          label="Nueva categoría"
-          icon="pi pi-plus"
-          @click="openNewCategory"
-        />
-      </div>
+      <Toolbar class="maintenance-toolbar">
+        <template #start>
+          <div class="workspace-heading">
+            <span>Categorías disponibles para las fases</span>
+            <small
+              >Las categorías inactivas se conservan en las fases
+              históricas.</small
+            >
+          </div>
+        </template>
+        <template #end>
+          <Button
+            class="new-document"
+            label="Nueva categoría"
+            icon="pi pi-plus"
+            size="small"
+            @click="openNewCategory"
+          />
+        </template>
+      </Toolbar>
       <div class="category-table-shell">
         <GenericDataTable
           ref="categoryTable"
@@ -372,11 +378,28 @@
           :requestConfig="auth.portalRequestConfig"
           :showPaginator="true"
           :filterable="true"
-          :showActions="false"
+          :showActions="true"
           :pageSize="10"
           :pageSizeOptions="[10, 25, 50]"
           @load-error="tableLoadError"
         >
+          <template #headerActions>
+            <Button
+              icon="pi pi-refresh"
+              text
+              rounded
+              title="Refrescar"
+              @click="categoryTable?.refresh(false)"
+            />
+            <Button
+              icon="pi pi-ellipsis-v"
+              text
+              rounded
+              title="Más acciones"
+              @click="openCategoryTableMenu($event)"
+            />
+            <Menu ref="categoryTableMenu" :model="categoryTableMenuItems" popup />
+          </template>
           <Column field="code" header="Código" sortable style="width: 130px">
             <template #body="{ data }"
               ><span class="phase-code">{{ data.code }}</span></template
@@ -542,6 +565,7 @@ const tableMenu = ref();
 const rowMenu = ref();
 const selectedPhase = ref<Phase | null>(null);
 const categoryTable = ref<InstanceType<typeof GenericDataTable>>();
+const categoryTableMenu = ref();
 const saving = ref(false);
 const categorySaving = ref(false);
 const dialogVisible = ref(false);
@@ -760,6 +784,8 @@ const togglePhase = async (phase: Phase) => {
 };
 
 const openTableMenu = (event: Event) => tableMenu.value?.toggle(event);
+const openCategoryTableMenu = (event: Event) =>
+  categoryTableMenu.value?.toggle(event);
 const openRowMenu = (event: Event, phase: Phase) => {
   selectedPhase.value = phase;
   rowMenu.value?.toggle(event);
@@ -774,6 +800,18 @@ const tableMenuItems = computed(() => [
     label: "Exportar Excel",
     icon: "pi pi-file-excel",
     command: () => phaseTable.value?.exportToExcel?.(),
+  },
+]);
+const categoryTableMenuItems = computed(() => [
+  {
+    label: "Refrescar",
+    icon: "pi pi-refresh",
+    command: () => categoryTable.value?.refresh?.(false),
+  },
+  {
+    label: "Exportar Excel",
+    icon: "pi pi-file-excel",
+    command: () => categoryTable.value?.exportToExcel?.(),
   },
 ]);
 const rowMenuItems = computed(() => {
@@ -1140,16 +1178,14 @@ onMounted(async () => {
   background: #fbfcf8;
   cursor: pointer;
 }
-.check-card span,
-.maintenance-heading > div {
+.check-card span {
   display: flex;
   flex-direction: column;
 }
 .check-card strong {
   font-size: 0.78rem;
 }
-.check-card small,
-.maintenance-heading small {
+.check-card small {
   color: #7d8797;
   font-size: 0.68rem;
 }
@@ -1165,13 +1201,6 @@ onMounted(async () => {
   height: 1px;
   margin: 4px 0 12px;
   background: #9cc10a;
-}
-.maintenance-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 15px;
-  margin-bottom: 12px;
 }
 .category-table-shell {
   height: 470px;
@@ -1209,10 +1238,6 @@ onMounted(async () => {
   }
   .instructions-field {
     grid-column: auto;
-  }
-  .maintenance-heading {
-    align-items: flex-start;
-    flex-direction: column;
   }
 }
 </style>
