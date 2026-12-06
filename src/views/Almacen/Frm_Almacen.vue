@@ -211,11 +211,30 @@
               header="Serializado"
               bodyClass="number-cell"
               headerClass="number-header"
-              style="width: 115px"
-              ><template #body="{ data }">{{
-                data.serialTracking ? qty(data.serializedPhysical) : "—"
-              }}</template></Column
-            >
+              style="width: 125px"
+              ><template #body="{ data }"
+                ><div class="stock-cell">
+                  <Tag
+                    v-if="data.serialTracking"
+                    class="stock-tag"
+                    :value="qty(data.serializedPhysical)"
+                    :severity="
+                      Number(data.serializedPhysical) > 0 ? 'info' : 'secondary'
+                    "
+                    rounded
+                    title="Números de serie identificados en esta ubicación"
+                  /><span v-else>—</span>
+                  <Tag
+                    v-if="
+                      data.serialTracking &&
+                      data.totalSerializedPhysical != null
+                    "
+                    class="stock-tag stock-tag--total"
+                    :value="`Total: ${qty(data.totalSerializedPhysical)}`"
+                    rounded
+                    title="Total de números de serie de la pieza en todas las ubicaciones"
+                  /></div></template
+            ></Column>
             <Column
               field="pendingPhysical"
               header="Pendiente conciliar"
