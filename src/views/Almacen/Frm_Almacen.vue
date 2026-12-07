@@ -112,7 +112,12 @@
               sortable
               style="width: 150px"
               ><template #body="{ data }"
-                ><strong>{{ data.productCode }}</strong></template
+                ><strong>{{ data.productCode }}</strong
+                ><i
+                  v-if="data.reviewIssue"
+                  class="pi pi-exclamation-triangle review-flag"
+                  :title="`Revisar: ${data.reviewIssue} Hay datos históricos que no se han modificado.`"
+                ></i></template
               ></Column
             >
             <Column
@@ -1144,7 +1149,8 @@
           ><template #body="{ data }"
             ><Tag
               :value="data.status === 'OK' ? 'Cuadra' : 'Requiere revisión'"
-              :severity="data.status === 'OK' ? 'success' : 'warn'" /></template
+              :severity="data.status === 'OK' ? 'success' : 'warn'"
+              :title="data.serialPolicyIssue || undefined" /></template
         ></Column>
         <Column header="Acciones" style="width: 225px"
           ><template #body="{ data }"
@@ -1157,7 +1163,11 @@
                 severity="secondary"
                 @click="loadReconciliationHistory(data)"
               /><Button
-                v-if="canReconcile && Number(data.pending) > 0"
+                v-if="
+                  canReconcile &&
+                  Number(data.pending) > 0 &&
+                  !data.serialPolicyIssue
+                "
                 label="Regularizar"
                 icon="pi pi-hashtag"
                 size="small"
@@ -3180,6 +3190,11 @@ onMounted(async () => {
 .workspace-heading small {
   color: #8a93a2;
   font-size: 0.82rem;
+}
+.review-flag {
+  margin-left: 8px;
+  color: var(--p-orange-500, #f59e0b);
+  cursor: help;
 }
 .code-pill {
   font-weight: 800;

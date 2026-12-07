@@ -381,7 +381,7 @@
           product.sale ||
           product.purchase ||
           isManufacturingStrategy ||
-          isWarehouseManagedProduct
+          warehouseControlAvailable
         "
         v-model:value="activeTab"
         style="min-height: 400px"
@@ -434,7 +434,7 @@
               </h4>
             </div>
           </Tab>
-          <Tab v-if="isWarehouseManagedProduct" value="4">
+          <Tab v-if="warehouseControlAvailable" value="4">
             <div class="flex align-items-center">
               <i class="pi pi-box text-primary mr-2" style="font-size: 1.3rem" />
               <h4 class="m-0 text-primary font-semibold">
@@ -1586,7 +1586,7 @@
               </template>
             </Panel>
           </TabPanel>
-          <TabPanel v-if="isWarehouseManagedProduct" value="4">
+          <TabPanel v-if="warehouseControlAvailable" value="4">
             <Panel class="stock-traceability-panel">
               <template #header>
                 <div class="manufacturing-panel__header">
@@ -2814,6 +2814,22 @@ const selectedProductCategory = computed(
 const isWarehouseManagedProduct = computed(
   () => selectedProductCategory.value?.manageWarehouse === true,
 );
+/** Código estable de la categoría de unidad de medida «Unidad» (conteo por piezas). */
+const UNIT_CATEGORY_CODE = "UNIT";
+/**
+ * El panel «Control de almacén y trazabilidad» sólo aplica si la unidad de stock es de la categoría Unidad
+ * y el tipo logístico es almacenable (no consumible ni servicio). Si se desconoce la unidad, su categoría
+ * o el tipo, no se ofrece. Ocultarlo no borra la configuración de series ni de lotes ya guardada.
+ */
+const warehouseControlAvailable = computed(() => {
+  const unit = units.value.find((item) => item.pkid === product.value.uomId);
+  const type = productCategories.value.find(
+    (item) => item.pkid === product.value.productCategoryId,
+  );
+  return (
+    unit?.categoryCode === UNIT_CATEGORY_CODE && type?.manageWarehouse === true
+  );
+});
 const selectedManufacturingNature = computed(() =>
   manufacturingNatures.find(
     (item) => item.value === product.value.manufacturingNature,
@@ -4718,6 +4734,21 @@ watch(
   () => product.value.manufacturingLotTracking,
   (enabled) => {
     if (enabled) product.value.manufacturingSerialNumber = false;
+  },
+);
+watch(
+  () => warehouseControlAvailable.value,
+  (available) => {
+    // Ocultar el panel por la unidad no borra la configuración guardada; sólo se sale de la pestaña.
+    if (!available && activeTab.value === "4") {
+      activeTab.value = product.value.sale
+        ? "0"
+        : product.value.purchase
+          ? "1"
+          : isManufacturingStrategy.value
+            ? "2"
+            : "";
+    }
   },
 );
 watch(
