@@ -316,6 +316,13 @@ defineExpose({
     return  fetchData(currentPageIndex, rows.value, { keepData: true, showLoader: !silent });
   },
 
+  // Recarga desde la primera página. Se usa al cambiar filtros para no quedar
+  // en una página que ya no existe en el resultado filtrado.
+  refreshFromStart: (silent = true) => {
+    first.value = 0;
+    return fetchData(0, rows.value, { keepData: true, showLoader: !silent });
+  },
+
 
 
   refreshWithQuery: (

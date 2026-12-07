@@ -938,53 +938,158 @@
       v-model:visible="reconciliationDialog"
       modal
       header="Conciliación de stock y series"
-      :style="{ width: 'min(1500px,98vw)' }"
+      :style="{ width: 'min(1560px, 97vw)', height: '90vh' }"
       class="kiwik-dialog reconciliation-dialog"
     >
-      <div class="dialog-note">
-        <i class="pi pi-info-circle"></i>
-        <span
-          >Diagnóstico de solo lectura. El saldo físico procede del libro de
-          movimientos; las series identifican unidades existentes sin crear
-          entradas nuevas.</span
-        >
-      </div>
-      <div class="reconciliation-toolbar">
-        <Select
-          v-model="reconciliationFilters.warehouseId"
-          :options="warehouseFilterOptions"
-          optionLabel="label"
-          optionValue="value"
-          placeholder="Todos los almacenes"
-          @change="reconciliationTable?.refresh(false)"
-        />
-        <label
-          ><Checkbox
-            v-model="reconciliationFilters.onlyMismatches"
-            binary
-            @change="reconciliationTable?.refresh(false)"
-          />
-          Solo descuadres</label
-        >
-        <Button
-          label="Limpiar ámbito"
-          icon="pi pi-filter-slash"
-          text
-          @click="clearReconciliationScope"
-        />
-      </div>
-      <GenericDataTable
-        ref="reconciliationTable"
-        endpoint="WebGetWarehouseStockReconciliation"
-        dataKey="stockKey"
-        :requestConfig="auth.portalRequestConfig"
-        :params="reconciliationFilters"
-        :showPaginator="true"
-        :filterable="true"
-        :pageSize="25"
-        :pageSizeOptions="[25, 50, 100]"
-      >
-        <Column field="productCode" header="Producto"
+      <div class="reconciliation-layout">
+        <div class="dialog-note">
+          <i class="pi pi-info-circle"></i>
+          <span
+            >Diagnóstico de solo lectura. El saldo físico procede del libro de
+            movimientos; las series identifican unidades existentes sin crear
+            entradas nuevas.</span
+          >
+        </div>
+        <section class="reconciliation-filters">
+          <div class="filter-row">
+            <FloatLabel variant="on" class="filter-product">
+              <AutoComplete
+                id="reconciliationProduct"
+                v-model="reconciliationProduct"
+                :suggestions="reconciliationProductSuggestions"
+                optionLabel="label"
+                dropdown
+                forceSelection
+                class="w-full"
+                @complete="searchReconciliationProducts"
+                @item-select="onReconciliationProductSelected"
+                @clear="clearReconciliationProduct"
+              />
+              <label for="reconciliationProduct">Producto</label>
+            </FloatLabel>
+            <FloatLabel variant="on" class="filter-warehouse">
+              <Select
+                id="reconciliationWarehouse"
+                v-model="reconciliationFilters.warehouseId"
+                :options="warehouseFilterOptions"
+                optionLabel="label"
+                optionValue="value"
+                class="w-full"
+                @change="reconciliationFilterChanged"
+              />
+              <label for="reconciliationWarehouse">Almacén</label>
+            </FloatLabel>
+            <div class="filter-switches">
+              <label
+                ><Checkbox
+                  v-model="reconciliationFilters.onlyMismatches"
+                  binary
+                  @change="reconciliationFilterChanged"
+                />
+                Solo descuadres</label
+              >
+              <Button
+                :label="
+                  reconciliationAdvanced ? 'Menos opciones' : 'Más opciones'
+                "
+                :icon="
+                  reconciliationAdvanced ? 'pi pi-chevron-up' : 'pi pi-sliders-h'
+                "
+                text
+                size="small"
+                @click="reconciliationAdvanced = !reconciliationAdvanced"
+              />
+            </div>
+          </div>
+          <div v-if="reconciliationAdvanced" class="filter-row filter-row--advanced">
+            <FloatLabel variant="on" class="filter-location">
+              <Select
+                id="reconciliationLocation"
+                v-model="reconciliationFilters.locationId"
+                :options="reconciliationLocationOptions"
+                optionLabel="label"
+                optionValue="id"
+                showClear
+                class="w-full"
+                @change="reconciliationFilterChanged"
+              />
+              <label for="reconciliationLocation">Ubicación</label>
+            </FloatLabel>
+            <small class="filter-hint">
+              <i class="pi pi-info-circle"></i>
+              Las ubicaciones se limitan al almacén seleccionado.
+            </small>
+          </div>
+          <div class="filter-summary">
+            <span class="filter-caption"><i class="pi pi-filter"></i> Ámbito:</span>
+            <span v-if="!hasReconciliationFilters" class="scope-chip scope-chip--muted"
+              >Todos los almacenes</span
+            >
+            <span v-if="reconciliationProduct" class="scope-chip">
+              Producto: {{ reconciliationProduct.code || reconciliationProduct.label }}
+              <button
+                type="button"
+                title="Quitar producto"
+                @click="clearReconciliationProduct"
+              >
+                <i class="pi pi-times"></i>
+              </button>
+            </span>
+            <span
+              v-if="
+                reconciliationFilters.warehouseId != null &&
+                reconciliationWarehouseLabel
+              "
+              class="scope-chip"
+            >
+              Almacén: {{ reconciliationWarehouseLabel }}
+              <button
+                type="button"
+                title="Quitar almacén"
+                @click="clearReconciliationWarehouse"
+              >
+                <i class="pi pi-times"></i>
+              </button>
+            </span>
+            <span
+              v-if="reconciliationFilters.locationId != null"
+              class="scope-chip"
+            >
+              Ubicación: {{ reconciliationLocationLabel }}
+              <button
+                type="button"
+                title="Quitar ubicación"
+                @click="clearReconciliationLocation"
+              >
+                <i class="pi pi-times"></i>
+              </button>
+            </span>
+            <span v-if="reconciliationFilters.onlyMismatches" class="scope-chip">
+              Solo descuadres
+            </span>
+            <Button
+              v-if="hasReconciliationFilters"
+              label="Limpiar filtros"
+              icon="pi pi-filter-slash"
+              text
+              size="small"
+              @click="clearReconciliationScope"
+            />
+          </div>
+        </section>
+        <div class="reconciliation-table-shell">
+          <GenericDataTable
+            ref="reconciliationTable"
+            endpoint="WebGetWarehouseStockReconciliation"
+            dataKey="stockKey"
+            :requestConfig="auth.portalRequestConfig"
+            :params="reconciliationFilters"
+            :showPaginator="true"
+            :filterable="true"
+            :pageSize="25"
+            :pageSizeOptions="[25, 50, 100]"
+          >
+        <Column field="productCode" header="Producto" style="width: 185px"
           ><template #body="{ data }"
             ><strong>{{ data.productCode }}</strong
             ><small class="cell-subtitle">{{
@@ -992,39 +1097,42 @@
             }}</small></template
           ></Column
         >
-        <Column field="warehouseName" header="Almacén" />
-        <Column field="locationCode" header="Ubicación"
+        <Column field="warehouseName" header="Almacén" style="width: 115px" />
+        <Column field="locationCode" header="Ubicación" style="width: 165px"
           ><template #body="{ data }"
-            >{{ data.locationCode }} · {{ data.locationName }}</template
+            ><span class="cell-subtitle cell-subtitle--inline"
+              >{{ data.locationCode }} · {{ data.locationName }}</span
+            ></template
           ></Column
         >
-        <Column field="lotCode" header="Lote"
+        <Column field="lotCode" header="Lote" style="width: 85px"
           ><template #body="{ data }">{{
             data.lotCode || "—"
           }}</template></Column
         >
-        <Column field="physical" header="Físico"
+        <Column field="physical" header="Físico" style="width: 75px"
           ><template #body="{ data }">{{
             qty(data.physical)
           }}</template></Column
         >
-        <Column field="identified" header="Identificadas"
+        <Column field="identified" header="Identificadas" style="width: 105px"
           ><template #body="{ data }">{{
             qty(data.identified)
           }}</template></Column
         >
-        <Column field="reserved" header="Reservadas"
+        <Column field="reserved" header="Reservadas" style="width: 95px"
           ><template #body="{ data }">{{
             qty(data.reserved)
           }}</template></Column
         >
-        <Column field="blocked" header="Bloqueadas"
+        <Column field="blocked" header="Bloqueadas" style="width: 95px"
           ><template #body="{ data }">{{ qty(data.blocked) }}</template></Column
         >
-        <Column field="pending" header="Pendientes"
+        <Column field="pending" header="Pendientes" style="width: 92px"
           ><template #body="{ data }">{{ qty(data.pending) }}</template></Column
         >
-        <Column field="availableForIssue" header="Disponibles salida"
+        <Column field="availableForIssue" header="Disp. salida"
+          style="width: 95px"
           ><template #body="{ data }"
             ><Tag
               :value="qty(data.availableForIssue)"
@@ -1032,46 +1140,88 @@
                 Number(data.availableForIssue) > 0 ? 'success' : 'secondary'
               " /></template
         ></Column>
-        <Column field="status" header="Resultado"
+        <Column field="status" header="Resultado" style="width: 135px"
           ><template #body="{ data }"
             ><Tag
               :value="data.status === 'OK' ? 'Cuadra' : 'Requiere revisión'"
               :severity="data.status === 'OK' ? 'success' : 'warn'" /></template
         ></Column>
-        <Column header="Acciones"
+        <Column header="Acciones" style="width: 225px"
           ><template #body="{ data }"
             ><div class="row-actions">
               <Button
+                label="Historial"
                 icon="pi pi-history"
-                text
-                rounded
-                title="Historial"
+                size="small"
+                outlined
+                severity="secondary"
                 @click="loadReconciliationHistory(data)"
               /><Button
                 v-if="canReconcile && Number(data.pending) > 0"
+                label="Regularizar"
                 icon="pi pi-hashtag"
-                text
-                rounded
-                title="Regularizar series"
+                size="small"
+                outlined
                 @click="openSerialRegularization(data)"
               /></div></template
         ></Column>
-      </GenericDataTable>
-      <section v-if="reconciliationHistory.length" class="history-panel">
-        <h3>Historial del ámbito seleccionado</h3>
-        <div
-          v-for="(item, index) in reconciliationHistory"
-          :key="index"
-          class="history-row"
-        >
-          <span>{{ dateTime(item.createdAt) }}</span><strong>{{
-            item.type
-          }}</strong
-          ><span>{{ item.serialCode || "Sin serie" }}</span
-          ><span>{{ qty(item.quantity) }}</span
-          ><span>{{ item.direction }}</span>
+          </GenericDataTable>
         </div>
-      </section>
+      </div>
+    </Dialog>
+
+    <Dialog
+      v-model:visible="reconciliationHistoryDialog"
+      modal
+      :header="reconciliationHistoryTitle"
+      :style="{ width: 'min(1000px, 96vw)' }"
+      class="kiwik-dialog"
+    >
+      <div class="reconciliation-history">
+        <p class="history-hint">
+          Movimientos y conciliaciones de
+          <b>{{ reconciliationHistoryScope.productCode || "producto" }}</b> en
+          <b>{{ reconciliationHistoryScope.locationCode || "la ubicación" }}</b
+          >, del más reciente al más antiguo.
+        </p>
+        <DataTable
+          :value="reconciliationHistory"
+          scrollable
+          scrollHeight="50vh"
+          class="reconciliation-history-table"
+        >
+          <Column field="createdAt" header="Fecha" style="width: 170px">
+            <template #body="{ data }">{{ dateTime(data.createdAt) }}</template>
+          </Column>
+          <Column field="type" header="Tipo" style="width: 170px" />
+          <Column field="serialCode" header="Serie">
+            <template #body="{ data }">{{
+              data.serialCode || "Sin serie"
+            }}</template>
+          </Column>
+          <Column field="quantity" header="Cantidad" style="width: 110px">
+            <template #body="{ data }">{{ qty(data.quantity) }}</template>
+          </Column>
+          <Column field="direction" header="Sentido" style="width: 130px">
+            <template #body="{ data }">
+              <Tag
+                :value="data.direction"
+                :severity="
+                  data.direction === 'ENTRADA' ? 'success' : 'secondary'
+                "
+              />
+            </template>
+          </Column>
+          <template #empty>
+            <div class="p-4 text-center text-gray-500">
+              Sin movimientos ni conciliaciones para este ámbito.
+            </div>
+          </template>
+        </DataTable>
+      </div>
+      <template #footer>
+        <Button label="Cerrar" text @click="reconciliationHistoryDialog = false" />
+      </template>
     </Dialog>
 
     <Dialog
@@ -1188,7 +1338,7 @@
       v-model:visible="generatedSerialsDialog"
       modal
       header="Series generadas"
-      :style="{ width: 'min(640px,97vw)' }"
+      :style="{ width: 'min(880px, 97vw)' }"
       class="kiwik-dialog"
     >
       <div class="dialog-note">
@@ -1199,13 +1349,49 @@
           vinculadas al stock existente.</span
         >
       </div>
-      <div class="generated-serials-grid">
+      <div class="serial-list-head">
+        <span class="serial-count">
+          <i class="pi pi-tags"></i>
+          <strong>{{ generatedSerials.codes.length }}</strong>
+          {{
+            generatedSerials.codes.length === 1
+              ? "serie generada"
+              : "series generadas"
+          }}
+          <template v-if="generatedSerialsFilter.trim()">
+            · {{ filteredGeneratedSerials.length }}
+            {{
+              filteredGeneratedSerials.length === 1 ? "mostrada" : "mostradas"
+            }}
+          </template>
+        </span>
+        <InputText
+          v-if="generatedSerials.codes.length > 6"
+          v-model="generatedSerialsFilter"
+          placeholder="Filtrar series…"
+          class="serial-filter"
+        />
+      </div>
+      <div
+        v-if="filteredGeneratedSerials.length"
+        class="generated-serials-grid"
+        role="list"
+      >
         <span
-          v-for="code in generatedSerials.codes"
-          :key="code"
-          class="code-pill"
-          >{{ code }}</span
+          v-for="item in filteredGeneratedSerials"
+          :key="item.code"
+          class="serial-code"
+          role="listitem"
         >
+          <span class="serial-code__index">{{ item.position }}</span>
+          <span class="serial-code__value" :title="item.code">{{
+            item.code
+          }}</span>
+        </span>
+      </div>
+      <div v-else class="serial-empty">
+        <i class="pi pi-search"></i>
+        <span>Ninguna serie coincide con «{{ generatedSerialsFilter }}».</span>
       </div>
       <template #footer
         ><div class="dialog-footer warehouse-dialog-footer">
@@ -1622,6 +1808,7 @@ import AutoComplete from "primevue/autocomplete";
 import Button from "primevue/button";
 import Checkbox from "primevue/checkbox";
 import Column from "primevue/column";
+import DataTable from "primevue/datatable";
 import Dialog from "primevue/dialog";
 import FloatLabel from "primevue/floatlabel";
 import InputNumber from "primevue/inputnumber";
@@ -1706,6 +1893,11 @@ const reconciliationFilters = reactive<any>({
   locationId: null,
   onlyMismatches: true,
 });
+const reconciliationAdvanced = ref(false);
+const reconciliationProduct = ref<any>(null);
+const reconciliationProductSuggestions = ref<any[]>([]);
+const reconciliationHistoryDialog = ref(false);
+const reconciliationHistoryScope = reactive<any>({});
 const reconciliationHistory = ref<any[]>([]);
 const regularizationScope = reactive<any>({});
 const regularizationForm = reactive<any>({
@@ -1716,11 +1908,18 @@ const regularizationForm = reactive<any>({
 });
 const regularizationPreview = ref<any>(null);
 const generatedSerialsDialog = ref(false);
+const generatedSerialsFilter = ref("");
 const generatedSerials = reactive<{
   productCode: string;
   locationCode: string;
   codes: string[];
 }>({ productCode: "", locationCode: "", codes: [] });
+const filteredGeneratedSerials = computed(() => {
+  const query = generatedSerialsFilter.value.trim().toLowerCase();
+  return generatedSerials.codes
+    .map((code, index) => ({ code, position: index + 1 }))
+    .filter((item) => !query || item.code.toLowerCase().includes(query));
+});
 const stats = reactive({
   warehouses: 0,
   locations: 0,
@@ -1881,6 +2080,38 @@ const warehouseFilterOptions = computed(() => [
   { value: null, label: "Todos los almacenes" },
   ...options.warehouses.map((w) => ({ value: w.id, label: w.label })),
 ]);
+const reconciliationLocationOptions = computed(() =>
+  options.locations.filter(
+    (l) =>
+      reconciliationFilters.warehouseId == null ||
+      l.warehouseId === reconciliationFilters.warehouseId,
+  ),
+);
+const reconciliationWarehouseLabel = computed(
+  () =>
+    warehouseFilterOptions.value.find(
+      (w) => w.value === reconciliationFilters.warehouseId,
+    )?.label ?? "",
+);
+const reconciliationLocationLabel = computed(
+  () =>
+    reconciliationLocationOptions.value.find(
+      (l) => l.id === reconciliationFilters.locationId,
+    )?.label ?? "",
+);
+const hasReconciliationFilters = computed(
+  () =>
+    reconciliationFilters.warehouseId != null ||
+    reconciliationFilters.productId != null ||
+    reconciliationFilters.locationId != null,
+);
+const reconciliationHistoryTitle = computed(() =>
+  reconciliationHistoryScope.productCode
+    ? `Historial · ${reconciliationHistoryScope.productCode} · ${
+        reconciliationHistoryScope.locationCode || ""
+      }`
+    : "Historial del ámbito",
+);
 const locationParentOptions = computed(() =>
   options.locations.filter(
     (l) =>
@@ -1929,23 +2160,82 @@ const loadError = (what: string, e: any) =>
     `No se pudieron cargar ${what}`,
     message(e, "Revisa la conexión con el servidor."),
   );
+function refreshReconciliation() {
+  reconciliationTable.value?.refreshFromStart?.(false);
+}
+function reconciliationFilterChanged() {
+  // Si la ubicación deja de pertenecer al almacén elegido, se descarta.
+  if (
+    reconciliationFilters.locationId &&
+    !reconciliationLocationOptions.value.some(
+      (l) => l.id === reconciliationFilters.locationId,
+    )
+  ) {
+    reconciliationFilters.locationId = null;
+  }
+  refreshReconciliation();
+}
+async function searchReconciliationProducts(event: any) {
+  try {
+    reconciliationProductSuggestions.value =
+      (
+        await axios.get(backendUrl("/WebSearchWarehouseProducts"), {
+          ...auth.portalRequestConfig(),
+          params: { query: event.query || "" },
+        })
+      ).data || [];
+  } catch {
+    reconciliationProductSuggestions.value = [];
+  }
+}
+function onReconciliationProductSelected() {
+  reconciliationFilters.productId = reconciliationProduct.value?.id ?? null;
+  refreshReconciliation();
+}
+function clearReconciliationProduct() {
+  reconciliationProduct.value = null;
+  reconciliationFilters.productId = null;
+  refreshReconciliation();
+}
+function clearReconciliationWarehouse() {
+  reconciliationFilters.warehouseId = null;
+  reconciliationFilterChanged();
+}
+function clearReconciliationLocation() {
+  reconciliationFilters.locationId = null;
+  refreshReconciliation();
+}
 function openReconciliation(scope?: any) {
   reconciliationFilters.warehouseId =
     scope?.warehouseId ?? warehouseFilter.value ?? null;
   reconciliationFilters.productId = scope?.productId ?? null;
   reconciliationFilters.locationId = scope?.locationId ?? null;
   reconciliationFilters.onlyMismatches = true;
+  reconciliationProduct.value = scope?.productId
+    ? {
+        id: scope.productId,
+        code: scope.productCode,
+        description: scope.productDescription,
+        label: `${scope.productCode} — ${scope.productDescription}`,
+      }
+    : null;
+  reconciliationAdvanced.value = Boolean(scope?.locationId);
   reconciliationHistory.value = [];
+  reconciliationHistoryDialog.value = false;
   reconciliationDialog.value = true;
-  setTimeout(() => reconciliationTable.value?.refresh(false));
+  setTimeout(() => reconciliationTable.value?.refreshFromStart?.(false));
 }
 function clearReconciliationScope() {
+  reconciliationFilters.warehouseId = null;
   reconciliationFilters.productId = null;
   reconciliationFilters.locationId = null;
-  reconciliationHistory.value = [];
-  reconciliationTable.value?.refresh(false);
+  reconciliationProduct.value = null;
+  refreshReconciliation();
 }
 async function loadReconciliationHistory(scope: any) {
+  Object.assign(reconciliationHistoryScope, scope);
+  reconciliationHistory.value = [];
+  reconciliationHistoryDialog.value = true;
   try {
     const { data } = await axios.get(
       backendUrl("/WebGetWarehouseStockReconciliationHistory"),
@@ -2079,6 +2369,7 @@ async function confirmRegularization() {
         codes,
       });
       serialSettings.nextNumber += codes.length;
+      generatedSerialsFilter.value = "";
       generatedSerialsDialog.value = true;
     }
     regularizationDialog.value = false;
@@ -2599,17 +2890,113 @@ onMounted(async () => {
 .reconciliation-link {
   padding: 0.2rem 0.45rem;
 }
-.reconciliation-toolbar {
+.reconciliation-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  height: 100%;
+  min-height: 0;
+}
+.reconciliation-filters {
+  padding: 0.85rem 0.95rem;
+  border: 1px solid #e3e8d2;
+  border-radius: 12px;
+  background: #fbfdf6;
+}
+.filter-row {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 0.9rem;
+}
+.filter-row--advanced {
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px dashed #e3e8d2;
+}
+.filter-product {
+  width: min(360px, 100%);
+}
+.filter-warehouse {
+  width: 230px;
+}
+.filter-location {
+  width: 300px;
+}
+.filter-switches {
   display: flex;
   align-items: center;
-  gap: 1rem;
-  margin: 1rem 0;
+  gap: 0.9rem;
+  margin-left: auto;
 }
-.reconciliation-toolbar > label {
+.filter-switches > label {
   display: flex;
   align-items: center;
   gap: 0.45rem;
   white-space: nowrap;
+}
+.filter-hint {
+  padding-bottom: 0.55rem;
+  color: #7d8797;
+}
+.filter-summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-top: 0.7rem;
+  padding-top: 0.7rem;
+  border-top: 1px dashed #e3e8d2;
+}
+.filter-caption {
+  color: #667085;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+.scope-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.18rem 0.55rem;
+  border: 1px solid #dbe8b0;
+  border-radius: 999px;
+  background: #eef5d9;
+  color: #4f6a0a;
+  font-size: 0.74rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.scope-chip--muted {
+  border-color: #e3e8d2;
+  background: #f3f5ee;
+  color: #7d8797;
+  font-weight: 600;
+}
+.scope-chip button {
+  display: inline-flex;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font-size: 0.62rem;
+}
+.reconciliation-table-shell {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.reconciliation-table-shell :deep(.table-container) {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.reconciliation-history {
+  height: 100%;
+}
+.history-hint {
+  margin: 0 0 0.65rem;
+  color: #667085;
+  font-size: 0.82rem;
 }
 .cell-subtitle {
   display: block;
@@ -2617,26 +3004,13 @@ onMounted(async () => {
   color: #667085;
   font-weight: 400;
 }
+.cell-subtitle--inline {
+  margin-top: 0;
+  font-size: 0.8rem;
+}
 .row-actions {
   display: flex;
   gap: 0.2rem;
-}
-.history-panel {
-  margin-top: 1rem;
-  padding: 1rem;
-  border: 1px solid #dfe9c5;
-  border-radius: 12px;
-  background: #fbfdf6;
-}
-.history-panel h3 {
-  margin: 0 0 0.75rem;
-}
-.history-row {
-  display: grid;
-  grid-template-columns: 150px 160px 1fr 100px 120px;
-  gap: 0.75rem;
-  padding: 0.45rem 0;
-  border-bottom: 1px solid #edf1e4;
 }
 .regularization-summary {
   display: flex;
@@ -2992,12 +3366,90 @@ onMounted(async () => {
   width: min(390px, 100%);
   margin-bottom: 14px;
 }
-.generated-serials-grid {
+.serial-list-head {
   display: flex;
+  align-items: center;
+  justify-content: space-between;
   flex-wrap: wrap;
+  gap: 12px;
+  margin: 14px 0 10px;
+}
+.serial-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #596554;
+  font-size: 0.86rem;
+}
+.serial-count i {
+  color: #7a9a0c;
+}
+.serial-count strong {
+  color: #3f5108;
+  font-size: 1rem;
+}
+.serial-filter {
+  width: min(240px, 100%);
+}
+.generated-serials-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
   gap: 8px;
-  max-height: 320px;
+  max-height: min(46vh, 380px);
   overflow-y: auto;
+  padding: 12px;
+  border: 1px solid #e0e8cd;
+  border-radius: 10px;
+  background: #fbfdf6;
+}
+.serial-code {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 7px 10px;
+  border: 1px solid #dde7c4;
+  border-radius: 7px;
+  background: #fff;
+  color: #33420a;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+.serial-code:hover {
+  border-color: #bfd77a;
+  background: #f7fbe9;
+}
+.serial-code__index {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #eef5d9;
+  color: #6b840c;
+  font-family: inherit;
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+.serial-code__value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.serial-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 28px;
+  border: 1px dashed #dde7c4;
+  border-radius: 10px;
+  background: #fbfdf6;
+  color: #87909e;
 }
 .serial-auto-note {
   display: flex;
@@ -3065,29 +3517,6 @@ onMounted(async () => {
 .serial-destination-note i {
   margin-top: 0.12rem;
   color: #789600;
-}
-:deep(.warehouse-dialog-footer) {
-  display: flex;
-  flex: 1 1 100%;
-  flex-wrap: wrap;
-  width: 100%;
-  min-width: 0;
-}
-:deep(.warehouse-dialog-footer > .kiwik-separator) {
-  display: block;
-  flex: 0 0 100%;
-  width: 100%;
-  min-width: 100%;
-  height: 1px;
-  margin: 2px 0 12px;
-  background: linear-gradient(90deg, #9cc10a 0 72%, transparent 72%);
-}
-:deep(.warehouse-dialog-footer > div:last-child) {
-  display: flex;
-  flex: 1 1 100%;
-  justify-content: flex-end;
-  gap: 8px;
-  width: 100%;
 }
 @media (max-width: 1050px) {
   .kpi-row {

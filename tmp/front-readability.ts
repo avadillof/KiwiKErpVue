@@ -23,10 +23,21 @@ const stock = [
  {stockKey:'3',productCode:'TOR-001',productDescription:'Tornillos (unidades)',warehouseName:'Principal',locationCode:'A-03',lotCode:null,physical:0,reserved:2,available:-2},
 ];
 axios.defaults.adapter = async config => {
- if(config.method !== 'get') throw Error('Escritura bloqueada en prueba local');
  const path = new URL(config.url!, location.origin).pathname;
+ if(path.endsWith('WebPreviewWarehouseSerialReconciliation')) return {config,status:200,statusText:'OK',headers:{},data:{physical:18,pending:10,snapshot:'x'}};
+ if(path.endsWith('WebConfirmWarehouseSerialReconciliation')) return {config,status:200,statusText:'OK',headers:{},data:{serialCodes:Array.from({length:24},(_,i)=>'SER-2026-'+String(17+i).padStart(6,'0'))}};
+ if(config.method !== 'get') throw Error('Escritura bloqueada en prueba local');
  let data:any = [];
- if(path.endsWith('WebGetWarehouseStock')) {
+ if(path.endsWith('WebGetWarehouseStockReconciliation')) data={content:[
+   {stockKey:'1',productId:1,productCode:'RAT-MOU',productDescription:'Ratón Lógico Inalámbrico',warehouseId:1,warehouseName:'Almacén Principal',locationId:1,locationCode:'UB-0001-0001',locationName:'Ubicación 001-0001',lotId:null,lotCode:null,physical:18,identified:8,reserved:0,blocked:0,pending:10,availableForIssue:8,status:'MISMATCH'}
+ ],totalElements:1};
+ else if(path.endsWith('WebGetWarehouseStockReconciliationHistory')) data=[
+   {createdAt:'2026-12-06T16:30:00',type:'ADJUSTMENT_IN',quantity:10,serialCode:null,reference:'Regularización manual',direction:'ENTRADA'}
+ ];
+ else if(path.endsWith('WebSearchWarehouseProducts')) data=[
+   {id:1,code:'RAT-MOU',description:'Ratón Lógico Inalámbrico',serialTracking:true,lotTracking:false,label:'RAT-MOU — Ratón Lógico Inalámbrico'}
+ ];
+ else if(path.endsWith('WebGetWarehouseStock')) {
    let rows=stock.filter(r=>JSON.stringify(r).toLowerCase().includes(decodeURIComponent(config.params?.query||'').toLowerCase()));
    // Simula búsqueda y la ordenación fija del endpoint actual, que ignora sort.
    rows=[...rows].sort((a,b)=>a.productCode.localeCompare(b.productCode));

@@ -157,6 +157,32 @@ body {
   
 }
 
+/* Pie de los diálogos de almacén: línea completa y acciones debajo.
+   Se declara en global para que funcione aunque el diálogo se teletransporte. */
+.dialog-footer.warehouse-dialog-footer {
+  display: flex;
+  flex-wrap: wrap;
+  width: 100%;
+  min-width: 0;
+}
+.dialog-footer.warehouse-dialog-footer > .kiwik-separator {
+  flex: 0 0 100%;
+  width: 100%;
+  min-width: 100%;
+  height: 2px;
+  margin: 0 0 0.85rem;
+  border-radius: 2px;
+  background: #9cc10a;
+}
+.dialog-footer.warehouse-dialog-footer > div:last-child {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  width: 100%;
+}
+
 .kiwik-btn-auto-left.p-button {
   width: auto !important;
   display: inline-flex !important;

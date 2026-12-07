@@ -377,7 +377,12 @@
       <!-- ========================================= -->
 
       <Tabs
-        v-if="product.sale || product.purchase || isManufacturingStrategy"
+        v-if="
+          product.sale ||
+          product.purchase ||
+          isManufacturingStrategy ||
+          isWarehouseManagedProduct
+        "
         v-model:value="activeTab"
         style="min-height: 400px"
       >
@@ -426,6 +431,14 @@
               />
               <h4 class="m-0 text-primary font-semibold">
                 Lista de materiales.
+              </h4>
+            </div>
+          </Tab>
+          <Tab v-if="isWarehouseManagedProduct" value="4">
+            <div class="flex align-items-center">
+              <i class="pi pi-box text-primary mr-2" style="font-size: 1.3rem" />
+              <h4 class="m-0 text-primary font-semibold">
+                Control de almacén y trazabilidad.
               </h4>
             </div>
           </Tab>
@@ -1573,49 +1586,51 @@
               </template>
             </Panel>
           </TabPanel>
+          <TabPanel v-if="isWarehouseManagedProduct" value="4">
+            <Panel class="stock-traceability-panel">
+              <template #header>
+                <div class="manufacturing-panel__header">
+                  <div class="manufacturing-panel__icon">
+                    <i class="pi pi-box"></i>
+                  </div>
+                  <div>
+                    <small
+                      >Se aplica tanto a productos comprados como
+                      fabricados.</small
+                    >
+                  </div>
+                </div>
+              </template>
+              <InlineMessage
+                v-if="isLogicalManufacturingProduct"
+                severity="info"
+                class="w-full mb-3"
+              >
+                Los conjuntos fantasma no tienen existencia propia y no pueden
+                usar números de serie ni lotes.
+              </InlineMessage>
+              <div class="manufacturing-options">
+                <label
+                  ><Checkbox
+                    v-model="product.manufacturingSerialNumber"
+                    binary
+                    :disabled="isLogicalManufacturingProduct"
+                  />
+                  Control individual por número de serie</label
+                >
+                <label
+                  ><Checkbox
+                    v-model="product.manufacturingLotTracking"
+                    binary
+                    :disabled="isLogicalManufacturingProduct"
+                  />
+                  Control por lotes</label
+                >
+              </div>
+            </Panel>
+          </TabPanel>
         </TabPanels>
       </Tabs>
-      <Panel class="stock-traceability-panel">
-        <template #header>
-          <div class="manufacturing-panel__header">
-            <div class="manufacturing-panel__icon">
-              <i class="pi pi-box"></i>
-            </div>
-            <div>
-              <b>Control de almacén y trazabilidad</b>
-              <small
-                >Se aplica tanto a productos comprados como fabricados.</small
-              >
-            </div>
-          </div>
-        </template>
-        <InlineMessage
-          v-if="isLogicalManufacturingProduct"
-          severity="info"
-          class="w-full mb-3"
-        >
-          Los conjuntos fantasma no tienen existencia propia y no pueden usar
-          números de serie ni lotes.
-        </InlineMessage>
-        <div class="manufacturing-options">
-          <label
-            ><Checkbox
-              v-model="product.manufacturingSerialNumber"
-              binary
-              :disabled="isLogicalManufacturingProduct"
-            />
-            Control individual por número de serie</label
-          >
-          <label
-            ><Checkbox
-              v-model="product.manufacturingLotTracking"
-              binary
-              :disabled="isLogicalManufacturingProduct"
-            />
-            Control por lotes</label
-          >
-        </div>
-      </Panel>
     </div>
 
     <template #footer>
@@ -2789,6 +2804,15 @@ const isManufacturingStrategy = computed(() =>
 );
 const isLogicalManufacturingProduct = computed(
   () => product.value.manufacturingNature === "PHANTOM",
+);
+const selectedProductCategory = computed(
+  () =>
+    productCategories.value.find(
+      (category) => category.pkid === product.value.productCategoryId,
+    ) ?? null,
+);
+const isWarehouseManagedProduct = computed(
+  () => selectedProductCategory.value?.manageWarehouse === true,
 );
 const selectedManufacturingNature = computed(() =>
   manufacturingNatures.find(
@@ -4475,6 +4499,11 @@ const loadCatalogs = async () => {
 };
 
 const save = async () => {
+  // Un tipo logístico no almacenable nunca guarda control de serie ni lotes.
+  if (!isWarehouseManagedProduct.value) {
+    product.value.manufacturingSerialNumber = false;
+    product.value.manufacturingLotTracking = false;
+  }
   if (!(await validate())) return;
   if (!validateManufacturingMaterialOperations()) return;
 
@@ -4689,6 +4718,27 @@ watch(
   () => product.value.manufacturingLotTracking,
   (enabled) => {
     if (enabled) product.value.manufacturingSerialNumber = false;
+  },
+);
+watch(
+  () => isWarehouseManagedProduct.value,
+  (managed) => {
+    if (managed) {
+      if (!activeTab.value) activeTab.value = "4";
+      return;
+    }
+    // Un producto no almacenable no puede llevar control de serie ni de lotes.
+    product.value.manufacturingSerialNumber = false;
+    product.value.manufacturingLotTracking = false;
+    if (activeTab.value === "4") {
+      activeTab.value = product.value.sale
+        ? "0"
+        : product.value.purchase
+          ? "1"
+          : isManufacturingStrategy.value
+            ? "2"
+            : "";
+    }
   },
 );
 
