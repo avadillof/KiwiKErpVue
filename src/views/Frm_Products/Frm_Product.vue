@@ -369,6 +369,11 @@
               <label for="supplyStrategy">Estrategia de suministro</label>
             </FloatLabel>
           </div>
+          <div v-if="strategyTypeConflict" class="col-12">
+            <InlineMessage severity="warn" class="w-full">
+              {{ strategyTypeConflict }}
+            </InlineMessage>
+          </div>
         </div>
       </Panel>
 
@@ -380,7 +385,7 @@
         v-if="
           product.sale ||
           product.purchase ||
-          isManufacturingStrategy ||
+          manufacturingTabsAvailable ||
           warehouseControlAvailable
         "
         v-model:value="activeTab"
@@ -412,7 +417,7 @@
               </h4>
             </div>
           </Tab>
-          <Tab v-if="isManufacturingStrategy" value="2">
+          <Tab v-if="manufacturingTabsAvailable" value="2">
             <div class="flex align-items-center">
               <i
                 class="pi pi-cog text-primary mr-2"
@@ -423,7 +428,7 @@
               </h4>
             </div>
           </Tab>
-          <Tab v-if="isManufacturingStrategy" value="3">
+          <Tab v-if="manufacturingTabsAvailable" value="3">
             <div class="flex align-items-center">
               <i
                 class="pi pi-sitemap text-primary mr-2"
@@ -779,7 +784,7 @@
             </Panel>
           </TabPanel>
 
-          <TabPanel v-if="isManufacturingStrategy" value="2">
+          <TabPanel v-if="manufacturingTabsAvailable" value="2">
             <Panel v-if="isManufacturingStrategy" class="manufacturing-panel">
               <template #header>
                 <div class="manufacturing-panel__header">
@@ -1295,7 +1300,7 @@
             </Panel>
           </TabPanel>
 
-          <TabPanel v-if="isManufacturingStrategy" value="3">
+          <TabPanel v-if="manufacturingTabsAvailable" value="3">
             <Panel class="bom-panel">
               <InlineMessage
                 v-if="!product.pkid"
@@ -2802,6 +2807,28 @@ const manufacturingNatureLabels: Record<string, string> = {
 const isManufacturingStrategy = computed(() =>
   manufacturingStrategyValues.includes(product.value.supplyStrategy),
 );
+/**
+ * El tipo logístico gobierna la fabricación: sólo un artículo almacenable (su tipo gestiona almacén) puede
+ * fabricarse y tener parámetros de fabricación y lista de materiales propios. Un consumible o un servicio no,
+ * aunque puede figurar como línea en la lista de otro artículo.
+ */
+const manufacturingTypeAllowed = computed(
+  () =>
+    productCategories.value.find(
+      (item) => item.pkid === product.value.productCategoryId,
+    )?.manageWarehouse === true,
+);
+const manufacturingTabsAvailable = computed(
+  () => isManufacturingStrategy.value && manufacturingTypeAllowed.value,
+);
+/** Explica por qué la estrategia elegida no es válida para el tipo; no la cambia, pide elegir otra. */
+const strategyTypeConflict = computed(() => {
+  if (!isManufacturingStrategy.value || manufacturingTypeAllowed.value) return "";
+  const label =
+    supplyStrategies.find((item) => item.value === product.value.supplyStrategy)
+      ?.label ?? product.value.supplyStrategy;
+  return `La estrategia «${label}» implica fabricar y no es válida para este tipo de artículo: un consumible o un servicio no gestiona stock ni tiene ruta ni lista de materiales propias. Elige otra estrategia (Producto estándar o Compra directa) o cambia el tipo de producto.`;
+});
 const isLogicalManufacturingProduct = computed(
   () => product.value.manufacturingNature === "PHANTOM",
 );
@@ -4520,6 +4547,15 @@ const save = async () => {
     product.value.manufacturingSerialNumber = false;
     product.value.manufacturingLotTracking = false;
   }
+  if (strategyTypeConflict.value) {
+    toast.add({
+      severity: "warn",
+      summary: "Estrategia de suministro no válida",
+      detail: strategyTypeConflict.value,
+      life: companyStore.companyInfo.toastDuration ?? 3000,
+    });
+    return;
+  }
   if (!(await validate())) return;
   if (!validateManufacturingMaterialOperations()) return;
 
@@ -4684,14 +4720,18 @@ watch(
     product.value.sale,
     product.value.purchase,
     product.value.supplyStrategy,
+    manufacturingTypeAllowed.value,
   ],
 
-  ([sale, purchase, supplyStrategy]) => {
+  ([sale, purchase, supplyStrategy, typeAllowed]) => {
     if (sale) {
       activeTab.value = "0";
     } else if (purchase) {
       activeTab.value = "1";
-    } else if (manufacturingStrategyValues.includes(String(supplyStrategy))) {
+    } else if (
+      typeAllowed &&
+      manufacturingStrategyValues.includes(String(supplyStrategy))
+    ) {
       activeTab.value = "2";
     } else {
       activeTab.value = "";
@@ -4745,7 +4785,7 @@ watch(
         ? "0"
         : product.value.purchase
           ? "1"
-          : isManufacturingStrategy.value
+          : manufacturingTabsAvailable.value
             ? "2"
             : "";
     }
@@ -4766,7 +4806,7 @@ watch(
         ? "0"
         : product.value.purchase
           ? "1"
-          : isManufacturingStrategy.value
+          : manufacturingTabsAvailable.value
             ? "2"
             : "";
     }
@@ -4801,7 +4841,7 @@ const hasSpecializedTechnicalClass = computed(
 );
 
 const availableSupplyStrategies = computed(() =>
-  hasSpecializedTechnicalClass.value
+  hasSpecializedTechnicalClass.value && manufacturingTypeAllowed.value
     ? supplyStrategies
     : supplyStrategies.filter((item) =>
         ["STANDARD", "BUY"].includes(item.value),
