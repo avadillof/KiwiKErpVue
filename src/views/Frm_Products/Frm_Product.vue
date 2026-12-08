@@ -1614,12 +1614,19 @@
                 Los conjuntos fantasma no tienen existencia propia y no pueden
                 usar números de serie ni lotes.
               </InlineMessage>
+              <InlineMessage
+                v-if="!serialUnitAllowed"
+                :severity="product.manufacturingSerialNumber ? 'warn' : 'info'"
+                class="w-full mb-3"
+              >
+                {{ serialUnitMessage }}
+              </InlineMessage>
               <div class="manufacturing-options">
                 <label
                   ><Checkbox
                     v-model="product.manufacturingSerialNumber"
                     binary
-                    :disabled="isLogicalManufacturingProduct"
+                    :disabled="isLogicalManufacturingProduct || !serialUnitAllowed"
                   />
                   Control individual por número de serie</label
                 >
@@ -2848,13 +2855,31 @@ const UNIT_CATEGORY_CODE = "UNIT";
  * y el tipo logístico es almacenable (no consumible ni servicio). Si se desconoce la unidad, su categoría
  * o el tipo, no se ofrece. Ocultarlo no borra la configuración de series ni de lotes ya guardada.
  */
+/**
+ * Las series sólo se admiten si la unidad de stock es la unidad individual (la regla la decide el Back y llega
+ * en `serialCapable`). Un artículo en docenas, o en cualquier múltiplo, puede gestionar stock pero no series.
+ */
+const serialUnitAllowed = computed(
+  () =>
+    units.value.find((item) => item.pkid === product.value.uomId)
+      ?.serialCapable === true,
+);
+const serialUnitMessage = computed(() =>
+  product.value.manufacturingSerialNumber
+    ? "El control por número de serie está activado, pero la unidad de medida de stock no es la unidad individual (por ejemplo, docenas). Desmárcalo o elige la unidad individual; mientras tanto no se podrá guardar."
+    : "Las series sólo se admiten cuando la unidad de medida de stock es la unidad individual. Un artículo en docenas puede gestionar stock y lotes, pero no series.",
+);
 const warehouseControlAvailable = computed(() => {
   const unit = units.value.find((item) => item.pkid === product.value.uomId);
   const type = productCategories.value.find(
     (item) => item.pkid === product.value.productCategoryId,
   );
+  // Si el artículo conserva el control por serie con una unidad incompatible, el panel sigue visible para que
+  // el usuario pueda corregirlo; si no, se oculta sin borrar la configuración guardada.
   return (
-    unit?.categoryCode === UNIT_CATEGORY_CODE && type?.manageWarehouse === true
+    type?.manageWarehouse === true &&
+    (unit?.categoryCode === UNIT_CATEGORY_CODE ||
+      product.value.manufacturingSerialNumber === true)
   );
 });
 const selectedManufacturingNature = computed(() =>
@@ -4546,6 +4571,15 @@ const save = async () => {
   if (!isWarehouseManagedProduct.value) {
     product.value.manufacturingSerialNumber = false;
     product.value.manufacturingLotTracking = false;
+  }
+  if (product.value.manufacturingSerialNumber && !serialUnitAllowed.value && !isLogicalManufacturingProduct.value && isWarehouseManagedProduct.value) {
+    toast.add({
+      severity: "warn",
+      summary: "Control por número de serie no válido",
+      detail: serialUnitMessage.value,
+      life: companyStore.companyInfo.toastDuration ?? 3000,
+    });
+    return;
   }
   if (strategyTypeConflict.value) {
     toast.add({
