@@ -1214,10 +1214,24 @@ function removeOperation(index: number) {
   );
   scheduleFlowConnections();
 }
+// Último texto que se copió automáticamente de la fase a la descripción de cada operación.
+const automaticOperationDescription = new WeakMap<Operation, string>();
 function phaseChanged(operation: Operation) {
   const phase = phases.value.find((item) => item.pkid === operation.phaseId);
   if (!phase) return;
-  operation.description = operation.description || phase.description;
+  // La descripción se actualiza con la fase nueva salvo que el usuario la haya personalizado: se considera
+  // automática si está vacía, si es la última copiada o si coincide con la descripción de alguna fase.
+  const current = (operation.description || "").trim();
+  const isAutomatic =
+    !current ||
+    current === automaticOperationDescription.get(operation) ||
+    phases.value.some(
+      (item) =>
+        String(item.description || "").trim().toLowerCase() ===
+        current.toLowerCase(),
+    );
+  if (isAutomatic) operation.description = phase.description;
+  automaticOperationDescription.set(operation, phase.description);
   operation.preferredWorkCenterId =
     operation.preferredWorkCenterId || phase.preferredWorkCenterId || null;
 }
