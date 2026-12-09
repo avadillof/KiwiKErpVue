@@ -41,6 +41,13 @@
             <template #body="{ data }"><strong>{{ data.code }}</strong><br /><small class="muted">{{ data.orderCode }} · {{ data.productCode }}</small></template>
           </Column>
           <Column field="resource" header="Máquina" sortable style="min-width: 180px"><template #body="{ data }">{{ data.resource ?? "—" }}</template></Column>
+          <Column field="operators" header="Operarios" style="min-width: 190px">
+            <template #body="{ data }">
+              <span v-if="data.operators && data.operators.length">{{ data.operators.join(", ") }}</span>
+              <span v-else class="muted">—</span>
+              <br /><small class="muted">Necesarios: {{ data.operatorsNeeded ?? 1 }}</small>
+            </template>
+          </Column>
           <Column field="start" header="Inicio" sortable style="width: 150px"><template #body="{ data }">{{ data.start ? formatDateTime(data.start) : "—" }}</template></Column>
           <Column field="end" header="Fin" sortable style="width: 150px"><template #body="{ data }">{{ data.end ? formatDateTime(data.end) : "—" }}</template></Column>
           <Column field="orderFinish" header="Fin de la OF" sortable style="width: 150px"><template #body="{ data }">{{ data.orderFinish ? formatDateTime(data.orderFinish) : "—" }}</template></Column>
