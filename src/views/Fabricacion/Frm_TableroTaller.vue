@@ -48,6 +48,9 @@
             <Column field="code" header="OT / OF" sortable style="min-width: 170px">
               <template #body="{ data }"><strong>{{ data.code }}</strong><br /><small class="muted">{{ data.orderCode }} · {{ data.originLabel }}</small></template>
             </Column>
+            <Column field="productCode" header="Pieza" sortable style="min-width: 210px">
+              <template #body="{ data }"><strong>{{ data.productCode }}</strong> <small class="muted">× {{ formatQuantity(data.quantity) }}</small><br /><small class="muted">{{ data.productDescription }}</small></template>
+            </Column>
             <Column field="workCenter" header="Operación" sortable style="min-width: 170px">
               <template #body="{ data }"><strong>{{ data.operation }}</strong><br /><small class="muted">{{ data.workCenter ?? "Sin centro" }}</small></template>
             </Column>
