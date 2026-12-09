@@ -87,6 +87,9 @@
             :pageSize="10" :pageSizeOptions="[10, 25, 50]" @row-select="onRowSelect" @data-loaded="onLoaded" @load-error="onLoadError">
             <template #panelOptions>
               <Select v-model="centerFilter" :options="centerFilterOptions" optionLabel="label" optionValue="value" placeholder="Centro: Todos" class="board-filter" />
+              <button v-if="blockerFilter" type="button" class="blocker-filter" title="Quitar el filtro" @click="blockerFilter = ''">
+                <i class="pi pi-filter-fill"></i><span>{{ blockerFilter }}</span><i class="pi pi-times"></i>
+              </button>
               <Select v-model="statusFilter" :options="statusFilterOptions" optionLabel="label" optionValue="value" placeholder="Estado: Todos" class="board-filter" />
             </template>
             <template #headerActions>
@@ -108,7 +111,12 @@
               <template #body="{ data }">
                 <Tag :value="WORK_ORDER_STATUS_LABELS[data.status] ?? data.status" :severity="workOrderSeverity(data.status)" />
                 <Tag v-if="data.atRisk" value="En riesgo" severity="danger" class="risk-tag" />
-                <br /><small v-if="data.alert" class="alert-text">{{ data.alert }}</small>
+                <div v-if="data.alert" class="alert-chips">
+                  <button v-for="reason in alertReasons(data.alert)" :key="reason" type="button" class="alert-chip" :class="{ 'is-active': blockerFilter === reason }"
+                    :title="blockerFilter === reason ? 'Quitar el filtro' : 'Filtrar la cola por este motivo'" @click.stop="toggleBlocker(reason)">
+                    <i class="pi pi-filter"></i><span>{{ reason }}</span>
+                  </button>
+                </div>
               </template>
             </Column>
             <Column field="priority" header="Prioridad" sortable style="width: 120px">
@@ -276,7 +284,11 @@ const statusFilterOptions = [
 // "En curso" se consulta con el filtro de estado; "Planificación" y "Monitor" son vistas de lectura sobre el plan calculado.
 const view = ref("queue");
 
-const filterParams = computed(() => ({ centerId: centerFilter.value || undefined, status: statusFilter.value || undefined }));
+const blockerFilter = ref("");
+/** Una alerta compuesta («Espera A · Falta B») se reparte en un botón por motivo. */
+const alertReasons = (alert: string) => alert.split(" · ").map((r) => r.trim()).filter(Boolean);
+const toggleBlocker = (reason: string) => { blockerFilter.value = blockerFilter.value === reason ? "" : reason; };
+const filterParams = computed(() => ({ centerId: centerFilter.value || undefined, status: statusFilter.value || undefined, blocker: blockerFilter.value || undefined }));
 const tableParams = computed(() => filterParams.value);
 const summary = reactive<WorkOrderSummary>({ ready: 0, inProgress: 0, blocked: 0, atRisk: 0, total: 0 });
 
@@ -290,7 +302,7 @@ async function loadSummary() {
 }
 // El resumen se recalcula cada vez que la tabla carga datos (búsqueda, filtros, refresco), con la misma selección.
 const refresh = (silent = true) => void table.value?.refresh(silent);
-watch([centerFilter, statusFilter], async () => {
+watch([centerFilter, statusFilter, blockerFilter], async () => {
   await nextTick();
   current.value = null;
   selected.value = null;
@@ -501,6 +513,13 @@ onMounted(async () => {
 .risk-tag { margin-left: 6px; }
 .pause-field { margin-top: 0.6rem; }
 .report-title { margin: 0 0 10px; }
+.alert-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.alert-chip, .blocker-filter { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border: 1px solid #f0c9a8; border-radius: 999px; background: #fff7ef; color: #b45309; font-size: 0.76rem; font-weight: 650; cursor: pointer; transition: background 0.15s, box-shadow 0.15s, transform 0.15s; }
+.alert-chip i { font-size: 0.68rem; opacity: 0.75; }
+.alert-chip:hover { background: #ffedd9; box-shadow: 0 2px 8px rgba(180, 83, 9, 0.18); transform: translateY(-1px); }
+.alert-chip.is-active, .blocker-filter { background: #b45309; border-color: #b45309; color: #fff; }
+.blocker-filter { padding: 6px 12px; font-size: 0.82rem; }
+.blocker-filter:hover { background: #92400e; }
 .report-error { display: flex; gap: 6px; align-items: center; margin-top: 6px; color: #c0392b; font-weight: 600; }
 .report-after { display: block; margin-top: 6px; color: #778192; }
 .report-hint { margin-top: 14px; }
