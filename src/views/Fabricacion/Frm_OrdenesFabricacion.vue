@@ -21,7 +21,7 @@
         <template #start>
           <div class="workspace-heading">
             <span>Órdenes de fabricación</span>
-            <small>Borrador → Confirmada. Esta fase no crea órdenes de trabajo ni mueve el almacén.</small>
+            <small>Borrador → Confirmada. Al confirmar se crean las órdenes de trabajo (una por operación); no se mueve el almacén.</small>
           </div>
         </template>
         <template #end>
@@ -33,7 +33,7 @@
           selectionMode="single" v-model:selection="selected" :showPaginator="true" :filterable="true" :showActions="true"
           :pageSize="10" :pageSizeOptions="[10, 25, 50]" @row-select="onRowSelect" @load-error="onLoadError">
           <template #panelOptions>
-            <Select v-model="statusFilter" :options="statusFilterOptions" optionLabel="label" optionValue="value" class="order-filter" />
+            <Select v-model="statusFilter" :options="statusFilterOptions" optionLabel="label" optionValue="value" placeholder="Todos los estados" class="order-filter" />
           </template>
           <template #headerActions>
             <Button icon="pi pi-refresh" text rounded title="Refrescar" @click="refresh(false)" />
@@ -103,8 +103,8 @@
             <DataTable :value="form.operations || []" size="small" dataKey="sequence">
               <template #empty><div class="empty-note">Sin operaciones.</div></template>
               <Column field="sequence" header="Sec." style="width: 70px" />
-              <Column header="Fase"><template #body="{ data }"><strong>{{ data.phaseCode }}</strong><small v-if="data.description || data.phase" class="muted"> · {{ data.description || data.phase }}</small></template></Column>
-              <Column field="workCenter" header="Centro" style="min-width: 140px" />
+              <Column header="Fase" style="min-width: 230px"><template #body="{ data }"><strong>{{ data.phaseCode }}</strong><small v-if="data.description || data.phase" class="muted"> · {{ data.description || data.phase }}</small></template></Column>
+              <Column header="Centro" style="min-width: 130px"><template #body="{ data }">{{ data.workCenter || "Sin centro" }}</template></Column>
               <Column header="Prep." style="width: 80px" bodyClass="text-right"><template #body="{ data }">{{ formatQuantity(data.setupMinutes) }}</template></Column>
               <Column header="Unidad" style="width: 80px" bodyClass="text-right"><template #body="{ data }">{{ formatQuantity(data.unitMinutes) }}</template></Column>
               <Column header="Espera" style="width: 80px" bodyClass="text-right"><template #body="{ data }">{{ formatQuantity(data.waitMinutes) }}</template></Column>

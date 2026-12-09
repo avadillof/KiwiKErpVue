@@ -39,8 +39,8 @@
             selectionMode="single" v-model:selection="selected" :showPaginator="true" :filterable="true" :showActions="true"
             :pageSize="10" :pageSizeOptions="[10, 25, 50]" @row-select="onRowSelect" @data-loaded="onLoaded" @load-error="onLoadError">
             <template #panelOptions>
-              <Select v-model="centerFilter" :options="centerFilterOptions" optionLabel="label" optionValue="value" class="board-filter" />
-              <Select v-model="statusFilter" :options="statusFilterOptions" optionLabel="label" optionValue="value" class="board-filter" />
+              <Select v-model="centerFilter" :options="centerFilterOptions" optionLabel="label" optionValue="value" placeholder="Centro: Todos" class="board-filter" />
+              <Select v-model="statusFilter" :options="statusFilterOptions" optionLabel="label" optionValue="value" placeholder="Estado: Todos" class="board-filter" />
             </template>
             <template #headerActions>
               <Button icon="pi pi-refresh" text rounded title="Refrescar" @click="refresh(false)" />
