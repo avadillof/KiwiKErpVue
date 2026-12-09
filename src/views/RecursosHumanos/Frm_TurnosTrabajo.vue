@@ -33,8 +33,9 @@
           <Column field="versionCount" header="Versiones" sortable style="width: 110px" bodyClass="text-right" />
           <Column field="employees" header="Empleados" sortable style="width: 110px" bodyClass="text-right" />
           <Column field="active" header="Estado" sortable style="width: 120px"><template #body="{ data }"><Tag :value="data.active ? 'ACTIVO' : 'INACTIVO'" :severity="data.active ? 'success' : 'danger'" /></template></Column>
-          <Column header="" style="width: 60px"><template #body="{ data }"><Button icon="pi pi-pencil" text rounded title="Abrir turno" @click.stop="openEdit(data.id)" /></template></Column>
+          <Column header="Acciones" style="width: 85px"><template #body="{ data }"><Button icon="pi pi-ellipsis-v" text rounded title="Acciones del turno" @click.stop="openRowMenu($event, data)" /></template></Column>
         </GenericDataTable>
+        <Menu ref="rowMenu" :model="rowMenuItems" popup />
       </div>
     </section>
 
@@ -103,6 +104,7 @@ import FloatLabel from "primevue/floatlabel";
 import Dialog from "primevue/dialog";
 import Column from "primevue/column";
 import Tag from "primevue/tag";
+import Menu from "primevue/menu";
 import GenericDataTable from "@/components/shared/GenericDataTable.vue";
 import { useAuthStore } from "@/stores/authStore";
 import { useCompanyStore } from "@/stores/companyStore";
@@ -150,6 +152,16 @@ const addSlot = (day: any) => day.slots.push({ start: "08:00", end: "16:00", nex
 // Recarga la tabla; con silent=false muestra el indicador de carga.
 const load = (silent = true) => table.value?.refresh(silent);
 const onLoadError = (error: unknown) => notify("error", "No se pudieron cargar los turnos", hrMessage(error));
+const rowMenu = ref();
+const menuRow = ref<any>(null);
+const openRowMenu = (event: Event, row: any) => {
+  menuRow.value = row;
+  rowMenu.value?.toggle(event);
+};
+const rowMenuItems = computed(() => {
+  const row = menuRow.value;
+  return row ? [{ label: "Editar turno", icon: "pi pi-pencil", command: () => openEdit(row.id) }] : [];
+});
 const onRowSelect = (event: any) => {
   void openEdit(event.data.id);
   selected.value = null;

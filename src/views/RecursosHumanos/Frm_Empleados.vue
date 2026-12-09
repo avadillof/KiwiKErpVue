@@ -52,8 +52,9 @@
           </Column>
           <Column field="hireDate" header="Alta" sortable style="width: 120px"><template #body="{ data }">{{ formatDate(data.hireDate) }}</template></Column>
           <Column field="terminationDate" header="Baja" sortable style="width: 120px"><template #body="{ data }">{{ formatDate(data.terminationDate) }}</template></Column>
-          <Column header="" style="width: 60px"><template #body="{ data }"><Button icon="pi pi-pencil" text rounded title="Abrir ficha" @click.stop="openEdit(data.id)" /></template></Column>
+          <Column header="Acciones" style="width: 85px"><template #body="{ data }"><Button icon="pi pi-ellipsis-v" text rounded title="Acciones del empleado" @click.stop="openRowMenu($event, data)" /></template></Column>
         </GenericDataTable>
+        <Menu ref="rowMenu" :model="rowMenuItems" popup />
       </div>
     </section>
 
@@ -71,12 +72,13 @@ import Select from "primevue/select";
 import Checkbox from "primevue/checkbox";
 import Column from "primevue/column";
 import Tag from "primevue/tag";
+import Menu from "primevue/menu";
 import GenericDataTable from "@/components/shared/GenericDataTable.vue";
 import { useAuthStore } from "@/stores/authStore";
 import { useCompanyStore } from "@/stores/companyStore";
 import { useSecurityStore } from "@/stores/securityStore";
 import { PERM } from "@/services/Frm_Main/permissions";
-import { EMPLOYMENT_STATUS, formatDate, hrGet, hrMessage } from "@/services/RecursosHumanos/hrApi";
+import { EMPLOYMENT_STATUS, formatDate, hrGet, hrMessage, hrPost } from "@/services/RecursosHumanos/hrApi";
 import Frm_Empleado from "./Frm_Empleado.vue";
 import "./rrhh.css";
 
@@ -108,6 +110,34 @@ watch([centerId, status, includeArchived], async () => {
 });
 const onLoadError = (error: unknown) =>
   toast.add({ severity: "error", summary: "No se pudo cargar la plantilla", detail: hrMessage(error), life: companyStore.companyInfo.toastDuration ?? 3000 });
+const rowMenu = ref();
+const menuEmployee = ref<any>(null);
+const openRowMenu = (event: Event, employee: any) => {
+  menuEmployee.value = employee;
+  rowMenu.value?.toggle(event);
+};
+async function toggleArchive(employee: any) {
+  try {
+    await hrPost(`/WebToggleHrEmployeeArchive/${employee.id}`);
+    toast.add({ severity: "success", summary: employee.archived ? "Ficha reactivada" : "Ficha archivada", life: companyStore.companyInfo.toastDuration ?? 3000 });
+    void reload();
+  } catch (error) {
+    toast.add({ severity: "error", summary: "No se pudo cambiar el archivado", detail: hrMessage(error), life: companyStore.companyInfo.toastDuration ?? 3000 });
+  }
+}
+const rowMenuItems = computed(() => {
+  const employee = menuEmployee.value;
+  if (!employee) return [];
+  const items: any[] = [{ label: "Editar empleado", icon: "pi pi-pencil", command: () => openEdit(employee.id) }];
+  if (canMaintain.value) {
+    items.push({
+      label: employee.archived ? "Reactivar ficha" : "Archivar ficha",
+      icon: employee.archived ? "pi pi-eye" : "pi pi-inbox",
+      command: () => toggleArchive(employee),
+    });
+  }
+  return items;
+});
 const onRowSelect = (event: any) => {
   openEdit(event.data.id);
   selected.value = null;

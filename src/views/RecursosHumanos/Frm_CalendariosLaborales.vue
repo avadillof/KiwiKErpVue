@@ -42,8 +42,9 @@
               <Tag v-if="data.isDefault" value="Por defecto del centro" severity="info" style="margin-left: .4rem" />
             </template>
           </Column>
-          <Column header="" style="width: 60px"><template #body="{ data }"><Button icon="pi pi-pencil" text rounded title="Abrir calendario" @click.stop="openEdit(data.id)" /></template></Column>
+          <Column header="Acciones" style="width: 85px"><template #body="{ data }"><Button icon="pi pi-ellipsis-v" text rounded title="Acciones del calendario" @click.stop="openRowMenu($event, data)" /></template></Column>
         </GenericDataTable>
+        <Menu ref="rowMenu" :model="rowMenuItems" popup />
       </div>
     </section>
 
@@ -126,6 +127,7 @@ import GenericDataTable from "@/components/shared/GenericDataTable.vue";
 import { useAuthStore } from "@/stores/authStore";
 import Column from "primevue/column";
 import Tag from "primevue/tag";
+import Menu from "primevue/menu";
 import { useCompanyStore } from "@/stores/companyStore";
 import { useSecurityStore } from "@/stores/securityStore";
 import { PERM } from "@/services/Frm_Main/permissions";
@@ -169,6 +171,16 @@ watch([filterYear, filterCenter, filterStatus], async () => {
   void table.value?.refreshFromStart(false);
 });
 const onLoadError = (e: unknown) => notify("error", "No se pudieron cargar los calendarios", hrMessage(e));
+const rowMenu = ref();
+const menuRow = ref<any>(null);
+const openRowMenu = (event: Event, row: any) => {
+  menuRow.value = row;
+  rowMenu.value?.toggle(event);
+};
+const rowMenuItems = computed(() => {
+  const row = menuRow.value;
+  return row ? [{ label: "Editar calendario", icon: "pi pi-pencil", command: () => openEdit(row.id) }] : [];
+});
 const onRowSelect = (event: any) => {
   void openEdit(event.data.id);
   selected.value = null;
