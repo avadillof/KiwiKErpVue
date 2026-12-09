@@ -158,6 +158,7 @@ export type WorkOrderRow = {
   reportCount?: number;
   /** Esta operación da entrada al producto terminado en almacén. */
   deliversOutput?: boolean;
+  serialized?: boolean;
   reports?: WorkOrderReport[];
 };
 
@@ -246,3 +247,31 @@ export function buildTraceTimeline(t: OrderTrace): TraceTimelineItem[] {
 }
 
 const WORK_ORDER_ACTION_LABELS_TRACE: Record<string, string> = { START: "Iniciada", REPORT: "Parte registrado", PAUSE: "Pausada", RESUME: "Reanudada", FINISH: "Terminada" };
+
+export type ReportQuantityCheck = { ok: true; value: number; error: null } | { ok: false; value: null; error: string };
+
+const MICRO = 1_000_000;
+
+/**
+ * Valida el texto que escribió el operario para un parte, sin corregirlo nunca: lo que no vale se rechaza con su motivo.
+ * Los pendientes se usan sólo para validar, no para recortar el valor. En artículos con serie sólo se admiten enteros; en los
+ * demás, hasta 6 decimales (coma o punto como separador decimal, nunca los dos).
+ */
+export function checkReportQuantity(text: string | null | undefined, pending: number | string | null | undefined, serialized: boolean): ReportQuantityCheck {
+  const fail = (error: string): ReportQuantityCheck => ({ ok: false, value: null, error });
+  const raw = (text ?? "").trim();
+  if (raw === "") return fail("Indica la cantidad buena a registrar.");
+  if (/^-/.test(raw)) return fail("La cantidad debe ser mayor que cero.");
+  if (!/^\d+([.,]\d+)?$/.test(raw)) return fail("Escribe sólo cifras, sin letras ni separadores de miles.");
+  const [whole, decimals = ""] = raw.split(/[.,]/);
+  if (decimals !== "" && serialized) return fail("Este artículo lleva serie: sólo se admiten unidades enteras.");
+  if (decimals.length > 6) return fail("La cantidad admite como máximo 6 decimales.");
+  const micro = Number(whole) * MICRO + Number((decimals + "000000").slice(0, 6));
+  if (micro <= 0) return fail("La cantidad debe ser mayor que cero.");
+  const left = Math.round(Number(pending ?? 0) * MICRO);
+  if (micro > left) {
+    const shown = formatQuantity(Number(pending ?? 0));
+    return fail(left <= 0 ? "No quedan unidades pendientes." : `Solo quedan ${shown} ${Number(pending) === 1 ? "unidad pendiente" : "unidades pendientes"}.`);
+  }
+  return { ok: true, value: micro / MICRO, error: null };
+}

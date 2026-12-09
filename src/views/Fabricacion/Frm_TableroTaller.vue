@@ -186,8 +186,9 @@
           <span class="progress-chip is-done"><b>{{ formatQuantity(reportTarget.reportedQuantity) }}</b> registradas</span>
           <span class="progress-chip is-pending"><b>{{ formatQuantity(reportTarget.pendingQuantity) }}</b> pendientes</span>
         </div>
-        <FloatLabel variant="on" class="pause-field"><InputNumber id="reportQty" v-model="reportQuantity" :min="0" :max="Number(reportTarget.pendingQuantity)" :minFractionDigits="0" :maxFractionDigits="6" locale="es-ES" autofocus class="w-full" :invalid="reportTouched && !(reportQuantity && reportQuantity > 0)" @keyup.enter="confirmReport" /><label for="reportQty">Cantidad buena a registrar *</label></FloatLabel>
-        <small v-if="reportQuantity && reportQuantity > 0" class="report-after">Quedarían {{ formatQuantity(Math.max(0, Number(reportTarget.pendingQuantity) - reportQuantity)) }} pendientes.</small>
+        <FloatLabel variant="on" class="pause-field"><InputText id="reportQty" v-model="reportQuantity" inputmode="decimal" autocomplete="off" autofocus class="w-full" :invalid="showReportError" @keydown.enter.prevent="confirmReport" /><label for="reportQty">Cantidad buena a registrar *</label></FloatLabel>
+        <small v-if="showReportError" class="report-error"><i class="pi pi-exclamation-circle"></i> {{ reportCheck.error }}</small>
+        <small v-else-if="reportCheck.ok" class="report-after">Quedarían {{ formatQuantity(pendingAfterReport) }} pendientes.</small>
         <div class="dialog-intro report-hint"><i class="pi pi-info-circle"></i><p>
           Se descuentan del almacén los materiales de esta operación proporcionales a la cantidad registrada.
           <template v-if="reportTarget.deliversOutput"> Esta operación entrega el producto terminado: se darán de alta en almacén las unidades registradas, con una serie nueva por unidad si el artículo las controla.</template>
@@ -199,7 +200,7 @@
           <div class="kiwik-separator"></div>
           <div>
             <Button label="Cancelar" text severity="secondary" :disabled="acting" @click="reportVisible = false" />
-            <Button label="Registrar parte" icon="pi pi-check" :loading="acting" :disabled="acting" @click="confirmReport" />
+            <Button label="Registrar parte" icon="pi pi-check" :loading="acting" :disabled="acting || !reportCheck.ok" @click="confirmReport" />
           </div>
         </div>
       </template>
@@ -227,7 +228,6 @@ import Button from "primevue/button";
 import Column from "primevue/column";
 import Dialog from "primevue/dialog";
 import FloatLabel from "primevue/floatlabel";
-import InputNumber from "primevue/inputnumber";
 import InputText from "primevue/inputtext";
 import ProgressBar from "primevue/progressbar";
 import ConfirmDialog from "primevue/confirmdialog";
@@ -246,7 +246,7 @@ import Popover from "primevue/popover";
 import { useAuthStore } from "@/stores/authStore";
 import { useCompanyStore } from "@/stores/companyStore";
 import {
-  WORK_ORDER_ACTIONS, WORK_ORDER_ACTION_LABELS, WORK_ORDER_STATUS_LABELS, formatQuantity, ordGet, ordMessage, ordPost, workOrderSeverity,
+  WORK_ORDER_ACTIONS, WORK_ORDER_ACTION_LABELS, checkReportQuantity, WORK_ORDER_STATUS_LABELS, formatQuantity, ordGet, ordMessage, ordPost, workOrderSeverity,
   type WorkOrderAction, type WorkOrderRow, type WorkOrderSummary,
 } from "@/services/Fabricacion/ordersApi";
 
@@ -339,7 +339,14 @@ let pauseTarget: WorkOrderRow | null = null;
 // ------------------------------------------------------------------------------------------- parte parcial
 const reportVisible = ref(false);
 const reportTarget = ref<WorkOrderRow | null>(null);
-const reportQuantity = ref<number | null>(null);
+/** Texto tal y como lo escribe el operario: no se recorta ni se formatea; se valida con {@link checkReportQuantity}. */
+const reportQuantity = ref("");
+const reportCheck = computed(() => checkReportQuantity(reportQuantity.value, reportTarget.value?.pendingQuantity, !!reportTarget.value?.serialized));
+const pendingAfterReport = computed(() => {
+  const check = reportCheck.value;
+  return check.ok ? Math.max(0, Number(reportTarget.value?.pendingQuantity ?? 0) - check.value) : 0;
+});
+const showReportError = computed(() => !reportCheck.value.ok && (reportTouched.value || reportQuantity.value.trim() !== ""));
 const reportTouched = ref(false);
 /** Identificador del parte: se crea al abrir el diálogo y se reutiliza en los reintentos, para que el servidor no repita movimientos. */
 let reportKey = "";
@@ -354,7 +361,8 @@ async function openReport(row: WorkOrderRow) {
   reportTarget.value = row;
   reportTouched.value = false;
   reportKey = newReportKey();
-  reportQuantity.value = Number(row.pendingQuantity ?? 0) || null;
+  const pending = Number(row.pendingQuantity ?? 0);
+  reportQuantity.value = pending > 0 ? String(pending) : "";
   reportVisible.value = true;
 }
 
@@ -362,10 +370,11 @@ async function confirmReport() {
   const row = reportTarget.value;
   reportTouched.value = true;
   if (!row || acting.value) return;
-  if (!reportQuantity.value || reportQuantity.value <= 0) return notify("warn", "Indica la cantidad", "La cantidad buena debe ser mayor que cero.");
+  const check = reportCheck.value;
+  if (!check.ok) return; // el motivo ya está bajo el campo: no se envía nada
   acting.value = true;
   try {
-    const updated = await ordPost<WorkOrderRow>(`/${WORK_ORDER_ACTIONS.REPORT.path}/${row.pkid}`, { quantity: reportQuantity.value, reportKey });
+    const updated = await ordPost<WorkOrderRow>(`/${WORK_ORDER_ACTIONS.REPORT.path}/${row.pkid}`, { quantity: check.value, reportKey });
     notify("success", "Parte registrado", `${row.code}: ${formatQuantity(updated.reportedQuantity)} registradas, ${formatQuantity(updated.pendingQuantity)} pendientes.`);
     reportVisible.value = false;
     await selectRow(row);
@@ -492,6 +501,7 @@ onMounted(async () => {
 .risk-tag { margin-left: 6px; }
 .pause-field { margin-top: 0.6rem; }
 .report-title { margin: 0 0 10px; }
+.report-error { display: flex; gap: 6px; align-items: center; margin-top: 6px; color: #c0392b; font-weight: 600; }
 .report-after { display: block; margin-top: 6px; color: #778192; }
 .report-hint { margin-top: 14px; }
 .progress-summary { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 8px; }
