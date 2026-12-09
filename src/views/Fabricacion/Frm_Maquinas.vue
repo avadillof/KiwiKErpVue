@@ -41,7 +41,7 @@
           <Column field="code" header="Código" sortable style="width: 140px"><template #body="{ data }"><span class="code-pill">{{ data.code }}</span></template></Column>
           <Column field="name" header="Máquina" sortable style="min-width: 220px"><template #body="{ data }"><strong>{{ data.name }}</strong></template></Column>
           <Column field="workCenterName" header="Centro de trabajo" sortable style="min-width: 190px" />
-          <Column field="maxOperators" header="Máx. operarios" sortable style="width: 130px" bodyClass="text-right" />
+          <Column field="maxOperators" header="Máx. operarios" v-tooltip.top="'Personas que pueden trabajar a la vez en una orden en esta máquina. La máquina hace una orden a la vez.'" sortable style="width: 130px" bodyClass="text-right" />
           <Column field="authorizedCount" header="Autorizados" sortable style="width: 140px" bodyClass="text-right">
             <template #body="{ data }">
               {{ data.authorizedCount }}
@@ -73,7 +73,7 @@
               <FloatLabel variant="on"><InputText id="mcName" v-model="form.name" maxlength="145" class="w-full" /><label for="mcName">Nombre *</label></FloatLabel>
               <FloatLabel variant="on"><Select id="mcCenter" v-model="form.workCenterId" :options="centerOptions" optionLabel="label" optionValue="value" filter class="w-full" /><label for="mcCenter">Centro de trabajo *</label></FloatLabel>
               <div>
-                <FloatLabel variant="on"><InputNumber id="mcMax" v-model="form.maxOperators" :min="1" :max="MAX_OPERATORS_LIMIT" :maxFractionDigits="0" showButtons class="w-full" :invalid="Boolean(maxError && touched)" /><label for="mcMax">Máx. operarios simultáneos *</label></FloatLabel>
+                <FloatLabel variant="on"><InputNumber id="mcMax" v-model="form.maxOperators" :min="1" :max="MAX_OPERATORS_LIMIT" :maxFractionDigits="0" showButtons class="w-full" :invalid="Boolean(maxError && touched)" /><label for="mcMax">Máx. operarios simultáneos *</label></FloatLabel><small class="muted">Personas que pueden trabajar a la vez en una orden en esta máquina. La máquina hace una orden a la vez; cada fase indica cuántos operarios necesita.</small>
                 <small v-if="maxError && touched" class="field-error">{{ maxError }}</small>
                 <small v-else class="muted">Cuántas personas admite a la vez; no es lo mismo que cuántas pide cada operación.</small>
               </div>

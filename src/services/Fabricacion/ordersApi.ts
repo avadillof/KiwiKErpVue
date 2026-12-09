@@ -20,6 +20,7 @@ export type OrderMaterial = {
 };
 
 export type OrderOperation = {
+  operators?: number;
   sequence: number;
   phaseCode: string | null;
   phase: string | null;

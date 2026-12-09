@@ -117,6 +117,7 @@
               <Column header="Unidad" style="width: 80px" bodyClass="text-right"><template #body="{ data }">{{ formatQuantity(data.unitMinutes) }}</template></Column>
               <Column header="Espera" style="width: 80px" bodyClass="text-right"><template #body="{ data }">{{ formatQuantity(data.waitMinutes) }}</template></Column>
               <Column header="Subcont." style="width: 90px" bodyClass="text-right"><template #body="{ data }">{{ formatQuantity(data.subcontractMinutes) }}</template></Column>
+              <Column header="Operarios" style="width: 100px" bodyClass="text-right"><template #body="{ data }">{{ data.operators ?? 1 }}</template></Column>
               <Column header="Depende de" style="width: 120px"><template #body="{ data }">{{ data.predecessors?.length ? data.predecessors.join(", ") : "—" }}</template></Column>
               <Column header="Marcas" style="width: 130px"><template #body="{ data }"><Tag v-if="data.quality" value="Calidad" severity="info" /> <Tag v-if="data.finalOperation" value="Final" severity="success" /></template></Column>
             </DataTable>

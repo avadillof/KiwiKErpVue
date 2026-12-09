@@ -598,7 +598,22 @@
             />
             <label>Subcontratación (min)</label>
           </FloatLabel>
+          <FloatLabel variant="on">
+            <InputNumber
+              v-model="selectedOperation.requiredOperators"
+              :min="1"
+              :max="50"
+              :maxFractionDigits="0"
+              :disabled="!editable"
+              v-tooltip.top="'Personas que deben estar presentes a la vez durante toda la fase. No puede superar el máximo de operarios de la máquina.'"
+            />
+            <label>Operarios necesarios</label>
+          </FloatLabel>
         </div>
+        <small class="operators-hint">
+          Una máquina trabaja en una orden a la vez. «Operarios necesarios» son las personas que esa fase ocupa a la vez; el planificador
+          las reserva en esa máquina y no puede asignar al mismo operario a dos sitios a la vez. El tiempo indicado no se acorta por sumar operarios.
+        </small>
         <FloatLabel variant="on">
           <Textarea
             id="operationInstructions"
@@ -707,6 +722,7 @@ type Operation = {
   unitMinutes: number | null;
   waitMinutes: number | null;
   subcontractMinutes: number | null;
+  requiredOperators: number;
   instructions: string;
   qualityControl: boolean;
   optional: boolean;
@@ -798,6 +814,7 @@ function blankOperation(sequence: number): Operation {
     unitMinutes: null,
     waitMinutes: null,
     subcontractMinutes: null,
+    requiredOperators: 1,
     instructions: "",
     qualityControl: false,
     optional: false,
@@ -2520,4 +2537,5 @@ onBeforeUnmount(() => {
     grid-column: auto;
   }
 }
+.operators-hint { display: block; margin-top: 6px; color: #6b7280; font-size: 12px; line-height: 1.4; }
 </style>
