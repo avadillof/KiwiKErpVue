@@ -1,0 +1,332 @@
+<template>
+  <section class="monitor">
+    <div class="monitor-bar">
+      <div class="monitor-title">
+        <i class="pi pi-sliders-h"></i>
+        <div>
+          <strong>Monitor de fábrica</strong>
+          <small>Qué hace cada máquina ahora y qué le toca después, según el plan calculado.</small>
+        </div>
+      </div>
+      <div class="monitor-controls">
+        <SelectButton v-model="days" :options="dayOptions" optionLabel="label" optionValue="value" :allowEmpty="false" />
+        <span class="auto" :class="{ on: auto }" title="Actualizar cada 30 segundos" @click="auto = !auto">
+          <i class="pi" :class="auto ? 'pi-sync pi-spin' : 'pi-pause'"></i>{{ auto ? "En vivo" : "Pausado" }}
+        </span>
+        <Button icon="pi pi-refresh" text rounded title="Actualizar" :loading="loading" @click="load(true)" />
+        <Button icon="pi pi-bullseye" text rounded title="Ir a ahora" @click="scrollToNow(true)" />
+      </div>
+    </div>
+
+    <div class="legend">
+      <span><i class="dot run"></i>En curso</span>
+      <span><i class="dot pause"></i>Pausada</span>
+      <span><i class="dot ready"></i>Lista</span>
+      <span><i class="dot wait"></i>Espera a otras fases</span>
+      <span><i class="dot late"></i>La OF llega tarde</span>
+      <span><i class="dot shift"></i>Hay operarios (turno)</span>
+    </div>
+
+    <div v-if="error" class="monitor-error"><i class="pi pi-exclamation-triangle"></i><span>{{ error }}</span></div>
+
+    <div v-if="data" class="sequencer">
+      <div class="labels" :style="{ paddingTop: `${axisHeight}px` }">
+        <div v-for="m in data.machines" :key="m.id" class="label-row" :class="{ busy: runningOf(m) }">
+          <span class="led" :class="ledClass(m)"></span>
+          <div class="label-text">
+            <strong>{{ m.label }}</strong>
+            <small v-if="runningOf(m)">{{ runningOf(m)!.code }} · {{ runningOf(m)!.productCode }}</small>
+            <small v-else-if="m.jobs.length">Siguiente: {{ nextOf(m)?.code ?? "—" }}</small>
+            <small v-else>Libre</small>
+            <small class="crew"><i class="pi pi-users"></i>{{ m.operators.length }} autorizados · máx. {{ m.maxOperators }}</small>
+          </div>
+        </div>
+        <div v-if="!data.machines.length" class="label-row"><div class="label-text"><strong>Sin máquinas activas</strong></div></div>
+      </div>
+
+      <div ref="scroller" class="scroller" @mousemove="onMove" @mouseleave="hoverX = null">
+        <div class="canvas" :style="{ width: `${width}px` }">
+          <div class="axis" :style="{ height: `${axisHeight}px` }">
+            <div v-for="d in dayCells" :key="d.key" class="day-cell" :style="{ left: `${d.x}px`, width: `${24 * pph}px` }" :class="{ today: d.today, weekend: d.weekend }">{{ d.label }}</div>
+            <span v-for="t in ticks" :key="t.x" class="tick" :style="{ left: `${t.x}px` }">{{ t.label }}</span>
+          </div>
+
+          <div class="grid" :style="{ backgroundSize: `${pph * gridHours}px 100%` }">
+            <div v-for="m in data.machines" :key="m.id" class="lane" :style="{ height: `${laneHeight}px` }">
+              <i v-for="(w, i) in m.windows" :key="i" class="shift" :style="winStyle(w)"></i>
+              <button v-for="j in m.jobs" :key="j.pkid" class="bar" :class="barClass(j)" :style="barStyle(j)" type="button"
+                :title="barTitle(j)" @click="pick(j)">
+                <span v-if="barWidth(j) > 46" class="bar-text"><strong>{{ j.code }}</strong><small v-if="barWidth(j) > 120">{{ j.productCode }}</small></span>
+                <i v-if="late(j)" class="pi pi-flag-fill flag"></i>
+              </button>
+            </div>
+          </div>
+
+          <div v-if="nowX >= 0 && nowX <= width" class="now" :style="{ left: `${nowX}px` }"><span>{{ nowLabel }}</span></div>
+          <div v-if="hoverX !== null" class="hover" :style="{ left: `${hoverX}px` }"><span>{{ hoverLabel }}</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div v-else-if="loading" class="monitor-empty"><i class="pi pi-spin pi-spinner"></i> Cargando el monitor…</div>
+
+    <article v-if="picked" class="picked">
+      <header>
+        <Tag :severity="statusSeverity(picked.status)" :value="WORK_ORDER_STATUS_LABELS[picked.status] ?? picked.status" />
+        <strong>{{ picked.code }}</strong>
+        <span class="muted">{{ picked.orderCode }} · {{ picked.productCode }} · {{ picked.operation }}</span>
+        <Button icon="pi pi-times" text rounded size="small" severity="secondary" title="Cerrar" @click="picked = null" />
+      </header>
+      <div class="picked-grid">
+        <div><small>Máquina</small><span>{{ picked.resource ?? "—" }}</span></div>
+        <div><small>Inicio</small><span>{{ fmt(picked.status === "IN_PROGRESS" && picked.startedAt ? picked.startedAt : picked.start) }}</span></div>
+        <div><small>Fin previsto</small><span>{{ fmt(picked.end) }}</span></div>
+        <div><small>Operarios</small><span>{{ picked.operators?.length ? picked.operators.join(", ") : "—" }} (necesarios: {{ picked.operatorsNeeded ?? 1 }})</span></div>
+        <div><small>Fin de la OF</small><span>{{ fmt(picked.orderFinish) }}</span></div>
+        <div><small>Objetivo</small><span>{{ picked.targetDate ? picked.targetDate.split("-").reverse().join("/") : "—" }}</span></div>
+      </div>
+      <p v-if="late(picked)" class="picked-late"><i class="pi pi-flag-fill"></i> La OF acabaría {{ picked.lateDays }} día(s) después del objetivo.</p>
+      <div class="picked-actions"><Button label="Ver OF y materiales" icon="pi pi-external-link" size="small" text @click="emit('open-order', picked.orderId)" /></div>
+    </article>
+
+    <article v-if="data && data.unassigned.length" class="unassigned">
+      <header><i class="pi pi-exclamation-circle"></i><strong>Sin máquina asignada ({{ data.unassigned.length }})</strong></header>
+      <ul>
+        <li v-for="j in data.unassigned" :key="j.pkid" @click="pick(j)">
+          <strong>{{ j.code }}</strong> <span class="muted">{{ j.orderCode }} · {{ j.productCode }}</span>
+          <small>{{ j.issue ?? "Sin máquina." }}</small>
+        </li>
+      </ul>
+    </article>
+  </section>
+</template>
+
+<script setup lang="ts">
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import Button from "primevue/button";
+import SelectButton from "primevue/selectbutton";
+import Tag from "primevue/tag";
+import { WORK_ORDER_STATUS_LABELS, ordGet, ordMessage } from "@/services/Fabricacion/ordersApi";
+
+const emit = defineEmits<{ (e: "open-order", orderId: number): void }>();
+
+interface MonitorJob {
+  pkid: number; code: string; orderId: number; orderCode: string; productCode: string; operation: string | null;
+  resource: string | null; machineId: number | null; start: string | null; end: string | null; startedAt: string | null; status: string;
+  operators: string[]; operatorsNeeded: number; orderFinish: string | null; targetDate: string | null; lateDays: number | null; issue: string | null;
+}
+interface MonitorMachine { id: number; label: string; maxOperators: number; operators: string[]; windows: [string, string][]; jobs: MonitorJob[] }
+interface MonitorData { from: string; to: string; now: string; machines: MonitorMachine[]; unassigned: MonitorJob[] }
+
+const days = ref(3);
+const dayOptions = [{ label: "1 día", value: 1 }, { label: "3 días", value: 3 }, { label: "7 días", value: 7 }];
+const PX_PER_HOUR: Record<number, number> = { 1: 64, 3: 30, 7: 14 };
+const pph = computed(() => PX_PER_HOUR[days.value] ?? 24);
+const gridHours = computed(() => (days.value === 1 ? 2 : days.value === 3 ? 4 : 6));
+const axisHeight = 54;
+const laneHeight = 76;
+
+const data = ref<MonitorData | null>(null);
+const loading = ref(false);
+const error = ref("");
+const auto = ref(true);
+const picked = ref<MonitorJob | null>(null);
+const scroller = ref<HTMLElement>();
+const hoverX = ref<number | null>(null);
+let timer: number | undefined;
+
+const t = (value: string) => new Date(value).getTime();
+const origin = computed(() => (data.value ? t(data.value.from) : 0));
+const minutesToPx = (ms: number) => ((ms - origin.value) / 3_600_000) * pph.value;
+const width = computed(() => days.value * 24 * pph.value);
+const nowX = computed(() => (data.value ? minutesToPx(t(data.value.now)) : -1));
+const nowLabel = computed(() => (data.value ? data.value.now.substring(11, 16) : ""));
+const hoverLabel = computed(() => {
+  if (hoverX.value === null || !data.value) return "";
+  const moment = new Date(origin.value + (hoverX.value / pph.value) * 3_600_000);
+  const two = (n: number) => String(n).padStart(2, "0");
+  return `${two(moment.getDate())}/${two(moment.getMonth() + 1)} ${two(moment.getHours())}:${two(moment.getMinutes())}`;
+});
+
+const WEEKDAYS = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
+const dayCells = computed(() => {
+  if (!data.value) return [];
+  return Array.from({ length: days.value }, (_, i) => {
+    const d = new Date(origin.value + i * 86_400_000);
+    return {
+      key: i, x: i * 24 * pph.value, today: i === 0, weekend: d.getDay() === 0 || d.getDay() === 6,
+      label: `${WEEKDAYS[d.getDay()]} ${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}`,
+    };
+  });
+});
+const ticks = computed(() => {
+  const step = gridHours.value;
+  const out: { x: number; label: string }[] = [];
+  for (let h = 0; h < days.value * 24; h += step) out.push({ x: h * pph.value, label: `${String(h % 24).padStart(2, "0")}h` });
+  return out;
+});
+
+const winStyle = (w: [string, string]) => ({ left: `${minutesToPx(t(w[0]))}px`, width: `${Math.max(0, minutesToPx(t(w[1])) - minutesToPx(t(w[0])))}px` });
+
+const barStart = (j: MonitorJob) => (j.status === "IN_PROGRESS" && j.startedAt ? j.startedAt : j.start);
+const barEnd = (j: MonitorJob) => {
+  if (!j.end) return null;
+  return j.status === "IN_PROGRESS" && data.value && t(j.end) < t(data.value.now) ? data.value.now : j.end;
+};
+const barLeft = (j: MonitorJob) => {
+  const start = barStart(j);
+  return start ? Math.max(0, minutesToPx(t(start))) : 0;
+};
+const barWidth = (j: MonitorJob) => {
+  const start = barStart(j);
+  const end = barEnd(j);
+  if (!start || !end) return 0;
+  const right = Math.min(width.value, minutesToPx(t(end)));
+  return Math.max(10, right - barLeft(j));
+};
+const barStyle = (j: MonitorJob) => ({ left: `${barLeft(j)}px`, width: `${barWidth(j)}px` });
+const late = (j: MonitorJob) => (j.lateDays ?? 0) > 0;
+const isWaiting = (j: MonitorJob) => j.status === "PENDING";
+const barClass = (j: MonitorJob) => ({
+  run: j.status === "IN_PROGRESS", pause: j.status === "PAUSED", ready: j.status === "READY", wait: isWaiting(j), late: late(j), selected: picked.value?.pkid === j.pkid,
+  hidden: !barStart(j) || barLeft(j) > width.value,
+});
+
+const fmt = (value?: string | null) => (value ? `${value.substring(8, 10)}/${value.substring(5, 7)} ${value.substring(11, 16)}` : "—");
+const barTitle = (j: MonitorJob) => `${j.code} · ${j.productCode}\n${fmt(barStart(j))} → ${fmt(barEnd(j))}${late(j) ? `\nOF con ${j.lateDays} d de retraso` : ""}`;
+const statusSeverity = (status: string) => (status === "IN_PROGRESS" ? "success" : status === "PAUSED" ? "warn" : status === "READY" ? "info" : "secondary");
+
+const runningOf = (m: MonitorMachine) => m.jobs.find((j) => j.status === "IN_PROGRESS") ?? null;
+const nextOf = (m: MonitorMachine) => [...m.jobs].filter((j) => j.start).sort((a, b) => t(a.start!) - t(b.start!))[0] ?? null;
+const ledClass = (m: MonitorMachine) => (runningOf(m) ? "run" : m.jobs.some((j) => j.status === "PAUSED") ? "pause" : m.jobs.length ? "ready" : "idle");
+
+const pick = (job: MonitorJob) => { picked.value = job; };
+
+function onMove(event: MouseEvent) {
+  const el = scroller.value;
+  if (!el) return;
+  const box = el.getBoundingClientRect();
+  hoverX.value = event.clientX - box.left + el.scrollLeft;
+}
+
+function scrollToNow(smooth = false) {
+  const el = scroller.value;
+  if (!el || nowX.value < 0) return;
+  el.scrollTo({ left: Math.max(0, nowX.value - 140), behavior: smooth ? "smooth" : "auto" });
+}
+
+async function load(manual = false) {
+  if (loading.value) return;
+  loading.value = true;
+  try {
+    data.value = await ordGet<MonitorData>("/WebGetManufacturingMonitor", { days: days.value });
+    error.value = "";
+    if (picked.value) {
+      const all = [...(data.value?.machines.flatMap((m) => m.jobs) ?? []), ...(data.value?.unassigned ?? [])];
+      picked.value = all.find((j) => j.pkid === picked.value?.pkid) ?? null;
+    }
+    if (manual) await nextTick();
+  } catch (e) {
+    error.value = `No se pudo cargar el monitor. ${ordMessage(e)}`;
+  } finally {
+    loading.value = false;
+  }
+}
+
+function schedule() {
+  window.clearInterval(timer);
+  if (auto.value) timer = window.setInterval(() => void load(), 30_000);
+}
+
+watch(days, async () => { await load(); await nextTick(); scrollToNow(); });
+watch(auto, schedule);
+onMounted(async () => {
+  await load();
+  await nextTick();
+  scrollToNow();
+  schedule();
+});
+onBeforeUnmount(() => window.clearInterval(timer));
+</script>
+
+<style scoped>
+.monitor { margin-top: 14px; display: grid; gap: 12px; }
+.monitor-bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 12px 16px; border: 1px solid #dfe8c8; border-radius: 14px; background: #fff; }
+.monitor-title { display: flex; align-items: center; gap: 12px; }
+.monitor-title > i { display: grid; width: 38px; height: 38px; place-items: center; border-radius: 10px; color: #fff; background: linear-gradient(135deg, #42b99b, #16846e); }
+.monitor-title strong { display: block; }
+.monitor-title small { color: #778192; }
+.monitor-controls { display: flex; align-items: center; gap: 8px; }
+.auto { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 999px; background: #eef0f3; color: #6b7585; font-size: 0.8rem; font-weight: 700; cursor: pointer; user-select: none; }
+.auto.on { background: #e6f5ee; color: #16846e; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 0 4px; color: #566176; font-size: 0.78rem; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.dot { display: inline-block; width: 12px; height: 12px; border-radius: 4px; }
+.dot.run { background: #2f9e6b; } .dot.pause { background: #e9a23b; } .dot.ready { background: #3f7fd6; }
+.dot.wait { background: repeating-linear-gradient(45deg, #b9c6dd 0 4px, #dfe6f3 4px 8px); }
+.dot.late { background: #fff; border: 2px solid #d64545; } .dot.shift { background: #e9f4d2; }
+
+.sequencer { display: flex; border: 1px solid #dfe8c8; border-radius: 14px; background: #fff; overflow: hidden; box-shadow: 0 6px 18px rgba(31, 41, 55, 0.055); }
+.labels { flex: 0 0 230px; border-right: 1px solid #e3e8d4; background: #fbfdf6; z-index: 3; }
+.label-row { display: flex; align-items: center; gap: 10px; height: 76px; padding: 0 12px; border-bottom: 1px solid #edf1e1; }
+.label-row.busy { background: #f0f9f3; }
+.label-text { display: grid; min-width: 0; line-height: 1.25; }
+.label-text strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.86rem; }
+.label-text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #6b7585; font-size: 0.74rem; }
+.label-text .crew { color: #93a0b3; }
+.led { flex: 0 0 auto; width: 11px; height: 11px; border-radius: 50%; background: #c9d0db; box-shadow: 0 0 0 3px #eef0f3; }
+.led.run { background: #2f9e6b; box-shadow: 0 0 0 3px #d4eee0, 0 0 10px #2f9e6b; animation: pulse 1.6s ease-in-out infinite; }
+.led.pause { background: #e9a23b; box-shadow: 0 0 0 3px #fbeccd; }
+.led.ready { background: #3f7fd6; box-shadow: 0 0 0 3px #dce8f9; }
+
+.scroller { position: relative; flex: 1 1 auto; overflow-x: auto; overflow-y: hidden; }
+.canvas { position: relative; }
+.axis { position: relative; border-bottom: 1px solid #dfe5cf; background: #f6f9ee; }
+.day-cell { position: absolute; top: 0; height: 26px; padding: 5px 8px; border-right: 1px solid #dfe5cf; font-size: 0.78rem; font-weight: 750; color: #3d4a5e; box-sizing: border-box; }
+.day-cell.today { color: #16846e; background: #e9f6ef; }
+.day-cell.weekend { color: #9a6a1a; background: #fbf3e2; }
+.tick { position: absolute; bottom: 4px; transform: translateX(-50%); color: #93a0b3; font-size: 0.68rem; }
+.grid { position: relative; background-image: linear-gradient(90deg, #edf1e1 1px, transparent 1px); }
+.lane { position: relative; border-bottom: 1px solid #edf1e1; }
+.shift { position: absolute; top: 0; bottom: 0; background: #eef6dc; pointer-events: none; }
+
+.bar { position: absolute; top: 12px; height: 52px; display: flex; align-items: center; gap: 4px; padding: 0 8px; border: 0; border-radius: 9px; color: #fff; text-align: left; cursor: pointer; overflow: hidden; background: #3f7fd6; box-shadow: 0 3px 8px rgba(31, 41, 55, 0.18); transition: transform 0.12s, box-shadow 0.12s; z-index: 1; }
+.bar:hover { transform: translateY(-2px); box-shadow: 0 7px 14px rgba(31, 41, 55, 0.25); }
+.bar.selected { outline: 3px solid #1f2937; outline-offset: 1px; }
+.bar.hidden { display: none; }
+.bar.run { background: repeating-linear-gradient(-45deg, #2f9e6b 0 12px, #3bb07a 12px 24px); background-size: 34px 34px; animation: slide 1.4s linear infinite; }
+.bar.pause { background: #e9a23b; color: #3b2a07; }
+.bar.ready { background: #3f7fd6; }
+.bar.wait { color: #2d3b57; background: repeating-linear-gradient(45deg, #b9c6dd 0 6px, #d5deee 6px 12px); box-shadow: 0 2px 5px rgba(31, 41, 55, 0.1); }
+.bar.late { box-shadow: 0 0 0 2px #d64545, 0 3px 8px rgba(214, 69, 69, 0.3); }
+.bar-text { display: grid; min-width: 0; line-height: 1.2; }
+.bar-text strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.8rem; }
+.bar-text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.7rem; opacity: 0.9; }
+.flag { position: absolute; top: 4px; right: 5px; color: #ffe1e1; font-size: 0.7rem; }
+.bar.wait .flag, .bar.pause .flag { color: #d64545; }
+
+.now { position: absolute; top: 0; bottom: 0; width: 2px; background: #d64545; pointer-events: none; z-index: 2; box-shadow: 0 0 8px rgba(214, 69, 69, 0.55); }
+.now span { position: absolute; top: 3px; left: 50%; transform: translateX(-50%); padding: 1px 7px; border-radius: 6px; background: #d64545; color: #fff; font-size: 0.7rem; font-weight: 750; }
+.hover { position: absolute; top: 0; bottom: 0; width: 1px; background: rgba(36, 48, 68, 0.35); pointer-events: none; z-index: 2; }
+.hover span { position: absolute; top: 30px; left: 5px; padding: 1px 6px; border-radius: 5px; background: #243044; color: #fff; font-size: 0.68rem; white-space: nowrap; }
+
+.monitor-error { display: flex; align-items: center; gap: 10px; padding: 11px 14px; border: 1px solid #f0d6d6; border-radius: 10px; color: #b23131; background: #fff8f8; }
+.monitor-empty { padding: 30px; text-align: center; color: #778192; }
+.picked { padding: 12px 16px; border: 1px solid #dfe8c8; border-radius: 14px; background: #fff; }
+.picked header { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.picked header .muted { flex: 1; }
+.picked-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px 16px; margin-top: 10px; }
+.picked-grid small { display: block; color: #778192; font-size: 0.72rem; }
+.picked-late { margin: 10px 0 0; color: #b23131; font-size: 0.84rem; }
+.picked-actions { margin-top: 6px; }
+.muted { color: #778192; }
+.unassigned { padding: 12px 16px; border: 1px solid #f0d6d6; border-radius: 14px; background: #fff8f8; }
+.unassigned header { display: flex; align-items: center; gap: 8px; color: #b23131; }
+.unassigned ul { display: grid; gap: 6px; margin: 8px 0 0; padding: 0; list-style: none; }
+.unassigned li { display: grid; padding: 7px 10px; border-radius: 9px; background: #fff; border: 1px solid #f3e1e1; cursor: pointer; }
+.unassigned li small { color: #8a6a6a; }
+
+@keyframes slide { to { background-position: 34px 0; } }
+@keyframes pulse { 50% { box-shadow: 0 0 0 5px #d4eee0, 0 0 14px #2f9e6b; } }
+@media (max-width: 760px) { .labels { flex-basis: 150px; } .label-text .crew { display: none; } }
+</style>

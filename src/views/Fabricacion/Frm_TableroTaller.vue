@@ -27,9 +27,11 @@
       <TabList>
         <Tab value="queue">Cola de trabajo</Tab>
         <Tab value="planning">Planificación</Tab>
-        <Tab value="monitor" disabled>Abrir monitor</Tab>
+        <Tab value="monitor">Monitor</Tab>
       </TabList>
     </Tabs>
+
+    <MonitorFabrica v-if="view === 'monitor'" @open-order="(id: number) => router.push({ name: 'FabricacionOrdenes', query: { abrir: String(id) } })" />
 
     <section v-if="view === 'planning'" class="data-panel plan-panel">
       <div class="dialog-intro is-ok"><i class="pi pi-calendar"></i><p>Plan calculado con las máquinas activas, los operarios autorizados de alta, sus turnos, los calendarios con festivos y las ausencias de los próximos 60 días. Es una propuesta de lectura: no cambia órdenes ni estados.</p></div>
@@ -176,6 +178,7 @@ import Tabs from "primevue/tabs";
 import Tag from "primevue/tag";
 import Toast from "primevue/toast";
 import GenericDataTable from "@/components/shared/GenericDataTable.vue";
+import MonitorFabrica from "./Pn_MonitorFabrica.vue";
 import { useAuthStore } from "@/stores/authStore";
 import { useCompanyStore } from "@/stores/companyStore";
 import {
@@ -205,7 +208,7 @@ const statusFilterOptions = [
   { value: "", label: "Estado: Todos" },
   ...Object.entries(WORK_ORDER_STATUS_LABELS).map(([value, label]) => ({ value, label })),
 ];
-// "En curso" se consulta con el filtro de estado; "Planificación" y el monitor llegan en fases posteriores.
+// "En curso" se consulta con el filtro de estado; "Planificación" y "Monitor" son vistas de lectura sobre el plan calculado.
 const view = ref("queue");
 
 const filterParams = computed(() => ({ centerId: centerFilter.value || undefined, status: statusFilter.value || undefined }));
