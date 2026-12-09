@@ -42,6 +42,7 @@
           <Column field="productCode" header="Artículo" sortable style="min-width: 240px">
             <template #body="{ data }"><strong>{{ data.productCode }}</strong><small v-if="data.productDescription" class="muted"> · {{ data.productDescription }}</small></template>
           </Column>
+          <Column header="Origen" style="width: 150px"><template #body="{ data }"><small class="muted">{{ data.parentCode ? "Hija de " + data.parentCode : "Stock" }}</small></template></Column>
           <Column field="quantity" header="Cantidad" sortable style="width: 120px" bodyClass="text-right"><template #body="{ data }">{{ formatQuantity(data.quantity) }}</template></Column>
           <Column field="targetDate" header="Fecha objetivo" sortable style="width: 140px"><template #body="{ data }">{{ formatDate(data.targetDate) }}</template></Column>
           <Column field="priority" header="Prioridad" sortable style="width: 110px" bodyClass="text-right" />
@@ -69,8 +70,8 @@
         </TabList>
         <TabPanels>
           <TabPanel value="data">
-            <div v-if="!isConfirmed" class="dialog-intro"><i class="pi pi-info-circle"></i><p>El borrador se puede cambiar o borrar. Al confirmar se fijan la lista de materiales y la ruta activas del artículo; si falta alguna revisión activa la orden sigue en borrador y se te explica qué falta.</p></div>
-            <div v-else class="dialog-intro is-ok"><i class="pi pi-lock"></i><p>Orden confirmada el {{ formatDateTime(form.confirmedAt) }} por {{ form.confirmedBy }}. Lista {{ form.bomRevision }} · Ruta {{ form.processCode }} rev. {{ form.processRevision }}. Ya no cambia aunque se publiquen revisiones nuevas.</p></div>
+            <div v-if="!isConfirmed" class="dialog-intro"><i class="pi pi-info-circle"></i><p>El borrador se puede cambiar o borrar. Al confirmar se fijan la lista de materiales y la ruta activas, se crean las órdenes de trabajo y, por cada componente fabricable que el stock no cubra, una OF hija. Si falta una revisión activa la orden sigue en borrador y se te explica qué falta.</p></div>
+            <div v-else class="dialog-intro is-ok"><i class="pi pi-lock"></i><p>Orden confirmada el {{ formatDateTime(form.confirmedAt) }} por {{ form.confirmedBy }}.<template v-if="form.parentCode"> Es hija de {{ form.parentCode }}.</template> Lista {{ form.bomRevision }} · Ruta {{ form.processCode }} rev. {{ form.processRevision }}. Ya no cambia aunque se publiquen revisiones nuevas.</p></div>
             <div class="order-form">
               <div class="wide-field">
                 <FloatLabel variant="on"><Select id="ordProduct" v-model="form.productId" :options="productOptions" optionLabel="label" optionValue="pkid" filter showClear :loading="loadingProducts" :disabled="isConfirmed" class="w-full" @filter="onProductFilter" @show="loadProducts('')" /><label for="ordProduct">Artículo a fabricar *</label></FloatLabel>
@@ -95,6 +96,7 @@
               <Column header="Por unidad" style="width: 120px" bodyClass="text-right"><template #body="{ data }">{{ formatQuantity(data.unitQuantity) }}</template></Column>
               <Column header="Total orden" style="width: 120px" bodyClass="text-right"><template #body="{ data }"><strong>{{ formatQuantity(data.totalQuantity) }}</strong></template></Column>
               <Column field="uom" header="Unidad" style="width: 100px" />
+              <Column header="OF hija" style="width: 120px"><template #body="{ data }"><span v-if="data.childCode" class="code-pill">{{ data.childCode }}</span><small v-else class="muted">Stock</small></template></Column>
               <Column header="Disponible en op." style="width: 130px"><template #body="{ data }">{{ data.availableSequence ?? "—" }}</template></Column>
               <Column header="Consumo en op." style="width: 130px"><template #body="{ data }">{{ data.consumeSequence ?? "—" }}</template></Column>
             </DataTable>

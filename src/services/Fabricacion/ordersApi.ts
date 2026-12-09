@@ -13,6 +13,7 @@ export type OrderMaterial = {
   uom: string | null;
   availableSequence: number | null;
   consumeSequence: number | null;
+  childCode: string | null;
 };
 
 export type OrderOperation = {
@@ -53,12 +54,13 @@ export type ManufacturingOrder = {
   createdBy?: string | null;
   confirmedAt?: string | null;
   confirmedBy?: string | null;
+  parentCode?: string | null;
   materials?: OrderMaterial[];
   operations?: OrderOperation[];
 };
 
 export const ORDER_STATUS_LABELS: Record<string, string> = { DRAFT: "Borrador", CONFIRMED: "Confirmada" };
-export const ORDER_ORIGIN_LABELS: Record<string, string> = { STOCK: "Fabricación para stock" };
+export const ORDER_ORIGIN_LABELS: Record<string, string> = { STOCK: "Fabricación para stock", COMPONENT: "Componente de otra OF" };
 export const PRIORITY_OPTIONS = [
   { value: 1, label: "1 · Urgente" },
   { value: 2, label: "2 · Alta" },
