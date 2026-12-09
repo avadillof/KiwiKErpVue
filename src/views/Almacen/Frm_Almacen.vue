@@ -1580,7 +1580,11 @@
             showClear
             class="w-full"
           /><label for="movementSource"
-            >Ubicación de origen *</label
+            >{{
+              movementUsesSerial
+                ? "Ubicación de origen (según la serie)"
+                : "Ubicación de origen *"
+            }}</label
           ></FloatLabel
         ><FloatLabel v-if="movementNeedsDestination" variant="on"
           ><Select
@@ -1598,11 +1602,14 @@
           ><InputNumber
             id="movementQuantity"
             v-model="movementForm.quantity"
-            :min="movementUsesSerial ? 1 : 0.000001"
-            :maxFractionDigits="movementUsesSerial ? 0 : 6"
+            :maxFractionDigits="6"
             :useGrouping="false"
+            :invalid="!!movementQuantityError"
             class="w-full"
-          /><label for="movementQuantity">Cantidad *</label></FloatLabel
+          /><label for="movementQuantity">Cantidad *</label
+          ><small v-if="movementQuantityError" class="serial-entry-error">{{
+            movementQuantityError
+          }}</small></FloatLabel
         ><FloatLabel v-if="movementUsesLot" variant="on"
           ><InputText
             id="movementLot"
@@ -1659,8 +1666,8 @@
                 v-if="movementNeedsSource"
                 :id="`movementSerial-${index}`"
                 v-model="movementForm.serialCodes[index]"
-                :options="availableSerialOptions"
-                optionLabel="serialCode"
+                :options="serialOptionsFor(Number(index))"
+                optionLabel="label"
                 optionValue="serialCode"
                 filter
                 showClear
@@ -1686,13 +1693,12 @@
             v-if="
               movementNeedsSource &&
               movementUsesSerial &&
-              movementForm.sourceLocationId &&
+              movementForm.product?.id &&
               !loadingAvailableSerials &&
               !availableSerialOptions.length
             "
             class="serial-entry-error"
-            >No hay series disponibles en la ubicación de origen para este
-            producto y lote. La existencia histórica sin serie queda pendiente
+            >No hay series disponibles para este producto y lote. La existencia histórica sin serie queda pendiente
             de conciliación y no se ofrece como serie seleccionable.</small
           >
           <div
@@ -1747,8 +1753,8 @@
           ><InputNumber
             id="reservationQuantity"
             v-model="reservationForm.quantity"
-            :min="0.000001"
             :maxFractionDigits="6"
+            :invalid="!(Number(reservationForm.quantity) > 0)"
             class="w-full"
           /><label for="reservationQuantity">Cantidad *</label></FloatLabel
         ><FloatLabel variant="on" class="span-two"
@@ -2002,6 +2008,17 @@ const movementUsesSerial = computed(
   () => !!movementForm.product?.serialTracking,
 );
 const movementUsesLot = computed(() => !!movementForm.product?.lotTracking);
+/** Error de la cantidad: nunca se corrige en silencio, se muestra y se bloquea el registro. */
+const movementQuantityError = computed(() => {
+  const raw = movementForm.quantity;
+  if (raw === null || raw === undefined || raw === "") return "Indica la cantidad.";
+  const quantity = Number(raw);
+  if (!Number.isFinite(quantity) || quantity <= 0)
+    return "La cantidad debe ser mayor que cero.";
+  if (movementUsesSerial.value && !Number.isInteger(quantity))
+    return "Un artículo con serie sólo admite cantidades enteras.";
+  return "";
+});
 const movementSerialCount = computed(() => {
   const quantity = Number(movementForm.quantity);
   return Number.isInteger(quantity) && quantity > 0 ? quantity : 0;
@@ -2472,15 +2489,28 @@ async function searchProducts(event: any) {
     productSuggestions.value = [];
   }
 }
+/** Series elegibles para la fila `index`: las disponibles que no estén ya elegidas en otra fila. */
+function serialOptionsFor(index: number) {
+  const taken = new Set(
+    (movementForm.serialCodes || [])
+      .filter((_: any, i: number) => i !== index)
+      .map((code: any) => String(code || "")),
+  );
+  return availableSerialOptions.value.filter(
+    (option: any) => !taken.has(String(option.serialCode)),
+  );
+}
+/** Quita las series elegidas que ya no figuran entre las disponibles (p. ej. al cambiar el origen). */
+function pruneUnavailableSerials() {
+  const known = new Set(availableSerialOptions.value.map((o: any) => o.serialCode));
+  movementForm.serialCodes = (movementForm.serialCodes || []).map((code: any) =>
+    code && known.has(code) ? code : "",
+  );
+}
 async function loadAvailableSerials() {
   const productId = movementForm.product?.id;
   const locationId = movementForm.sourceLocationId;
-  if (
-    !movementNeedsSource.value ||
-    !movementUsesSerial.value ||
-    !productId ||
-    !locationId
-  ) {
+  if (!movementNeedsSource.value || !movementUsesSerial.value || !productId) {
     availableSerialOptions.value = [];
     return;
   }
@@ -2493,7 +2523,7 @@ async function loadAvailableSerials() {
         ...auth.portalRequestConfig(),
         params: {
           productId,
-          locationId,
+          locationId: locationId || undefined,
           lotCode: movementForm.lotCode || undefined,
           movementType: movementForm.type || undefined,
           size: Math.max(500, movementSerialCount.value || 0),
@@ -2501,9 +2531,13 @@ async function loadAvailableSerials() {
       },
     );
     if (request === availableSerialRequest) {
-      availableSerialOptions.value = (data?.content || []).filter(
-        (row: any) => Number(row.available) > 0,
-      );
+      availableSerialOptions.value = (data?.content || [])
+        .filter((row: any) => Number(row.available) > 0)
+        .map((row: any) => ({
+          ...row,
+          label: `${row.serialCode} — ${row.warehouseCode} / ${row.locationCode}`,
+        }));
+      pruneUnavailableSerials();
     }
   } catch {
     if (request === availableSerialRequest) availableSerialOptions.value = [];
@@ -2587,16 +2621,29 @@ watch(
   },
 );
 watch(
-  () => [
-    movementForm.product?.id,
-    movementForm.sourceLocationId,
-    movementForm.lotCode,
-    movementForm.type,
-  ],
+  () => [movementForm.product?.id, movementForm.lotCode, movementForm.type],
   () => {
     movementForm.serialCodes = [];
     availableSerialOptions.value = [];
+    // Los campos de serie deben existir desde el principio, sin tocar la cantidad.
+    syncMovementSerials();
     loadAvailableSerials();
+  },
+);
+watch(
+  () => movementForm.sourceLocationId,
+  () => loadAvailableSerials(),
+);
+// Al elegir la primera serie se infiere el origen; las demás quedan limitadas a esa misma ubicación.
+watch(
+  () => [...(movementForm.serialCodes || [])],
+  (codes) => {
+    if (!movementNeedsSource.value || movementForm.sourceLocationId) return;
+    const first = codes.find((code: any) => !!code);
+    const match = availableSerialOptions.value.find(
+      (option: any) => option.serialCode === first,
+    );
+    if (match) movementForm.sourceLocationId = match.locationId;
   },
 );
 watch(
@@ -2673,6 +2720,18 @@ const saveLocation = () =>
     },
   );
 const saveMovement = () => {
+  if (movementQuantityError.value) {
+    notify("warn", "Cantidad no válida", movementQuantityError.value);
+    return;
+  }
+  if (
+    movementNeedsSource.value &&
+    !movementForm.sourceLocationId &&
+    !(movementUsesSerial.value && (movementForm.serialCodes || []).some((c: any) => !!c))
+  ) {
+    notify("warn", "Falta el origen", "Selecciona la ubicación de origen o la serie que sale.");
+    return;
+  }
   if (
     movementNeedsSource.value &&
     movementNeedsDestination.value &&
@@ -2742,7 +2801,14 @@ const saveMovement = () => {
     },
   );
 };
-const saveReservation = () =>
+const saveReservation = () => {
+  if (!(Number(reservationForm.quantity) > 0)) {
+    notify("warn", "Cantidad no válida", "La cantidad debe ser mayor que cero.");
+    return;
+  }
+  return saveReservationRequest();
+};
+const saveReservationRequest = () =>
   perform(
     () =>
       axios.post(
