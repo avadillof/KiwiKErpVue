@@ -20,25 +20,31 @@
         <template #start><div class="hr-heading"><span>Calendarios</span><small>Sin descarga automática de festivos: alta y edición manual.</small></div></template>
         <template #end><Button v-if="canMaintain" class="hr-new" label="Nuevo calendario" icon="pi pi-plus" size="small" @click="openNew" /></template>
       </Toolbar>
-      <div class="hr-filters">
-        <InputNumber v-model="filterYear" :useGrouping="false" placeholder="Año" :min="2000" :max="2100" inputClass="hr-filter" @update:modelValue="load" />
-        <Select v-model="filterCenter" :options="centers" optionLabel="label" optionValue="id" showClear placeholder="Centro: Todos" class="hr-filter" @change="load" />
-        <Select v-model="filterStatus" :options="statusOptions" optionLabel="label" optionValue="value" showClear placeholder="Estado: Todos" class="hr-filter" @change="load" />
-        <Button icon="pi pi-refresh" text rounded title="Refrescar" @click="load" />
-      </div>
-      <DataTable :value="rows" :loading="loading" dataKey="id" @row-click="(e: any) => openEdit(e.data.id)">
-        <template #empty><div class="hr-empty">No hay calendarios con estos criterios.</div></template>
-        <Column field="year" header="Año" style="width: 9%" />
-        <Column header="Centro"><template #body="{ data }">{{ data.workCenterName || "Sin centro" }}</template></Column>
-        <Column field="name" header="Nombre" />
-        <Column field="holidayCount" header="Festivos" style="width: 9%" />
-        <Column header="Estado">
-          <template #body="{ data }">
-            <Tag :value="data.status === 'ACTIVE' ? 'Activo' : 'Borrador'" :severity="data.status === 'ACTIVE' ? 'success' : 'warn'" />
-            <Tag v-if="data.isDefault" value="Por defecto del centro" severity="info" style="margin-left: .4rem" />
+      <div class="hr-table-shell">
+        <GenericDataTable ref="table" endpoint="WebGetHrCalendars" :requestConfig="auth.portalRequestConfig" :params="tableParams"
+          selectionMode="single" v-model:selection="selected" :showPaginator="true" :filterable="false" :showActions="true"
+          :pageSize="25" :pageSizeOptions="[10, 25, 50]" @row-select="onRowSelect" @load-error="onLoadError">
+          <template #panelOptions>
+            <InputNumber v-model="filterYear" :useGrouping="false" placeholder="Año" :min="2000" :max="2100" inputClass="hr-filter-year" />
+            <Select v-model="filterCenter" :options="centers" optionLabel="label" optionValue="id" showClear placeholder="Centro: Todos" class="hr-filter" />
+            <Select v-model="filterStatus" :options="statusOptions" optionLabel="label" optionValue="value" showClear placeholder="Estado: Todos" class="hr-filter" />
           </template>
-        </Column>
-      </DataTable>
+          <template #headerActions>
+            <Button icon="pi pi-refresh" text rounded title="Refrescar" @click="load(false)" />
+          </template>
+          <Column field="year" header="Año" sortable style="width: 100px" />
+          <Column field="workCenterName" header="Centro" sortable style="min-width: 170px"><template #body="{ data }">{{ data.workCenterName || "Sin centro" }}</template></Column>
+          <Column field="name" header="Nombre" sortable style="min-width: 220px"><template #body="{ data }"><strong>{{ data.name }}</strong></template></Column>
+          <Column field="holidayCount" header="Festivos" sortable style="width: 110px" bodyClass="text-right" />
+          <Column field="status" header="Estado" sortable style="width: 260px">
+            <template #body="{ data }">
+              <Tag :value="data.status === 'ACTIVE' ? 'Activo' : 'Borrador'" :severity="data.status === 'ACTIVE' ? 'success' : 'warn'" />
+              <Tag v-if="data.isDefault" value="Por defecto del centro" severity="info" style="margin-left: .4rem" />
+            </template>
+          </Column>
+          <Column header="" style="width: 60px"><template #body="{ data }"><Button icon="pi pi-pencil" text rounded title="Abrir calendario" @click.stop="openEdit(data.id)" /></template></Column>
+        </GenericDataTable>
+      </div>
     </section>
 
     <Dialog v-model:visible="dialog" modal :header="form.id ? `Calendario ${form.year}` : 'Nuevo calendario'" :style="{ width: 'min(900px, 97vw)' }" :draggable="false" class="kiwik-dialog">
@@ -99,7 +105,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from "vue";
+import { computed, nextTick, onMounted, reactive, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { useToast } from "primevue/usetoast";
 import Button from "primevue/button";
@@ -111,7 +117,8 @@ import Select from "primevue/select";
 import Checkbox from "primevue/checkbox";
 import FloatLabel from "primevue/floatlabel";
 import Dialog from "primevue/dialog";
-import DataTable from "primevue/datatable";
+import GenericDataTable from "@/components/shared/GenericDataTable.vue";
+import { useAuthStore } from "@/stores/authStore";
 import Column from "primevue/column";
 import Tag from "primevue/tag";
 import { useCompanyStore } from "@/stores/companyStore";
@@ -128,9 +135,10 @@ const canMaintain = computed(() => security.hasPermission(PERM.HR_MAINTAIN));
 const notify = (severity: string, summary: string, detail?: string) =>
   toast.add({ severity: severity as any, summary, detail, life: companyStore.companyInfo.toastDuration ?? 3000 });
 
-const rows = ref<any[]>([]);
+const auth = useAuthStore();
+const table = ref<InstanceType<typeof GenericDataTable>>();
+const selected = ref<any>(null);
 const centers = ref<any[]>([]);
-const loading = ref(false);
 const filterYear = ref<number | null>(null);
 const filterCenter = ref<number | null>(null);
 const filterStatus = ref<string | null>(null);
@@ -147,16 +155,19 @@ const holiday = reactive<any>({ id: null, date: null, name: "", type: "GENERAL" 
 const yearStart = computed(() => new Date(form.year, 0, 1));
 const yearEnd = computed(() => new Date(form.year, 11, 31));
 
-async function load() {
-  loading.value = true;
-  try {
-    rows.value = await hrGet("/WebGetHrCalendars", { year: filterYear.value, workCenterId: filterCenter.value, status: filterStatus.value });
-  } catch (e) {
-    notify("error", "No se pudieron cargar los calendarios", hrMessage(e));
-  } finally {
-    loading.value = false;
-  }
-}
+// Recarga la tabla; con silent=false muestra el indicador de carga.
+const load = (silent = true) => table.value?.refresh(silent);
+const tableParams = computed(() => ({ year: filterYear.value ?? undefined, workCenterId: filterCenter.value ?? undefined, status: filterStatus.value ?? undefined }));
+// Un cambio de filtro vuelve a la página 1 (esperamos a que el componente reciba los nuevos parámetros).
+watch([filterYear, filterCenter, filterStatus], async () => {
+  await nextTick();
+  void table.value?.refreshFromStart(false);
+});
+const onLoadError = (e: unknown) => notify("error", "No se pudieron cargar los calendarios", hrMessage(e));
+const onRowSelect = (event: any) => {
+  void openEdit(event.data.id);
+  selected.value = null;
+};
 
 function apply(data: any) {
   Object.assign(form, data);
@@ -255,6 +266,5 @@ onMounted(async () => {
   } catch {
     centers.value = [];
   }
-  await load();
 });
 </script>

@@ -20,19 +20,22 @@
         <template #start><div class="hr-heading"><span>Plantillas de turno</span><small>Los huecos entre tramos son pausas y no computan.</small></div></template>
         <template #end><Button v-if="canMaintain" class="hr-new" label="Nuevo turno" icon="pi pi-plus" size="small" @click="openNew" /></template>
       </Toolbar>
-      <div class="hr-filters">
-        <InputText v-model="search" class="hr-search" placeholder="Buscar por código o nombre" @input="onSearch" />
-        <Button icon="pi pi-refresh" text rounded title="Refrescar" @click="load" />
+      <div class="hr-table-shell">
+        <GenericDataTable ref="table" endpoint="WebGetHrShiftTemplates" :requestConfig="auth.portalRequestConfig"
+          selectionMode="single" v-model:selection="selected" :showPaginator="true" :filterable="true" :showActions="true"
+          :pageSize="25" :pageSizeOptions="[10, 25, 50]" @row-select="onRowSelect" @load-error="onLoadError">
+          <template #headerActions>
+            <Button icon="pi pi-refresh" text rounded title="Refrescar" @click="load(false)" />
+          </template>
+          <Column field="code" header="Código" sortable style="width: 130px" />
+          <Column field="name" header="Nombre" sortable style="min-width: 220px"><template #body="{ data }"><strong>{{ data.name }}</strong></template></Column>
+          <Column field="weeklyHours" header="Horas semanales" sortable style="width: 150px" bodyClass="text-right"><template #body="{ data }">{{ formatHours(data.weeklyHours) }}</template></Column>
+          <Column field="versionCount" header="Versiones" sortable style="width: 110px" bodyClass="text-right" />
+          <Column field="employees" header="Empleados" sortable style="width: 110px" bodyClass="text-right" />
+          <Column field="active" header="Estado" sortable style="width: 120px"><template #body="{ data }"><Tag :value="data.active ? 'ACTIVO' : 'INACTIVO'" :severity="data.active ? 'success' : 'danger'" /></template></Column>
+          <Column header="" style="width: 60px"><template #body="{ data }"><Button icon="pi pi-pencil" text rounded title="Abrir turno" @click.stop="openEdit(data.id)" /></template></Column>
+        </GenericDataTable>
       </div>
-      <DataTable :value="rows" :loading="loading" dataKey="id" @row-click="(e: any) => openEdit(e.data.id)">
-        <template #empty><div class="hr-empty">No hay turnos definidos.</div></template>
-        <Column field="code" header="Código" style="width: 12%" />
-        <Column field="name" header="Nombre" />
-        <Column header="Horas semanales"><template #body="{ data }">{{ formatHours(data.weeklyHours) }}</template></Column>
-        <Column field="versionCount" header="Versiones" style="width: 10%" />
-        <Column field="employees" header="Empleados" style="width: 10%" />
-        <Column header="Estado"><template #body="{ data }"><Tag :value="data.active ? 'ACTIVO' : 'INACTIVO'" :severity="data.active ? 'success' : 'danger'" /></template></Column>
-      </DataTable>
     </section>
 
     <Dialog v-model:visible="dialog" modal :header="form.id ? `Turno ${form.code}` : 'Nuevo turno'" :style="{ width: 'min(980px, 97vw)' }" :draggable="false" class="kiwik-dialog">
@@ -90,19 +93,19 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from "vue";
+import { computed, reactive, ref } from "vue";
 import { useRouter } from "vue-router";
 import { useToast } from "primevue/usetoast";
 import Button from "primevue/button";
 import Toolbar from "primevue/toolbar";
-import InputText from "primevue/inputtext";
 import DatePicker from "primevue/datepicker";
 import Checkbox from "primevue/checkbox";
 import FloatLabel from "primevue/floatlabel";
 import Dialog from "primevue/dialog";
-import DataTable from "primevue/datatable";
 import Column from "primevue/column";
 import Tag from "primevue/tag";
+import GenericDataTable from "@/components/shared/GenericDataTable.vue";
+import { useAuthStore } from "@/stores/authStore";
 import { useCompanyStore } from "@/stores/companyStore";
 import { useSecurityStore } from "@/stores/securityStore";
 import { PERM } from "@/services/Frm_Main/permissions";
@@ -117,9 +120,9 @@ const canMaintain = computed(() => security.hasPermission(PERM.HR_MAINTAIN));
 const notify = (severity: string, summary: string, detail?: string) =>
   toast.add({ severity: severity as any, summary, detail, life: companyStore.companyInfo.toastDuration ?? 3000 });
 
-const rows = ref<any[]>([]);
-const loading = ref(false);
-const search = ref("");
+const auth = useAuthStore();
+const table = ref<InstanceType<typeof GenericDataTable>>();
+const selected = ref<any>(null);
 const dialog = ref(false);
 const saving = ref(false);
 const error = ref("");
@@ -145,22 +148,13 @@ const weekHours = computed(() => form.days.reduce((sum: number, day: any) => sum
 
 const addSlot = (day: any) => day.slots.push({ start: "08:00", end: "16:00", nextDay: false });
 
-let timer: number | undefined;
-const onSearch = () => {
-  window.clearTimeout(timer);
-  timer = window.setTimeout(load, 300);
+// Recarga la tabla; con silent=false muestra el indicador de carga.
+const load = (silent = true) => table.value?.refresh(silent);
+const onLoadError = (error: unknown) => notify("error", "No se pudieron cargar los turnos", hrMessage(error));
+const onRowSelect = (event: any) => {
+  void openEdit(event.data.id);
+  selected.value = null;
 };
-
-async function load() {
-  loading.value = true;
-  try {
-    rows.value = await hrGet("/WebGetHrShiftTemplates", { query: search.value.trim() });
-  } catch (e) {
-    notify("error", "No se pudieron cargar los turnos", hrMessage(e));
-  } finally {
-    loading.value = false;
-  }
-}
 
 function applyTemplate(data: any) {
   const latest = data.versions[data.versions.length - 1];
@@ -208,5 +202,4 @@ async function save() {
   }
 }
 
-onMounted(load);
 </script>

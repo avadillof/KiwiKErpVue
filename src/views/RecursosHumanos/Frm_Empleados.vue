@@ -28,30 +28,33 @@
         </template>
       </Toolbar>
 
-      <div class="hr-filters">
-        <InputText v-model="search" class="hr-search" placeholder="Buscar por código o nombre" @input="onSearch" />
-        <Select v-model="centerId" :options="centers" optionLabel="label" optionValue="id" showClear placeholder="Centro: Todos" class="hr-filter" @change="reload(0)" />
-        <Select v-model="status" :options="statusOptions" optionLabel="label" optionValue="value" showClear placeholder="Estado: Todos" class="hr-filter" @change="reload(0)" />
-        <label class="hr-muted"><Checkbox v-model="includeArchived" binary @change="reload(0)" /> Incluir archivados</label>
-        <Button icon="pi pi-refresh" text rounded title="Refrescar" @click="reload()" />
+      <div class="hr-table-shell">
+        <GenericDataTable ref="table" endpoint="WebGetHrEmployees" :requestConfig="auth.portalRequestConfig" :params="tableParams"
+          selectionMode="single" v-model:selection="selected" :showPaginator="true" :filterable="true" :showActions="true"
+          :pageSize="25" :pageSizeOptions="[10, 25, 50]" @row-select="onRowSelect" @load-error="onLoadError">
+          <template #panelOptions>
+            <Select v-model="centerId" :options="centers" optionLabel="label" optionValue="id" showClear placeholder="Centro: Todos" class="hr-filter" />
+            <Select v-model="status" :options="statusOptions" optionLabel="label" optionValue="value" showClear placeholder="Estado: Todos" class="hr-filter" />
+            <label class="hr-muted hr-check"><Checkbox v-model="includeArchived" binary /> Incluir archivados</label>
+          </template>
+          <template #headerActions>
+            <Button icon="pi pi-refresh" text rounded title="Refrescar" @click="reload(false)" />
+          </template>
+          <Column field="code" header="Código" sortable style="width: 120px" />
+          <Column field="name" header="Nombre" sortable style="min-width: 220px">
+            <template #body="{ data }"><strong>{{ data.name }}</strong> <Tag v-if="data.archived" value="Archivado" severity="secondary" /></template>
+          </Column>
+          <Column field="jobTitle" header="Puesto" sortable style="min-width: 150px" />
+          <Column field="department" header="Departamento" sortable style="min-width: 150px" />
+          <Column field="workCenterName" header="Centro" sortable style="min-width: 150px" />
+          <Column header="Estado laboral" style="width: 150px">
+            <template #body="{ data }"><Tag :value="EMPLOYMENT_STATUS[data.status]?.label" :severity="EMPLOYMENT_STATUS[data.status]?.severity" /></template>
+          </Column>
+          <Column field="hireDate" header="Alta" sortable style="width: 120px"><template #body="{ data }">{{ formatDate(data.hireDate) }}</template></Column>
+          <Column field="terminationDate" header="Baja" sortable style="width: 120px"><template #body="{ data }">{{ formatDate(data.terminationDate) }}</template></Column>
+          <Column header="" style="width: 60px"><template #body="{ data }"><Button icon="pi pi-pencil" text rounded title="Abrir ficha" @click.stop="openEdit(data.id)" /></template></Column>
+        </GenericDataTable>
       </div>
-
-      <DataTable :value="rows" :loading="loading" lazy paginator :rows="size" :first="page * size" :totalRecords="total"
-        :rowsPerPageOptions="[10, 25, 50]" dataKey="id" @page="onPage" @row-click="(e: any) => openEdit(e.data.id)">
-        <template #empty><div class="hr-empty">No hay empleados con estos criterios.</div></template>
-        <Column field="code" header="Código" style="width: 11%" />
-        <Column field="name" header="Nombre">
-          <template #body="{ data }"><span>{{ data.name }}</span> <Tag v-if="data.archived" value="Archivado" severity="secondary" /></template>
-        </Column>
-        <Column field="jobTitle" header="Puesto" />
-        <Column field="department" header="Departamento" />
-        <Column field="workCenterName" header="Centro" />
-        <Column header="Estado laboral">
-          <template #body="{ data }"><Tag :value="EMPLOYMENT_STATUS[data.status]?.label" :severity="EMPLOYMENT_STATUS[data.status]?.severity" /></template>
-        </Column>
-        <Column header="Alta"><template #body="{ data }">{{ formatDate(data.hireDate) }}</template></Column>
-        <Column header="Baja"><template #body="{ data }">{{ formatDate(data.terminationDate) }}</template></Column>
-      </DataTable>
     </section>
 
     <Frm_Empleado v-model:visible="dialogVisible" :employeeId="editingId" :centers="centers" :canMaintain="canMaintain" @saved="reload()" @centers-changed="loadCenters" />
@@ -59,17 +62,17 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, nextTick, onMounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { useToast } from "primevue/usetoast";
 import Button from "primevue/button";
 import Toolbar from "primevue/toolbar";
-import InputText from "primevue/inputtext";
 import Select from "primevue/select";
 import Checkbox from "primevue/checkbox";
-import DataTable from "primevue/datatable";
 import Column from "primevue/column";
 import Tag from "primevue/tag";
+import GenericDataTable from "@/components/shared/GenericDataTable.vue";
+import { useAuthStore } from "@/stores/authStore";
 import { useCompanyStore } from "@/stores/companyStore";
 import { useSecurityStore } from "@/stores/securityStore";
 import { PERM } from "@/services/Frm_Main/permissions";
@@ -83,12 +86,9 @@ const companyStore = useCompanyStore();
 const security = useSecurityStore();
 const canMaintain = computed(() => security.hasPermission(PERM.HR_MAINTAIN));
 
-const rows = ref<any[]>([]);
-const total = ref(0);
-const page = ref(0);
-const size = ref(25);
-const loading = ref(false);
-const search = ref("");
+const auth = useAuthStore();
+const table = ref<InstanceType<typeof GenericDataTable>>();
+const selected = ref<any>(null);
 const centerId = ref<number | null>(null);
 const status = ref<string | null>(null);
 const includeArchived = ref(false);
@@ -97,31 +97,21 @@ const dialogVisible = ref(false);
 const editingId = ref<number | null>(null);
 const statusOptions = Object.entries(EMPLOYMENT_STATUS).map(([value, item]) => ({ value, label: item.label }));
 
-let timer: number | undefined;
-const onSearch = () => {
-  window.clearTimeout(timer);
-  timer = window.setTimeout(() => reload(0), 300);
+// Parámetros que GenericDataTable añade a la paginación, la búsqueda y el orden.
+const tableParams = computed(() => ({ workCenterId: centerId.value ?? undefined, status: status.value ?? undefined, includeArchived: includeArchived.value }));
+// Recarga desde la primera página y sin parpadeo; "false" muestra el indicador de carga.
+const reload = (silent = true) => table.value?.refresh(silent);
+// Un cambio de filtro vuelve a la página 1 (esperamos a que el componente reciba los nuevos parámetros).
+watch([centerId, status, includeArchived], async () => {
+  await nextTick();
+  void table.value?.refreshFromStart(false);
+});
+const onLoadError = (error: unknown) =>
+  toast.add({ severity: "error", summary: "No se pudo cargar la plantilla", detail: hrMessage(error), life: companyStore.companyInfo.toastDuration ?? 3000 });
+const onRowSelect = (event: any) => {
+  openEdit(event.data.id);
+  selected.value = null;
 };
-const onPage = (event: any) => {
-  size.value = event.rows;
-  reload(event.page);
-};
-
-async function reload(targetPage = page.value) {
-  loading.value = true;
-  try {
-    const data = await hrGet("/WebGetHrEmployees", {
-      page: targetPage, size: size.value, query: search.value.trim(), workCenterId: centerId.value, status: status.value, includeArchived: includeArchived.value,
-    });
-    rows.value = data.content;
-    total.value = data.totalElements;
-    page.value = targetPage;
-  } catch (error) {
-    toast.add({ severity: "error", summary: "No se pudo cargar la plantilla", detail: hrMessage(error), life: companyStore.companyInfo.toastDuration ?? 3000 });
-  } finally {
-    loading.value = false;
-  }
-}
 
 async function loadCenters() {
   try {
@@ -140,8 +130,5 @@ const openEdit = (id: number) => {
   dialogVisible.value = true;
 };
 
-onMounted(() => {
-  void loadCenters();
-  void reload(0);
-});
+onMounted(() => void loadCenters());
 </script>
