@@ -26,12 +26,40 @@
     <Tabs v-model:value="view" class="board-tabs">
       <TabList>
         <Tab value="queue">Cola de trabajo</Tab>
-        <Tab value="planning" disabled>Planificación</Tab>
+        <Tab value="planning">Planificación</Tab>
         <Tab value="monitor" disabled>Abrir monitor</Tab>
       </TabList>
     </Tabs>
 
-    <div class="board-grid">
+    <section v-if="view === 'planning'" class="data-panel plan-panel">
+      <div class="dialog-intro is-ok"><i class="pi pi-calendar"></i><p>Plan calculado con las máquinas activas, los operarios autorizados de alta, sus turnos, los calendarios con festivos y las ausencias de los próximos 60 días. Es una propuesta de lectura: no cambia órdenes ni estados.</p></div>
+      <div class="table-shell">
+        <GenericDataTable ref="planTable" endpoint="WebGetManufacturingPlan" :requestConfig="auth.portalRequestConfig" :showPaginator="true" :filterable="true"
+          :showActions="false" :pageSize="10" :pageSizeOptions="[10, 25, 50]" @load-error="onLoadError">
+          <template #headerActions><Button icon="pi pi-refresh" text rounded title="Recalcular" @click="planTable?.refresh(false)" /></template>
+          <Column field="code" header="OT / OF" sortable style="min-width: 160px">
+            <template #body="{ data }"><strong>{{ data.code }}</strong><br /><small class="muted">{{ data.orderCode }} · {{ data.productCode }}</small></template>
+          </Column>
+          <Column field="resource" header="Máquina" sortable style="min-width: 180px"><template #body="{ data }">{{ data.resource ?? "—" }}</template></Column>
+          <Column field="start" header="Inicio" sortable style="width: 150px"><template #body="{ data }">{{ data.start ? formatDateTime(data.start) : "—" }}</template></Column>
+          <Column field="end" header="Fin" sortable style="width: 150px"><template #body="{ data }">{{ data.end ? formatDateTime(data.end) : "—" }}</template></Column>
+          <Column field="orderFinish" header="Fin de la OF" sortable style="width: 150px"><template #body="{ data }">{{ data.orderFinish ? formatDateTime(data.orderFinish) : "—" }}</template></Column>
+          <Column field="targetDate" header="Objetivo" sortable style="width: 120px"><template #body="{ data }">{{ data.targetDate ? formatDate(data.targetDate) : "—" }}</template></Column>
+          <Column field="lateDays" header="Situación" sortable style="min-width: 190px">
+            <template #body="{ data }">
+              <Tag v-if="data.lateDays === null || data.lateDays === undefined" severity="secondary" value="Sin fecha calculada" />
+              <Tag v-else-if="data.lateDays > 0" severity="danger" :value="`Retraso de ${data.lateDays} d`" />
+              <Tag v-else severity="success" value="A tiempo" />
+              <br /><small v-if="data.issue" class="muted">{{ data.issue }}</small>
+              <small v-else-if="data.noTimes" class="muted">La ruta no tiene tiempos: la duración es 0.</small>
+            </template>
+          </Column>
+        </GenericDataTable>
+      </div>
+      <p class="foot-note">Un trabajo sin máquina o sin tiempos no puede dar una fecha fiable. Asigna centro con máquinas y tiempos en la ruta del proceso.</p>
+    </section>
+
+    <div v-show="view === 'queue'" class="board-grid">
       <section class="data-panel">
         <div class="table-shell">
           <GenericDataTable ref="table" endpoint="WebGetManufacturingWorkOrders" :requestConfig="auth.portalRequestConfig" :params="tableParams"
@@ -156,6 +184,7 @@ const notify = (severity: string, summary: string, detail?: string) =>
   toast.add({ severity: severity as any, summary, detail, life: companyStore.companyInfo.toastDuration ?? 3000 });
 
 const table = ref<InstanceType<typeof GenericDataTable>>();
+const planTable = ref<InstanceType<typeof GenericDataTable>>();
 const rowMenu = ref();
 const selected = ref<any>(null);
 const current = ref<WorkOrderRow | null>(null);
