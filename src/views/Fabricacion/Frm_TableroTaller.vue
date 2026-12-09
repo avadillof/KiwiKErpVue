@@ -95,7 +95,10 @@
               <template #body="{ data }"><strong>{{ data.productCode }}</strong> <small class="muted">× {{ formatQuantity(data.quantity) }}</small><br /><small class="muted">{{ data.productDescription }}</small></template>
             </Column>
             <Column field="workCenter" header="Operación" sortable style="min-width: 170px">
-              <template #body="{ data }"><strong>{{ data.operation }}</strong><br /><small class="muted">{{ data.workCenter ?? "Sin centro" }}</small></template>
+              <template #body="{ data }">
+                <strong>{{ data.operation }}</strong><br /><small class="muted">{{ data.workCenter ?? "Sin centro" }}</small>
+                <br /><small v-if="Number(data.reportedQuantity) > 0" class="progress-note"><i class="pi pi-chart-bar"></i> {{ formatQuantity(data.reportedQuantity) }} de {{ formatQuantity(data.plannedQuantity) }} registradas</small>
+              </template>
             </Column>
             <Column field="status" header="Estado / alerta" sortable style="min-width: 190px">
               <template #body="{ data }">
@@ -134,6 +137,21 @@
             <strong>Fecha objetivo de la OF:</strong> {{ formatDate(current.targetDate) }} · {{ current.priorityLabel }}<br />
             <strong>Cantidad de la OF:</strong> {{ formatQuantity(current.quantity) }}
           </div>
+          <div v-if="current.status === 'IN_PROGRESS' || current.status === 'PAUSED' || Number(current.reportedQuantity) > 0" class="detail-block">
+            <strong>Avance:</strong>
+            <div class="progress-summary">
+              <span class="progress-chip is-plan"><b>{{ formatQuantity(current.plannedQuantity) }}</b> planificadas</span>
+              <span class="progress-chip is-done"><b>{{ formatQuantity(current.reportedQuantity) }}</b> registradas</span>
+              <span class="progress-chip is-pending"><b>{{ formatQuantity(current.pendingQuantity) }}</b> pendientes</span>
+            </div>
+            <ProgressBar :value="progressPercent(current)" :showValue="false" class="progress-bar" />
+            <ul v-if="current.reports?.length" class="report-list">
+              <li v-for="(report, index) in current.reports" :key="index">
+                <strong>+{{ formatQuantity(report.quantity) }}</strong> · {{ formatDateTime(report.at) }} · {{ report.user }}
+                <small v-if="report.serials" class="muted"><br />Series: {{ report.serials }}</small>
+              </li>
+            </ul>
+          </div>
           <div v-if="current.startedAt || current.events?.length" class="detail-block">
             <strong>Historial:</strong>
             <ul v-if="current.events?.length">
@@ -146,13 +164,41 @@
           <div class="detail-actions">
             <Button label="Ver OF y materiales" icon="pi pi-external-link" text @click="openOrder(current)" />
             <Button v-for="action in current.actions" :key="action" :label="WORK_ORDER_ACTIONS[action].label" :icon="WORK_ORDER_ACTIONS[action].icon"
-              :severity="action === 'PAUSE' ? 'secondary' : undefined" :loading="acting" class="w-full" @click="runAction(current, action)" />
+              :severity="action === 'PAUSE' ? 'secondary' : action === 'REPORT' ? 'success' : undefined" :outlined="action === 'FINISH' && Number(current.reportedQuantity) > 0"
+              :loading="acting" class="w-full" @click="runAction(current, action)" />
             <Button v-if="!current.actions.length" :label="idleLabel(current)" icon="pi pi-lock" severity="secondary" disabled class="w-full" />
           </div>
         </template>
         <div v-else class="empty-note"><i class="pi pi-hand-pointer"></i><p>Selecciona una OT para ver sus bloqueos, plan y recursos.</p></div>
       </aside>
     </div>
+    <ConfirmDialog />
+    <Dialog v-model:visible="reportVisible" modal header="Registrar parte" :style="{ width: 'min(520px, 96vw)' }" :draggable="false" class="kiwik-dialog">
+      <template v-if="reportTarget">
+        <p class="report-title"><strong>{{ reportTarget.code }}</strong> · {{ reportTarget.operation }}<br /><small class="muted">{{ reportTarget.orderCode }} · {{ reportTarget.productCode }}</small></p>
+        <div class="progress-summary">
+          <span class="progress-chip is-plan"><b>{{ formatQuantity(reportTarget.plannedQuantity) }}</b> planificadas</span>
+          <span class="progress-chip is-done"><b>{{ formatQuantity(reportTarget.reportedQuantity) }}</b> registradas</span>
+          <span class="progress-chip is-pending"><b>{{ formatQuantity(reportTarget.pendingQuantity) }}</b> pendientes</span>
+        </div>
+        <FloatLabel variant="on" class="pause-field"><InputNumber id="reportQty" v-model="reportQuantity" :min="0" :max="Number(reportTarget.pendingQuantity)" :minFractionDigits="0" :maxFractionDigits="6" locale="es-ES" autofocus class="w-full" :invalid="reportTouched && !(reportQuantity && reportQuantity > 0)" @keyup.enter="confirmReport" /><label for="reportQty">Cantidad buena a registrar *</label></FloatLabel>
+        <small v-if="reportQuantity && reportQuantity > 0" class="report-after">Quedarían {{ formatQuantity(Math.max(0, Number(reportTarget.pendingQuantity) - reportQuantity)) }} pendientes.</small>
+        <div class="dialog-intro report-hint"><i class="pi pi-info-circle"></i><p>
+          Se descuentan del almacén los materiales de esta operación proporcionales a la cantidad registrada.
+          <template v-if="reportTarget.deliversOutput"> Esta operación entrega el producto terminado: se darán de alta en almacén las unidades registradas, con una serie nueva por unidad si el artículo las controla.</template>
+          La orden de trabajo sigue en curso hasta que pulses «Terminar».
+        </p></div>
+      </template>
+      <template #footer>
+        <div class="dialog-footer">
+          <div class="kiwik-separator"></div>
+          <div>
+            <Button label="Cancelar" text severity="secondary" :disabled="acting" @click="reportVisible = false" />
+            <Button label="Registrar parte" icon="pi pi-check" :loading="acting" :disabled="acting" @click="confirmReport" />
+          </div>
+        </div>
+      </template>
+    </Dialog>
     <Dialog v-model:visible="pauseVisible" modal header="Pausar orden de trabajo" :style="{ width: 'min(520px, 96vw)' }" :draggable="false" class="kiwik-dialog">
       <FloatLabel variant="on" class="pause-field"><InputText id="pauseReason" v-model="pauseReason" maxlength="200" autofocus class="w-full" @keyup.enter="confirmPause" /><label for="pauseReason">Motivo de la pausa *</label></FloatLabel>
       <template #footer>
@@ -176,7 +222,11 @@ import Button from "primevue/button";
 import Column from "primevue/column";
 import Dialog from "primevue/dialog";
 import FloatLabel from "primevue/floatlabel";
+import InputNumber from "primevue/inputnumber";
 import InputText from "primevue/inputtext";
+import ProgressBar from "primevue/progressbar";
+import ConfirmDialog from "primevue/confirmdialog";
+import { useConfirm } from "primevue/useconfirm";
 import Menu from "primevue/menu";
 import Select from "primevue/select";
 import Tab from "primevue/tab";
@@ -195,6 +245,7 @@ import {
 
 const router = useRouter();
 const toast = useToast();
+const confirmService = useConfirm();
 const auth = useAuthStore();
 const companyStore = useCompanyStore();
 const notify = (severity: string, summary: string, detail?: string) =>
@@ -271,7 +322,61 @@ const pauseVisible = ref(false);
 const pauseReason = ref("");
 let pauseTarget: WorkOrderRow | null = null;
 
+// ------------------------------------------------------------------------------------------- parte parcial
+const reportVisible = ref(false);
+const reportTarget = ref<WorkOrderRow | null>(null);
+const reportQuantity = ref<number | null>(null);
+const reportTouched = ref(false);
+/** Identificador del parte: se crea al abrir el diálogo y se reutiliza en los reintentos, para que el servidor no repita movimientos. */
+let reportKey = "";
+const newReportKey = () =>
+  typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+const progressPercent = (row: WorkOrderRow) => {
+  const planned = Number(row.plannedQuantity ?? 0);
+  return planned > 0 ? Math.min(100, Math.round((Number(row.reportedQuantity ?? 0) / planned) * 100)) : 0;
+};
+
+async function openReport(row: WorkOrderRow) {
+  reportTarget.value = row;
+  reportTouched.value = false;
+  reportKey = newReportKey();
+  reportQuantity.value = Number(row.pendingQuantity ?? 0) || null;
+  reportVisible.value = true;
+}
+
+async function confirmReport() {
+  const row = reportTarget.value;
+  reportTouched.value = true;
+  if (!row || acting.value) return;
+  if (!reportQuantity.value || reportQuantity.value <= 0) return notify("warn", "Indica la cantidad", "La cantidad buena debe ser mayor que cero.");
+  acting.value = true;
+  try {
+    const updated = await ordPost<WorkOrderRow>(`/${WORK_ORDER_ACTIONS.REPORT.path}/${row.pkid}`, { quantity: reportQuantity.value, reportKey });
+    notify("success", "Parte registrado", `${row.code}: ${formatQuantity(updated.reportedQuantity)} registradas, ${formatQuantity(updated.pendingQuantity)} pendientes.`);
+    reportVisible.value = false;
+    await selectRow(row);
+  } catch (error) {
+    notify("error", "No se pudo registrar el parte; no se ha guardado nada", ordMessage(error));
+  } finally {
+    acting.value = false;
+    refresh();
+  }
+}
+
+function askFinish(row: WorkOrderRow) {
+  confirmService.require({
+    header: "Terminar con cantidad pendiente",
+    message: `${row.code} tiene ${formatQuantity(row.reportedQuantity)} de ${formatQuantity(row.plannedQuantity)} registradas. Al terminar se cierra la orden de trabajo con esa cantidad: las ${formatQuantity(row.pendingQuantity)} pendientes no se fabrican ni se mueve nada más en el almacén. ¿Terminar?`,
+    icon: "pi pi-exclamation-triangle",
+    acceptLabel: "Terminar",
+    rejectLabel: "Cancelar",
+    accept: () => void runAction(row, "FINISH", { confirmed: true }),
+  });
+}
+
 async function runAction(row: WorkOrderRow, action: WorkOrderAction, body: Record<string, unknown> = {}) {
+  if (action === "REPORT") return openReport(row);
+  if (action === "FINISH" && !body.confirmed && Number(row.reportedQuantity ?? 0) > 0 && Number(row.pendingQuantity ?? 0) > 0) return askFinish(row);
   if (action === "PAUSE" && !body.reason) {
     pauseTarget = row;
     pauseReason.value = "";
@@ -281,7 +386,7 @@ async function runAction(row: WorkOrderRow, action: WorkOrderAction, body: Recor
   if (acting.value) return;
   acting.value = true;
   try {
-    await ordPost(`/${WORK_ORDER_ACTIONS[action].path}/${row.pkid}`, body);
+    await ordPost(`/${WORK_ORDER_ACTIONS[action].path}/${row.pkid}`, action === "PAUSE" ? body : {});
     notify("success", `Orden de trabajo ${WORK_ORDER_ACTIONS[action].done}`, row.code);
     pauseVisible.value = false;
     await selectRow(row);
@@ -356,6 +461,18 @@ onMounted(async () => {
 .empty-note { padding: 2rem 1rem; color: #8a93a2; text-align: center; }
 .risk-tag { margin-left: 6px; }
 .pause-field { margin-top: 0.6rem; }
+.report-title { margin: 0 0 10px; }
+.report-after { display: block; margin-top: 6px; color: #778192; }
+.report-hint { margin-top: 14px; }
+.progress-summary { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 8px; }
+.progress-chip { padding: 4px 10px; border-radius: 999px; font-size: 0.78rem; }
+.progress-chip b { font-size: 0.95rem; }
+.progress-chip.is-plan { color: #3b4a63; background: #eef1f6; }
+.progress-chip.is-done { color: #22774a; background: #e6f5ee; }
+.progress-chip.is-pending { color: #9a5b00; background: #fff3dc; }
+.progress-bar { height: 8px; }
+.progress-note { color: #22774a; font-weight: 700; }
+.report-list { margin: 8px 0 0; padding-left: 18px; font-size: 0.84rem; }
 .alert-text { color: #8a5a14; font-size: 0.78rem; }
 .priority { font-weight: 700; }
 .priority-1 { color: #9b2c27; }

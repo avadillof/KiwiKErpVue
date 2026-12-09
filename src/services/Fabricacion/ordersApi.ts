@@ -118,6 +118,8 @@ export function orderFormError(form: Pick<ManufacturingOrder, "productId" | "qua
 // ------------------------------------------------------------------------------------- tablero de taller (OT)
 export type WorkOrderStatus = "PENDING" | "READY" | "IN_PROGRESS" | "PAUSED" | "DONE" | "CANCELLED";
 
+export type WorkOrderReport = { quantity: number | string; user: string | null; at: string | null; serials: string | null; deliversOutput: boolean };
+
 export type WorkOrderRow = {
   pkid: number;
   code: string;
@@ -146,16 +148,25 @@ export type WorkOrderRow = {
   finishedBy: string | null;
   actions: WorkOrderAction[];
   events?: WorkOrderEvent[];
+  /** Avance de la OT: cantidad planificada (la de la OF), registrada con partes y pendiente. */
+  plannedQuantity?: number | string;
+  reportedQuantity?: number | string;
+  pendingQuantity?: number | string;
+  reportCount?: number;
+  /** Esta operación da entrada al producto terminado en almacén. */
+  deliversOutput?: boolean;
+  reports?: WorkOrderReport[];
 };
 
-export type WorkOrderAction = "START" | "PAUSE" | "RESUME" | "FINISH";
+export type WorkOrderAction = "START" | "REPORT" | "PAUSE" | "RESUME" | "FINISH";
 export const WORK_ORDER_ACTIONS: Record<WorkOrderAction, { label: string; icon: string; path: string; done: string }> = {
   START: { label: "Iniciar", icon: "pi pi-play", path: "WebStartManufacturingWorkOrder", done: "iniciada" },
+  REPORT: { label: "Registrar parte", icon: "pi pi-plus-circle", path: "WebReportManufacturingWorkOrder", done: "registrada" },
   PAUSE: { label: "Pausar", icon: "pi pi-pause", path: "WebPauseManufacturingWorkOrder", done: "pausada" },
   RESUME: { label: "Reanudar", icon: "pi pi-play", path: "WebResumeManufacturingWorkOrder", done: "reanudada" },
   FINISH: { label: "Terminar", icon: "pi pi-check", path: "WebFinishManufacturingWorkOrder", done: "terminada" },
 };
-export const WORK_ORDER_ACTION_LABELS: Record<string, string> = { START: "Iniciada", PAUSE: "Pausada", RESUME: "Reanudada", FINISH: "Terminada" };
+export const WORK_ORDER_ACTION_LABELS: Record<string, string> = { START: "Iniciada", REPORT: "Parte registrado", PAUSE: "Pausada", RESUME: "Reanudada", FINISH: "Terminada" };
 
 export type WorkOrderSummary = { ready: number; inProgress: number; blocked: number; atRisk: number; total: number };
 
