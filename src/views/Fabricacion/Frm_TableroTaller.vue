@@ -27,7 +27,6 @@
       <TabList>
         <Tab value="queue">Cola de trabajo</Tab>
         <Tab value="planning" disabled>Planificación</Tab>
-        <Tab value="running">En curso</Tab>
         <Tab value="monitor" disabled>Abrir monitor</Tab>
       </TabList>
     </Tabs>
@@ -170,14 +169,8 @@ const statusFilterOptions = [
   { value: "", label: "Estado: Todos" },
   ...Object.entries(WORK_ORDER_STATUS_LABELS).map(([value, label]) => ({ value, label })),
 ];
-// La pestaña "En curso" es la misma cola filtrada por estado; "Planificación" y el monitor llegan en fases posteriores.
-const view = computed({
-  get: () => (statusFilter.value === "IN_PROGRESS" ? "running" : "queue"),
-  set: (value: string) => {
-    if (value === "running") statusFilter.value = "IN_PROGRESS";
-    else if (value === "queue") statusFilter.value = "";
-  },
-});
+// "En curso" se consulta con el filtro de estado; "Planificación" y el monitor llegan en fases posteriores.
+const view = ref("queue");
 
 const filterParams = computed(() => ({ centerId: centerFilter.value || undefined, status: statusFilter.value || undefined }));
 const tableParams = computed(() => filterParams.value);
