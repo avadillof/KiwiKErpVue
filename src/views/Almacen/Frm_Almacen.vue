@@ -52,10 +52,11 @@
             <div>
               <h2>Existencias por ubicación</h2>
               <p>
-                La cantidad disponible descuenta las reservas activas. En
-                productos con serie, «Pendiente conciliar» muestra la existencia
-                histórica sin número de serie; no se ofrece como serie
-                seleccionable hasta regularizarla.
+                La barra muestra lo disponible (verde) y lo reservado (ámbar) de
+                cada ubicación; pulsa una cantidad para ver el desglose con el
+                total de la pieza. En productos con serie, «por conciliar» es la
+                existencia histórica sin número de serie; no se ofrece como
+                serie seleccionable hasta regularizarla.
               </p>
             </div>
             <Button
@@ -144,133 +145,169 @@
               }}</template></Column
             >
             <Column
-              field="physical"
-              header="Físico"
-              bodyClass="number-cell"
-              headerClass="number-header"
-              style="width: 125px"
-              ><template #body="{ data }"
-                ><div class="stock-cell">
-                  <Tag
-                    class="stock-tag"
-                    :value="qty(data.physical)"
-                    severity="info"
-                    rounded
-                  />
-                  <Tag
-                    v-if="data.totalPhysical != null"
-                    class="stock-tag stock-tag--total"
-                    :value="`Total: ${qty(data.totalPhysical)}`"
-                    rounded
-                    title="Total de la pieza en todas las ubicaciones"
-                  /></div></template
-            ></Column>
-            <Column
-              field="reserved"
-              header="Reservado"
-              bodyClass="number-cell"
-              headerClass="number-header"
-              style="width: 125px"
-              ><template #body="{ data }"
-                ><div class="stock-cell">
-                  <Tag
-                    class="stock-tag"
-                    :value="qty(data.reserved)"
-                    :severity="Number(data.reserved) > 0 ? 'warn' : 'secondary'"
-                    rounded
-                  />
-                  <Tag
-                    v-if="data.totalReserved != null"
-                    class="stock-tag stock-tag--total"
-                    :value="`Total: ${qty(data.totalReserved)}`"
-                    rounded
-                    title="Total reservado de la pieza en todas las ubicaciones"
-                  /></div></template
-            ></Column>
-            <Column
               field="available"
-              header="Disponible"
-              bodyClass="number-cell"
-              headerClass="number-header"
-              style="width: 125px"
+              header="Existencias"
+              style="min-width: 290px"
               ><template #body="{ data }"
-                ><div class="stock-cell">
-                  <Tag
-                    class="stock-tag"
-                    :value="qty(data.available)"
-                    :severity="
-                      Number(data.available) > 0 ? 'success' : 'danger'
-                    "
-                    rounded
-                  />
-                  <Tag
-                    v-if="data.totalAvailable != null"
-                    class="stock-tag stock-tag--total"
-                    :value="`Total: ${qty(data.totalAvailable)}`"
-                    rounded
-                    title="Total disponible de la pieza en todas las ubicaciones"
-                  /></div></template
+                ><button
+                  type="button"
+                  class="stock-meter"
+                  :title="'Ver desglose de ' + data.productCode"
+                  @click="toggleStockPopover($event, data)"
+                >
+                  <span class="stock-meter-head">
+                    <strong
+                      class="stock-available"
+                      :class="stockLevelClass(data)"
+                      >{{ qty(data.available) }}</strong
+                    >
+                    <span class="stock-meter-text"
+                      >disponibles de {{ qty(data.physical) }}</span
+                    >
+                    <Tag
+                      v-if="Number(data.reserved) > 0"
+                      class="stock-reserved-tag"
+                      severity="warn"
+                      rounded
+                      :value="`${qty(data.reserved)} reservado`"
+                    />
+                    <Tag
+                      v-else-if="Number(data.physical) <= 0"
+                      severity="danger"
+                      rounded
+                      value="Sin stock"
+                    />
+                    <i class="pi pi-chevron-down stock-meter-more"></i>
+                  </span>
+                  <span class="stock-bar">
+                    <span
+                      class="stock-bar-available"
+                      :style="{ width: stockPercent(data).available + '%' }"
+                    ></span
+                    ><span
+                      class="stock-bar-reserved"
+                      :style="{ width: stockPercent(data).reserved + '%' }"
+                    ></span>
+                  </span> </button></template
             ></Column>
-            <Column
-              field="serializedPhysical"
-              header="Serializado"
-              bodyClass="number-cell"
-              headerClass="number-header"
-              style="width: 125px"
+            <Column header="Total de la pieza" style="width: 175px"
               ><template #body="{ data }"
-                ><div class="stock-cell">
+                ><button
+                  v-if="data.totalPhysical != null"
+                  type="button"
+                  class="stock-total"
+                  title="Total de la pieza en todas las ubicaciones"
+                  @click="toggleStockPopover($event, data)"
+                >
+                  <strong>{{ qty(data.totalPhysical) }}</strong>
+                  <small
+                    >{{ qty(data.totalAvailable) }} disp.
+                    <template v-if="Number(data.totalReserved) > 0"
+                      >· {{ qty(data.totalReserved) }} res.</template
+                    ></small
+                  >
+                </button>
+                <span v-else>—</span></template
+              ></Column
+            >
+            <Column header="Series" style="width: 190px"
+              ><template #body="{ data }"
+                ><div v-if="data.serialTracking" class="stock-serials">
                   <Tag
-                    v-if="data.serialTracking"
-                    class="stock-tag"
-                    :value="qty(data.serializedPhysical)"
                     :severity="
                       Number(data.serializedPhysical) > 0 ? 'info' : 'secondary'
                     "
                     rounded
+                    icon="pi pi-qrcode"
+                    :value="`${qty(data.serializedPhysical)} con serie`"
                     title="Números de serie identificados en esta ubicación"
-                  /><span v-else>—</span>
-                  <Tag
-                    v-if="
-                      data.serialTracking &&
-                      data.totalSerializedPhysical != null
-                    "
-                    class="stock-tag stock-tag--total"
-                    :value="`Total: ${qty(data.totalSerializedPhysical)}`"
-                    rounded
-                    title="Total de números de serie de la pieza en todas las ubicaciones"
-                  /></div></template
-            ></Column>
-            <Column
-              field="pendingPhysical"
-              header="Pendiente conciliar"
-              bodyClass="number-cell"
-              headerClass="number-header"
-              style="width: 155px"
-              ><template #body="{ data }"
-                ><div class="stock-cell">
+                  />
                   <Button
                     v-if="data.pendingReconciliation"
                     class="reconciliation-link"
-                    :label="qty(data.pendingPhysical)"
+                    :label="`${qty(data.pendingPhysical)} por conciliar`"
                     icon="pi pi-exclamation-triangle"
                     severity="warn"
+                    size="small"
                     text
                     :title="`Existencia sin número de serie en esta ubicación: ${qty(
                       data.pendingPhysical,
                     )}. Abrir conciliación.`"
                     @click="openReconciliation(data)"
-                  /><span v-else>—</span>
-                  <Tag
-                    v-if="
-                      data.serialTracking && data.totalPendingPhysical != null
-                    "
-                    class="stock-tag stock-tag--total"
-                    :value="`Total: ${qty(data.totalPendingPhysical)}`"
-                    rounded
-                    title="Total pendiente de conciliar de la pieza en todas las ubicaciones"
-                  /></div></template
-            ></Column>
+                  />
+                </div>
+                <span v-else class="muted-dash">—</span></template
+              ></Column
+            >
           </GenericDataTable>
+          <Popover ref="stockPopover" class="stock-popover">
+            <div v-if="stockPopoverRow" class="stock-pop">
+              <header class="stock-pop-head">
+                <div>
+                  <strong>{{ stockPopoverRow.productCode }}</strong>
+                  <small>{{ stockPopoverRow.productDescription }}</small>
+                </div>
+                <span class="code-pill">{{ stockPopoverRow.locationCode }}</span>
+              </header>
+              <p class="stock-pop-where">
+                {{ stockPopoverRow.warehouseName }}
+                <template v-if="stockPopoverRow.lotCode">
+                  · Lote {{ stockPopoverRow.lotCode }}</template
+                >
+              </p>
+              <table class="stock-pop-table">
+                <thead>
+                  <tr>
+                    <th></th>
+                    <th>Esta ubicación</th>
+                    <th>Total pieza</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><i class="pi pi-box"></i> Físico</td>
+                    <td>{{ qty(stockPopoverRow.physical) }}</td>
+                    <td>{{ popTotal(stockPopoverRow.totalPhysical) }}</td>
+                  </tr>
+                  <tr>
+                    <td><i class="pi pi-lock"></i> Reservado</td>
+                    <td :class="{ 'is-warn': Number(stockPopoverRow.reserved) > 0 }">
+                      {{ qty(stockPopoverRow.reserved) }}
+                    </td>
+                    <td>{{ popTotal(stockPopoverRow.totalReserved) }}</td>
+                  </tr>
+                  <tr class="is-strong">
+                    <td><i class="pi pi-check-circle"></i> Disponible</td>
+                    <td :class="stockLevelClass(stockPopoverRow)">
+                      {{ qty(stockPopoverRow.available) }}
+                    </td>
+                    <td>{{ popTotal(stockPopoverRow.totalAvailable) }}</td>
+                  </tr>
+                  <template v-if="stockPopoverRow.serialTracking">
+                    <tr>
+                      <td><i class="pi pi-qrcode"></i> Con número de serie</td>
+                      <td>{{ qty(stockPopoverRow.serializedPhysical) }}</td>
+                      <td>{{ popTotal(stockPopoverRow.totalSerializedPhysical) }}</td>
+                    </tr>
+                    <tr :class="{ 'is-warn-row': stockPopoverRow.pendingReconciliation }">
+                      <td><i class="pi pi-exclamation-triangle"></i> Pendiente de conciliar</td>
+                      <td>{{ qty(stockPopoverRow.pendingPhysical) }}</td>
+                      <td>{{ popTotal(stockPopoverRow.totalPendingPhysical) }}</td>
+                    </tr>
+                  </template>
+                </tbody>
+              </table>
+              <footer v-if="stockPopoverRow.pendingReconciliation" class="stock-pop-foot">
+                <Button
+                  label="Abrir conciliación"
+                  icon="pi pi-check-square"
+                  size="small"
+                  outlined
+                  @click="openReconciliation(stockPopoverRow); stockPopover?.hide()"
+                />
+              </footer>
+            </div>
+          </Popover>
         </TabPanel>
 
         <TabPanel value="serials">
@@ -1830,6 +1867,7 @@ import FloatLabel from "primevue/floatlabel";
 import InputNumber from "primevue/inputnumber";
 import InputText from "primevue/inputtext";
 import Menu from "primevue/menu";
+import Popover from "primevue/popover";
 import Select from "primevue/select";
 import Tab from "primevue/tab";
 import TabList from "primevue/tablist";
@@ -2151,6 +2189,28 @@ const qty = (v: any) =>
     minimumFractionDigits: 0,
     maximumFractionDigits: 6,
   });
+// ---- Existencias: barra de disponibilidad y desglose en Popover ----
+const stockPopover = ref<InstanceType<typeof Popover>>();
+const stockPopoverRow = ref<any>(null);
+function toggleStockPopover(event: Event, row: any) {
+  if (stockPopoverRow.value?.stockKey === row.stockKey && (stockPopover.value as any)?.visible) {
+    stockPopover.value?.hide();
+    return;
+  }
+  stockPopoverRow.value = row;
+  stockPopover.value?.show(event);
+}
+const popTotal = (value: any) => (value == null ? "—" : qty(value));
+/** Porcentajes de la barra: disponible (verde) y reservado (ámbar) sobre el físico de la ubicación. */
+function stockPercent(row: any) {
+  const physical = Number(row.physical || 0);
+  if (physical <= 0) return { available: 0, reserved: 0 };
+  const reserved = Math.min(physical, Math.max(0, Number(row.reserved || 0)));
+  const available = Math.min(physical - reserved, Math.max(0, Number(row.available || 0)));
+  return { available: (available / physical) * 100, reserved: (reserved / physical) * 100 };
+}
+const stockLevelClass = (row: any) =>
+  Number(row.available) <= 0 ? "is-empty" : Number(row.reserved) > 0 ? "is-partial" : "is-ok";
 const dateTime = (v: any) =>
   v
     ? new Intl.DateTimeFormat("es-ES", {
@@ -3271,6 +3331,168 @@ onMounted(async () => {
   margin-top: 3px;
   color: #87909e;
   font-size: 0.7rem;
+}
+.stock-meter {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.12s;
+}
+.stock-meter:hover,
+.stock-total:hover {
+  background: #f1f7e2;
+}
+.stock-meter-head {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.stock-available {
+  font-size: 1.2rem;
+  font-variant-numeric: tabular-nums;
+}
+.stock-available.is-ok {
+  color: #1d7a4a;
+}
+.stock-available.is-partial {
+  color: #b86e00;
+}
+.stock-available.is-empty {
+  color: #c13838;
+}
+.stock-meter-text {
+  color: #778192;
+  font-size: 0.78rem;
+}
+.stock-meter-more {
+  margin-left: auto;
+  color: #a2abb8;
+  font-size: 0.7rem;
+}
+.stock-bar {
+  display: flex;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #e8ecf0;
+}
+.stock-bar-available {
+  background: linear-gradient(90deg, #42b99b, #2f9e6b);
+}
+.stock-bar-reserved {
+  background: repeating-linear-gradient(-45deg, #e9a23b 0 5px, #f2bb68 5px 10px);
+}
+.stock-total {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 4px 8px;
+  border: 1px solid #dbe8b0;
+  border-radius: 10px;
+  background: #f6faea;
+  color: #4f6a0a;
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+}
+.stock-total strong {
+  font-size: 1rem;
+}
+.stock-total small {
+  color: #6d7f3a;
+  font-size: 0.72rem;
+}
+.stock-serials {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+.muted-dash {
+  color: #a2abb8;
+}
+.stock-pop {
+  min-width: 330px;
+  max-width: 420px;
+}
+.stock-pop-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.stock-pop-head strong {
+  display: block;
+  font-size: 1rem;
+}
+.stock-pop-head small {
+  color: #778192;
+}
+.stock-pop-where {
+  margin: 4px 0 10px;
+  color: #8a93a2;
+  font-size: 0.78rem;
+}
+.stock-pop-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.stock-pop-table th {
+  padding: 4px 8px;
+  color: #8a93a2;
+  font-size: 0.7rem;
+  font-weight: 750;
+  text-align: right;
+  text-transform: uppercase;
+}
+.stock-pop-table td {
+  padding: 7px 8px;
+  border-top: 1px solid #edf1e1;
+  text-align: right;
+  font-size: 0.86rem;
+}
+.stock-pop-table td:first-child {
+  color: #4a5568;
+  text-align: left;
+}
+.stock-pop-table td:first-child i {
+  margin-right: 6px;
+  color: #9cc10a;
+}
+.stock-pop-table .is-strong td {
+  font-weight: 800;
+}
+.stock-pop-table .is-warn {
+  color: #b86e00;
+  font-weight: 700;
+}
+.stock-pop-table .is-ok {
+  color: #1d7a4a;
+}
+.stock-pop-table .is-partial {
+  color: #b86e00;
+}
+.stock-pop-table .is-empty {
+  color: #c13838;
+}
+.stock-pop-table .is-warn-row td {
+  background: #fff7e8;
+  color: #9a5b00;
+}
+.stock-pop-foot {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid #c9dc7a;
+  text-align: right;
 }
 .number-cell {
   text-align: right;
