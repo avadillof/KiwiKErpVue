@@ -31,7 +31,7 @@
       </TabList>
     </Tabs>
 
-    <MonitorFabrica v-if="view === 'monitor'" @open-order="(id: number) => router.push({ name: 'FabricacionOrdenes', query: { abrir: String(id) } })" />
+    <MonitorFabrica v-if="view === 'monitor'" @open-order="openTrace" />
 
     <section v-if="view === 'planning'" class="data-panel plan-panel">
       <div class="plan-intro"><i class="pi pi-calendar"></i><p>Plan calculado con las máquinas activas, los operarios autorizados de alta, sus turnos, los calendarios con festivos y las ausencias de los próximos 60 días. Orden de colocación: primero la prioridad de la OF; entre iguales, la que menos holgura tiene frente a su fecha objetivo (contando el trabajo que le queda detrás). Es una propuesta de lectura: no cambia órdenes ni estados.</p></div>
@@ -81,7 +81,7 @@
 
     <div v-show="view === 'queue'" class="board-grid">
       <section class="data-panel">
-        <div class="table-shell">
+        <div class="table-shell" @mouseover="onShellOver" @mouseleave="cancelHover">
           <GenericDataTable ref="table" endpoint="WebGetManufacturingWorkOrders" :requestConfig="auth.portalRequestConfig" :params="tableParams"
             selectionMode="single" v-model:selection="selected" :showPaginator="true" :filterable="true" :showActions="true"
             :pageSize="10" :pageSizeOptions="[10, 25, 50]" @row-select="onRowSelect" @data-loaded="onLoaded" @load-error="onLoadError">
@@ -124,7 +124,7 @@
         <p class="foot-note">Las cifras resumen la selección actual. Una alerta no cambia el estado de ejecución.</p>
       </section>
 
-      <aside class="detail-panel">
+      <Popover ref="detailPop" class="detail-pop" @hide="hoverTr = null">
         <template v-if="current">
           <h2>{{ current.code }} <span class="muted">·</span> {{ current.operation }}</h2>
           <p class="muted">{{ current.orderCode }} · {{ current.productCode }}<template v-if="current.productDescription"> · {{ current.productDescription }}</template></p>
@@ -166,17 +166,18 @@
             <span v-else> iniciada {{ formatDateTime(current.startedAt) }} por {{ current.startedBy }}.</span>
           </div>
           <div class="detail-actions">
-            <Button label="Ver OF y materiales" icon="pi pi-external-link" text @click="openOrder(current)" />
+            <Button label="Ver OF y trazabilidad" icon="pi pi-sitemap" text @click="openTrace(current.orderId)" />
             <Button v-for="action in current.actions" :key="action" :label="WORK_ORDER_ACTIONS[action].label" :icon="WORK_ORDER_ACTIONS[action].icon"
               :severity="action === 'PAUSE' ? 'secondary' : action === 'REPORT' ? 'success' : undefined" :outlined="action === 'FINISH' && Number(current.reportedQuantity) > 0"
               :loading="acting" class="w-full" @click="runAction(current, action)" />
             <Button v-if="!current.actions.length" :label="idleLabel(current)" icon="pi pi-lock" severity="secondary" disabled class="w-full" />
           </div>
         </template>
-        <div v-else class="empty-note"><i class="pi pi-hand-pointer"></i><p>Selecciona una OT para ver sus bloqueos, plan y recursos.</p></div>
-      </aside>
+        <div v-else class="empty-note"><i class="pi pi-spin pi-spinner"></i></div>
+      </Popover>
     </div>
     <ConfirmDialog />
+    <TrazabilidadOF v-model="traceVisible" :orderId="traceOrderId" />
     <Dialog v-model:visible="reportVisible" modal header="Registrar parte" :style="{ width: 'min(520px, 96vw)' }" :draggable="false" class="kiwik-dialog">
       <template v-if="reportTarget">
         <p class="report-title"><strong>{{ reportTarget.code }}</strong> · {{ reportTarget.operation }}<br /><small class="muted">{{ reportTarget.orderCode }} · {{ reportTarget.productCode }}</small></p>
@@ -240,6 +241,8 @@ import Tag from "primevue/tag";
 import Toast from "primevue/toast";
 import GenericDataTable from "@/components/shared/GenericDataTable.vue";
 import MonitorFabrica from "./Pn_MonitorFabrica.vue";
+import TrazabilidadOF from "./Dlg_TrazabilidadOF.vue";
+import Popover from "primevue/popover";
 import { useAuthStore } from "@/stores/authStore";
 import { useCompanyStore } from "@/stores/companyStore";
 import {
@@ -294,6 +297,8 @@ watch([centerFilter, statusFilter], async () => {
   void table.value?.refreshFromStart(false);
 });
 const onLoaded = (rows: WorkOrderRow[]) => {
+  loadedRows.value = rows ?? [];
+  hoverTr = null;
   void loadSummary();
   // Tras recargar, el panel conserva la OT elegida con sus datos nuevos si sigue en la página.
   if (current.value && rows?.length) {
@@ -413,8 +418,45 @@ const confirmPause = () => {
   if (!reason) return notify("warn", "Indica el motivo", "La pausa necesita un motivo.");
   if (pauseTarget) void runAction(pauseTarget, "PAUSE", { reason });
 };
-const openOrder = (row: WorkOrderRow) => router.push({ name: "FabricacionOrdenes", query: { abrir: String(row.orderId) } });
+const traceVisible = ref(false);
+const traceOrderId = ref<number | null>(null);
+/** Abre, sin salir del tablero, la trazabilidad completa de una OF. */
+const openTrace = (orderId: number | null | undefined) => {
+  if (orderId == null) return;
+  detailPop.value?.hide();
+  traceOrderId.value = orderId;
+  traceVisible.value = true;
+};
+
+// Ficha emergente: se abre al dejar el ratón 3 segundos sobre una fila de la cola.
+const detailPop = ref();
+const loadedRows = ref<WorkOrderRow[]>([]);
+const HOVER_MS = 3000;
+let hoverTimer: ReturnType<typeof setTimeout> | null = null;
+let hoverTr: HTMLElement | null = null;
+const cancelHover = () => {
+  if (hoverTimer) clearTimeout(hoverTimer);
+  hoverTimer = null;
+};
+const onShellOver = (event: MouseEvent) => {
+  const target = event.target as HTMLElement | null;
+  const tr = target?.closest?.("tbody tr") as HTMLElement | null;
+  if (!tr || target?.closest?.("button")) { cancelHover(); return; }
+  if (tr === hoverTr) return;
+  cancelHover();
+  hoverTr = tr;
+  hoverTimer = setTimeout(() => {
+    const index = Array.prototype.indexOf.call(tr.parentElement?.children ?? [], tr);
+    const row = loadedRows.value[index];
+    if (!row || !tr.isConnected) return;
+    void selectRow(row);
+    detailPop.value?.hide();
+    detailPop.value?.show(event, tr);
+  }, HOVER_MS);
+};
+let menuAnchor: HTMLElement | null = null;
 const openRowMenu = (event: Event, row: WorkOrderRow) => {
+  menuAnchor = (event.currentTarget as HTMLElement) ?? null;
   menuRow.value = row;
   rowMenu.value?.toggle(event);
 };
@@ -422,9 +464,9 @@ const rowMenuItems = computed(() => {
   const row = menuRow.value;
   if (!row) return [];
   return [
-    { label: "Ver detalle", icon: "pi pi-eye", command: () => selectRow(row) },
+    { label: "Ver detalle", icon: "pi pi-eye", command: async () => { await selectRow(row); if (menuAnchor) detailPop.value?.show({ currentTarget: menuAnchor } as any, menuAnchor); } },
     ...row.actions.map((action) => ({ label: WORK_ORDER_ACTIONS[action].label, icon: WORK_ORDER_ACTIONS[action].icon, command: () => runAction(row, action) })),
-    { label: "Ver OF y materiales", icon: "pi pi-external-link", command: () => openOrder(row) },
+    { label: "Ver OF y trazabilidad", icon: "pi pi-sitemap", command: () => openTrace(row.orderId) },
   ];
 });
 
@@ -457,7 +499,7 @@ onMounted(async () => {
 .kpi-blocked { color: #8a5a14; background: #fdf0d9; }
 .kpi-risk { color: #8a2f2a; background: #fbe6e4; }
 .board-tabs { margin-top: 10px; }
-.board-grid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 14px; margin-top: 8px; align-items: start; }
+.board-grid { margin-top: 8px; }
 .data-panel { overflow: hidden; border: 1px solid #dde4d1; border-radius: 14px; background: #fff; box-shadow: 0 5px 18px rgba(31, 41, 55, 0.055); }
 .table-shell { height: 620px; }
 .board-filter { width: 170px; }
@@ -465,8 +507,9 @@ onMounted(async () => {
 .plan-intro { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; padding: 11px 14px; border: 1px solid #c9e8d4; border-radius: 10px; color: #22774a; background: #effaf3; }
 .plan-intro p { margin: 0; font-size: 0.84rem; }
 .foot-note { margin: 0; padding: 8px 14px; color: #8a93a2; font-size: 0.8rem; border-top: 1px solid #e8ecf0; }
-.detail-panel { padding: 16px 18px; border: 1px solid #dde4d1; border-radius: 14px; background: #fff; box-shadow: 0 5px 18px rgba(31, 41, 55, 0.055); }
-.detail-panel h2 { margin: 0 0 4px; font-size: 1.05rem; }
+.detail-pop { width: min(380px, 94vw); }
+.detail-pop .detail-actions { margin-top: 12px; }
+.detail-pop h2 { margin: 0 0 4px; font-size: 1.05rem; }
 .detail-block { margin-top: 14px; font-size: 0.9rem; line-height: 1.5; }
 .detail-block ul { margin: 4px 0 0; padding-left: 18px; }
 .detail-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; padding-top: 12px; border-top: 1px solid #e8ecf0; }
@@ -491,6 +534,6 @@ onMounted(async () => {
 .priority-2 { color: #8a5a14; }
 .row-actions { display: flex; gap: 2px; }
 .muted { color: #8a93a2; }
-@media (max-width: 1100px) { .board-grid { grid-template-columns: 1fr; } .kpi-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 1100px) { .kpi-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 680px) { .page-toolbar { align-items: flex-start; flex-direction: column; } .board-filter { width: 100%; } }
 </style>

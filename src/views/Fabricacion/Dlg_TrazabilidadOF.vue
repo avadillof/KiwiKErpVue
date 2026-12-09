@@ -1,0 +1,257 @@
+<template>
+  <Dialog v-model:visible="visible" modal :header="header" :style="{ width: 'min(1100px, 96vw)' }" :draggable="false" class="kiwik-dialog trace-dialog">
+    <div v-if="loading" class="trace-state"><i class="pi pi-spin pi-spinner"></i> Cargando trazabilidad…</div>
+    <div v-else-if="error" class="trace-state trace-error"><i class="pi pi-exclamation-triangle"></i> {{ error }}</div>
+    <template v-else-if="trace">
+      <div class="trace-head">
+        <div>
+          <div class="trace-product">{{ trace.productCode }} <span>{{ trace.productDescription }}</span></div>
+          <div class="trace-meta">
+            <Tag :value="ORDER_STATUS_LABELS[trace.status] ?? trace.status" :severity="trace.status === 'FINISHED' ? 'success' : trace.status === 'CONFIRMED' ? 'info' : 'secondary'" />
+            <span><b>{{ formatQuantity(trace.quantity) }}</b> uds</span>
+            <span v-if="trace.targetDate"><i class="pi pi-calendar"></i> {{ trace.targetDate }}</span>
+            <span v-if="trace.destination"><i class="pi pi-warehouse"></i> {{ trace.destination }}</span>
+          </div>
+        </div>
+        <div class="trace-family" v-if="trace.family.length">
+          <span class="trace-family-title">Familia de OF</span>
+          <Button v-for="f in trace.family" :key="f.pkid" size="small" text :icon="f.relation === 'PARENT' ? 'pi pi-arrow-up' : 'pi pi-arrow-down'"
+            :label="`${f.relation === 'PARENT' ? 'Madre' : 'Hija'} ${f.code} · ${ORDER_STATUS_LABELS[f.status] ?? f.status}`" @click="go(f.pkid)" />
+        </div>
+      </div>
+
+      <Tabs v-model:value="tab" scrollable>
+        <TabList>
+          <Tab value="summary">Resumen</Tab>
+          <Tab value="phases">Fases y OT <span class="trace-count">{{ trace.operations?.length ?? 0 }}</span></Tab>
+          <Tab value="materials">Materiales <span class="trace-count">{{ trace.materials?.length ?? 0 }}</span></Tab>
+          <Tab value="stock">Almacén y series <span class="trace-count">{{ trace.movements.length }}</span></Tab>
+          <Tab value="history">Historial <span class="trace-count">{{ timeline.length }}</span></Tab>
+        </TabList>
+        <TabPanels>
+          <TabPanel value="summary">
+            <div class="trace-grid">
+              <div><label>Código</label><span>{{ trace.code }}</span></div>
+              <div><label>Origen</label><span>{{ ORDER_ORIGIN_LABELS[trace.origin ?? ""] ?? trace.origin }}</span></div>
+              <div><label>Ruta</label><span>{{ trace.processCode ?? "—" }}<template v-if="trace.processRevision"> · Rev. {{ trace.processRevision }}</template></span></div>
+              <div><label>Lista de materiales</label><span>{{ trace.bomRevision ? `Rev. ${trace.bomRevision}` : "—" }}</span></div>
+              <div><label>Política de materiales</label><span>{{ trace.materialPolicy === "BY_OPERATION" ? "Por operación" : "Disponibilidad completa" }}</span></div>
+              <div><label>Prioridad</label><span>{{ trace.priority }}</span></div>
+              <div><label>Creada</label><span>{{ when(trace.createdAt) }} <em>{{ trace.createdBy }}</em></span></div>
+              <div><label>Confirmada</label><span>{{ when(trace.confirmedAt) }} <em>{{ trace.confirmedBy }}</em></span></div>
+              <div><label>Terminada</label><span>{{ when(trace.finishedAt) }}</span></div>
+              <div><label>Entrada de producto</label><span>{{ when(trace.outputAt) }}<template v-if="trace.outputQuantity"> · {{ formatQuantity(trace.outputQuantity) }} uds</template></span></div>
+            </div>
+            <div class="trace-progress" v-if="trace.workOrders.length">
+              <span class="trace-section">Avance de las fases</span>
+              <div class="trace-steps">
+                <div v-for="w in trace.workOrders" :key="w.pkid" class="trace-step" :class="`is-${w.status.toLowerCase()}`" :title="w.code">
+                  <span class="trace-step-n">{{ w.sequence }}</span>
+                  <span class="trace-step-t">{{ phaseOf(w.sequence) }}</span>
+                  <Tag :value="WORK_ORDER_STATUS_LABELS[w.status] ?? w.status" :severity="workOrderSeverity(w.status)" />
+                </div>
+              </div>
+            </div>
+            <div v-if="trace.outputSerials" class="trace-serials"><i class="pi pi-tag"></i> Series entregadas: <b>{{ trace.outputSerials }}</b></div>
+            <p v-if="trace.notes" class="trace-notes"><i class="pi pi-align-left"></i> {{ trace.notes }}</p>
+          </TabPanel>
+
+          <TabPanel value="phases">
+            <DataTable :value="phaseRows" size="small" stripedRows dataKey="sequence" class="trace-table">
+              <Column header="Fase" style="min-width: 190px">
+                <template #body="{ data }"><b>{{ data.sequence }}</b> · {{ data.phase ?? data.phaseCode }}</template>
+              </Column>
+              <Column field="workCenter" header="Centro" />
+              <Column header="Operarios" style="width: 90px"><template #body="{ data }">{{ data.operators ?? 1 }}</template></Column>
+              <Column header="OT"><template #body="{ data }">{{ data.wo?.code ?? "—" }}</template></Column>
+              <Column header="Estado"><template #body="{ data }"><Tag v-if="data.wo" :value="WORK_ORDER_STATUS_LABELS[data.wo.status] ?? data.wo.status" :severity="workOrderSeverity(data.wo.status)" /></template></Column>
+              <Column header="Inicio"><template #body="{ data }">{{ when(data.wo?.startedAt) }}<em v-if="data.wo?.startedBy"> {{ data.wo.startedBy }}</em></template></Column>
+              <Column header="Fin"><template #body="{ data }">{{ when(data.wo?.finishedAt) }}<em v-if="data.wo?.finishedBy"> {{ data.wo.finishedBy }}</em></template></Column>
+              <Column header="Registrado" style="width: 110px"><template #body="{ data }">{{ data.wo ? `${formatQuantity(data.wo.reportedQuantity)} / ${formatQuantity(trace.quantity)}` : "—" }}<small v-if="data.wo?.reportCount"> ({{ data.wo.reportCount }} partes)</small></template></Column>
+              <Column header="Depende de" style="width: 100px"><template #body="{ data }">{{ data.predecessors?.length ? data.predecessors.join(", ") : "—" }}</template></Column>
+            </DataTable>
+            <div v-if="trace.reports.length" class="trace-section">Partes registrados</div>
+            <DataTable v-if="trace.reports.length" :value="trace.reports" size="small" stripedRows class="trace-table">
+              <Column field="workOrder" header="OT" />
+              <Column header="Cantidad"><template #body="{ data }">{{ formatQuantity(data.quantity) }}</template></Column>
+              <Column header="Fecha"><template #body="{ data }">{{ when(data.at) }}</template></Column>
+              <Column field="user" header="Usuario" />
+              <Column header="Entrega producto"><template #body="{ data }"><i v-if="data.deliversOutput" class="pi pi-check trace-ok"></i></template></Column>
+              <Column field="serials" header="Series" />
+            </DataTable>
+          </TabPanel>
+
+          <TabPanel value="materials">
+            <DataTable :value="trace.materials ?? []" size="small" stripedRows class="trace-table">
+              <Column field="sequence" header="#" style="width: 50px" />
+              <Column header="Componente" style="min-width: 220px"><template #body="{ data }"><b>{{ data.componentCode }}</b> <span class="trace-sub">{{ data.componentDescription }}</span></template></Column>
+              <Column header="Necesario"><template #body="{ data }">{{ formatQuantity(data.totalQuantity) }} {{ data.uom }}</template></Column>
+              <Column header="Consumido"><template #body="{ data }">
+                <span :class="{ 'trace-ok': isFull(data) }">{{ formatQuantity(data.consumedQuantity ?? 0) }} {{ data.uom }}</span>
+              </template></Column>
+              <Column header="Origen"><template #body="{ data }">
+                <Tag v-if="data.supply === 'CHILD'" severity="info" :value="`OF hija ${data.childCode ?? ''}`" />
+                <Tag v-else-if="data.supply === 'SHORT'" severity="danger" value="Falta" />
+                <Tag v-else value="Stock" severity="secondary" />
+              </template></Column>
+              <Column header="Se consume en"><template #body="{ data }">{{ data.consumeSequence ? `Fase ${data.consumeSequence}` : "—" }}</template></Column>
+              <Column header="Último consumo"><template #body="{ data }">{{ when(data.consumedAt) }}</template></Column>
+            </DataTable>
+          </TabPanel>
+
+          <TabPanel value="stock">
+            <p v-if="!trace.movements.length" class="trace-state">Esta OF todavía no ha movido nada en el almacén.</p>
+            <DataTable v-else :value="trace.movements" size="small" stripedRows class="trace-table">
+              <Column header="Fecha"><template #body="{ data }">{{ when(data.at) }}</template></Column>
+              <Column header="Tipo"><template #body="{ data }"><Tag :value="data.type" severity="secondary" /></template></Column>
+              <Column header="Artículo" style="min-width: 200px"><template #body="{ data }"><b>{{ data.productCode }}</b> <span class="trace-sub">{{ data.productDescription }}</span></template></Column>
+              <Column header="Cantidad"><template #body="{ data }">{{ formatQuantity(data.quantity) }}</template></Column>
+              <Column field="from" header="Origen" />
+              <Column field="to" header="Destino" />
+              <Column header="Series"><template #body="{ data }"><span v-if="data.serials.length" class="trace-serials-list">{{ data.serials.join(", ") }}</span></template></Column>
+            </DataTable>
+          </TabPanel>
+
+          <TabPanel value="history">
+            <p v-if="!timeline.length" class="trace-state">Sin historial todavía.</p>
+            <ul v-else class="trace-timeline">
+              <li v-for="(item, i) in timeline" :key="i" :class="`is-${item.severity}`">
+                <span class="trace-dot"><i :class="item.icon"></i></span>
+                <div>
+                  <div class="trace-line"><b>{{ item.title }}</b><time>{{ when(item.at) }}</time></div>
+                  <div v-if="item.detail" class="trace-sub">{{ item.detail }}</div>
+                  <div v-if="item.user" class="trace-sub"><i class="pi pi-user"></i> {{ item.user }}</div>
+                </div>
+              </li>
+            </ul>
+          </TabPanel>
+        </TabPanels>
+      </Tabs>
+    </template>
+    <template #footer>
+      <div class="dialog-footer">
+        <div class="kiwik-separator"></div>
+        <div>
+          <Button v-if="history.length" label="Volver" icon="pi pi-arrow-left" text severity="secondary" @click="back" />
+          <Button label="Cerrar" icon="pi pi-times" @click="visible = false" />
+        </div>
+      </div>
+    </template>
+  </Dialog>
+</template>
+
+<script setup lang="ts">
+import { computed, ref, watch } from "vue";
+import Button from "primevue/button";
+import Column from "primevue/column";
+import DataTable from "primevue/datatable";
+import Dialog from "primevue/dialog";
+import Tab from "primevue/tab";
+import TabList from "primevue/tablist";
+import TabPanel from "primevue/tabpanel";
+import TabPanels from "primevue/tabpanels";
+import Tabs from "primevue/tabs";
+import Tag from "primevue/tag";
+import {
+  ORDER_ORIGIN_LABELS, ORDER_STATUS_LABELS, WORK_ORDER_STATUS_LABELS, buildTraceTimeline, formatQuantity, ordGet, ordMessage, workOrderSeverity,
+  type OrderMaterial, type OrderTrace,
+} from "@/services/Fabricacion/ordersApi";
+
+const props = defineProps<{ modelValue: boolean; orderId: number | null }>();
+const emit = defineEmits<{ (e: "update:modelValue", value: boolean): void }>();
+
+const visible = computed({ get: () => props.modelValue, set: (v: boolean) => emit("update:modelValue", v) });
+const trace = ref<OrderTrace | null>(null);
+const loading = ref(false);
+const error = ref("");
+const tab = ref("summary");
+const currentId = ref<number | null>(null);
+const history = ref<number[]>([]);
+let loadSeq = 0;
+
+const header = computed(() => (trace.value ? `Trazabilidad · ${trace.value.code}` : "Trazabilidad de la orden de fabricación"));
+const timeline = computed(() => (trace.value ? buildTraceTimeline(trace.value) : []));
+const phaseRows = computed(() => (trace.value?.operations ?? []).map(op => ({ ...op, wo: trace.value!.workOrders.find(w => w.sequence === op.sequence) })));
+
+const phaseOf = (sequence: number) => {
+  const op = trace.value?.operations?.find(o => o.sequence === sequence);
+  return op?.phase ?? op?.phaseCode ?? `Fase ${sequence}`;
+};
+const when = (value: string | null | undefined) => {
+  if (!value || value === "null") return "—";
+  const d = new Date(value.replace(" ", "T"));
+  return Number.isNaN(d.getTime()) ? value : d.toLocaleString("es-ES", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+};
+const isFull = (m: OrderMaterial) => Number(m.consumedQuantity ?? 0) >= Number(m.totalQuantity) && Number(m.totalQuantity) > 0;
+
+async function load(id: number) {
+  const seq = ++loadSeq;
+  loading.value = true;
+  error.value = "";
+  try {
+    const data = await ordGet<OrderTrace>(`/WebGetManufacturingOrderTrace/${id}`);
+    if (seq !== loadSeq) return;
+    trace.value = data;
+    currentId.value = id;
+    tab.value = "summary";
+  } catch (e) {
+    if (seq !== loadSeq) return;
+    error.value = ordMessage(e) || "No se pudo cargar la trazabilidad.";
+  } finally {
+    if (seq === loadSeq) loading.value = false;
+  }
+}
+
+const go = (id: number) => {
+  if (currentId.value != null) history.value.push(currentId.value);
+  load(id);
+};
+const back = () => {
+  const id = history.value.pop();
+  if (id != null) load(id);
+};
+
+watch(() => [props.modelValue, props.orderId] as const, ([open, id]) => {
+  if (!open || id == null) return;
+  history.value = [];
+  trace.value = null;
+  load(id);
+}, { immediate: true });
+</script>
+
+<style scoped>
+.trace-state { padding: 1.5rem; text-align: center; color: var(--p-text-muted-color); }
+.trace-error { color: var(--p-red-500); }
+.trace-head { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; margin-bottom: 0.75rem; }
+.trace-product { font-size: 1.15rem; font-weight: 600; }
+.trace-product span { font-weight: 400; color: var(--p-text-muted-color); font-size: 0.95rem; }
+.trace-meta { display: flex; gap: 0.9rem; align-items: center; flex-wrap: wrap; margin-top: 0.35rem; color: var(--p-text-muted-color); }
+.trace-family { display: flex; flex-wrap: wrap; gap: 0.25rem; align-items: center; }
+.trace-family-title { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--p-text-muted-color); margin-right: 0.25rem; }
+.trace-count { margin-left: 0.35rem; font-size: 0.72rem; padding: 0 0.4rem; border-radius: 999px; background: var(--p-surface-200, #e5e7eb); }
+.trace-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 0.9rem 1.2rem; margin: 0.5rem 0 1rem; }
+.trace-grid label { display: block; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--p-text-muted-color); }
+.trace-grid em, .trace-table em { font-style: normal; color: var(--p-text-muted-color); font-size: 0.8rem; margin-left: 0.25rem; }
+.trace-section { display: block; margin: 1rem 0 0.4rem; font-weight: 600; }
+.trace-steps { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+.trace-step { display: flex; flex-direction: column; gap: 0.25rem; align-items: flex-start; padding: 0.55rem 0.7rem; border: 1px solid var(--p-content-border-color, #e5e7eb); border-left-width: 4px; border-radius: 8px; min-width: 150px; }
+.trace-step.is-done { border-left-color: var(--p-green-500); }
+.trace-step.is-in_progress { border-left-color: var(--p-blue-500); }
+.trace-step.is-paused { border-left-color: var(--p-orange-500); }
+.trace-step.is-ready { border-left-color: var(--p-cyan-500); }
+.trace-step-n { font-size: 0.72rem; color: var(--p-text-muted-color); }
+.trace-step-t { font-weight: 600; }
+.trace-serials, .trace-notes { margin-top: 0.9rem; color: var(--p-text-muted-color); }
+.trace-sub { color: var(--p-text-muted-color); font-size: 0.85rem; }
+.trace-ok { color: var(--p-green-600); font-weight: 600; }
+.trace-serials-list { font-family: monospace; font-size: 0.8rem; word-break: break-word; }
+.trace-timeline { list-style: none; margin: 0.5rem 0 0; padding: 0; max-height: 52vh; overflow: auto; }
+.trace-timeline li { display: flex; gap: 0.75rem; padding: 0.45rem 0; position: relative; }
+.trace-timeline li:not(:last-child)::before { content: ""; position: absolute; left: 15px; top: 2.2rem; bottom: -0.2rem; width: 2px; background: var(--p-content-border-color, #e5e7eb); }
+.trace-dot { width: 32px; height: 32px; flex: none; border-radius: 50%; display: grid; place-items: center; background: var(--p-surface-100, #f3f4f6); }
+.trace-timeline .is-success .trace-dot { background: var(--p-green-100, #dcfce7); color: var(--p-green-700, #15803d); }
+.trace-timeline .is-info .trace-dot { background: var(--p-blue-100, #dbeafe); color: var(--p-blue-700, #1d4ed8); }
+.trace-timeline .is-warn .trace-dot { background: var(--p-orange-100, #ffedd5); color: var(--p-orange-700, #c2410c); }
+.trace-line { display: flex; justify-content: space-between; gap: 1rem; }
+.trace-line time { color: var(--p-text-muted-color); font-size: 0.8rem; white-space: nowrap; }
+</style>

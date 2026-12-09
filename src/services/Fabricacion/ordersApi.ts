@@ -17,6 +17,7 @@ export type OrderMaterial = {
   supply?: "STOCK" | "CHILD" | "SHORT" | null;
   supplyNote?: string | null;
   consumedAt?: string | null;
+  consumedQuantity?: number | string | null;
 };
 
 export type OrderOperation = {
@@ -63,6 +64,8 @@ export type ManufacturingOrder = {
   parentCode?: string | null;
   outputAt?: string | null;
   outputSerials?: string | null;
+  outputQuantity?: number | string | null;
+  finishedAt?: string | null;
   materials?: OrderMaterial[];
   operations?: OrderOperation[];
 };
@@ -195,3 +198,51 @@ export function workOrderSeverity(status: string): "success" | "info" | "warn" |
       return "secondary";
   }
 }
+
+export type TraceFamilyItem = { relation: "PARENT" | "CHILD"; pkid: number; code: string; status: string; productCode: string; quantity: number | string };
+export type TraceWorkOrder = {
+  pkid: number; code: string; status: string; sequence: number; startedAt: string | null; startedBy: string | null;
+  finishedAt: string | null; finishedBy: string | null; reportedQuantity: number | string; reportCount: number;
+};
+export type TraceReport = { workOrder: string; quantity: number | string; user: string | null; at: string | null; serials: string | null; deliversOutput: boolean };
+export type TraceEvent = { workOrder: string; action: string; reason: string | null; user: string | null; at: string | null };
+export type TraceMovement = {
+  at: string | null; type: string; productCode: string; productDescription: string | null; quantity: number | string;
+  from: string | null; to: string | null; notes: string | null; serials: string[];
+};
+export type OrderTrace = ManufacturingOrder & {
+  family: TraceFamilyItem[];
+  workOrders: TraceWorkOrder[];
+  reports: TraceReport[];
+  events: TraceEvent[];
+  movements: TraceMovement[];
+};
+
+export type TraceTimelineItem = { at: string; icon: string; severity: "success" | "info" | "warn" | "secondary" | "danger"; title: string; detail: string | null; user: string | null };
+
+const isNull = (v: string | null | undefined) => !v || v === "null";
+
+/** Une en una sola línea de tiempo (por fecha) los hitos de la OF, los eventos de sus OT, los partes y los movimientos de almacén. */
+export function buildTraceTimeline(t: OrderTrace): TraceTimelineItem[] {
+  const items: TraceTimelineItem[] = [];
+  const add = (at: string | null | undefined, item: Omit<TraceTimelineItem, "at">) => { if (!isNull(at)) items.push({ at: String(at), ...item }); };
+  add(t.createdAt, { icon: "pi pi-plus-circle", severity: "secondary", title: "OF creada", detail: null, user: t.createdBy ?? null });
+  add(t.confirmedAt, { icon: "pi pi-check-circle", severity: "info", title: "OF confirmada", detail: "Se congelan ruta, lista de materiales y OT", user: t.confirmedBy ?? null });
+  for (const e of t.events) {
+    add(e.at, { icon: "pi pi-bolt", severity: e.action === "FINISH" ? "success" : e.action === "PAUSE" ? "warn" : "info",
+      title: `${e.workOrder} · ${WORK_ORDER_ACTION_LABELS_TRACE[e.action] ?? e.action}`, detail: e.reason, user: e.user });
+  }
+  for (const r of t.reports) {
+    add(r.at, { icon: "pi pi-clipboard", severity: "success", title: `${r.workOrder} · Parte de ${formatQuantity(r.quantity)} uds`,
+      detail: r.deliversOutput ? `Entrada a almacén${r.serials ? ` · series ${r.serials}` : ""}` : null, user: r.user });
+  }
+  for (const m of t.movements) {
+    add(m.at, { icon: "pi pi-box", severity: m.type === "RECEIPT" || m.type === "IN" ? "success" : "warn",
+      title: `Almacén · ${m.type} ${formatQuantity(m.quantity)} ${m.productCode}`,
+      detail: [m.from ? `de ${m.from}` : null, m.to ? `a ${m.to}` : null, m.serials.length ? `series ${m.serials.join(", ")}` : null].filter(Boolean).join(" · ") || null, user: null });
+  }
+  add(t.finishedAt, { icon: "pi pi-flag", severity: "success", title: "OF terminada", detail: null, user: null });
+  return items.sort((a, b) => a.at.localeCompare(b.at));
+}
+
+const WORK_ORDER_ACTION_LABELS_TRACE: Record<string, string> = { START: "Iniciada", REPORT: "Parte registrado", PAUSE: "Pausada", RESUME: "Reanudada", FINISH: "Terminada" };
