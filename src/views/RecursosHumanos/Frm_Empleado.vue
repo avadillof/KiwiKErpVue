@@ -26,7 +26,7 @@
             <small class="hr-muted">La baja es el primer día en que ya no consta de alta.</small>
             <FloatLabel variant="on"><InputText id="empJob" v-model="form.jobTitle" class="w-full" maxlength="120" :disabled="!canMaintain" /><label for="empJob">Puesto</label></FloatLabel>
             <FloatLabel variant="on"><InputText id="empDept" v-model="form.department" class="w-full" maxlength="120" :disabled="!canMaintain" /><label for="empDept">Departamento</label></FloatLabel>
-            <div class="flex gap-2">
+            <div class="hr-center-field">
               <FloatLabel variant="on" class="flex-1"><Select id="empCenter" v-model="form.workCenterId" :options="centers" optionLabel="label" optionValue="id" showClear class="w-full" :disabled="!canMaintain" /><label for="empCenter">Centro de trabajo</label></FloatLabel>
               <Button v-if="canMaintain" icon="pi pi-plus" severity="secondary" outlined title="Nuevo centro de trabajo" @click="centerDialog = true" />
             </div>

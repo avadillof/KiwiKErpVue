@@ -60,3 +60,8 @@
 .hr-separator { height: 1.5px; margin: 4px 0 12px; background: #9cc10a; }
 .hr-dialog-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
 .hr-dialog-actions .hr-footer-left { margin-right: auto; }
+
+/* Selector con botón "+" al lado: el selector se encoge (min-width 0) y el botón conserva su tamaño y no se corta. */
+.hr-center-field { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.hr-center-field > .p-floatlabel { flex: 1 1 0; min-width: 0; }
+.hr-center-field > .p-button { flex: 0 0 auto; }
