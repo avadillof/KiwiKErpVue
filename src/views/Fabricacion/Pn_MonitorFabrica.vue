@@ -10,6 +10,12 @@
       </div>
       <div class="monitor-controls">
         <SelectButton v-model="days" :options="dayOptions" optionLabel="label" optionValue="value" :allowEmpty="false" />
+        <div class="zoom" title="Escala del tiempo (también Ctrl + rueda del ratón)">
+          <Button icon="pi pi-search-minus" text rounded size="small" title="Alejar" :disabled="pph <= MIN_PPH" @click="zoomBy(1 / 1.35)" />
+          <Slider v-model="zoomValue" :min="0" :max="100" class="zoom-slider" />
+          <Button icon="pi pi-search-plus" text rounded size="small" title="Acercar" :disabled="pph >= MAX_PPH" @click="zoomBy(1.35)" />
+          <Button icon="pi pi-arrows-h" text rounded size="small" title="Ajustar todo el periodo al ancho" @click="fit" />
+        </div>
         <span class="auto" :class="{ on: auto }" title="Actualizar cada 30 segundos" @click="auto = !auto">
           <i class="pi" :class="auto ? 'pi-sync pi-spin' : 'pi-pause'"></i>{{ auto ? "En vivo" : "Pausado" }}
         </span>
@@ -44,7 +50,7 @@
         <div v-if="!data.machines.length" class="label-row"><div class="label-text"><strong>Sin máquinas activas</strong></div></div>
       </div>
 
-      <div ref="scroller" class="scroller" @mousemove="onMove" @mouseleave="hoverX = null">
+      <div ref="scroller" class="scroller" @mousemove="onMove" @mouseleave="hoverX = null" @wheel="onWheel">
         <div class="canvas" :style="{ width: `${width}px` }">
           <div class="axis" :style="{ height: `${axisHeight}px` }">
             <div v-for="d in dayCells" :key="d.key" class="day-cell" :style="{ left: `${d.x}px`, width: `${24 * pph}px` }" :class="{ today: d.today, weekend: d.weekend }">{{ d.label }}</div>
@@ -105,6 +111,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import Button from "primevue/button";
 import SelectButton from "primevue/selectbutton";
+import Slider from "primevue/slider";
 import Tag from "primevue/tag";
 import { WORK_ORDER_STATUS_LABELS, ordGet, ordMessage } from "@/services/Fabricacion/ordersApi";
 
@@ -121,8 +128,17 @@ interface MonitorData { from: string; to: string; now: string; machines: Monitor
 const days = ref(3);
 const dayOptions = [{ label: "1 día", value: 1 }, { label: "3 días", value: 3 }, { label: "7 días", value: 7 }];
 const PX_PER_HOUR: Record<number, number> = { 1: 64, 3: 30, 7: 14 };
-const pph = computed(() => PX_PER_HOUR[days.value] ?? 24);
-const gridHours = computed(() => (days.value === 1 ? 2 : days.value === 3 ? 4 : 6));
+const MIN_PPH = 4;
+const MAX_PPH = 400;
+const pph = ref(PX_PER_HOUR[3]);
+/** Paso de la rejilla en horas: el más pequeño que deja al menos 56 px entre marcas. */
+const STEPS = [0.25, 0.5, 1, 2, 3, 4, 6, 12, 24];
+const gridHours = computed(() => STEPS.find((step) => step * pph.value >= 56) ?? 24);
+// El deslizador es logarítmico: 0 = más alejado, 100 = más cerca.
+const zoomValue = computed({
+  get: () => Math.round((Math.log(pph.value / MIN_PPH) / Math.log(MAX_PPH / MIN_PPH)) * 100),
+  set: (value: number) => setZoom(MIN_PPH * Math.pow(MAX_PPH / MIN_PPH, value / 100)),
+});
 const axisHeight = 54;
 const laneHeight = 76;
 
@@ -162,7 +178,12 @@ const dayCells = computed(() => {
 const ticks = computed(() => {
   const step = gridHours.value;
   const out: { x: number; label: string }[] = [];
-  for (let h = 0; h < days.value * 24; h += step) out.push({ x: h * pph.value, label: `${String(h % 24).padStart(2, "0")}h` });
+  for (let h = 0; h < days.value * 24; h += step) {
+    const hour = h % 24;
+    const whole = Math.floor(hour);
+    const minutes = Math.round((hour - whole) * 60);
+    out.push({ x: h * pph.value, label: step < 1 ? `${String(whole).padStart(2, "0")}:${String(minutes).padStart(2, "0")}` : `${String(whole).padStart(2, "0")}h` });
+  }
   return out;
 });
 
@@ -209,6 +230,29 @@ function onMove(event: MouseEvent) {
   hoverX.value = event.clientX - box.left + el.scrollLeft;
 }
 
+/** Cambia la escala y mantiene en su sitio la hora que está bajo {@code anchorPx} (por defecto, el centro visible). */
+function setZoom(next: number, anchorPx?: number) {
+  const el = scroller.value;
+  const clamped = Math.min(MAX_PPH, Math.max(MIN_PPH, next));
+  if (!el || Math.abs(clamped - pph.value) < 0.01) return;
+  const anchor = anchorPx ?? el.clientWidth / 2;
+  const hours = (el.scrollLeft + anchor) / pph.value;
+  pph.value = clamped;
+  void nextTick(() => { el.scrollLeft = Math.max(0, hours * clamped - anchor); });
+}
+const zoomBy = (factor: number) => setZoom(pph.value * factor);
+function fit() {
+  const el = scroller.value;
+  if (el) setZoom((el.clientWidth - 2) / (days.value * 24));
+  void nextTick(() => { if (scroller.value) scroller.value.scrollLeft = 0; });
+}
+function onWheel(event: WheelEvent) {
+  if (!event.ctrlKey && !event.metaKey) return;
+  event.preventDefault();
+  const box = scroller.value?.getBoundingClientRect();
+  setZoom(pph.value * (event.deltaY < 0 ? 1.15 : 1 / 1.15), box ? event.clientX - box.left : undefined);
+}
+
 function scrollToNow(smooth = false) {
   const el = scroller.value;
   if (!el || nowX.value < 0) return;
@@ -238,7 +282,7 @@ function schedule() {
   if (auto.value) timer = window.setInterval(() => void load(), 30_000);
 }
 
-watch(days, async () => { await load(); await nextTick(); scrollToNow(); });
+watch(days, async () => { pph.value = PX_PER_HOUR[days.value] ?? 24; await load(); await nextTick(); scrollToNow(); });
 watch(auto, schedule);
 onMounted(async () => {
   await load();
@@ -257,6 +301,8 @@ onBeforeUnmount(() => window.clearInterval(timer));
 .monitor-title strong { display: block; }
 .monitor-title small { color: #778192; }
 .monitor-controls { display: flex; align-items: center; gap: 8px; }
+.zoom { display: inline-flex; align-items: center; gap: 2px; padding: 0 4px; border: 1px solid #e3e8d4; border-radius: 999px; background: #fbfdf6; }
+.zoom-slider { width: 110px; margin: 0 6px; }
 .auto { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 999px; background: #eef0f3; color: #6b7585; font-size: 0.8rem; font-weight: 700; cursor: pointer; user-select: none; }
 .auto.on { background: #e6f5ee; color: #16846e; }
 .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 0 4px; color: #566176; font-size: 0.78rem; }
