@@ -129,6 +129,7 @@
           <div class="kiwik-separator"></div>
           <div>
             <Button label="Cerrar" text severity="secondary" @click="dialogVisible = false" />
+            <Button v-if="form.status === 'CONFIRMED' && form.pkid" label="Actualizar a la revisión vigente" icon="pi pi-refresh" severity="secondary" outlined :loading="refreshing" @click="askRefresh({ pkid: form.pkid as number, code: String(form.code ?? '') }, true)" />
             <Button v-if="!isConfirmed" label="Guardar borrador" icon="pi pi-save" severity="secondary" :loading="saving" :disabled="confirming" @click="save(false)" />
             <Button v-if="!isConfirmed" label="Confirmar orden" icon="pi pi-check" :loading="confirming" :disabled="saving" @click="save(true)" />
           </div>
@@ -347,6 +348,32 @@ async function confirmFromList(order: any) {
   }
 }
 
+const refreshing = ref(false);
+
+/** Vuelve a congelar la OF con la ruta y la lista vigentes ahora; el servidor la rechaza si ya hay trabajo hecho o hijas. */
+function askRefresh(order: { pkid: number; code: string }, closeDialog = false) {
+  confirmService.require({
+    header: "Actualizar a la revisión vigente",
+    message: `Se volverán a copiar a ${order.code} la ruta y la lista de materiales vigentes ahora (con sus tiempos). Solo es posible si ninguna fase ha empezado y no hay OF hijas. ¿Continuar?`,
+    icon: "pi pi-refresh",
+    acceptLabel: "Actualizar",
+    rejectLabel: "Cancelar",
+    accept: async () => {
+      refreshing.value = true;
+      try {
+        const updated = await ordPost<ManufacturingOrder>(`/WebRefreshManufacturingOrder/${order.pkid}`);
+        notify("success", `Orden ${updated.code} actualizada`, `Lista ${updated.bomRevision} · Ruta ${updated.processCode} rev. ${updated.processRevision}`);
+        if (closeDialog) dialogVisible.value = false;
+      } catch (error) {
+        notify("error", "No se pudo actualizar la orden", ordMessage(error));
+      } finally {
+        refreshing.value = false;
+        void refresh();
+      }
+    },
+  });
+}
+
 function askDelete(order: any) {
   confirmService.require({
     header: "Borrar borrador",
@@ -378,7 +405,9 @@ const rowMenuItems = computed(() => {
           { label: "Confirmar orden", icon: "pi pi-check", command: () => confirmFromList(order) },
           { label: "Borrar borrador", icon: "pi pi-trash", command: () => askDelete(order) },
         ]
-      : []),
+      : order.status === "CONFIRMED"
+        ? [{ label: "Actualizar a la revisión vigente", icon: "pi pi-refresh", command: () => askRefresh(order) }]
+        : []),
   ];
 });
 </script>
