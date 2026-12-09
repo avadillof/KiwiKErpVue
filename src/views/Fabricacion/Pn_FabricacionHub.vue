@@ -79,7 +79,7 @@
         <p>Se activarán sobre la base técnica que ya estamos construyendo.</p>
       </div>
       <div class="app-grid future-grid">
-        <article class="app-card app-card--disabled"><span class="app-card-icon orders"><i class="pi pi-wrench"></i></span><span class="app-card-copy"><strong>Órdenes de fabricación</strong><small>Ejecución, consumos, trazabilidad, calidad y certificados.</small><em>Próximamente</em></span><i class="pi pi-lock card-lock"></i></article>
+        <button class="app-card" type="button" @click="openOrders"><span class="app-card-icon orders"><i class="pi pi-wrench"></i></span><span class="app-card-copy"><strong>Órdenes de fabricación</strong><small>Fabricación para stock: borrador, confirmación y copia congelada de lista y ruta.</small><span><i class="pi pi-check"></i> Revisiones fijadas <i class="pi pi-check"></i> Sin tocar el almacén</span></span><i class="pi pi-angle-right card-arrow"></i></button>
         <article class="app-card app-card--disabled"><span class="app-card-icon assembly"><i class="pi pi-th-large"></i></span><span class="app-card-copy"><strong>Órdenes de montaje</strong><small>Montaje de conjuntos, series, lotes y cierre del producto final.</small><em>Próximamente</em></span><i class="pi pi-lock card-lock"></i></article>
       </div>
     </section>
@@ -102,6 +102,7 @@ const openProducts = () => router.push({ name: "ProductosFabricacion", query: { 
 const openPhases = () => router.push({ name: "FabricacionFases" });
 const openWorkCenters = () => router.push({ name: "FabricacionCentrosTrabajo" });
 const openMachines = () => router.push({ name: "FabricacionMaquinas" });
+const openOrders = () => router.push({ name: "FabricacionOrdenes" });
 const openProcesses = () => router.push({ name: "FabricacionProcesos" });
 const kpis = computed(() => [
   { label: "Productos fabricables", value: stats.manufacturingProducts, detail: "Fabricación interna, externa o mixta", icon: "pi pi-box", gradient: "linear-gradient(135deg,#8eaf23,#536d12)" },

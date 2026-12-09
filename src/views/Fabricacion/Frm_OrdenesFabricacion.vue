@@ -1,0 +1,407 @@
+<template>
+  <main class="order-page">
+    <Toast />
+    <ConfirmDialog />
+    <header class="page-toolbar">
+      <div class="toolbar-title">
+        <span class="toolbar-icon"><i class="pi pi-wrench"></i></span>
+        <div>
+          <span class="breadcrumb">KiwiKERP / Fabricación</span>
+          <h1>Órdenes de fabricación</h1>
+          <p>Fabricación para stock: confirma la orden y se congelan la lista de materiales y la ruta vigentes.</p>
+        </div>
+      </div>
+      <div class="toolbar-actions">
+        <Button label="Fabricación" icon="pi pi-arrow-left" text severity="secondary" @click="router.push({ name: 'Fabricacion' })" />
+      </div>
+    </header>
+
+    <section class="data-panel">
+      <Toolbar class="maintenance-toolbar">
+        <template #start>
+          <div class="workspace-heading">
+            <span>Órdenes de fabricación</span>
+            <small>Borrador → Confirmada. Esta fase no crea órdenes de trabajo ni mueve el almacén.</small>
+          </div>
+        </template>
+        <template #end>
+          <Button class="new-document" label="Nueva orden manual" icon="pi pi-plus" size="small" @click="openNew" />
+        </template>
+      </Toolbar>
+      <div class="table-shell">
+        <GenericDataTable ref="table" endpoint="WebGetManufacturingOrders" :requestConfig="auth.portalRequestConfig" :params="tableParams"
+          selectionMode="single" v-model:selection="selected" :showPaginator="true" :filterable="true" :showActions="true"
+          :pageSize="10" :pageSizeOptions="[10, 25, 50]" @row-select="onRowSelect" @load-error="onLoadError">
+          <template #panelOptions>
+            <Select v-model="statusFilter" :options="statusFilterOptions" optionLabel="label" optionValue="value" class="order-filter" />
+          </template>
+          <template #headerActions>
+            <Button icon="pi pi-refresh" text rounded title="Refrescar" @click="refresh(false)" />
+          </template>
+          <Column field="code" header="Orden" sortable style="width: 130px"><template #body="{ data }"><span class="code-pill">{{ data.code }}</span></template></Column>
+          <Column field="productCode" header="Artículo" sortable style="min-width: 240px">
+            <template #body="{ data }"><strong>{{ data.productCode }}</strong><small v-if="data.productDescription" class="muted"> · {{ data.productDescription }}</small></template>
+          </Column>
+          <Column field="quantity" header="Cantidad" sortable style="width: 120px" bodyClass="text-right"><template #body="{ data }">{{ formatQuantity(data.quantity) }}</template></Column>
+          <Column field="targetDate" header="Fecha objetivo" sortable style="width: 140px"><template #body="{ data }">{{ formatDate(data.targetDate) }}</template></Column>
+          <Column field="priority" header="Prioridad" sortable style="width: 110px" bodyClass="text-right" />
+          <Column field="destination" header="Destino" style="min-width: 150px" />
+          <Column header="Revisiones" style="width: 160px">
+            <template #body="{ data }"><small v-if="data.bomRevision" class="muted">Lista {{ data.bomRevision }} · Ruta {{ data.processRevision }}</small><small v-else class="muted">Sin fijar</small></template>
+          </Column>
+          <Column field="status" header="Estado" sortable style="width: 120px">
+            <template #body="{ data }"><span :class="['status-tag', data.status === 'CONFIRMED' ? 'is-confirmed' : 'is-draft']">{{ ORDER_STATUS_LABELS[data.status] ?? data.status }}</span></template>
+          </Column>
+          <Column header="Acciones" style="width: 85px">
+            <template #body="{ data }"><div class="row-actions"><Button icon="pi pi-ellipsis-v" text rounded title="Acciones de la orden" @click.stop="openRowMenu($event, data)" /></div></template>
+          </Column>
+        </GenericDataTable>
+        <Menu ref="rowMenu" :model="rowMenuItems" popup />
+      </div>
+    </section>
+
+    <Dialog v-model:visible="dialogVisible" modal :header="form.pkid ? `Orden ${form.code}` : 'Nueva orden manual'" :style="{ width: 'min(960px, 97vw)' }" :draggable="false" class="kiwik-dialog">
+      <Tabs v-model:value="tab">
+        <TabList>
+          <Tab value="data">Datos</Tab>
+          <Tab value="materials" :disabled="!isConfirmed">Materiales congelados</Tab>
+          <Tab value="operations" :disabled="!isConfirmed">Operaciones y dependencias</Tab>
+        </TabList>
+        <TabPanels>
+          <TabPanel value="data">
+            <div v-if="!isConfirmed" class="dialog-intro"><i class="pi pi-info-circle"></i><p>El borrador se puede cambiar o borrar. Al confirmar se fijan la lista de materiales y la ruta activas del artículo; si falta alguna revisión activa la orden sigue en borrador y se te explica qué falta.</p></div>
+            <div v-else class="dialog-intro is-ok"><i class="pi pi-lock"></i><p>Orden confirmada el {{ formatDateTime(form.confirmedAt) }} por {{ form.confirmedBy }}. Lista {{ form.bomRevision }} · Ruta {{ form.processCode }} rev. {{ form.processRevision }}. Ya no cambia aunque se publiquen revisiones nuevas.</p></div>
+            <div class="order-form">
+              <div class="wide-field">
+                <FloatLabel variant="on"><Select id="ordProduct" v-model="form.productId" :options="productOptions" optionLabel="label" optionValue="pkid" filter showClear :loading="loadingProducts" :disabled="isConfirmed" class="w-full" @filter="onProductFilter" @show="loadProducts('')" /><label for="ordProduct">Artículo a fabricar *</label></FloatLabel>
+                <small class="muted">Sólo artículos almacenables y de fabricación interna.</small>
+              </div>
+              <div>
+                <FloatLabel variant="on"><InputNumber id="ordQty" v-model="form.quantity" :min="0" :minFractionDigits="0" :maxFractionDigits="6" locale="es-ES" :disabled="isConfirmed" class="w-full" :invalid="touched && !(form.quantity && form.quantity > 0)" /><label for="ordQty">Cantidad (unidad de stock) *</label></FloatLabel>
+                <small class="muted">Con números de serie sólo se admiten piezas enteras.</small>
+              </div>
+              <FloatLabel variant="on"><DatePicker id="ordTarget" v-model="targetDate" dateFormat="dd/mm/yy" showIcon :minDate="today" :disabled="isConfirmed" class="w-full" /><label for="ordTarget">Fecha objetivo *</label></FloatLabel>
+              <FloatLabel variant="on"><Select id="ordPriority" v-model="form.priority" :options="PRIORITY_OPTIONS" optionLabel="label" optionValue="value" :disabled="isConfirmed" class="w-full" /><label for="ordPriority">Prioridad interna</label></FloatLabel>
+              <FloatLabel variant="on"><Select id="ordLocation" v-model="form.locationId" :options="locationOptions" optionLabel="label" optionValue="pkid" filter :disabled="isConfirmed" class="w-full" /><label for="ordLocation">Ubicación de destino *</label></FloatLabel>
+              <FloatLabel variant="on"><InputText id="ordOrigin" :modelValue="ORDER_ORIGIN_LABELS[form.origin ?? 'STOCK']" disabled class="w-full" /><label for="ordOrigin">Origen</label></FloatLabel>
+              <FloatLabel variant="on" class="wide-field"><Textarea id="ordNotes" v-model="form.notes" rows="3" maxlength="10000" autoResize :disabled="isConfirmed" class="w-full" /><label for="ordNotes">Observaciones</label></FloatLabel>
+            </div>
+          </TabPanel>
+          <TabPanel value="materials">
+            <DataTable :value="form.materials || []" size="small" dataKey="sequence">
+              <template #empty><div class="empty-note">Sin materiales.</div></template>
+              <Column field="sequence" header="Sec." style="width: 70px" />
+              <Column header="Componente"><template #body="{ data }"><strong>{{ data.componentCode }}</strong><small v-if="data.componentDescription" class="muted"> · {{ data.componentDescription }}</small></template></Column>
+              <Column header="Por unidad" style="width: 120px" bodyClass="text-right"><template #body="{ data }">{{ formatQuantity(data.unitQuantity) }}</template></Column>
+              <Column header="Total orden" style="width: 120px" bodyClass="text-right"><template #body="{ data }"><strong>{{ formatQuantity(data.totalQuantity) }}</strong></template></Column>
+              <Column field="uom" header="Unidad" style="width: 100px" />
+              <Column header="Disponible en op." style="width: 130px"><template #body="{ data }">{{ data.availableSequence ?? "—" }}</template></Column>
+              <Column header="Consumo en op." style="width: 130px"><template #body="{ data }">{{ data.consumeSequence ?? "—" }}</template></Column>
+            </DataTable>
+          </TabPanel>
+          <TabPanel value="operations">
+            <DataTable :value="form.operations || []" size="small" dataKey="sequence">
+              <template #empty><div class="empty-note">Sin operaciones.</div></template>
+              <Column field="sequence" header="Sec." style="width: 70px" />
+              <Column header="Fase"><template #body="{ data }"><strong>{{ data.phaseCode }}</strong><small v-if="data.description || data.phase" class="muted"> · {{ data.description || data.phase }}</small></template></Column>
+              <Column field="workCenter" header="Centro" style="min-width: 140px" />
+              <Column header="Prep." style="width: 80px" bodyClass="text-right"><template #body="{ data }">{{ formatQuantity(data.setupMinutes) }}</template></Column>
+              <Column header="Unidad" style="width: 80px" bodyClass="text-right"><template #body="{ data }">{{ formatQuantity(data.unitMinutes) }}</template></Column>
+              <Column header="Espera" style="width: 80px" bodyClass="text-right"><template #body="{ data }">{{ formatQuantity(data.waitMinutes) }}</template></Column>
+              <Column header="Subcont." style="width: 90px" bodyClass="text-right"><template #body="{ data }">{{ formatQuantity(data.subcontractMinutes) }}</template></Column>
+              <Column header="Depende de" style="width: 120px"><template #body="{ data }">{{ data.predecessors?.length ? data.predecessors.join(", ") : "—" }}</template></Column>
+              <Column header="Marcas" style="width: 130px"><template #body="{ data }"><Tag v-if="data.quality" value="Calidad" severity="info" /> <Tag v-if="data.finalOperation" value="Final" severity="success" /></template></Column>
+            </DataTable>
+          </TabPanel>
+        </TabPanels>
+      </Tabs>
+      <template #footer>
+        <div class="dialog-footer">
+          <div class="kiwik-separator"></div>
+          <div>
+            <Button label="Cerrar" text severity="secondary" @click="dialogVisible = false" />
+            <Button v-if="!isConfirmed" label="Guardar borrador" icon="pi pi-save" severity="secondary" :loading="saving" :disabled="confirming" @click="save(false)" />
+            <Button v-if="!isConfirmed" label="Confirmar orden" icon="pi pi-check" :loading="confirming" :disabled="saving" @click="save(true)" />
+          </div>
+        </div>
+      </template>
+    </Dialog>
+  </main>
+</template>
+
+<script setup lang="ts">
+import { computed, nextTick, reactive, ref, watch } from "vue";
+import { useRouter } from "vue-router";
+import { useToast } from "primevue/usetoast";
+import { useConfirm } from "primevue/useconfirm";
+import Button from "primevue/button";
+import Column from "primevue/column";
+import ConfirmDialog from "primevue/confirmdialog";
+import DataTable from "primevue/datatable";
+import DatePicker from "primevue/datepicker";
+import Dialog from "primevue/dialog";
+import FloatLabel from "primevue/floatlabel";
+import InputNumber from "primevue/inputnumber";
+import InputText from "primevue/inputtext";
+import Menu from "primevue/menu";
+import Select from "primevue/select";
+import Tab from "primevue/tab";
+import TabList from "primevue/tablist";
+import TabPanel from "primevue/tabpanel";
+import TabPanels from "primevue/tabpanels";
+import Tabs from "primevue/tabs";
+import Tag from "primevue/tag";
+import Textarea from "primevue/textarea";
+import Toast from "primevue/toast";
+import Toolbar from "primevue/toolbar";
+import GenericDataTable from "@/components/shared/GenericDataTable.vue";
+import { useAuthStore } from "@/stores/authStore";
+import { useCompanyStore } from "@/stores/companyStore";
+import {
+  ORDER_ORIGIN_LABELS, ORDER_STATUS_LABELS, PRIORITY_OPTIONS, formatQuantity, fromIsoDate, newRequestKey, orderFormError, ordGet, ordMessage, ordPost, toIsoDate,
+  type ManufacturingOrder,
+} from "@/services/Fabricacion/ordersApi";
+
+const router = useRouter();
+const toast = useToast();
+const confirmService = useConfirm();
+const auth = useAuthStore();
+const companyStore = useCompanyStore();
+const notify = (severity: string, summary: string, detail?: string) =>
+  toast.add({ severity: severity as any, summary, detail, life: companyStore.companyInfo.toastDuration ?? 3000 });
+
+const table = ref<InstanceType<typeof GenericDataTable>>();
+const rowMenu = ref();
+const selected = ref<any>(null);
+const menuOrder = ref<any>(null);
+const today = new Date();
+
+const statusFilter = ref<"" | "DRAFT" | "CONFIRMED">("");
+const statusFilterOptions = [
+  { value: "", label: "Todos los estados" },
+  { value: "DRAFT", label: "Borrador" },
+  { value: "CONFIRMED", label: "Confirmada" },
+];
+const tableParams = computed(() => ({ status: statusFilter.value || undefined }));
+const refresh = (silent = true) => table.value?.refresh(silent);
+watch(statusFilter, async () => {
+  await nextTick();
+  void table.value?.refreshFromStart(false);
+});
+const onLoadError = (error: unknown) => notify("error", "No se pudieron cargar las órdenes", ordMessage(error));
+
+const formatDate = (value?: string | null) => (value ? value.substring(0, 10).split("-").reverse().join("/") : "");
+const formatDateTime = (value?: string | null) => (value ? `${formatDate(value)} ${value.substring(11, 16)}` : "");
+
+// ------------------------------------------------------------------------------------------------ ficha
+const dialogVisible = ref(false);
+const tab = ref("data");
+const saving = ref(false);
+const confirming = ref(false);
+const touched = ref(false);
+const emptyOrder = (): ManufacturingOrder => ({ pkid: null, status: "DRAFT", productId: null, quantity: null, targetDate: null, priority: 3, locationId: null, notes: "" });
+const form = reactive<ManufacturingOrder>(emptyOrder());
+const targetDate = computed<Date | null>({ get: () => fromIsoDate(form.targetDate), set: (value) => (form.targetDate = toIsoDate(value)) });
+const isConfirmed = computed(() => form.status === "CONFIRMED");
+// Una clave por intento de alta: si se pulsa dos veces o se reintenta, el Back devuelve el mismo borrador.
+let requestKey = newRequestKey();
+
+const productOptions = ref<any[]>([]);
+const locationOptions = ref<any[]>([]);
+const loadingProducts = ref(false);
+let filterTimer: number | undefined;
+
+async function loadProducts(query: string) {
+  loadingProducts.value = true;
+  try {
+    const found = await ordGet<any[]>("/WebGetManufacturingOrderProducts", { query: encodeURIComponent(query.trim()) });
+    // El artículo ya elegido se conserva en la lista aunque la búsqueda actual no lo devuelva.
+    const current = form.productId && form.productCode ? [{ pkid: form.productId, label: `${form.productCode} · ${form.productDescription ?? ""}` }] : [];
+    productOptions.value = [...found, ...current.filter((c) => !found.some((f) => f.pkid === c.pkid))];
+  } catch (error) {
+    productOptions.value = [];
+    notify("error", "No se pudo cargar la lista de artículos", ordMessage(error));
+  } finally {
+    loadingProducts.value = false;
+  }
+}
+const onProductFilter = (event: { value: string }) => {
+  window.clearTimeout(filterTimer);
+  filterTimer = window.setTimeout(() => void loadProducts(event.value ?? ""), 300);
+};
+async function loadLocations() {
+  try {
+    locationOptions.value = await ordGet<any[]>("/WebGetManufacturingOrderLocations");
+  } catch (error) {
+    locationOptions.value = [];
+    notify("error", "No se pudieron cargar las ubicaciones", ordMessage(error));
+  }
+}
+
+function apply(data: ManufacturingOrder) {
+  Object.assign(form, emptyOrder(), data);
+}
+
+async function openNew() {
+  apply(emptyOrder());
+  requestKey = newRequestKey();
+  touched.value = false;
+  tab.value = "data";
+  productOptions.value = [];
+  await loadLocations();
+  dialogVisible.value = true;
+}
+
+async function openEdit(id: number) {
+  try {
+    const data = await ordGet<ManufacturingOrder>(`/WebGetManufacturingOrder/${id}`);
+    apply(data);
+    touched.value = false;
+    tab.value = "data";
+    productOptions.value = [{ pkid: data.productId, label: `${data.productCode} · ${data.productDescription ?? ""}` }];
+    await loadLocations();
+    // El destino de una orden confirmada puede haber dejado de ser elegible: se muestra igualmente.
+    if (data.locationId && !locationOptions.value.some((l) => l.pkid === data.locationId)) {
+      locationOptions.value = [{ pkid: data.locationId, label: data.destination ?? "Destino" }, ...locationOptions.value];
+    }
+    dialogVisible.value = true;
+  } catch (error) {
+    notify("error", "No se pudo abrir la orden", ordMessage(error));
+  }
+}
+
+/** Guarda el borrador y, si se pide, lo confirma. Se cierra el diálogo al terminar. */
+async function save(andConfirm: boolean) {
+  touched.value = true;
+  const problem = orderFormError(form);
+  if (problem) return notify("warn", "Revisa los datos", problem);
+  if (saving.value || confirming.value) return;
+  saving.value = !andConfirm;
+  confirming.value = andConfirm;
+  let draftId: number | null = form.pkid;
+  try {
+    const saved = await ordPost<ManufacturingOrder>("/WebSaveManufacturingOrder", {
+      pkid: form.pkid, productId: form.productId, quantity: form.quantity === null ? null : String(form.quantity), targetDate: form.targetDate,
+      priority: form.priority, locationId: form.locationId, notes: form.notes, requestKey: form.pkid ? undefined : requestKey,
+    });
+    draftId = saved.pkid;
+    if (andConfirm) {
+      const confirmed = await ordPost<ManufacturingOrder>(`/WebConfirmManufacturingOrder/${saved.pkid}`);
+      notify("success", `Orden ${confirmed.code} confirmada`, `Lista ${confirmed.bomRevision} · Ruta ${confirmed.processCode} rev. ${confirmed.processRevision}`);
+    } else {
+      notify("success", "Borrador guardado", saved.code);
+    }
+    dialogVisible.value = false;
+    void refresh();
+  } catch (error) {
+    if (andConfirm && draftId) {
+      // El borrador ya está guardado: se explica qué falta y la orden queda en la lista como borrador.
+      notify("error", "No se pudo confirmar; la orden sigue en borrador", ordMessage(error));
+      dialogVisible.value = false;
+      void refresh();
+    } else {
+      notify("error", "No se pudo guardar la orden", ordMessage(error));
+    }
+  } finally {
+    saving.value = false;
+    confirming.value = false;
+  }
+}
+
+// ------------------------------------------------------------------------------------- menú de la tabla
+const openRowMenu = (event: Event, order: any) => {
+  menuOrder.value = order;
+  rowMenu.value?.toggle(event);
+};
+const onRowSelect = (event: any) => {
+  void openEdit(event.data.pkid);
+  selected.value = null;
+};
+
+async function confirmFromList(order: any) {
+  try {
+    const confirmed = await ordPost<ManufacturingOrder>(`/WebConfirmManufacturingOrder/${order.pkid}`);
+    notify("success", `Orden ${confirmed.code} confirmada`, `Lista ${confirmed.bomRevision} · Ruta ${confirmed.processCode} rev. ${confirmed.processRevision}`);
+  } catch (error) {
+    notify("error", "No se pudo confirmar; la orden sigue en borrador", ordMessage(error));
+  } finally {
+    void refresh();
+  }
+}
+
+function askDelete(order: any) {
+  confirmService.require({
+    header: "Borrar borrador",
+    message: `¿Borrar el borrador ${order.code}? No se puede deshacer.`,
+    icon: "pi pi-exclamation-triangle",
+    acceptLabel: "Borrar",
+    rejectLabel: "Cancelar",
+    accept: async () => {
+      try {
+        await ordPost(`/WebDeleteManufacturingOrder/${order.pkid}`);
+        notify("success", "Borrador borrado", order.code);
+      } catch (error) {
+        notify("error", "No se pudo borrar", ordMessage(error));
+      } finally {
+        void refresh();
+      }
+    },
+  });
+}
+
+const rowMenuItems = computed(() => {
+  const order = menuOrder.value;
+  if (!order) return [];
+  const draft = order.status === "DRAFT";
+  return [
+    { label: draft ? "Editar borrador" : "Ver orden", icon: draft ? "pi pi-pencil" : "pi pi-eye", command: () => openEdit(order.pkid) },
+    ...(draft
+      ? [
+          { label: "Confirmar orden", icon: "pi pi-check", command: () => confirmFromList(order) },
+          { label: "Borrar borrador", icon: "pi pi-trash", command: () => askDelete(order) },
+        ]
+      : []),
+  ];
+});
+</script>
+
+<style scoped>
+.order-page { width: 100%; padding: 18px 16px 94px; color: #243044; background: linear-gradient(180deg, #f7faf1 0%, #fff 32%); }
+.page-toolbar { position: relative; overflow: hidden; display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 18px 20px; border: 1px solid #dfe8c8; border-radius: 15px; background: #fff; box-shadow: 0 6px 18px rgba(31, 41, 55, 0.055); }
+.toolbar-title { display: flex; align-items: center; gap: 15px; }
+.toolbar-icon { display: grid; width: 50px; height: 50px; flex: 0 0 auto; place-items: center; border-radius: 13px; color: #fff; background: linear-gradient(135deg, #e8a25c, #c96a1e); box-shadow: 0 7px 16px rgba(201, 106, 30, 0.22); }
+.breadcrumb { color: #7d9e0b; font-size: 0.76rem; font-weight: 750; }
+.toolbar-title h1 { margin: 2px 0 0; font-size: 1.45rem; }
+.toolbar-title p { margin: 3px 0 0; color: #778192; font-size: 0.84rem; }
+.toolbar-actions { display: flex; align-items: center; gap: 7px; }
+.data-panel { overflow: hidden; margin-top: 16px; border: 1px solid #dde4d1; border-radius: 14px; background: #fff; box-shadow: 0 5px 18px rgba(31, 41, 55, 0.055); }
+.maintenance-toolbar { padding: 13px 17px; border: 0; border-bottom: 1px solid #e8ecf0; border-radius: 0; background: #fff; }
+.workspace-heading { display: flex; flex-direction: column; gap: 3px; }
+.workspace-heading span { color: #344054; font-size: 1rem; font-weight: 800; }
+.workspace-heading small { color: #8a93a2; font-size: 0.82rem; }
+.maintenance-toolbar :deep(.new-document) { border-color: #9cc10a; background: #9cc10a; color: #253000; }
+.table-shell { height: 650px; }
+.order-filter { width: 200px; }
+.code-pill { display: inline-flex; padding: 4px 8px; border-radius: 6px; color: #315f7d; background: #e8f5fb; font-size: 0.78rem; font-weight: 800; }
+.status-tag { display: inline-flex; padding: 4px 8px; border-radius: 999px; font-size: 0.72rem; font-weight: 750; }
+.is-confirmed { color: #22774a; background: #dcf7e7; }
+.is-draft { color: #8a5a14; background: #fdf0d9; }
+.row-actions { display: flex; gap: 2px; }
+.muted { color: #8a93a2; }
+@media (max-width: 680px) { .page-toolbar { align-items: flex-start; flex-direction: column; } .order-filter { width: 100%; } }
+</style>
+
+<!-- Estilos del diálogo: va fuera de la tabla (teleport), así que no puede ser "scoped". -->
+<style>
+.kiwik-dialog .dialog-intro { display: flex; align-items: flex-start; gap: 10px; margin: 6px 0 18px; padding: 11px 13px; border: 1px solid #cbdafd; border-radius: 9px; color: #2758a5; background: #f0f6ff; }
+.kiwik-dialog .dialog-intro.is-ok { border-color: #c9e8d4; color: #22774a; background: #effaf3; }
+.kiwik-dialog .dialog-intro p { margin: 0; font-size: 0.82rem; }
+.kiwik-dialog .order-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.2rem 1rem; padding-top: 0.4rem; }
+.kiwik-dialog .order-form .wide-field { grid-column: 1 / -1; }
+.kiwik-dialog .muted { color: #8a93a2; font-size: 0.8rem; }
+.kiwik-dialog .empty-note { padding: 1rem; color: #8a93a2; text-align: center; }
+.kiwik-dialog .dialog-footer { width: 100%; }
+.kiwik-dialog .dialog-footer > div:last-child { display: flex; justify-content: flex-end; gap: 8px; }
+.kiwik-dialog .kiwik-separator { height: 1.5px; margin: 4px 0 12px; background: #9cc10a; }
+@media (max-width: 700px) { .kiwik-dialog .order-form { grid-template-columns: 1fr; } }
+</style>

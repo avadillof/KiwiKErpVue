@@ -196,6 +196,12 @@ const routes = [
         component: () => import('./views/Fabricacion/Frm_Maquinas.vue')
       },
       {
+        path: '/fabricacion/ordenes',
+        name: 'FabricacionOrdenes',
+        meta: { perm: PERM.MANUFACTURING_ORDERS, applicationModule: 'MANUFACTURING' },
+        component: () => import('./views/Fabricacion/Frm_OrdenesFabricacion.vue')
+      },
+      {
         path: '/fabricacion/procesos',
         name: 'FabricacionProcesos',
         meta: { perm: PERM.MANUFACTURING_PHASES, applicationModule: 'MANUFACTURING' },

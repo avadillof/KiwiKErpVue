@@ -1,0 +1,106 @@
+/**
+ * Cliente de órdenes de fabricación (fase 1: manual para stock). Reutiliza el cliente Fetch de RR. HH. (sesión del
+ * portal y mensajes de error del servidor). Las reglas de negocio son del Back; aquí sólo hay etiquetas y tipos.
+ */
+export { hrGet as ordGet, hrPost as ordPost, hrMessage as ordMessage } from "@/services/RecursosHumanos/hrApi";
+
+export type OrderMaterial = {
+  sequence: number;
+  componentCode: string;
+  componentDescription: string | null;
+  unitQuantity: number | string;
+  totalQuantity: number | string;
+  uom: string | null;
+  availableSequence: number | null;
+  consumeSequence: number | null;
+};
+
+export type OrderOperation = {
+  sequence: number;
+  phaseCode: string | null;
+  phase: string | null;
+  description: string | null;
+  workCenter: string | null;
+  setupMinutes: number | string;
+  unitMinutes: number | string;
+  waitMinutes: number | string;
+  subcontractMinutes: number | string;
+  quality: boolean;
+  finalOperation: boolean;
+  predecessors: number[];
+};
+
+export type ManufacturingOrder = {
+  pkid: number | null;
+  code?: string;
+  origin?: string;
+  status: "DRAFT" | "CONFIRMED";
+  editable?: boolean;
+  productId: number | null;
+  productCode?: string;
+  productDescription?: string | null;
+  quantity: number | null;
+  targetDate: string | null;
+  priority: number;
+  locationId: number | null;
+  destination?: string;
+  notes: string | null;
+  bomRevision?: string | null;
+  processCode?: string | null;
+  processRevision?: string | null;
+  materialPolicy?: string | null;
+  createdAt?: string | null;
+  createdBy?: string | null;
+  confirmedAt?: string | null;
+  confirmedBy?: string | null;
+  materials?: OrderMaterial[];
+  operations?: OrderOperation[];
+};
+
+export const ORDER_STATUS_LABELS: Record<string, string> = { DRAFT: "Borrador", CONFIRMED: "Confirmada" };
+export const ORDER_ORIGIN_LABELS: Record<string, string> = { STOCK: "Fabricación para stock" };
+export const PRIORITY_OPTIONS = [
+  { value: 1, label: "1 · Muy alta" },
+  { value: 2, label: "2 · Alta" },
+  { value: 3, label: "3 · Normal" },
+  { value: 4, label: "4 · Baja" },
+  { value: 5, label: "5 · Muy baja" },
+];
+
+/** Fecha local yyyy-mm-dd (sin pasar por UTC, que cambiaría el día cerca de medianoche). */
+export function toIsoDate(date: Date | null | undefined): string | null {
+  if (!date) return null;
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${date.getFullYear()}-${month}-${day}`;
+}
+
+export function fromIsoDate(value: string | null | undefined): Date | null {
+  if (!value) return null;
+  const [year, month, day] = value.substring(0, 10).split("-").map(Number);
+  return year && month && day ? new Date(year, month - 1, day) : null;
+}
+
+/** Cantidad con coma decimal y hasta 6 decimales, sin redondear. */
+export function formatQuantity(value: number | string | null | undefined): string {
+  if (value === null || value === undefined || value === "") return "";
+  return Number(value).toLocaleString("es-ES", { maximumFractionDigits: 6 });
+}
+
+/** Clave que identifica un intento de alta: un doble clic o un reintento no crea dos borradores. */
+export function newRequestKey(): string {
+  const random = typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  return random.slice(0, 60);
+}
+
+/** Validación previa al guardado (el Back repite todas las reglas). Devuelve el mensaje o null. */
+export function orderFormError(form: Pick<ManufacturingOrder, "productId" | "quantity" | "targetDate" | "locationId">, today = new Date()): string | null {
+  if (!form.productId) return "Selecciona el artículo a fabricar.";
+  if (form.quantity === null || form.quantity === undefined || !(form.quantity > 0)) return "La cantidad debe ser mayor que cero.";
+  if (!form.targetDate) return "Indica la fecha objetivo.";
+  const target = fromIsoDate(form.targetDate);
+  const start = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  if (target && target < start) return "La fecha objetivo no puede ser anterior a hoy.";
+  if (!form.locationId) return "Selecciona la ubicación de destino.";
+  return null;
+}
