@@ -40,7 +40,7 @@
           :showActions="false" :pageSize="10" :pageSizeOptions="[10, 25, 50]" @load-error="onLoadError">
           <template #headerActions><Button icon="pi pi-refresh" text rounded title="Recalcular" @click="planTable?.refresh(false)" /></template>
           <Column field="rank" header="Orden" sortable style="width: 80px">
-            <template #body="{ data }"><span class="rank-badge" :title="'Posición en la que el motor colocó esta OT (1 = la primera, la más prioritaria)'">{{ data.rank }}</span></template>
+            <template #body="{ data }"><span :class="['rank-badge', { 'is-empty': !data.rank }]" :title="data.rank ? 'Posición en la que el motor colocó esta OT (1 = la primera, la más prioritaria)' : 'Sin posición: el servidor no devolvió el orden de colocación'">{{ data.rank || "–" }}</span></template>
           </Column>
           <Column field="code" header="OT / OF" sortable style="min-width: 160px">
             <template #body="{ data }"><strong>{{ data.code }}</strong><br /><small class="muted">{{ data.orderCode }} · {{ data.productCode }}</small></template>
@@ -503,6 +503,7 @@ onMounted(async () => {
 .data-panel { overflow: hidden; border: 1px solid #dde4d1; border-radius: 14px; background: #fff; box-shadow: 0 5px 18px rgba(31, 41, 55, 0.055); }
 .table-shell { height: 620px; }
 .board-filter { width: 170px; }
+.rank-badge.is-empty { background: #cbd5e1; color: #475569; }
 .rank-badge { display: inline-grid; min-width: 28px; height: 28px; place-items: center; border-radius: 50%; color: #fff; background: #16846e; font-size: 0.8rem; font-weight: 800; }
 .plan-intro { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; padding: 11px 14px; border: 1px solid #c9e8d4; border-radius: 10px; color: #22774a; background: #effaf3; }
 .plan-intro p { margin: 0; font-size: 0.84rem; }
