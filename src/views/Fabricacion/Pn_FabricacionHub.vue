@@ -45,6 +45,11 @@
           <span class="app-card-copy"><strong>Centros de trabajo</strong><small>Mantén máquinas, puestos, líneas, áreas y centros externos disponibles para las fases.</small><span><i class="pi pi-check"></i> Capacidad y coste <i class="pi pi-check"></i> Recursos alternativos</span></span>
           <i class="pi pi-angle-right card-arrow"></i>
         </button>
+        <button class="app-card" type="button" @click="openMachines">
+          <span class="app-card-icon machines"><i class="pi pi-cog"></i></span>
+          <span class="app-card-copy"><strong>Máquinas y operarios</strong><small>Distingue el centro de la máquina física y decide qué empleados están autorizados a manejarla.</small><span><i class="pi pi-check"></i> Máximo de operarios <i class="pi pi-check"></i> Autorizaciones</span></span>
+          <i class="pi pi-angle-right card-arrow"></i>
+        </button>
         <button class="app-card" type="button" @click="openPhases">
           <span class="app-card-icon phases"><i class="pi pi-list-check"></i></span>
           <span class="app-card-copy"><strong>Maestro de fases</strong><small>Define mecanizado, montaje, soldadura, calidad, pruebas, subcontratación y otras operaciones.</small><span><i class="pi pi-check"></i> Catálogo reutilizable <i class="pi pi-check"></i> Costes y centros</span></span>
@@ -96,6 +101,7 @@ const fmt = (value: number) => Number(value || 0).toLocaleString("es-ES", { maxi
 const openProducts = () => router.push({ name: "ProductosFabricacion", query: { from: "fabricacion" } });
 const openPhases = () => router.push({ name: "FabricacionFases" });
 const openWorkCenters = () => router.push({ name: "FabricacionCentrosTrabajo" });
+const openMachines = () => router.push({ name: "FabricacionMaquinas" });
 const openProcesses = () => router.push({ name: "FabricacionProcesos" });
 const kpis = computed(() => [
   { label: "Productos fabricables", value: stats.manufacturingProducts, detail: "Fabricación interna, externa o mixta", icon: "pi pi-box", gradient: "linear-gradient(135deg,#8eaf23,#536d12)" },
@@ -124,6 +130,7 @@ onMounted(async () => {
 @media(max-width:1100px){.kpi-row,.future-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:720px){.manufacturing-hub{padding:12px 10px 84px}.manufacturing-flow{align-items:flex-start;flex-direction:column}.flow-steps{width:100%;justify-content:center}.kpi-row,.app-grid,.future-grid{grid-template-columns:1fr}.section-title{align-items:flex-start;flex-direction:column;gap:5px}}
 .phases{background:linear-gradient(135deg,#8d78dc,#6250ad)}
 .work-centers{background:linear-gradient(135deg,#38a4d8,#2875b6)}
+.machines{background:linear-gradient(135deg,#e8a25c,#c96a1e)}
 .process-configuration .app-grid{padding:10px;gap:10px}
 .process-configuration .app-card{min-height:100px;padding:10px 18px}
 .app-card:focus-visible,.flow-steps button:focus-visible{outline:2px solid #648506;outline-offset:3px}
