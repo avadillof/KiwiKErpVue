@@ -27,6 +27,11 @@ async function request<T>(path: string, init: RequestInit): Promise<T> {
     } catch {
       /* sin cuerpo */
     }
+    // Un 500 sin controlar llega como JSON de Spring: no se muestra en bruto al usuario.
+    if (response.status >= 500 && message.trim().startsWith("{")) {
+      console.error("Error del servidor", message);
+      message = "Error interno del servidor. Avisa a soporte indicando la operación que intentabas.";
+    }
     if (response.status === 401) message = message || "Vuelve a iniciar sesión.";
     throw new HrApiError(message || `Error ${response.status}`, response.status);
   }
