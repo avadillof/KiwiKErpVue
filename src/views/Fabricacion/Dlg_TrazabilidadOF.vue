@@ -1,5 +1,5 @@
 <template>
-  <Dialog v-model:visible="visible" modal :header="header" :style="{ width: 'min(1100px, 96vw)' }" :draggable="false" class="kiwik-dialog trace-dialog">
+  <Dialog v-model:visible="visible" modal :header="header" :style="{ width: 'min(1100px, 96vw)', height: 'min(780px, 92vh)' }" :draggable="false" class="kiwik-dialog trace-dialog">
     <div v-if="loading" class="trace-state"><i class="pi pi-spin pi-spinner"></i> Cargando trazabilidad…</div>
     <div v-else-if="error" class="trace-state trace-error"><i class="pi pi-exclamation-triangle"></i> {{ error }}</div>
     <template v-else-if="trace">
@@ -245,7 +245,7 @@ watch(() => [props.modelValue, props.orderId] as const, ([open, id]) => {
 .trace-sub { color: var(--p-text-muted-color); font-size: 0.85rem; }
 .trace-ok { color: var(--p-green-600); font-weight: 600; }
 .trace-serials-list { font-family: monospace; font-size: 0.8rem; word-break: break-word; }
-.trace-timeline { list-style: none; margin: 0.5rem 0 0; padding: 0; max-height: 52vh; overflow: auto; }
+.trace-timeline { list-style: none; margin: 0.5rem 0 0; padding: 0; }
 .trace-timeline li { display: flex; gap: 0.75rem; padding: 0.45rem 0; position: relative; }
 .trace-timeline li:not(:last-child)::before { content: ""; position: absolute; left: 15px; top: 2.2rem; bottom: -0.2rem; width: 2px; background: var(--p-content-border-color, #e5e7eb); }
 .trace-dot { width: 32px; height: 32px; flex: none; border-radius: 50%; display: grid; place-items: center; background: var(--p-surface-100, #f3f4f6); }
