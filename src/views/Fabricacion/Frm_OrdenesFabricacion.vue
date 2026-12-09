@@ -130,6 +130,7 @@
           <div>
             <Button label="Cerrar" text severity="secondary" @click="dialogVisible = false" />
             <Button v-if="form.status === 'CONFIRMED' && form.pkid" label="Actualizar a la revisión vigente" icon="pi pi-refresh" severity="secondary" outlined :loading="refreshing" @click="askRefresh({ pkid: form.pkid as number, code: String(form.code ?? '') }, true)" />
+            <Button v-if="isConfirmed && form.pkid && form.origin !== 'COMPONENT'" label="Duplicar con la ruta vigente" icon="pi pi-copy" severity="secondary" outlined :loading="duplicating" @click="askDuplicate({ pkid: form.pkid as number, code: String(form.code ?? '') }, true)" />
             <Button v-if="!isConfirmed" label="Guardar borrador" icon="pi pi-save" severity="secondary" :loading="saving" :disabled="confirming" @click="save(false)" />
             <Button v-if="!isConfirmed" label="Confirmar orden" icon="pi pi-check" :loading="confirming" :disabled="saving" @click="save(true)" />
           </div>
@@ -374,6 +375,33 @@ function askRefresh(order: { pkid: number; code: string }, closeDialog = false) 
   });
 }
 
+const duplicating = ref(false);
+
+/** Crea un borrador nuevo con los datos de la OF y lo abre, para confirmarlo con la ruta y la lista vigentes. */
+function askDuplicate(order: { pkid: number; code: string }, closeDialog = false) {
+  confirmService.require({
+    header: "Duplicar con la ruta vigente",
+    message: `Se creará un borrador nuevo con el mismo artículo, cantidad, destino y prioridad que ${order.code}. Al confirmarlo congelará la ruta y la lista vigentes. ¿Continuar?`,
+    icon: "pi pi-copy",
+    acceptLabel: "Duplicar",
+    rejectLabel: "Cancelar",
+    accept: async () => {
+      duplicating.value = true;
+      try {
+        const copy = await ordPost<ManufacturingOrder>(`/WebDuplicateManufacturingOrder/${order.pkid}`, { requestKey: newRequestKey() });
+        notify("success", `Borrador ${copy.code} creado`, `Duplicado de ${order.code}`);
+        if (closeDialog) dialogVisible.value = false;
+        void refresh();
+        if (copy.pkid) await openEdit(copy.pkid);
+      } catch (error) {
+        notify("error", "No se pudo duplicar la orden", ordMessage(error));
+      } finally {
+        duplicating.value = false;
+      }
+    },
+  });
+}
+
 function askDelete(order: any) {
   confirmService.require({
     header: "Borrar borrador",
@@ -405,9 +433,10 @@ const rowMenuItems = computed(() => {
           { label: "Confirmar orden", icon: "pi pi-check", command: () => confirmFromList(order) },
           { label: "Borrar borrador", icon: "pi pi-trash", command: () => askDelete(order) },
         ]
-      : order.status === "CONFIRMED"
-        ? [{ label: "Actualizar a la revisión vigente", icon: "pi pi-refresh", command: () => askRefresh(order) }]
-        : []),
+      : [
+          ...(order.status === "CONFIRMED" ? [{ label: "Actualizar a la revisión vigente", icon: "pi pi-refresh", command: () => askRefresh(order) }] : []),
+          ...(order.origin !== "COMPONENT" ? [{ label: "Duplicar con la ruta vigente", icon: "pi pi-copy", command: () => askDuplicate(order) }] : []),
+        ]),
   ];
 });
 </script>
