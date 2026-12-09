@@ -798,6 +798,15 @@
                       fabricado.</small
                     >
                   </div>
+                  <Button
+                    label="Hoja de ruta de fabricación"
+                    icon="pi pi-file-pdf"
+                    size="small"
+                    class="route-sheet-button"
+                    :disabled="!routeSheetAvailable"
+                    v-tooltip.top="routeSheetHint"
+                    @click="openRouteSheet"
+                  />
                 </div>
               </template>
               <div class="manufacturing-nature-row">
@@ -1658,6 +1667,19 @@
   </Dialog>
 
   <Frm_FamiliaProductos ref="familiaProductosRef" @saved="handleFamilySaved" />
+  <ManufacturingRouteReportDialog
+    v-model:visible="routeSheetVisible"
+    :product="{
+      pkid: product.pkid ?? null,
+      code: product.code,
+      description: product.description,
+    }"
+    :boms="productBoms"
+    :initialBomId="selectedBomId"
+    :processRevisionId="product.manufacturingProcessRevisionId"
+    :processId="routeSheetProcessId"
+    :processLabel="selectedManufacturingProcessLabel"
+  />
   <Frm_SalexTaxForm ref="salesTaxFormRef" @saved="handleSalesTaxSaved" />
   <Dialog
     v-model:visible="technicalCopyDialogVisible"
@@ -2337,6 +2359,7 @@
 
 <script setup lang="ts">
 import { backendUrl } from "@/services/backendUrl";
+import ManufacturingRouteReportDialog from "@/components/dialogs/ManufacturingRouteReportDialog.vue";
 import ProductPricePreview from "@/components/shared/ProductPricePreview.vue";
 
 import { ref, watch, computed } from "vue";
@@ -4422,12 +4445,47 @@ const openBomWhereUsed = async () => {
   }
 };
 
+/**
+ * Hoja de ruta de fabricación: sólo para un producto fabricable (estrategia y tipo que lo permiten), físico (no
+ * fantasma) y con proceso asignado. Funciona sin lista de materiales y usa la configuración guardada.
+ */
+const routeSheetVisible = ref(false);
+const routeSheetAvailable = computed(
+  () =>
+    !!product.value.pkid &&
+    manufacturingTabsAvailable.value &&
+    !isLogicalManufacturingProduct.value &&
+    !!product.value.manufacturingProcessRevisionId,
+);
+const routeSheetHint = computed(() => {
+  if (routeSheetAvailable.value) return "Diagrama de fabricación, evolución de almacén y trazabilidad.";
+  if (!product.value.pkid) return "Guarda el producto para generar la hoja de ruta.";
+  if (isLogicalManufacturingProduct.value) return "Un conjunto fantasma no tiene ruta propia.";
+  return "Asigna un proceso de fabricación al producto.";
+});
+const routeSheetProcessId = computed(
+  () =>
+    manufacturingProcesses.value.find(
+      (item) => item.revisionId === product.value.manufacturingProcessRevisionId,
+    )?.processId ?? null,
+);
+const openRouteSheet = () => {
+  if (!routeSheetAvailable.value) return;
+  routeSheetVisible.value = true;
+};
+
 const bomActionItems = computed(() => [
   {
     label: "Reporte Materiales",
     icon: "pi pi-file-pdf",
     disabled: !bomForm.value.lines.length,
     command: generateBomPdf,
+  },
+  {
+    label: "Hoja de ruta de fabricación",
+    icon: "pi pi-sitemap",
+    disabled: !routeSheetAvailable.value,
+    command: openRouteSheet,
   },
   {
     label: "Copiar formación",
@@ -5988,6 +6046,13 @@ const handleImageSelected = (event: Event) => {
   display: flex;
   align-items: center;
   gap: 0.75rem;
+  width: 100%;
+}
+.manufacturing-panel__header .route-sheet-button {
+  margin-left: auto;
+  background: #9cc10a;
+  border-color: #9cc10a;
+  color: #1f2d29;
 }
 .manufacturing-panel__header b,
 .manufacturing-panel__header small {

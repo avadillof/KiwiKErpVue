@@ -1,0 +1,691 @@
+/**
+ * Hoja de ruta de fabricación: diseño y dibujo del PDF A4 apaisado.
+ *
+ * Es una simulación informativa. El plan (órdenes previstas, reservas, consumos, existencias y trazabilidad) lo calcula
+ * el Back y llega ya resuelto; este módulo sólo lo dibuja y no conoce ningún artículo concreto. Dibuja contra la
+ * interfaz `SheetCanvas`, de modo que el mismo código sirve para jsPDF y para vistas previas de prueba.
+ *
+ * Diseño de referencia (KiwiKERP_SEN-TRAF_Ruta_Fabricacion_y_Stock): bloques redondeados por color con conectores en
+ * bus, cuadre de almacén físico/reservado/disponible, tarjetas de trazabilidad y comprobaciones.
+ */
+
+// ------------------------------------------------------------------------------------------------ datos del plan
+
+export interface PlanStep {
+  id: string;
+  kind: string;
+  title: string;
+  lines: string[];
+  after: string[];
+}
+
+export interface PlanCell {
+  physical: number;
+  reserved: number;
+  available: number;
+  entry?: number;
+  exit?: number;
+}
+
+export interface PlanRow {
+  label: string;
+  bold: boolean;
+  tone: string;
+  cells: PlanCell[];
+}
+
+export interface TraceCard {
+  tone: string;
+  title: string;
+  lines: string[];
+}
+
+export interface RoutePlan {
+  header: {
+    productCode: string;
+    productDescription: string;
+    quantity: number;
+    bomRevision: string | null;
+    bomStatus: string | null;
+    processCode: string;
+    processDescription: string;
+    processRevision: string;
+    processStatus: string;
+    materialPolicy: string;
+    useStock: boolean;
+  };
+  scenario: string[];
+  steps: PlanStep[];
+  stockColumns: { code: string; description: string }[];
+  stockRows: PlanRow[];
+  traceability: TraceCard[];
+  checks: string[];
+  warnings: string[];
+  blockedByPurchase: boolean;
+}
+
+export interface SheetOptions {
+  warehouseName?: string;
+  date?: Date;
+}
+
+// ------------------------------------------------------------------------------------------------ lienzo
+
+export interface RectStyle {
+  fill?: string;
+  stroke?: string;
+  lineWidth?: number;
+  radius?: number;
+}
+
+export interface TextStyle {
+  size: number;
+  bold?: boolean;
+  color: string;
+  align?: "left" | "center" | "right";
+}
+
+/** Superficie de dibujo en puntos (1 pt = 1/72 in). El origen está arriba a la izquierda. */
+export interface SheetCanvas {
+  readonly width: number;
+  readonly height: number;
+  pageCount(): number;
+  newPage(): void;
+  goToPage(index: number): void;
+  rect(x: number, y: number, w: number, h: number, style: RectStyle): void;
+  /** `y` es la línea base del texto. */
+  text(text: string, x: number, y: number, style: TextStyle): void;
+  line(x1: number, y1: number, x2: number, y2: number, color: string, width: number, dashed?: boolean): void;
+  polygon(points: [number, number][], fill: string): void;
+  textWidth(text: string, size: number, bold: boolean): number;
+}
+
+// ------------------------------------------------------------------------------------------------ estilo
+
+export const COLORS = {
+  brand: "#9cc10a",
+  brandDark: "#4f6b0a",
+  tableHead: "#435a15",
+  ink: "#1f2d29",
+  body: "#26332f",
+  muted: "#5b6b66",
+  connector: "#4a5c58",
+  rowA: "#eef3df",
+  rowB: "#f6f8f2",
+  warn: "#a8540c",
+};
+
+interface KindStyle {
+  fill: string;
+  stroke: string;
+  title: string;
+}
+
+const KIND_STYLES: Record<string, KindStyle> = {
+  OF_MAIN: { fill: "#f3f7e9", stroke: "#a9c554", title: "#1f2d29" },
+  OF_CHILD: { fill: "#f3f7e9", stroke: "#a9c554", title: "#1f2d29" },
+  OPERATION: { fill: "#f3f7e9", stroke: "#a9c554", title: "#1f2d29" },
+  RESERVE: { fill: "#ebf4fb", stroke: "#9bb9d0", title: "#25607f" },
+  FINISH: { fill: "#e6f4e9", stroke: "#7db587", title: "#1d5f36" },
+  FINISH_MAIN: { fill: "#e6f4e9", stroke: "#7db587", title: "#1d5f36" },
+  GATE: { fill: "#fff3e0", stroke: "#e1b26c", title: "#a8540c" },
+  PURCHASE: { fill: "#fff3e0", stroke: "#e1b26c", title: "#a8540c" },
+  CONSUME: { fill: "#fbeae8", stroke: "#dc9d97", title: "#b3342f" },
+  INFO: { fill: "#f1f3f2", stroke: "#b8c2be", title: "#4a5753" },
+};
+
+const kindStyle = (kind: string): KindStyle => KIND_STYLES[kind] ?? KIND_STYLES.INFO;
+
+const LEGEND: { label: string; style: string }[] = [
+  { label: "Procesos y operaciones", style: "OF_MAIN" },
+  { label: "Entradas de fabricación", style: "FINISH" },
+  { label: "Reservas y suministro", style: "RESERVE" },
+  { label: "Esperas, bloqueos y compras", style: "GATE" },
+  { label: "Consumos y salidas", style: "CONSUME" },
+  { label: "Información auxiliar", style: "INFO" },
+];
+
+// ------------------------------------------------------------------------------------------------ medidas
+
+const M = 36; // margen lateral
+const HEADER_RULE_Y = 105;
+const CONTENT_TOP = 118;
+const FOOTER_Y_OFFSET = 22;
+const LEGEND_BAND = 20;
+
+const fmtNumber = (value: number | undefined): string => {
+  const n = Number(value ?? 0);
+  if (!Number.isFinite(n)) return "0";
+  const r = Math.round(n * 100) / 100;
+  return String(r).replace(".", ",");
+};
+
+/** jsPDF usa fuentes estándar sin algunos símbolos: se sustituyen por equivalentes seguros. */
+export const sanitize = (text: string): string =>
+  text
+    .replace(/−/g, "-")
+    .replace(/[→↓]/g, "->")
+    .replace(/—|–/g, "-")
+    .replace(/[‘’]/g, "'")
+    .replace(/[“”]/g, '"');
+
+export function wrapText(
+  canvas: SheetCanvas,
+  text: string,
+  maxWidth: number,
+  size: number,
+  bold: boolean,
+): string[] {
+  const out: string[] = [];
+  for (const paragraph of sanitize(text).split("\n")) {
+    let line = "";
+    for (const word of paragraph.split(/\s+/).filter(Boolean)) {
+      let piece = word;
+      // Una palabra más larga que la línea se parte para que nunca se corte el texto.
+      while (canvas.textWidth(piece, size, bold) > maxWidth && piece.length > 1) {
+        let cut = piece.length - 1;
+        while (cut > 1 && canvas.textWidth(piece.slice(0, cut), size, bold) > maxWidth) cut--;
+        if (line) {
+          out.push(line);
+          line = "";
+        }
+        out.push(piece.slice(0, cut));
+        piece = piece.slice(cut);
+      }
+      const candidate = line ? `${line} ${piece}` : piece;
+      if (canvas.textWidth(candidate, size, bold) <= maxWidth) line = candidate;
+      else {
+        if (line) out.push(line);
+        line = piece;
+      }
+    }
+    out.push(line);
+  }
+  return out;
+}
+
+// ------------------------------------------------------------------------------------------------ diagrama
+
+interface Box {
+  step: PlanStep;
+  /** Capa lógica (longitud del camino más largo hasta la raíz). */
+  layer: number;
+  /** Capa visual: una capa lógica con muchos bloques se reparte en varias filas. */
+  vl: number;
+  col: number;
+  span: number;
+  solo: boolean;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  page: number;
+  title: string[];
+  body: string[];
+}
+
+const TITLE_SIZE = 10;
+const BODY_SIZE = 8;
+const BODY_LEADING = 10.8;
+const PAD = 11;
+const MIN_COLUMN_WIDTH = 170;
+const GUTTER = 14;
+
+function boxHeight(box: Box): number {
+  return 8 + box.title.length * 13 + 3 + box.body.length * BODY_LEADING + 9;
+}
+
+/** Capa de cada bloque: la más larga de sus precedentes más uno. */
+function computeLayers(steps: PlanStep[]): Map<string, number> {
+  const layer = new Map<string, number>();
+  const known = new Set(steps.map((s) => s.id));
+  steps.forEach((s) => layer.set(s.id, 0));
+  for (let pass = 0; pass <= steps.length; pass++) {
+    let changed = false;
+    for (const s of steps) {
+      for (const p of s.after) {
+        if (!known.has(p)) continue;
+        const wanted = (layer.get(p) ?? 0) + 1;
+        if (wanted > (layer.get(s.id) ?? 0)) {
+          layer.set(s.id, wanted);
+          changed = true;
+        }
+      }
+    }
+    if (!changed) break;
+  }
+  return layer;
+}
+
+interface DiagramLayout {
+  boxes: Box[];
+  pages: number;
+}
+
+/**
+ * Reparte columnas y capas, calcula alturas dinámicas y pagina por filas. Una capa con más bloques que columnas
+ * caben a un ancho legible se reparte en varias filas; un bloque hereda la columna de su precedente.
+ */
+function layoutDiagram(canvas: SheetCanvas, steps: PlanStep[], top: number, bottom: number): DiagramLayout {
+  const width = canvas.width - 2 * M;
+  const maxCols = Math.max(1, Math.min(5, Math.floor((width + GUTTER) / (MIN_COLUMN_WIDTH + GUTTER))));
+  const layers = computeLayers(steps);
+  const byId = new Map<string, Box>();
+  const order = [...steps].sort((a, b) => (layers.get(a.id)! - layers.get(b.id)!) || steps.indexOf(a) - steps.indexOf(b));
+  const layerCount = Math.max(0, ...Array.from(layers.values())) + 1;
+  const members: Box[][] = Array.from({ length: layerCount }, () => []);
+  for (const step of order) {
+    const box: Box = { step, layer: layers.get(step.id)!, vl: 0, col: 0, span: 1, solo: false, x: 0, y: 0, w: 0, h: 0, page: 0, title: [], body: [] };
+    byId.set(step.id, box);
+    members[box.layer].push(box);
+  }
+
+  // Columnas y filas dentro de cada capa lógica.
+  const rowsOf: number[] = [];
+  let columns = 1;
+  members.forEach((layer, index) => {
+    rowsOf[index] = 1;
+    if (layer.length === 1) {
+      layer[0].solo = true;
+      return;
+    }
+    const used = new Set<number>();
+    for (const box of layer) {
+      const parents = box.step.after.map((id) => byId.get(id)).filter((b): b is Box => !!b && !b.solo);
+      const parentCols = parents.map((p) => p.col);
+      let raw = parentCols.length ? Math.min(...parentCols) : 0;
+      if (parentCols.length > 1 && new Set(parentCols).size > 1) {
+        box.span = Math.min(maxCols, Math.max(...parentCols) - Math.min(...parentCols) + 1);
+      }
+      for (;;) {
+        const cells = Array.from({ length: box.span }, (_, i) => raw + i);
+        const crossesRow = Math.floor(raw / maxCols) !== Math.floor((raw + box.span - 1) / maxCols);
+        if (!crossesRow && !cells.some((c) => used.has(c))) break;
+        raw++;
+      }
+      for (let i = 0; i < box.span; i++) used.add(raw + i);
+      box.col = raw % maxCols;
+      box.vl = Math.floor(raw / maxCols); // fila dentro de la capa; se convierte en capa visual abajo
+      rowsOf[index] = Math.max(rowsOf[index], box.vl + 1);
+      columns = Math.max(columns, box.col + box.span);
+    }
+  });
+  let base = 0;
+  const visual: Box[][] = [];
+  members.forEach((layer, index) => {
+    for (const box of layer) box.vl = base + (box.solo ? 0 : box.vl);
+    base += rowsOf[index];
+  });
+  for (let i = 0; i < base; i++) visual.push([]);
+  for (const box of order.map((s) => byId.get(s.id)!)) visual[box.vl].push(box);
+
+  const colWidth = (width - (columns - 1) * GUTTER) / columns;
+  for (const box of byId.values()) {
+    if (box.solo) {
+      const lines = [`${box.step.id}  ·  ${box.step.title}`, ...box.step.lines];
+      const needed = Math.max(...lines.map((l, i) => canvas.textWidth(sanitize(l), i === 0 ? TITLE_SIZE : BODY_SIZE, i === 0)));
+      box.w = Math.min(width, Math.max(width * 0.42, needed + 2 * PAD + 70));
+      box.x = M + (width - box.w) / 2;
+    } else {
+      box.w = colWidth * box.span + GUTTER * (box.span - 1);
+      box.x = M + box.col * (colWidth + GUTTER);
+    }
+    const inner = box.w - 2 * PAD;
+    box.title = wrapText(canvas, `${box.step.id}  ·  ${box.step.title}`, inner, TITLE_SIZE, true);
+    box.body = box.step.lines.flatMap((l) => wrapText(canvas, l, inner, BODY_SIZE, false));
+    box.h = boxHeight(box);
+  }
+
+  // Alturas por fila y huecos: se comprime el hueco antes de paginar.
+  const heights = visual.map((row) => Math.max(0, ...row.map((b) => b.h)));
+  const total = (gap: number) => heights.reduce((a, b) => a + b, 0) + gap * Math.max(0, visual.length - 1);
+  let gap = 30;
+  const available = bottom - top;
+  while (gap > 18 && total(gap) > available) gap -= 2;
+  const paginate = total(gap) > available;
+  if (paginate) gap = 26;
+  let page = 0;
+  let y = top;
+  visual.forEach((row, index) => {
+    if (paginate && index > 0 && y + heights[index] > bottom) {
+      page++;
+      y = top + 16; // reserva para la etiqueta «viene de»
+    }
+    for (const box of row) {
+      box.page = page;
+      box.y = y;
+    }
+    y += heights[index] + gap;
+  });
+  return { boxes: order.map((s) => byId.get(s.id)!), pages: page + 1 };
+}
+
+function drawBox(canvas: SheetCanvas, box: Box): void {
+  const style = kindStyle(box.step.kind);
+  canvas.rect(box.x, box.y, box.w, box.h, { fill: style.fill, stroke: style.stroke, lineWidth: 1.3, radius: 7 });
+  let y = box.y + 8 + 9;
+  for (const line of box.title) {
+    canvas.text(line, box.x + PAD, y, { size: TITLE_SIZE, bold: true, color: style.title });
+    y += 13;
+  }
+  y += 1;
+  for (const line of box.body) {
+    canvas.text(line, box.x + PAD, y, { size: BODY_SIZE, color: COLORS.body });
+    y += BODY_LEADING;
+  }
+}
+
+function arrowHead(canvas: SheetCanvas, x: number, y: number): void {
+  canvas.polygon(
+    [
+      [x, y],
+      [x - 3.6, y - 6.5],
+      [x + 3.6, y - 6.5],
+    ],
+    COLORS.connector,
+  );
+}
+
+/** Recorta un texto con puntos suspensivos para que nunca se salga del ancho dado. */
+function fit(canvas: SheetCanvas, text: string, maxWidth: number, size: number, bold = false): string {
+  const clean = sanitize(text);
+  if (canvas.textWidth(clean, size, bold) <= maxWidth) return clean;
+  let cut = clean.length;
+  while (cut > 1 && canvas.textWidth(`${clean.slice(0, cut)}...`, size, bold) > maxWidth) cut--;
+  return `${clean.slice(0, cut).trimEnd()}...`;
+}
+
+/**
+ * Conectores ortogonales en bus. Un tramo largo se desplaza a la calle entre columnas para no atravesar bloques de
+ * las filas intermedias; los que cruzan de página se señalan con etiquetas «sigue en» y «viene de».
+ */
+function drawConnectors(canvas: SheetCanvas, layout: DiagramLayout): void {
+  const byId = new Map(layout.boxes.map((b) => [b.step.id, b]));
+  const incoming = new Map<string, Box[]>();
+  const outgoing = new Map<string, Box[]>();
+  for (const t of layout.boxes) {
+    for (const id of t.step.after) {
+      const s = byId.get(id);
+      if (!s) continue;
+      incoming.set(t.step.id, [...(incoming.get(t.step.id) ?? []), s]);
+      outgoing.set(s.step.id, [...(outgoing.get(s.step.id) ?? []), t]);
+    }
+  }
+  const draw = (points: [number, number][]) => {
+    for (let i = 1; i < points.length; i++) {
+      const [x1, y1] = points[i - 1];
+      const [x2, y2] = points[i];
+      if (Math.abs(x1 - x2) > 0.01 || Math.abs(y1 - y2) > 0.01) canvas.line(x1, y1, x2, y2, COLORS.connector, 1.5);
+    }
+  };
+  const crossPage: { s: Box; t: Box }[] = [];
+
+  for (const t of layout.boxes) {
+    for (const s of incoming.get(t.step.id) ?? []) {
+      if (s.page !== t.page) {
+        crossPage.push({ s, t });
+        continue;
+      }
+      canvas.goToPage(t.page);
+      const sx = s.x + s.w / 2;
+      const sy = s.y + s.h;
+      const adjacent = t.vl === s.vl + 1;
+      const sourceFan = (outgoing.get(s.step.id) ?? []).length > 1;
+      let tx = t.x + t.w / 2;
+      if (adjacent && sx > t.x + 12 && sx < t.x + t.w - 12) tx = sx;
+      let busX = sx;
+      for (const b of layout.boxes) {
+        if (b.page === t.page && b.vl > s.vl && b.vl < t.vl && busX > b.x - 6 && busX < b.x + b.w + 6) busX = b.x + b.w + GUTTER / 2 + 2;
+      }
+      const yB = t.y - 14;
+      const lateral = Math.abs(busX - sx) > 0.5;
+      const yA = sourceFan && (lateral || Math.abs(sx - tx) > 0.5) ? sy + 13 : sy;
+      const points: [number, number][] = [[sx, sy]];
+      if (yA !== sy) points.push([sx, yA], [busX, yA]);
+      else if (lateral) points.push([busX, sy]);
+      if (Math.abs(busX - tx) > 0.5 || yB !== t.y - 14) points.push([busX, yB], [tx, yB]);
+      points.push([tx, t.y - 6.5]);
+      draw(points);
+      arrowHead(canvas, tx, t.y);
+    }
+  }
+
+  const leaving = new Map<string, Box[]>();
+  const arriving = new Map<string, Box[]>();
+  for (const { s, t } of crossPage) {
+    leaving.set(s.step.id, [...(leaving.get(s.step.id) ?? []), t]);
+    arriving.set(t.step.id, [...(arriving.get(t.step.id) ?? []), s]);
+  }
+  const summarize = (list: Box[]): string => {
+    const pages = Array.from(new Set(list.map((b) => b.page + 1))).sort((a, b) => a - b);
+    const ids = list.map((b) => b.step.id);
+    return ids.length <= 3 ? `${ids.join(", ")} (pág. ${pages.join(", ")})` : `${ids.length} bloques (pág. ${pages.join(", ")})`;
+  };
+  for (const box of layout.boxes) {
+    const out = leaving.get(box.step.id);
+    if (out) {
+      canvas.goToPage(box.page);
+      const x = box.x + box.w / 2;
+      canvas.line(x, box.y + box.h, x, box.y + box.h + 9, COLORS.connector, 1.5);
+      canvas.text(fit(canvas, `sigue en ${summarize(out)}`, Math.max(60, box.x + box.w - x - 4), 7), x + 5, box.y + box.h + 9, { size: 7, color: COLORS.warn });
+    }
+    const inn = arriving.get(box.step.id);
+    if (inn) {
+      canvas.goToPage(box.page);
+      const x = box.x + box.w / 2;
+      canvas.text(fit(canvas, `viene de ${summarize(inn)}`, box.w, 7), x, box.y - 13, { size: 7, color: COLORS.warn, align: "center" });
+      canvas.line(x, box.y - 9, x, box.y - 6.5, COLORS.connector, 1.5);
+      arrowHead(canvas, x, box.y);
+    }
+  }
+}
+
+function drawLegend(canvas: SheetCanvas, y: number): void {
+  let x = M;
+  for (const item of LEGEND) {
+    const style = kindStyle(item.style);
+    canvas.rect(x, y - 7, 11, 8, { fill: style.fill, stroke: style.stroke, lineWidth: 1, radius: 2 });
+    canvas.text(item.label, x + 15, y, { size: 6.8, color: COLORS.muted });
+    x += 15 + canvas.textWidth(item.label, 6.8, false) + 14;
+  }
+}
+
+// ------------------------------------------------------------------------------------------------ cabecera y pie
+
+function drawHeader(canvas: SheetCanvas, plan: RoutePlan, options: SheetOptions, title: string, subtitle: string[]): void {
+  const h = plan.header;
+  canvas.text("KiwiKERP  /  FABRICACIÓN", M, 36, { size: 9, bold: true, color: COLORS.brandDark });
+  const draft = h.bomStatus === "DRAFT" || h.processStatus === "DRAFT";
+  const revision = h.bomRevision ? `BOM REV. ${h.bomRevision}` : `PROCESO REV. ${h.processRevision}`;
+  const status = draft ? "BORRADOR" : "VIGENTE";
+  canvas.text(sanitize(`SIMULACIÓN  •  ${revision}  •  ${status}`), canvas.width - M, 36, {
+    size: 8,
+    bold: true,
+    color: draft ? COLORS.warn : COLORS.muted,
+    align: "right",
+  });
+  canvas.text(sanitize(title), M, 68, { size: 24, bold: true, color: COLORS.ink });
+  subtitle.forEach((line, i) =>
+    canvas.text(fit(canvas, line, canvas.width - 2 * M, 8.6), M, 84 + i * 12, { size: 8.6, color: COLORS.muted }),
+  );
+  canvas.line(M, HEADER_RULE_Y, canvas.width - M, HEADER_RULE_Y, COLORS.brand, 2);
+  void options;
+}
+
+function drawFooters(canvas: SheetCanvas, plan: RoutePlan): void {
+  const total = canvas.pageCount();
+  for (let i = 0; i < total; i++) {
+    canvas.goToPage(i);
+    const y = canvas.height - FOOTER_Y_OFFSET;
+    canvas.text(sanitize(`${plan.header.productCode}  •  Simulación informativa, no ejecución real`), M, y, { size: 7.5, color: COLORS.muted });
+    canvas.text(`Página ${i + 1}/${total}`, canvas.width - M, y, { size: 7.5, color: COLORS.muted, align: "right" });
+  }
+}
+
+const formatDate = (date: Date): string =>
+  `${String(date.getDate()).padStart(2, "0")}/${String(date.getMonth() + 1).padStart(2, "0")}/${date.getFullYear()}`;
+
+function statusLabel(status: string | null): string {
+  if (status === "DRAFT") return "borrador";
+  if (status === "ACTIVE") return "vigente";
+  if (status === "OBSOLETE") return "obsoleta";
+  return status ? status.toLowerCase() : "";
+}
+
+function headerLines(plan: RoutePlan, options: SheetOptions): string[] {
+  const h = plan.header;
+  const bom = h.bomRevision ? `Lista de materiales rev. ${h.bomRevision} (${statusLabel(h.bomStatus)})` : "Sin lista de materiales";
+  const first = `${h.productCode} — ${h.productDescription} · ${fmtNumber(h.quantity)} ud · ${bom} · Proceso ${h.processCode} rev. ${h.processRevision} (${statusLabel(h.processStatus)}) · ${formatDate(options.date ?? new Date())}`;
+  const scenario = plan.scenario.length ? ` · ${plan.scenario.join(" · ")}` : "";
+  const second = `Escenario: fabricación para almacén${options.warehouseName ? ` (${options.warehouseName})` : ""} · ${
+    h.useStock ? "aprovechando existencias disponibles" : "simulación de fabricación completa"
+  }${scenario}`;
+  return [first, second];
+}
+
+// ------------------------------------------------------------------------------------------------ cuadre y trazabilidad
+
+function drawStockSection(canvas: SheetCanvas, plan: RoutePlan, options: SheetOptions): void {
+  const width = canvas.width - 2 * M;
+  const bottom = canvas.height - 46;
+  const columns = plan.stockColumns;
+  const labelWidth = Math.min(width * 0.36, 230);
+  const cellWidth = (width - labelWidth) / Math.max(1, columns.length);
+  const cellSize = columns.length > 8 ? 6.6 : 8;
+  const startPage = () => {
+    canvas.newPage();
+    drawHeader(canvas, plan, options, "Cuadre de almacén y números de serie", [
+      "Simulación · Existencias expresadas como físico / reservado / disponible",
+    ]);
+    return CONTENT_TOP;
+  };
+  const head = (y: number) => {
+    canvas.rect(M, y, width, 26, { fill: COLORS.tableHead, radius: 5 });
+    canvas.text("Evento", M + 12, y + 16.5, { size: 8, bold: true, color: "#ffffff" });
+    columns.forEach((c, i) => {
+      canvas.text(sanitize(c.code), M + labelWidth + cellWidth * i + cellWidth / 2, y + 16.5, {
+        size: columns.length > 8 ? 6.6 : 8,
+        bold: true,
+        color: "#ffffff",
+        align: "center",
+      });
+    });
+  };
+  let y = startPage();
+  head(y);
+  y += 28;
+  plan.stockRows.forEach((row, index) => {
+    const hasMove = row.cells.some((c) => (c.entry ?? 0) > 0 || (c.exit ?? 0) > 0);
+    const rowHeight = hasMove ? 29 : 23;
+    if (y + rowHeight > bottom - 40) {
+      y = startPage();
+      head(y);
+      y += 28;
+    }
+    canvas.rect(M, y, width, rowHeight - 2, { fill: index % 2 === 0 ? COLORS.rowA : COLORS.rowB, radius: 3 });
+    const labels = wrapText(canvas, row.label, labelWidth - 18, 8, row.bold);
+    canvas.text(labels[0] ?? "", M + 12, y + (hasMove ? 14 : 14.5), { size: 8, bold: row.bold, color: row.tone === "WARN" ? COLORS.warn : COLORS.body });
+    row.cells.forEach((cell, i) => {
+      const cx = M + labelWidth + cellWidth * i + cellWidth / 2;
+      canvas.text(`${fmtNumber(cell.physical)} / ${fmtNumber(cell.reserved)} / ${fmtNumber(cell.available)}`, cx, y + 14.5, {
+        size: cellSize,
+        bold: row.bold,
+        color: COLORS.body,
+        align: "center",
+      });
+      if ((cell.entry ?? 0) > 0) canvas.text(`entra +${fmtNumber(cell.entry)}`, cx, y + 24, { size: 6.4, color: "#1d5f36", align: "center" });
+      else if ((cell.exit ?? 0) > 0) canvas.text(`sale -${fmtNumber(cell.exit)}`, cx, y + 24, { size: 6.4, color: "#b3342f", align: "center" });
+    });
+    y += rowHeight;
+  });
+
+  // Trazabilidad.
+  y += 10;
+  const cardHeight = (card: TraceCard, w: number) => 12 + 14 + card.lines.flatMap((l) => wrapText(canvas, l, w - 2 * PAD, 8.4, false)).length * 11 + 8;
+  const ensure = (needed: number) => {
+    if (y + needed > bottom) y = startPage();
+  };
+  ensure(60);
+  canvas.text("Trazabilidad: la serie de un componente no se elimina al consumirlo", M, y + 12, { size: 12, bold: true, color: COLORS.ink });
+  y += 26;
+  if (!plan.traceability.length) {
+    canvas.text("Ningún artículo de esta ruta tiene control por número de serie o lote.", M, y + 8, { size: 8.6, color: COLORS.muted });
+    y += 20;
+  } else {
+    const per = 3;
+    const gutter = 14;
+    const w = (width - gutter * (per - 1)) / per;
+    for (let i = 0; i < plan.traceability.length; i += per) {
+      const row = plan.traceability.slice(i, i + per);
+      const h = Math.max(...row.map((c) => cardHeight(c, w)));
+      ensure(h + 8);
+      row.forEach((card, j) => {
+        const style = kindStyle(card.tone === "FINAL" ? "FINISH" : "RESERVE");
+        const x = M + j * (w + gutter);
+        canvas.rect(x, y, w, h, { fill: style.fill, stroke: style.stroke, lineWidth: 1.3, radius: 7 });
+        canvas.text(sanitize(card.title), x + PAD, y + 17, { size: 10, bold: true, color: style.title });
+        let ly = y + 32;
+        card.lines.flatMap((l) => wrapText(canvas, l, w - 2 * PAD, 8.4, false)).forEach((line) => {
+          canvas.text(line, x + PAD, ly, { size: 8.4, color: COLORS.body });
+          ly += 11;
+        });
+      });
+      y += h + 10;
+    }
+  }
+
+  // Comprobaciones.
+  y += 6;
+  ensure(40);
+  canvas.text("Comprobaciones adicionales", M, y + 12, { size: 12, bold: true, color: COLORS.ink });
+  y += 24;
+  const bullets = [...plan.warnings.map((w) => ({ text: w, warn: true })), ...plan.checks.map((c) => ({ text: c, warn: false }))];
+  for (const b of bullets) {
+    const lines = wrapText(canvas, b.text, width - 28, 8.4, false);
+    ensure(lines.length * 11 + 6);
+    canvas.text("•", M + 6, y + 8, { size: 8.4, color: b.warn ? COLORS.warn : COLORS.body });
+    lines.forEach((l, i) => canvas.text(l, M + 18, y + 8 + i * 11, { size: 8.4, color: b.warn ? COLORS.warn : COLORS.body }));
+    y += lines.length * 11 + 5;
+  }
+  y += 6;
+  const notes = [
+    plan.traceability.length
+      ? "Nota: las series mostradas (S-001, S-002...) son referencias ilustrativas, no números de serie reales ni el orden obligatorio de asignación. Este informe no crea series."
+      : "",
+    "Simulación informativa: no crea órdenes de fabricación, reservas ni movimientos de almacén y no modifica existencias.",
+  ].filter(Boolean);
+  const noteLines = notes.flatMap((note) => wrapText(canvas, note, width, 7.6, false));
+  // Las notas caben justo encima del pie; si no, pasan a una página nueva.
+  if (y + noteLines.length * 10 > canvas.height - 34) y = startPage();
+  for (const line of noteLines) {
+    canvas.text(line, M, y + 7, { size: 7.6, color: COLORS.muted });
+    y += 10;
+  }
+}
+
+// ------------------------------------------------------------------------------------------------ entrada principal
+
+/** Dibuja la hoja de ruta completa en el lienzo (diagrama paginado, cuadre de almacén y trazabilidad). */
+export function drawRouteSheet(canvas: SheetCanvas, plan: RoutePlan, options: SheetOptions = {}): void {
+  const diagramBottom = canvas.height - 46 - LEGEND_BAND;
+  const layout = layoutDiagram(canvas, plan.steps, CONTENT_TOP, diagramBottom + LEGEND_BAND - 4);
+  for (let page = 0; page < layout.pages; page++) {
+    if (page > 0) canvas.newPage();
+    drawHeader(
+      canvas,
+      plan,
+      options,
+      page === 0 ? "Hoja de ruta de fabricación" : "Hoja de ruta de fabricación (continuación)",
+      headerLines(plan, options),
+    );
+  }
+  for (const box of layout.boxes) {
+    canvas.goToPage(box.page);
+    drawBox(canvas, box);
+  }
+  drawConnectors(canvas, layout);
+  canvas.goToPage(layout.pages - 1);
+  drawLegend(canvas, canvas.height - 46 + 6);
+  drawStockSection(canvas, plan, options);
+  drawFooters(canvas, plan);
+}
