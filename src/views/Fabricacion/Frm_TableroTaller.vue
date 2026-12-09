@@ -34,11 +34,14 @@
     <MonitorFabrica v-if="view === 'monitor'" @open-order="(id: number) => router.push({ name: 'FabricacionOrdenes', query: { abrir: String(id) } })" />
 
     <section v-if="view === 'planning'" class="data-panel plan-panel">
-      <div class="plan-intro"><i class="pi pi-calendar"></i><p>Plan calculado con las máquinas activas, los operarios autorizados de alta, sus turnos, los calendarios con festivos y las ausencias de los próximos 60 días. Es una propuesta de lectura: no cambia órdenes ni estados.</p></div>
+      <div class="plan-intro"><i class="pi pi-calendar"></i><p>Plan calculado con las máquinas activas, los operarios autorizados de alta, sus turnos, los calendarios con festivos y las ausencias de los próximos 60 días. Orden de colocación: primero la prioridad de la OF; entre iguales, la que menos holgura tiene frente a su fecha objetivo (contando el trabajo que le queda detrás). Es una propuesta de lectura: no cambia órdenes ni estados.</p></div>
       <div class="table-shell">
         <GenericDataTable ref="planTable" endpoint="WebGetManufacturingPlan" :requestConfig="auth.portalRequestConfig" :showPaginator="true" :filterable="true"
           :showActions="false" :pageSize="10" :pageSizeOptions="[10, 25, 50]" @load-error="onLoadError">
           <template #headerActions><Button icon="pi pi-refresh" text rounded title="Recalcular" @click="planTable?.refresh(false)" /></template>
+          <Column field="rank" header="Orden" sortable style="width: 80px">
+            <template #body="{ data }"><span class="rank-badge" :title="'Posición en la que el motor colocó esta OT (1 = la primera, la más prioritaria)'">{{ data.rank }}</span></template>
+          </Column>
           <Column field="code" header="OT / OF" sortable style="min-width: 160px">
             <template #body="{ data }"><strong>{{ data.code }}</strong><br /><small class="muted">{{ data.orderCode }} · {{ data.productCode }}</small></template>
           </Column>
@@ -56,6 +59,7 @@
               <br /><small class="muted">Necesarios: {{ data.operatorsNeeded ?? 1 }}</small>
             </template>
           </Column>
+          <Column field="workMinutes" header="Duración" sortable style="width: 110px"><template #body="{ data }">{{ formatMinutes(data.workMinutes) }}</template></Column>
           <Column field="start" header="Inicio" sortable style="width: 150px"><template #body="{ data }">{{ data.start ? formatDateTime(data.start) : "—" }}</template></Column>
           <Column field="end" header="Fin" sortable style="width: 150px"><template #body="{ data }">{{ data.end ? formatDateTime(data.end) : "—" }}</template></Column>
           <Column field="orderFinish" header="Fin de la OF" sortable style="width: 150px"><template #body="{ data }">{{ data.orderFinish ? formatDateTime(data.orderFinish) : "—" }}</template></Column>
@@ -302,6 +306,13 @@ const onLoadError = (error: unknown) => notify("error", "No se pudo cargar la co
 const formatDate = (value?: string | null) => (value ? value.substring(0, 10).split("-").reverse().join("/") : "");
 const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
+/** Minutos de trabajo como «2 h 30 min». */
+const formatMinutes = (minutes?: number | null) => {
+  if (!minutes) return "—";
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return hours ? `${hours} h${rest ? ` ${rest} min` : ""}` : `${rest} min`;
+};
 const formatDateTime = (value?: string | null) => (value ? `${formatDate(value)} ${value.substring(11, 16)}` : "");
 const idleLabel = (row: WorkOrderRow) => (row.status === "DONE" ? "Terminada" : row.status === "PENDING" ? "Iniciar · bloqueada" : "Sin acciones");
 
@@ -450,6 +461,7 @@ onMounted(async () => {
 .data-panel { overflow: hidden; border: 1px solid #dde4d1; border-radius: 14px; background: #fff; box-shadow: 0 5px 18px rgba(31, 41, 55, 0.055); }
 .table-shell { height: 620px; }
 .board-filter { width: 170px; }
+.rank-badge { display: inline-grid; min-width: 28px; height: 28px; place-items: center; border-radius: 50%; color: #fff; background: #16846e; font-size: 0.8rem; font-weight: 800; }
 .plan-intro { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; padding: 11px 14px; border: 1px solid #c9e8d4; border-radius: 10px; color: #22774a; background: #effaf3; }
 .plan-intro p { margin: 0; font-size: 0.84rem; }
 .foot-note { margin: 0; padding: 8px 14px; color: #8a93a2; font-size: 0.8rem; border-top: 1px solid #e8ecf0; }
