@@ -96,7 +96,11 @@
               <Column header="Por unidad" style="width: 120px" bodyClass="text-right"><template #body="{ data }">{{ formatQuantity(data.unitQuantity) }}</template></Column>
               <Column header="Total orden" style="width: 120px" bodyClass="text-right"><template #body="{ data }"><strong>{{ formatQuantity(data.totalQuantity) }}</strong></template></Column>
               <Column field="uom" header="Unidad" style="width: 100px" />
-              <Column header="OF hija" style="width: 120px"><template #body="{ data }"><span v-if="data.childCode" class="code-pill">{{ data.childCode }}</span><small v-else class="muted">Stock</small></template></Column>
+              <Column header="Suministro" style="width: 190px"><template #body="{ data }">
+                <span v-if="data.childCode" v-tooltip.top="data.supplyNote" class="code-pill">OF hija {{ data.childCode }}</span>
+                <Tag v-else-if="data.supply === 'SHORT'" v-tooltip.top="data.supplyNote" severity="danger" value="Falta · no fabricable" />
+                <Tag v-else-if="data.supply === 'STOCK'" v-tooltip.top="data.supplyNote" severity="success" value="Stock" />
+                <small v-else class="muted">—</small></template></Column>
               <Column header="Disponible en op." style="width: 130px"><template #body="{ data }">{{ data.availableSequence ?? "—" }}</template></Column>
               <Column header="Consumo en op." style="width: 130px"><template #body="{ data }">{{ data.consumeSequence ?? "—" }}</template></Column>
             </DataTable>

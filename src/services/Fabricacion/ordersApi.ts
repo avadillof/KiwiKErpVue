@@ -14,6 +14,8 @@ export type OrderMaterial = {
   availableSequence: number | null;
   consumeSequence: number | null;
   childCode: string | null;
+  supply?: "STOCK" | "CHILD" | "SHORT" | null;
+  supplyNote?: string | null;
 };
 
 export type OrderOperation = {
