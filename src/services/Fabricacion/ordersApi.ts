@@ -31,11 +31,13 @@ export type OrderOperation = {
   predecessors: number[];
 };
 
+export type WorkOrderEvent = { action: string; from: string; to: string; reason: string | null; user: string | null; at: string | null };
+
 export type ManufacturingOrder = {
   pkid: number | null;
   code?: string;
   origin?: string;
-  status: "DRAFT" | "CONFIRMED";
+  status: "DRAFT" | "CONFIRMED" | "FINISHED";
   editable?: boolean;
   productId: number | null;
   productCode?: string;
@@ -59,7 +61,7 @@ export type ManufacturingOrder = {
   operations?: OrderOperation[];
 };
 
-export const ORDER_STATUS_LABELS: Record<string, string> = { DRAFT: "Borrador", CONFIRMED: "Confirmada" };
+export const ORDER_STATUS_LABELS: Record<string, string> = { DRAFT: "Borrador", CONFIRMED: "Confirmada", FINISHED: "Terminada" };
 export const ORDER_ORIGIN_LABELS: Record<string, string> = { STOCK: "Fabricación para stock", COMPONENT: "Componente de otra OF" };
 export const PRIORITY_OPTIONS = [
   { value: 1, label: "1 · Urgente" },
@@ -132,7 +134,22 @@ export type WorkOrderRow = {
   alert: string | null;
   atRisk: boolean;
   plan: string;
+  startedAt: string | null;
+  startedBy: string | null;
+  finishedAt: string | null;
+  finishedBy: string | null;
+  actions: WorkOrderAction[];
+  events?: WorkOrderEvent[];
 };
+
+export type WorkOrderAction = "START" | "PAUSE" | "RESUME" | "FINISH";
+export const WORK_ORDER_ACTIONS: Record<WorkOrderAction, { label: string; icon: string; path: string; done: string }> = {
+  START: { label: "Iniciar", icon: "pi pi-play", path: "WebStartManufacturingWorkOrder", done: "iniciada" },
+  PAUSE: { label: "Pausar", icon: "pi pi-pause", path: "WebPauseManufacturingWorkOrder", done: "pausada" },
+  RESUME: { label: "Reanudar", icon: "pi pi-play", path: "WebResumeManufacturingWorkOrder", done: "reanudada" },
+  FINISH: { label: "Terminar", icon: "pi pi-check", path: "WebFinishManufacturingWorkOrder", done: "terminada" },
+};
+export const WORK_ORDER_ACTION_LABELS: Record<string, string> = { START: "Iniciada", PAUSE: "Pausada", RESUME: "Reanudada", FINISH: "Terminada" };
 
 export type WorkOrderSummary = { ready: number; inProgress: number; blocked: number; atRisk: number; total: number };
 

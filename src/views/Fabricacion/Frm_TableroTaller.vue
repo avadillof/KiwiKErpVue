@@ -88,14 +88,37 @@
             <strong>Fecha objetivo de la OF:</strong> {{ formatDate(current.targetDate) }} · {{ current.priorityLabel }}<br />
             <strong>Cantidad de la OF:</strong> {{ formatQuantity(current.quantity) }}
           </div>
+          <div v-if="current.startedAt || current.events?.length" class="detail-block">
+            <strong>Historial:</strong>
+            <ul v-if="current.events?.length">
+              <li v-for="(event, index) in current.events" :key="index">
+                {{ WORK_ORDER_ACTION_LABELS[event.action] ?? event.action }} · {{ formatDateTime(event.at) }} · {{ event.user }}<template v-if="event.reason"> — {{ event.reason }}</template>
+              </li>
+            </ul>
+            <span v-else> iniciada {{ formatDateTime(current.startedAt) }} por {{ current.startedBy }}.</span>
+          </div>
           <div class="detail-actions">
             <Button label="Ver OF y materiales" icon="pi pi-external-link" text @click="openOrder(current)" />
-            <Button label="Iniciar · no disponible" icon="pi pi-lock" severity="secondary" disabled class="w-full" />
+            <Button v-for="action in current.actions" :key="action" :label="WORK_ORDER_ACTIONS[action].label" :icon="WORK_ORDER_ACTIONS[action].icon"
+              :severity="action === 'PAUSE' ? 'secondary' : undefined" :loading="acting" class="w-full" @click="runAction(current, action)" />
+            <Button v-if="!current.actions.length" :label="idleLabel(current)" icon="pi pi-lock" severity="secondary" disabled class="w-full" />
           </div>
         </template>
         <div v-else class="empty-note"><i class="pi pi-hand-pointer"></i><p>Selecciona una OT para ver sus bloqueos, plan y recursos.</p></div>
       </aside>
     </div>
+    <Dialog v-model:visible="pauseVisible" modal header="Pausar orden de trabajo" :style="{ width: 'min(520px, 96vw)' }" :draggable="false" class="kiwik-dialog">
+      <FloatLabel variant="on" class="pause-field"><InputText id="pauseReason" v-model="pauseReason" maxlength="200" autofocus class="w-full" @keyup.enter="confirmPause" /><label for="pauseReason">Motivo de la pausa *</label></FloatLabel>
+      <template #footer>
+        <div class="dialog-footer">
+          <div class="kiwik-separator"></div>
+          <div>
+            <Button label="Cancelar" text severity="secondary" @click="pauseVisible = false" />
+            <Button label="Pausar" icon="pi pi-pause" :loading="acting" @click="confirmPause" />
+          </div>
+        </div>
+      </template>
+    </Dialog>
   </main>
 </template>
 
@@ -105,6 +128,9 @@ import { useRouter } from "vue-router";
 import { useToast } from "primevue/usetoast";
 import Button from "primevue/button";
 import Column from "primevue/column";
+import Dialog from "primevue/dialog";
+import FloatLabel from "primevue/floatlabel";
+import InputText from "primevue/inputtext";
 import Menu from "primevue/menu";
 import Select from "primevue/select";
 import Tab from "primevue/tab";
@@ -115,7 +141,10 @@ import Toast from "primevue/toast";
 import GenericDataTable from "@/components/shared/GenericDataTable.vue";
 import { useAuthStore } from "@/stores/authStore";
 import { useCompanyStore } from "@/stores/companyStore";
-import { WORK_ORDER_STATUS_LABELS, formatQuantity, ordGet, ordMessage, workOrderSeverity, type WorkOrderRow, type WorkOrderSummary } from "@/services/Fabricacion/ordersApi";
+import {
+  WORK_ORDER_ACTIONS, WORK_ORDER_ACTION_LABELS, WORK_ORDER_STATUS_LABELS, formatQuantity, ordGet, ordMessage, ordPost, workOrderSeverity,
+  type WorkOrderAction, type WorkOrderRow, type WorkOrderSummary,
+} from "@/services/Fabricacion/ordersApi";
 
 const router = useRouter();
 const toast = useToast();
@@ -180,8 +209,51 @@ const onLoadError = (error: unknown) => notify("error", "No se pudo cargar la co
 const formatDate = (value?: string | null) => (value ? value.substring(0, 10).split("-").reverse().join("/") : "");
 const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
-const onRowSelect = (event: any) => {
-  current.value = event.data as WorkOrderRow;
+const formatDateTime = (value?: string | null) => (value ? `${formatDate(value)} ${value.substring(11, 16)}` : "");
+const idleLabel = (row: WorkOrderRow) => (row.status === "DONE" ? "Terminada" : row.status === "PENDING" ? "Iniciar · bloqueada" : "Sin acciones");
+
+/** Carga la ficha completa (con historial) de la OT elegida. */
+async function selectRow(row: WorkOrderRow) {
+  current.value = row;
+  try {
+    current.value = await ordGet<WorkOrderRow>(`/WebGetManufacturingWorkOrder/${row.pkid}`);
+  } catch (error) {
+    notify("error", "No se pudo abrir la orden de trabajo", ordMessage(error));
+  }
+}
+const onRowSelect = (event: any) => void selectRow(event.data as WorkOrderRow);
+
+// ------------------------------------------------------------------------------------------- ejecución
+const acting = ref(false);
+const pauseVisible = ref(false);
+const pauseReason = ref("");
+let pauseTarget: WorkOrderRow | null = null;
+
+async function runAction(row: WorkOrderRow, action: WorkOrderAction, body: Record<string, unknown> = {}) {
+  if (action === "PAUSE" && !body.reason) {
+    pauseTarget = row;
+    pauseReason.value = "";
+    pauseVisible.value = true;
+    return;
+  }
+  if (acting.value) return;
+  acting.value = true;
+  try {
+    await ordPost(`/${WORK_ORDER_ACTIONS[action].path}/${row.pkid}`, body);
+    notify("success", `Orden de trabajo ${WORK_ORDER_ACTIONS[action].done}`, row.code);
+    pauseVisible.value = false;
+    await selectRow(row);
+  } catch (error) {
+    notify("error", `No se pudo ${WORK_ORDER_ACTIONS[action].label.toLowerCase()}`, ordMessage(error));
+  } finally {
+    acting.value = false;
+    refresh();
+  }
+}
+const confirmPause = () => {
+  const reason = pauseReason.value.trim();
+  if (!reason) return notify("warn", "Indica el motivo", "La pausa necesita un motivo.");
+  if (pauseTarget) void runAction(pauseTarget, "PAUSE", { reason });
 };
 const openOrder = (row: WorkOrderRow) => router.push({ name: "FabricacionOrdenes", query: { abrir: String(row.orderId) } });
 const openRowMenu = (event: Event, row: WorkOrderRow) => {
@@ -192,7 +264,8 @@ const rowMenuItems = computed(() => {
   const row = menuRow.value;
   if (!row) return [];
   return [
-    { label: "Ver detalle", icon: "pi pi-eye", command: () => (current.value = row) },
+    { label: "Ver detalle", icon: "pi pi-eye", command: () => selectRow(row) },
+    ...row.actions.map((action) => ({ label: WORK_ORDER_ACTIONS[action].label, icon: WORK_ORDER_ACTIONS[action].icon, command: () => runAction(row, action) })),
     { label: "Ver OF y materiales", icon: "pi pi-external-link", command: () => openOrder(row) },
   ];
 });
@@ -238,6 +311,7 @@ onMounted(async () => {
 .detail-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; padding-top: 12px; border-top: 1px solid #e8ecf0; }
 .empty-note { padding: 2rem 1rem; color: #8a93a2; text-align: center; }
 .risk-tag { margin-left: 6px; }
+.pause-field { margin-top: 0.6rem; }
 .alert-text { color: #8a5a14; font-size: 0.78rem; }
 .priority { font-weight: 700; }
 .priority-1 { color: #9b2c27; }

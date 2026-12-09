@@ -51,7 +51,7 @@
             <template #body="{ data }"><small v-if="data.bomRevision" class="muted">Lista {{ data.bomRevision }} · Ruta {{ data.processRevision }}</small><small v-else class="muted">Sin fijar</small></template>
           </Column>
           <Column field="status" header="Estado" sortable style="width: 120px">
-            <template #body="{ data }"><span :class="['status-tag', data.status === 'CONFIRMED' ? 'is-confirmed' : 'is-draft']">{{ ORDER_STATUS_LABELS[data.status] ?? data.status }}</span></template>
+            <template #body="{ data }"><span :class="['status-tag', data.status === 'DRAFT' ? 'is-draft' : 'is-confirmed']">{{ ORDER_STATUS_LABELS[data.status] ?? data.status }}</span></template>
           </Column>
           <Column header="Acciones" style="width: 85px">
             <template #body="{ data }"><div class="row-actions"><Button icon="pi pi-ellipsis-v" text rounded title="Acciones de la orden" @click.stop="openRowMenu($event, data)" /></div></template>
@@ -179,11 +179,12 @@ const selected = ref<any>(null);
 const menuOrder = ref<any>(null);
 const today = new Date();
 
-const statusFilter = ref<"" | "DRAFT" | "CONFIRMED">("");
+const statusFilter = ref<"" | "DRAFT" | "CONFIRMED" | "FINISHED">("");
 const statusFilterOptions = [
   { value: "", label: "Todos los estados" },
   { value: "DRAFT", label: "Borrador" },
   { value: "CONFIRMED", label: "Confirmada" },
+  { value: "FINISHED", label: "Terminada" },
 ];
 const tableParams = computed(() => ({ status: statusFilter.value || undefined }));
 const refresh = (silent = true) => table.value?.refresh(silent);
@@ -205,7 +206,7 @@ const touched = ref(false);
 const emptyOrder = (): ManufacturingOrder => ({ pkid: null, status: "DRAFT", productId: null, quantity: null, targetDate: null, priority: 3, locationId: null, notes: "" });
 const form = reactive<ManufacturingOrder>(emptyOrder());
 const targetDate = computed<Date | null>({ get: () => fromIsoDate(form.targetDate), set: (value) => (form.targetDate = toIsoDate(value)) });
-const isConfirmed = computed(() => form.status === "CONFIRMED");
+const isConfirmed = computed(() => form.status !== "DRAFT");
 // Una clave por intento de alta: si se pulsa dos veces o se reintenta, el Back devuelve el mismo borrador.
 let requestKey = newRequestKey();
 
