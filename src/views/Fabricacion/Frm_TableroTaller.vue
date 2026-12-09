@@ -81,7 +81,7 @@
 
     <div v-show="view === 'queue'" class="board-grid">
       <section class="data-panel">
-        <div class="table-shell" @mouseover="onShellOver" @mouseleave="cancelHover">
+        <div class="table-shell">
           <GenericDataTable ref="table" endpoint="WebGetManufacturingWorkOrders" :requestConfig="auth.portalRequestConfig" :params="tableParams"
             selectionMode="single" v-model:selection="selected" :showPaginator="true" :filterable="true" :showActions="true"
             :pageSize="10" :pageSizeOptions="[10, 25, 50]" @row-select="onRowSelect" @data-loaded="onLoaded" @load-error="onLoadError">
@@ -124,7 +124,7 @@
         <p class="foot-note">Las cifras resumen la selección actual. Una alerta no cambia el estado de ejecución.</p>
       </section>
 
-      <Popover ref="detailPop" class="detail-pop" @hide="hoverTr = null">
+      <Popover ref="detailPop" class="detail-pop">
         <template v-if="current">
           <h2>{{ current.code }} <span class="muted">·</span> {{ current.operation }}</h2>
           <p class="muted">{{ current.orderCode }} · {{ current.productCode }}<template v-if="current.productDescription"> · {{ current.productDescription }}</template></p>
@@ -297,8 +297,6 @@ watch([centerFilter, statusFilter], async () => {
   void table.value?.refreshFromStart(false);
 });
 const onLoaded = (rows: WorkOrderRow[]) => {
-  loadedRows.value = rows ?? [];
-  hoverTr = null;
   void loadSummary();
   // Tras recargar, el panel conserva la OT elegida con sus datos nuevos si sigue en la página.
   if (current.value && rows?.length) {
@@ -428,32 +426,8 @@ const openTrace = (orderId: number | null | undefined) => {
   traceVisible.value = true;
 };
 
-// Ficha emergente: se abre al dejar el ratón 3 segundos sobre una fila de la cola.
+// Ficha emergente: se abre desde «Ver detalle» en el menú «…» de la fila.
 const detailPop = ref();
-const loadedRows = ref<WorkOrderRow[]>([]);
-const HOVER_MS = 3000;
-let hoverTimer: ReturnType<typeof setTimeout> | null = null;
-let hoverTr: HTMLElement | null = null;
-const cancelHover = () => {
-  if (hoverTimer) clearTimeout(hoverTimer);
-  hoverTimer = null;
-};
-const onShellOver = (event: MouseEvent) => {
-  const target = event.target as HTMLElement | null;
-  const tr = target?.closest?.("tbody tr") as HTMLElement | null;
-  if (!tr || target?.closest?.("button")) { cancelHover(); return; }
-  if (tr === hoverTr) return;
-  cancelHover();
-  hoverTr = tr;
-  hoverTimer = setTimeout(() => {
-    const index = Array.prototype.indexOf.call(tr.parentElement?.children ?? [], tr);
-    const row = loadedRows.value[index];
-    if (!row || !tr.isConnected) return;
-    void selectRow(row);
-    detailPop.value?.hide();
-    detailPop.value?.show(event, tr);
-  }, HOVER_MS);
-};
 let menuAnchor: HTMLElement | null = null;
 const openRowMenu = (event: Event, row: WorkOrderRow) => {
   menuAnchor = (event.currentTarget as HTMLElement) ?? null;
