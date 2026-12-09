@@ -16,6 +16,7 @@ export type OrderMaterial = {
   childCode: string | null;
   supply?: "STOCK" | "CHILD" | "SHORT" | null;
   supplyNote?: string | null;
+  consumedAt?: string | null;
 };
 
 export type OrderOperation = {
@@ -59,6 +60,8 @@ export type ManufacturingOrder = {
   confirmedAt?: string | null;
   confirmedBy?: string | null;
   parentCode?: string | null;
+  outputAt?: string | null;
+  outputSerials?: string | null;
   materials?: OrderMaterial[];
   operations?: OrderOperation[];
 };
