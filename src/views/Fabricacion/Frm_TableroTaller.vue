@@ -34,13 +34,19 @@
     <MonitorFabrica v-if="view === 'monitor'" @open-order="(id: number) => router.push({ name: 'FabricacionOrdenes', query: { abrir: String(id) } })" />
 
     <section v-if="view === 'planning'" class="data-panel plan-panel">
-      <div class="dialog-intro is-ok"><i class="pi pi-calendar"></i><p>Plan calculado con las máquinas activas, los operarios autorizados de alta, sus turnos, los calendarios con festivos y las ausencias de los próximos 60 días. Es una propuesta de lectura: no cambia órdenes ni estados.</p></div>
+      <div class="plan-intro"><i class="pi pi-calendar"></i><p>Plan calculado con las máquinas activas, los operarios autorizados de alta, sus turnos, los calendarios con festivos y las ausencias de los próximos 60 días. Es una propuesta de lectura: no cambia órdenes ni estados.</p></div>
       <div class="table-shell">
         <GenericDataTable ref="planTable" endpoint="WebGetManufacturingPlan" :requestConfig="auth.portalRequestConfig" :showPaginator="true" :filterable="true"
           :showActions="false" :pageSize="10" :pageSizeOptions="[10, 25, 50]" @load-error="onLoadError">
           <template #headerActions><Button icon="pi pi-refresh" text rounded title="Recalcular" @click="planTable?.refresh(false)" /></template>
           <Column field="code" header="OT / OF" sortable style="min-width: 160px">
             <template #body="{ data }"><strong>{{ data.code }}</strong><br /><small class="muted">{{ data.orderCode }} · {{ data.productCode }}</small></template>
+          </Column>
+          <Column field="route" header="Ruta" sortable style="min-width: 150px">
+            <template #body="{ data }">
+              <strong v-if="data.route">{{ data.route }}</strong><span v-else class="muted">Sin ruta</span>
+              <br v-if="data.routeRevision" /><small v-if="data.routeRevision" class="muted">Rev. {{ data.routeRevision }}</small>
+            </template>
           </Column>
           <Column field="resource" header="Máquina" sortable style="min-width: 180px"><template #body="{ data }">{{ data.resource ?? "—" }}</template></Column>
           <Column field="operators" header="Operarios" style="min-width: 190px">
@@ -57,10 +63,11 @@
           <Column field="lateDays" header="Situación" sortable style="min-width: 190px">
             <template #body="{ data }">
               <Tag v-if="data.lateDays === null || data.lateDays === undefined" severity="secondary" value="Sin fecha calculada" />
+              <Tag v-else-if="data.noTimes" severity="warn" value="Sin tiempos en la ruta" />
               <Tag v-else-if="data.lateDays > 0" severity="danger" :value="`Retraso de ${data.lateDays} d`" />
               <Tag v-else severity="success" value="A tiempo" />
               <br /><small v-if="data.issue" class="muted">{{ data.issue }}</small>
-              <small v-else-if="data.noTimes" class="muted">La ruta no tiene tiempos: la duración es 0.</small>
+              <small v-else-if="data.noTimes" class="muted">La duración es 0: rellena los tiempos en la ruta para obtener una fecha fiable.</small>
             </template>
           </Column>
         </GenericDataTable>
@@ -338,6 +345,8 @@ onMounted(async () => {
 .data-panel { overflow: hidden; border: 1px solid #dde4d1; border-radius: 14px; background: #fff; box-shadow: 0 5px 18px rgba(31, 41, 55, 0.055); }
 .table-shell { height: 620px; }
 .board-filter { width: 170px; }
+.plan-intro { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; padding: 11px 14px; border: 1px solid #c9e8d4; border-radius: 10px; color: #22774a; background: #effaf3; }
+.plan-intro p { margin: 0; font-size: 0.84rem; }
 .foot-note { margin: 0; padding: 8px 14px; color: #8a93a2; font-size: 0.8rem; border-top: 1px solid #e8ecf0; }
 .detail-panel { padding: 16px 18px; border: 1px solid #dde4d1; border-radius: 14px; background: #fff; box-shadow: 0 5px 18px rgba(31, 41, 55, 0.055); }
 .detail-panel h2 { margin: 0 0 4px; font-size: 1.05rem; }
