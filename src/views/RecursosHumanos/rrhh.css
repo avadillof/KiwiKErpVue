@@ -54,3 +54,9 @@
 .hr-card small { color: #7a8494; }
 @media (max-width: 900px) { .hr-form-grid { grid-template-columns: 1fr; } .hr-form-grid .span-2 { grid-column: auto; } .hr-hub-grid { grid-template-columns: 1fr; } .hr-week-row { grid-template-columns: 1fr; } }
 @media (max-width: 700px) { .hr-page { padding: 12px 10px 66px; } .hr-header { align-items: flex-start; margin-bottom: 12px; } .hr-title p { display: none; } .hr-nav .p-button-label { display: none; } .hr-heading small { display: none; } }
+
+/* Pie de diálogo corporativo: línea verde sobre los botones (igual que el resto de módulos). */
+.hr-dialog-footer { width: 100%; }
+.hr-separator { height: 1.5px; margin: 4px 0 12px; background: #9cc10a; }
+.hr-dialog-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.hr-dialog-actions .hr-footer-left { margin-right: auto; }

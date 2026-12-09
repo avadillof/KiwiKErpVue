@@ -85,8 +85,7 @@
       </div>
 
       <template #footer>
-        <Button label="Cerrar" severity="secondary" text @click="dialog = false" />
-        <Button v-if="canMaintain" label="Guardar" icon="pi pi-check" :loading="saving" @click="save" />
+        <div class="hr-dialog-footer"><div class="hr-separator"></div><div class="hr-dialog-actions"><Button label="Cerrar" severity="secondary" text @click="dialog = false" /><Button v-if="canMaintain" label="Guardar" icon="pi pi-check" :loading="saving" @click="save" /></div></div>
       </template>
     </Dialog>
   </main>
@@ -194,6 +193,7 @@ async function save() {
     applyTemplate(saved);
     notify("success", "Turno guardado");
     await load();
+    dialog.value = false;
   } catch (e) {
     error.value = hrMessage(e);
     notify("error", "No se pudo guardar el turno", error.value);

@@ -85,21 +85,26 @@
       </template>
 
       <template #footer>
-        <Button label="Cerrar" severity="secondary" text @click="dialog = false" />
-        <template v-if="form.id && canMaintain">
-          <Button label="Copiar a otro año" icon="pi pi-copy" severity="secondary" outlined @click="copyDialog = true" />
-          <label v-if="form.workCenterId" class="hr-muted"><Checkbox v-model="makeDefault" binary /> Por defecto del centro</label>
-          <Button :label="form.status === 'ACTIVE' ? 'Actualizar estado' : 'Revisar y activar'" icon="pi pi-check-circle" @click="activate" />
-        </template>
+        <div class="hr-dialog-footer">
+          <div class="hr-separator"></div>
+          <div class="hr-dialog-actions">
+            <Button label="Cerrar" severity="secondary" text class="hr-footer-left" @click="dialog = false" />
+            <template v-if="form.id && canMaintain">
+              <Button label="Copiar a otro año" icon="pi pi-copy" severity="secondary" outlined @click="copyDialog = true" />
+              <label v-if="form.workCenterId" class="hr-muted"><Checkbox v-model="makeDefault" binary /> Por defecto del centro</label>
+              <Button :label="form.status === 'ACTIVE' ? 'Actualizar estado' : 'Revisar y activar'" icon="pi pi-check-circle" @click="activate" />
+            </template>
+          </div>
+        </div>
       </template>
     </Dialog>
 
-    <Dialog v-model:visible="copyDialog" modal header="Copiar calendario como borrador" :style="{ width: '30rem' }" :draggable="false">
+    <Dialog v-model:visible="copyDialog" modal header="Copiar calendario como borrador" :style="{ width: '30rem' }" :draggable="false" class="kiwik-dialog">
       <div class="hr-form-grid" style="grid-template-columns: 1fr">
         <FloatLabel variant="on"><InputNumber id="cpYear" v-model="copyYear" :useGrouping="false" :min="2000" :max="2100" class="w-full" inputClass="w-full" /><label for="cpYear">Año de destino *</label></FloatLabel>
         <small class="hr-muted">El original no se modifica. Se copian día y mes; las fechas que no existan en el año destino (29 de febrero) se omiten, no se trasladan. El borrador no se aplica hasta activarlo.</small>
       </div>
-      <template #footer><Button label="Cancelar" text severity="secondary" @click="copyDialog = false" /><Button label="Crear borrador" icon="pi pi-copy" @click="copy" /></template>
+      <template #footer><div class="hr-dialog-footer"><div class="hr-separator"></div><div class="hr-dialog-actions"><Button label="Cancelar" text severity="secondary" @click="copyDialog = false" /><Button label="Crear borrador" icon="pi pi-copy" @click="copy" /></div></div></template>
     </Dialog>
   </main>
 </template>
@@ -199,12 +204,15 @@ async function openEdit(id: number) {
 }
 
 async function saveHeader() {
+  const wasNew = !form.id;
   saving.value = true;
   error.value = "";
   try {
     apply(await hrPost("/WebSaveHrCalendar", { id: form.id, year: form.year, workCenterId: form.workCenterId, name: form.name }));
     notify("success", "Calendario guardado");
     await load();
+    // Un calendario nuevo sigue abierto para dar de alta sus festivos; al editar uno existente se cierra.
+    if (!wasNew) dialog.value = false;
   } catch (e) {
     error.value = hrMessage(e);
     notify("error", "No se pudo guardar el calendario", error.value);
@@ -243,6 +251,7 @@ async function activate() {
     apply(await hrPost(`/WebActivateHrCalendar/${form.id}`, { makeDefault: !!form.workCenterId && makeDefault.value }));
     notify("success", "Calendario activo", "Ya se aplica a los empleados del centro.");
     await load();
+    dialog.value = false;
   } catch (e) {
     notify("error", "No se pudo activar el calendario", hrMessage(e));
   }

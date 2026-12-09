@@ -131,19 +131,24 @@
     </Tabs>
 
     <template #footer>
-      <Button v-if="form.id && canMaintain" :label="form.archived ? 'Reactivar ficha' : 'Archivar ficha'" icon="pi pi-inbox" severity="secondary" text class="mr-auto" @click="toggleArchive" />
-      <Button label="Cerrar" severity="secondary" text @click="open = false" />
-      <Button v-if="canMaintain" label="Guardar" icon="pi pi-check" :loading="saving" @click="save" />
+      <div class="hr-dialog-footer">
+        <div class="hr-separator"></div>
+        <div class="hr-dialog-actions">
+          <Button v-if="form.id && canMaintain" :label="form.archived ? 'Reactivar ficha' : 'Archivar ficha'" icon="pi pi-inbox" severity="secondary" text class="hr-footer-left" @click="toggleArchive" />
+          <Button label="Cerrar" severity="secondary" text @click="open = false" />
+          <Button v-if="canMaintain" label="Guardar" icon="pi pi-check" :loading="saving" @click="save" />
+        </div>
+      </div>
     </template>
   </Dialog>
 
-  <Dialog v-model:visible="centerDialog" modal header="Nuevo centro de trabajo" :style="{ width: '28rem' }" :draggable="false">
+  <Dialog v-model:visible="centerDialog" modal header="Nuevo centro de trabajo" :style="{ width: '28rem' }" :draggable="false" class="kiwik-dialog">
     <div class="hr-form-grid" style="grid-template-columns: 1fr">
       <FloatLabel variant="on"><InputText id="ctCode" v-model="centerForm.code" class="w-full" maxlength="30" /><label for="ctCode">Código *</label></FloatLabel>
       <FloatLabel variant="on"><InputText id="ctName" v-model="centerForm.name" class="w-full" maxlength="145" /><label for="ctName">Nombre *</label></FloatLabel>
       <small class="hr-muted">Centro de personal para turnos y calendarios; no es una máquina ni un puesto de Fabricación.</small>
     </div>
-    <template #footer><Button label="Cancelar" text severity="secondary" @click="centerDialog = false" /><Button label="Crear centro" icon="pi pi-check" @click="saveCenter" /></template>
+    <template #footer><div class="hr-dialog-footer"><div class="hr-separator"></div><div class="hr-dialog-actions"><Button label="Cancelar" text severity="secondary" @click="centerDialog = false" /><Button label="Crear centro" icon="pi pi-check" @click="saveCenter" /></div></div></template>
   </Dialog>
 </template>
 
@@ -168,6 +173,7 @@ import Column from "primevue/column";
 import Tag from "primevue/tag";
 import { useCompanyStore } from "@/stores/companyStore";
 import { DAY_REASONS, EMPLOYMENT_STATUS, WEEKDAYS, formatDate, formatHours, fromIso, hrGet, hrMessage, hrPost, toIso } from "@/services/RecursosHumanos/hrApi";
+import "./rrhh.css";
 
 const props = defineProps<{ visible: boolean; employeeId: number | null; centers: any[]; canMaintain: boolean }>();
 const emit = defineEmits<{ (e: "update:visible", v: boolean): void; (e: "saved"): void; (e: "centers-changed"): void }>();
@@ -274,6 +280,7 @@ async function save() {
     apply(saved);
     notify("success", "Empleado guardado");
     emit("saved");
+    open.value = false;
   } catch (error) {
     notify("error", "No se pudo guardar el empleado", hrMessage(error));
   } finally {
@@ -283,9 +290,11 @@ async function save() {
 
 async function toggleArchive() {
   try {
+    const archiving = !form.archived;
     await hrPost(`/WebToggleHrEmployeeArchive/${form.id}`);
-    await loadEmployee(form.id);
+    notify("success", archiving ? "Ficha archivada" : "Ficha reactivada");
     emit("saved");
+    open.value = false;
   } catch (error) {
     notify("error", "No se pudo cambiar el archivado", hrMessage(error));
   }
