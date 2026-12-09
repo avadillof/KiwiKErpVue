@@ -269,6 +269,12 @@ watch(
 );
 
 async function save() {
+  // Avisos previos; el servidor repite las mismas reglas y manda siempre.
+  if (!form.code?.trim() || !form.name?.trim()) return notify("warn", "Faltan datos", "Indica el código y el nombre del empleado.");
+  if (!form.hireDate) return notify("warn", "Falta la fecha de alta", "Indica la fecha de alta.");
+  if (form.terminationDate && form.terminationDate < form.hireDate) {
+    return notify("warn", "Fecha de baja no válida", "La fecha de baja no puede ser anterior a la fecha de alta.");
+  }
   saving.value = true;
   try {
     const saved = await hrPost("/WebSaveHrEmployee", {
