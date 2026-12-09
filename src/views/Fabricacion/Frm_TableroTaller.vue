@@ -1,0 +1,249 @@
+<template>
+  <main class="board-page">
+    <Toast />
+    <header class="page-toolbar">
+      <div class="toolbar-title">
+        <span class="toolbar-icon"><i class="pi pi-th-large"></i></span>
+        <div>
+          <span class="breadcrumb">KiwiKERP / Fabricación</span>
+          <h1>Tablero de taller</h1>
+          <p>Cola de órdenes de trabajo: qué puede empezar, qué no y por qué.</p>
+        </div>
+      </div>
+      <div class="toolbar-actions">
+        <Button label="Nueva orden manual" icon="pi pi-plus" class="new-document" @click="router.push({ name: 'FabricacionOrdenes', query: { nueva: '1' } })" />
+        <Button label="Fabricación" icon="pi pi-arrow-left" text severity="secondary" @click="router.push({ name: 'Fabricacion' })" />
+      </div>
+    </header>
+
+    <section class="kpi-row">
+      <article class="kpi kpi-ready"><strong>{{ summary.ready }}</strong><span>Listas</span></article>
+      <article class="kpi kpi-running"><strong>{{ summary.inProgress }}</strong><span>En curso</span></article>
+      <article class="kpi kpi-blocked"><strong>{{ summary.blocked }}</strong><span>Bloqueadas</span></article>
+      <article class="kpi kpi-risk"><strong>{{ summary.atRisk }}</strong><span>En riesgo</span></article>
+    </section>
+
+    <Tabs v-model:value="view" class="board-tabs">
+      <TabList>
+        <Tab value="queue">Cola de trabajo</Tab>
+        <Tab value="planning" disabled>Planificación</Tab>
+        <Tab value="running">En curso</Tab>
+        <Tab value="monitor" disabled>Abrir monitor</Tab>
+      </TabList>
+    </Tabs>
+
+    <div class="board-grid">
+      <section class="data-panel">
+        <div class="table-shell">
+          <GenericDataTable ref="table" endpoint="WebGetManufacturingWorkOrders" :requestConfig="auth.portalRequestConfig" :params="tableParams"
+            selectionMode="single" v-model:selection="selected" :showPaginator="true" :filterable="true" :showActions="true"
+            :pageSize="10" :pageSizeOptions="[10, 25, 50]" @row-select="onRowSelect" @data-loaded="onLoaded" @load-error="onLoadError">
+            <template #panelOptions>
+              <Select v-model="centerFilter" :options="centerFilterOptions" optionLabel="label" optionValue="value" class="board-filter" />
+              <Select v-model="statusFilter" :options="statusFilterOptions" optionLabel="label" optionValue="value" class="board-filter" />
+            </template>
+            <template #headerActions>
+              <Button icon="pi pi-refresh" text rounded title="Refrescar" @click="refresh(false)" />
+            </template>
+            <Column field="code" header="OT / OF" sortable style="min-width: 170px">
+              <template #body="{ data }"><strong>{{ data.code }}</strong><br /><small class="muted">{{ data.orderCode }} · {{ data.originLabel }}</small></template>
+            </Column>
+            <Column field="workCenter" header="Operación" sortable style="min-width: 170px">
+              <template #body="{ data }"><strong>{{ data.operation }}</strong><br /><small class="muted">{{ data.workCenter ?? "Sin centro" }}</small></template>
+            </Column>
+            <Column field="status" header="Estado / alerta" sortable style="min-width: 190px">
+              <template #body="{ data }">
+                <Tag :value="WORK_ORDER_STATUS_LABELS[data.status] ?? data.status" :severity="workOrderSeverity(data.status)" />
+                <Tag v-if="data.atRisk" value="En riesgo" severity="danger" class="risk-tag" />
+                <br /><small v-if="data.alert" class="alert-text">{{ data.alert }}</small>
+              </template>
+            </Column>
+            <Column field="priority" header="Prioridad" sortable style="width: 120px">
+              <template #body="{ data }"><span :class="['priority', 'priority-' + data.priority]">{{ data.priorityLabel }}</span></template>
+            </Column>
+            <Column field="targetDate" header="Fecha objetivo" sortable style="width: 140px"><template #body="{ data }">{{ formatDate(data.targetDate) }}</template></Column>
+            <Column header="Acciones" style="width: 85px">
+              <template #body="{ data }"><div class="row-actions"><Button icon="pi pi-ellipsis-v" text rounded title="Acciones de la OT" @click.stop="openRowMenu($event, data)" /></div></template>
+            </Column>
+          </GenericDataTable>
+          <Menu ref="rowMenu" :model="rowMenuItems" popup />
+        </div>
+        <p class="foot-note">Las cifras resumen la selección actual. Una alerta no cambia el estado de ejecución.</p>
+      </section>
+
+      <aside class="detail-panel">
+        <template v-if="current">
+          <h2>{{ current.code }} <span class="muted">·</span> {{ current.operation }}</h2>
+          <p class="muted">{{ current.orderCode }} · {{ current.productCode }}<template v-if="current.productDescription"> · {{ current.productDescription }}</template></p>
+          <Tag :value="WORK_ORDER_STATUS_LABELS[current.status] ?? current.status" :severity="workOrderSeverity(current.status)" />
+          <Tag v-if="current.atRisk" value="En riesgo" severity="danger" class="risk-tag" />
+          <div class="detail-block">
+            <strong>Bloqueos:</strong>
+            <ul v-if="current.blockReasons.length"><li v-for="reason in current.blockReasons" :key="reason">{{ capitalize(reason) }}</li></ul>
+            <span v-else> ninguno.</span>
+          </div>
+          <div class="detail-block">
+            <strong>Plan:</strong> {{ current.plan }}<br />
+            <strong>Recursos:</strong> {{ current.workCenter ?? "Sin centro" }}<br />
+            <strong>Fecha objetivo de la OF:</strong> {{ formatDate(current.targetDate) }} · {{ current.priorityLabel }}<br />
+            <strong>Cantidad de la OF:</strong> {{ formatQuantity(current.quantity) }}
+          </div>
+          <div class="detail-actions">
+            <Button label="Ver OF y materiales" icon="pi pi-external-link" text @click="openOrder(current)" />
+            <Button label="Iniciar · no disponible" icon="pi pi-lock" severity="secondary" disabled class="w-full" />
+          </div>
+        </template>
+        <div v-else class="empty-note"><i class="pi pi-hand-pointer"></i><p>Selecciona una OT para ver sus bloqueos, plan y recursos.</p></div>
+      </aside>
+    </div>
+  </main>
+</template>
+
+<script setup lang="ts">
+import { computed, nextTick, onMounted, reactive, ref, watch } from "vue";
+import { useRouter } from "vue-router";
+import { useToast } from "primevue/usetoast";
+import Button from "primevue/button";
+import Column from "primevue/column";
+import Menu from "primevue/menu";
+import Select from "primevue/select";
+import Tab from "primevue/tab";
+import TabList from "primevue/tablist";
+import Tabs from "primevue/tabs";
+import Tag from "primevue/tag";
+import Toast from "primevue/toast";
+import GenericDataTable from "@/components/shared/GenericDataTable.vue";
+import { useAuthStore } from "@/stores/authStore";
+import { useCompanyStore } from "@/stores/companyStore";
+import { WORK_ORDER_STATUS_LABELS, formatQuantity, ordGet, ordMessage, workOrderSeverity, type WorkOrderRow, type WorkOrderSummary } from "@/services/Fabricacion/ordersApi";
+
+const router = useRouter();
+const toast = useToast();
+const auth = useAuthStore();
+const companyStore = useCompanyStore();
+const notify = (severity: string, summary: string, detail?: string) =>
+  toast.add({ severity: severity as any, summary, detail, life: companyStore.companyInfo.toastDuration ?? 3000 });
+
+const table = ref<InstanceType<typeof GenericDataTable>>();
+const rowMenu = ref();
+const selected = ref<any>(null);
+const current = ref<WorkOrderRow | null>(null);
+const menuRow = ref<WorkOrderRow | null>(null);
+
+const centers = ref<any[]>([]);
+const centerFilter = ref<number | "">("");
+const statusFilter = ref<"" | "PENDING" | "READY" | "IN_PROGRESS" | "PAUSED" | "DONE" | "CANCELLED">("");
+const centerFilterOptions = computed(() => [{ value: "", label: "Centro: Todos" }, ...centers.value.map((c) => ({ value: c.pkid, label: c.name }))]);
+const statusFilterOptions = [
+  { value: "", label: "Estado: Todos" },
+  ...Object.entries(WORK_ORDER_STATUS_LABELS).map(([value, label]) => ({ value, label })),
+];
+// La pestaña "En curso" es la misma cola filtrada por estado; "Planificación" y el monitor llegan en fases posteriores.
+const view = computed({
+  get: () => (statusFilter.value === "IN_PROGRESS" ? "running" : "queue"),
+  set: (value: string) => {
+    if (value === "running") statusFilter.value = "IN_PROGRESS";
+    else if (value === "queue") statusFilter.value = "";
+  },
+});
+
+const filterParams = computed(() => ({ centerId: centerFilter.value || undefined, status: statusFilter.value || undefined }));
+const tableParams = computed(() => filterParams.value);
+const summary = reactive<WorkOrderSummary>({ ready: 0, inProgress: 0, blocked: 0, atRisk: 0, total: 0 });
+
+async function loadSummary() {
+  try {
+    const searchText = String((table.value as any)?.searchQuery ?? "").trim();
+    Object.assign(summary, await ordGet<WorkOrderSummary>("/WebGetManufacturingWorkOrderSummary", { ...filterParams.value, query: encodeURIComponent(searchText) }));
+  } catch (error) {
+    notify("error", "No se pudo calcular el resumen", ordMessage(error));
+  }
+}
+// El resumen se recalcula cada vez que la tabla carga datos (búsqueda, filtros, refresco), con la misma selección.
+const refresh = (silent = true) => void table.value?.refresh(silent);
+watch([centerFilter, statusFilter], async () => {
+  await nextTick();
+  current.value = null;
+  selected.value = null;
+  void table.value?.refreshFromStart(false);
+});
+const onLoaded = (rows: WorkOrderRow[]) => {
+  void loadSummary();
+  // Tras recargar, el panel conserva la OT elegida con sus datos nuevos si sigue en la página.
+  if (current.value && rows?.length) {
+    const fresh = rows.find((r) => r.pkid === current.value?.pkid);
+    if (fresh) current.value = fresh;
+  }
+};
+const onLoadError = (error: unknown) => notify("error", "No se pudo cargar la cola de trabajo", ordMessage(error));
+
+const formatDate = (value?: string | null) => (value ? value.substring(0, 10).split("-").reverse().join("/") : "");
+const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+const onRowSelect = (event: any) => {
+  current.value = event.data as WorkOrderRow;
+};
+const openOrder = (row: WorkOrderRow) => router.push({ name: "FabricacionOrdenes", query: { abrir: String(row.orderId) } });
+const openRowMenu = (event: Event, row: WorkOrderRow) => {
+  menuRow.value = row;
+  rowMenu.value?.toggle(event);
+};
+const rowMenuItems = computed(() => {
+  const row = menuRow.value;
+  if (!row) return [];
+  return [
+    { label: "Ver detalle", icon: "pi pi-eye", command: () => (current.value = row) },
+    { label: "Ver OF y materiales", icon: "pi pi-external-link", command: () => openOrder(row) },
+  ];
+});
+
+onMounted(async () => {
+  try {
+    const data = await ordGet<any>("/WebGetManufacturingWorkCenters", { page: 0, size: 200 });
+    centers.value = data.content ?? [];
+  } catch (error) {
+    notify("error", "No se pudieron cargar los centros de trabajo", ordMessage(error));
+  }
+});
+</script>
+
+<style scoped>
+.board-page { width: 100%; padding: 18px 16px 94px; color: #243044; background: linear-gradient(180deg, #f7faf1 0%, #fff 32%); }
+.page-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 18px 20px; border: 1px solid #dfe8c8; border-radius: 15px; background: #fff; box-shadow: 0 6px 18px rgba(31, 41, 55, 0.055); }
+.toolbar-title { display: flex; align-items: center; gap: 15px; }
+.toolbar-icon { display: grid; width: 50px; height: 50px; flex: 0 0 auto; place-items: center; border-radius: 13px; color: #fff; background: linear-gradient(135deg, #42b99b, #16846e); box-shadow: 0 7px 16px rgba(22, 132, 110, 0.22); }
+.breadcrumb { color: #7d9e0b; font-size: 0.76rem; font-weight: 750; }
+.toolbar-title h1 { margin: 2px 0 0; font-size: 1.45rem; }
+.toolbar-title p { margin: 3px 0 0; color: #778192; font-size: 0.84rem; }
+.toolbar-actions { display: flex; align-items: center; gap: 7px; }
+.toolbar-actions :deep(.new-document) { border-color: #9cc10a; background: #9cc10a; color: #253000; }
+.kpi-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: 16px; }
+.kpi { display: flex; align-items: center; gap: 12px; padding: 14px 18px; border-radius: 12px; }
+.kpi strong { font-size: 1.6rem; }
+.kpi span { font-size: 0.9rem; font-weight: 750; }
+.kpi-ready { color: #2f5a1c; background: #eaf4df; }
+.kpi-running { color: #234e8a; background: #e5eefb; }
+.kpi-blocked { color: #8a5a14; background: #fdf0d9; }
+.kpi-risk { color: #8a2f2a; background: #fbe6e4; }
+.board-tabs { margin-top: 10px; }
+.board-grid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 14px; margin-top: 8px; align-items: start; }
+.data-panel { overflow: hidden; border: 1px solid #dde4d1; border-radius: 14px; background: #fff; box-shadow: 0 5px 18px rgba(31, 41, 55, 0.055); }
+.table-shell { height: 620px; }
+.board-filter { width: 170px; }
+.foot-note { margin: 0; padding: 8px 14px; color: #8a93a2; font-size: 0.8rem; border-top: 1px solid #e8ecf0; }
+.detail-panel { padding: 16px 18px; border: 1px solid #dde4d1; border-radius: 14px; background: #fff; box-shadow: 0 5px 18px rgba(31, 41, 55, 0.055); }
+.detail-panel h2 { margin: 0 0 4px; font-size: 1.05rem; }
+.detail-block { margin-top: 14px; font-size: 0.9rem; line-height: 1.5; }
+.detail-block ul { margin: 4px 0 0; padding-left: 18px; }
+.detail-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; padding-top: 12px; border-top: 1px solid #e8ecf0; }
+.empty-note { padding: 2rem 1rem; color: #8a93a2; text-align: center; }
+.risk-tag { margin-left: 6px; }
+.alert-text { color: #8a5a14; font-size: 0.78rem; }
+.priority { font-weight: 700; }
+.priority-1 { color: #9b2c27; }
+.priority-2 { color: #8a5a14; }
+.row-actions { display: flex; gap: 2px; }
+.muted { color: #8a93a2; }
+@media (max-width: 1100px) { .board-grid { grid-template-columns: 1fr; } .kpi-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 680px) { .page-toolbar { align-items: flex-start; flex-direction: column; } .board-filter { width: 100%; } }
+</style>

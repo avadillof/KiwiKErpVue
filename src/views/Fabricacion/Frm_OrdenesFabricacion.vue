@@ -130,8 +130,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, reactive, ref, watch } from "vue";
-import { useRouter } from "vue-router";
+import { computed, nextTick, onMounted, reactive, ref, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import { useToast } from "primevue/usetoast";
 import { useConfirm } from "primevue/useconfirm";
 import Button from "primevue/button";
@@ -163,6 +163,7 @@ import {
 } from "@/services/Fabricacion/ordersApi";
 
 const router = useRouter();
+const route = useRoute();
 const toast = useToast();
 const confirmService = useConfirm();
 const auth = useAuthStore();
@@ -307,6 +308,13 @@ async function save(andConfirm: boolean) {
     confirming.value = false;
   }
 }
+
+// Desde el tablero de taller: ?abrir=<id> abre la OF y ?nueva=1 el alta manual.
+onMounted(() => {
+  const open = Number(route.query.abrir);
+  if (open > 0) void openEdit(open);
+  else if (route.query.nueva) void openNew();
+});
 
 // ------------------------------------------------------------------------------------- menú de la tabla
 const openRowMenu = (event: Event, order: any) => {

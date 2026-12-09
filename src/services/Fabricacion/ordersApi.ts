@@ -60,7 +60,7 @@ export type ManufacturingOrder = {
 export const ORDER_STATUS_LABELS: Record<string, string> = { DRAFT: "Borrador", CONFIRMED: "Confirmada" };
 export const ORDER_ORIGIN_LABELS: Record<string, string> = { STOCK: "Fabricación para stock" };
 export const PRIORITY_OPTIONS = [
-  { value: 1, label: "1 · Muy alta" },
+  { value: 1, label: "1 · Urgente" },
   { value: 2, label: "2 · Alta" },
   { value: 3, label: "3 · Normal" },
   { value: 4, label: "4 · Baja" },
@@ -103,4 +103,59 @@ export function orderFormError(form: Pick<ManufacturingOrder, "productId" | "qua
   if (target && target < start) return "La fecha objetivo no puede ser anterior a hoy.";
   if (!form.locationId) return "Selecciona la ubicación de destino.";
   return null;
+}
+
+// ------------------------------------------------------------------------------------- tablero de taller (OT)
+export type WorkOrderStatus = "PENDING" | "READY" | "IN_PROGRESS" | "PAUSED" | "DONE" | "CANCELLED";
+
+export type WorkOrderRow = {
+  pkid: number;
+  code: string;
+  status: WorkOrderStatus;
+  orderId: number;
+  orderCode: string;
+  originLabel: string;
+  priority: number;
+  priorityLabel: string;
+  targetDate: string | null;
+  productCode: string;
+  productDescription: string | null;
+  quantity: number | string;
+  sequence: number;
+  operation: string;
+  workCenterId: number | null;
+  workCenter: string | null;
+  blocked: boolean;
+  blockReasons: string[];
+  alert: string | null;
+  atRisk: boolean;
+  plan: string;
+};
+
+export type WorkOrderSummary = { ready: number; inProgress: number; blocked: number; atRisk: number; total: number };
+
+export const WORK_ORDER_STATUS_LABELS: Record<string, string> = {
+  PENDING: "Pendiente",
+  READY: "Lista",
+  IN_PROGRESS: "En curso",
+  PAUSED: "Pausada",
+  DONE: "Terminada",
+  CANCELLED: "Cancelada",
+};
+
+/** Color del Tag de PrimeVue por estado de la OT. */
+export function workOrderSeverity(status: string): "success" | "info" | "warn" | "secondary" | "danger" {
+  switch (status) {
+    case "READY":
+      return "success";
+    case "IN_PROGRESS":
+      return "info";
+    case "PENDING":
+    case "PAUSED":
+      return "warn";
+    case "CANCELLED":
+      return "danger";
+    default:
+      return "secondary";
+  }
 }
