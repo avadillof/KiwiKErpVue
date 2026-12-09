@@ -134,6 +134,20 @@ export const APP_MODULES: AppModule[] = [
     applicationModule: 'REPORTS'
   },
   {
+    id: 'recursos-humanos',
+    nombre: 'Recursos Humanos',
+    descripcion: 'Maestro común de empleados, turnos de trabajo y calendarios laborales, base de la planificación de Fabricación.',
+    funcionalidades: ['Empleados', 'Turnos de trabajo', 'Calendarios laborales'],
+    icono: 'pi pi-users',
+    ruta: 'RecursosHumanos',
+    colorIcono: '#2875b6',
+    bgIcono: '#e8f3ff',
+    disponible: true,
+    dashboardLevel: true,
+    requiredPermission: 'HR',
+    applicationModule: 'HR'
+  },
+  {
     id: 'ajustes',
     nombre: 'Configuración',
     descripcion: 'Administra los datos de empresa, usuarios, seguridad y catálogos necesarios para adaptar KiwiKERP.',

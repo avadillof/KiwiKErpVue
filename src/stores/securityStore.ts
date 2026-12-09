@@ -8,7 +8,8 @@ const defaultApplicationModules = () => ({
   WAREHOUSE: true,
   MANUFACTURING: true,
   TASKS: true,
-  REPORTS: true
+  REPORTS: true,
+  HR: true
 });
 
 const defaultApplicationModuleOrder = () => [
@@ -17,7 +18,8 @@ const defaultApplicationModuleOrder = () => [
   'WAREHOUSE',
   'MANUFACTURING',
   'TASKS',
-  'REPORTS'
+  'REPORTS',
+  'HR'
 ];
 
 export const useSecurityStore = defineStore('security', {

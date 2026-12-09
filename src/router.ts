@@ -196,6 +196,30 @@ const routes = [
         component: () => import('./views/Fabricacion/Frm_ProcesosFabricacion.vue')
       },
       {
+        path: '/rrhh',
+        name: 'RecursosHumanos',
+        meta: { perm: PERM.HR_ACCESS, applicationModule: 'HR' },
+        component: () => import('./views/RecursosHumanos/Pn_RrhhHub.vue')
+      },
+      {
+        path: '/rrhh/empleados',
+        name: 'RrhhEmpleados',
+        meta: { perm: PERM.HR_VIEW, applicationModule: 'HR' },
+        component: () => import('./views/RecursosHumanos/Frm_Empleados.vue')
+      },
+      {
+        path: '/rrhh/turnos',
+        name: 'RrhhTurnos',
+        meta: { perm: PERM.HR_VIEW, applicationModule: 'HR' },
+        component: () => import('./views/RecursosHumanos/Frm_TurnosTrabajo.vue')
+      },
+      {
+        path: '/rrhh/calendarios',
+        name: 'RrhhCalendarios',
+        meta: { perm: PERM.HR_VIEW, applicationModule: 'HR' },
+        component: () => import('./views/RecursosHumanos/Frm_CalendariosLaborales.vue')
+      },
+      {
         path: '/tareas',
         name: 'Tareas',
         meta: { perm: PERM.TASK_ACCESS, applicationModule: 'TASKS' },
