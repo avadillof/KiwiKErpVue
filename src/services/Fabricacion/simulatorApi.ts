@@ -70,12 +70,36 @@ export function describeChange(change: SimChange, options: SimOptions): string {
   }
 }
 
-/** Frase de lectura del resultado, calculada con las cifras que devuelve el servidor. */
-export function headline(summary: SimSummary): string {
+/** Minutos de diferencia entre dos fechas ISO locales (yyyy-MM-ddTHH:mm); positivo si el escenario termina más tarde. */
+function minutesBetween(base: string, scenario: string): number {
+  return Math.round((Date.parse(scenario) - Date.parse(base)) / 60000);
+}
+
+const durationText = (minutes: number) => {
+  const m = Math.abs(minutes);
+  const h = Math.floor(m / 60);
+  const rest = m % 60;
+  if (h >= 24) return `${Math.round(h / 24)} d`;
+  return h > 0 ? `${h} h${rest ? ` ${rest} min` : ""}` : `${rest} min`;
+};
+
+/** OF cuya hora de fin cambia entre el plan actual y el escenario (aunque el día o el retraso sean los mismos). */
+export function finishShifts(orders: SimOrderRow[]) {
+  return orders
+    .filter((o) => o.baseFinish && o.scenarioFinish && o.baseFinish !== o.scenarioFinish)
+    .map((o) => ({ orderCode: o.orderCode, minutes: minutesBetween(o.baseFinish as string, o.scenarioFinish as string) }))
+    .filter((o) => o.minutes !== 0);
+}
+
+/**
+ * Frase de lectura del resultado, calculada con las cifras que devuelve el servidor. Si ninguna OF cambia de retraso pero sí de hora de fin,
+ * lo dice (no afirma que «no cambia nada» cuando la tabla muestra cambios de hora).
+ */
+export function headline(summary: SimSummary, orders: SimOrderRow[] = []): string {
   const parts: string[] = [];
   const lateDiff = summary.scenario.late - summary.base.late;
   if (lateDiff < 0) parts.push(`${-lateDiff} OF${-lateDiff === 1 ? "" : "s"} dejan de llegar tarde`);
-  else if (lateDiff > 0) parts.push(`${lateDiff} OF${lateDiff === 1 ? "" : "s"} más llegan tarde`);
+  else if (lateDiff > 0) parts.push(lateDiff === 1 ? "1 OF más llega tarde" : `${lateDiff} OF más llegan tarde`);
   const daysDiff = summary.scenario.lateDays - summary.base.lateDays;
   if (daysDiff < 0) parts.push(`${daysDiff} d de retraso`.replace("-", "−"));
   else if (daysDiff > 0) parts.push(`+${daysDiff} d de retraso`);
@@ -83,7 +107,12 @@ export function headline(summary: SimSummary): string {
   if (unplanned > 0) parts.push(`${unplanned} OF sin fecha calculada`);
   else if (unplanned < 0) parts.push(`${-unplanned} OF recuperan fecha calculada`);
   if (summary.baseBottleneck !== summary.scenarioBottleneck && summary.scenarioBottleneck) parts.push(`el cuello de botella pasa a ${summary.scenarioBottleneck.split(" · ")[0]}`);
-  return parts.length ? parts.join(" · ") : "El escenario no cambia las fechas de ninguna OF.";
+  const shifts = finishShifts(orders);
+  if (parts.length) return parts.join(" · ");
+  if (!shifts.length) return "El escenario no cambia el plan de ninguna OF.";
+  const biggest = shifts.reduce((a, b) => (Math.abs(b.minutes) > Math.abs(a.minutes) ? b : a));
+  return `No cambia ningún retraso ni día de entrega, pero ${shifts.length} OF ${shifts.length === 1 ? "cambia" : "cambian"} de hora de fin `
+    + `(la mayor: ${biggest.orderCode}, ${biggest.minutes > 0 ? "+" : "−"}${durationText(biggest.minutes)}).`;
 }
 
 export const simOptions = () => ordGet<SimOptions>("/WebGetManufacturingSimulatorOptions");

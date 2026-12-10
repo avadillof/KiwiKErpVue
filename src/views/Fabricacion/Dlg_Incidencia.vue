@@ -33,7 +33,7 @@
       </div>
 
       <div v-if="impact" class="inc-impact">
-        <p class="inc-headline"><i class="pi pi-lightbulb"></i>{{ headline(impact.summary) }}</p>
+        <p class="inc-headline"><i class="pi pi-lightbulb"></i>{{ headline(impact.summary, impact.orders) }}</p>
         <DataTable v-if="impact.orders.length" :value="impact.orders" size="small" stripedRows :paginator="impact.orders.length > 5" :rows="5" class="inc-table">
           <Column header="OF" style="min-width: 140px"><template #body="{ data }"><strong>{{ data.orderCode }}</strong><br /><small class="muted">{{ data.productCode }}</small></template></Column>
           <Column header="Fin actual" style="width: 130px"><template #body="{ data }">{{ fmt(data.baseFinish) }}</template></Column>

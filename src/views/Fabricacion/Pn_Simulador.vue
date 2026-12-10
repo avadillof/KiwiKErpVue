@@ -58,7 +58,7 @@
       <small v-if="runError" class="run-error"><i class="pi pi-exclamation-circle"></i> {{ runError }}</small>
 
       <div v-if="result" class="sim-result">
-        <p class="sim-headline"><i class="pi pi-lightbulb"></i>{{ headline(result.summary) }}</p>
+        <p class="sim-headline"><i class="pi pi-lightbulb"></i>{{ headline(result.summary, result.orders) }}</p>
         <div class="kpis">
           <div class="kpi"><small>OFs con retraso</small><b>{{ result.summary.base.late }} → {{ result.summary.scenario.late }}</b></div>
           <div class="kpi"><small>Días de retraso</small><b>{{ result.summary.base.lateDays }} → {{ result.summary.scenario.lateDays }}</b></div>
