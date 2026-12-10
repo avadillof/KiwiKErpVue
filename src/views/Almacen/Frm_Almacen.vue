@@ -981,6 +981,8 @@
       </TabPanels>
     </Tabs>
 
+    <PnResumenAlmacen />
+
     <Menu ref="tableMenu" :model="tableMenuItems" popup />
     <Menu ref="rowMenu" :model="rowMenuItems" popup />
 
@@ -1889,6 +1891,7 @@ import Toolbar from "primevue/toolbar";
 import { useToast } from "primevue/usetoast";
 import GenericDataTable from "@/components/shared/GenericDataTable.vue";
 import PopTrazaSerie from "./Pop_TrazaSerie.vue";
+import PnResumenAlmacen from "./Pn_ResumenAlmacen.vue";
 import { backendUrl } from "@/services/backendUrl";
 import { useAuthStore } from "@/stores/authStore";
 import { useSecurityStore } from "@/stores/securityStore";
