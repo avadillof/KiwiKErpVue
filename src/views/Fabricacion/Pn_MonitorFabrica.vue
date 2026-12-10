@@ -631,7 +631,7 @@ onBeforeUnmount(() => {
 .dot.late { background: #fff; border: 2px solid #d64545; } .dot.shift { background: #e9f4d2; }
 
 .sequencer { display: flex; border: 1px solid #dfe8c8; border-radius: 14px; background: #fff; overflow: hidden; box-shadow: 0 6px 18px rgba(31, 41, 55, 0.055); }
-.labels { flex: 0 0 230px; border-right: 1px solid #e3e8d4; background: #fbfdf6; z-index: 3; }
+.labels { flex: 0 0 340px; border-right: 1px solid #e3e8d4; background: #fbfdf6; z-index: 3; }
 .label-row { display: flex; align-items: center; gap: 10px; height: 76px; padding: 0 12px; border-bottom: 1px solid #edf1e1; }
 .label-row.odd { background: #f7faef; }
 .state-pill { justify-self: start; margin: 1px 0; padding: 0 8px; border-radius: 999px; background: #eef0f3; color: #6b7585; font-size: 0.66rem; font-weight: 750; letter-spacing: 0.02em; text-transform: uppercase; }
