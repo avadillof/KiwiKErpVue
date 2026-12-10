@@ -356,8 +356,15 @@
               style="width: 180px"
             >
               <template #body="{ data }"
-                ><strong>{{ data.serialCode }}</strong></template
-              >
+                ><button
+                  type="button"
+                  class="serial-link"
+                  title="Ver trazabilidad de la serie"
+                  @click="serialTrace?.toggle($event, data.pkid)"
+                >
+                  <strong>{{ data.serialCode }}</strong>
+                  <i class="pi pi-sitemap"></i></button
+              ></template>
             </Column>
             <Column
               field="productCode"
@@ -418,6 +425,7 @@
               </template>
             </Column>
           </GenericDataTable>
+          <PopTrazaSerie ref="serialTrace" />
         </TabPanel>
 
         <TabPanel value="movements">
@@ -1880,6 +1888,7 @@ import Toast from "primevue/toast";
 import Toolbar from "primevue/toolbar";
 import { useToast } from "primevue/usetoast";
 import GenericDataTable from "@/components/shared/GenericDataTable.vue";
+import PopTrazaSerie from "./Pop_TrazaSerie.vue";
 import { backendUrl } from "@/services/backendUrl";
 import { useAuthStore } from "@/stores/authStore";
 import { useSecurityStore } from "@/stores/securityStore";
@@ -2190,6 +2199,7 @@ const qty = (v: any) =>
     maximumFractionDigits: 6,
   });
 // ---- Existencias: barra de disponibilidad y desglose en Popover ----
+const serialTrace = ref<InstanceType<typeof PopTrazaSerie>>();
 const stockPopover = ref<InstanceType<typeof Popover>>();
 const stockPopoverRow = ref<any>(null);
 function toggleStockPopover(event: Event, row: any) {
@@ -3418,6 +3428,23 @@ onMounted(async () => {
 }
 .muted-dash {
   color: #a2abb8;
+}
+.serial-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.serial-link i {
+  color: #9cc10a;
+  font-size: 0.8rem;
+}
+.serial-link:hover strong {
+  text-decoration: underline;
 }
 .stock-pop {
   min-width: 330px;
