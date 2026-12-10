@@ -11,12 +11,19 @@
         </div>
       </div>
       <div class="toolbar-actions">
-        <Button label="Genealogía de serie" icon="pi pi-sitemap" outlined @click="genSerial = null; genVisible = true" />
-        <Button label="Plan del día" icon="pi pi-print" outlined @click="dayReportVisible = true" />
-        <Button label="Nueva orden manual" icon="pi pi-plus" class="new-document" @click="router.push({ name: 'FabricacionOrdenes', query: { nueva: '1' } })" />
         <Button label="Fabricación" icon="pi pi-arrow-left" text severity="secondary" @click="router.push({ name: 'Fabricacion' })" />
       </div>
     </header>
+
+    <Toolbar class="action-toolbar">
+      <template #start>
+        <Button label="Genealogía de serie" icon="pi pi-sitemap" outlined size="small" @click="genSerial = null; genVisible = true" />
+        <Button label="Plan del día" icon="pi pi-print" outlined size="small" @click="dayReportVisible = true" />
+      </template>
+      <template #end>
+        <Button class="new-document" label="Nueva orden manual" icon="pi pi-plus" size="small" @click="router.push({ name: 'FabricacionOrdenes', query: { nueva: '1' } })" />
+      </template>
+    </Toolbar>
 
     <section class="kpi-row">
       <button v-for="card in kpiCards" :key="card.kpi" type="button" class="kpi" :class="`kpi-${card.tone}`" :title="`Ver cuáles son: ${card.label.toLowerCase()}`" @click="openKpi(card.kpi)">
@@ -253,6 +260,7 @@ import { computed, nextTick, onMounted, reactive, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { useToast } from "primevue/usetoast";
 import Button from "primevue/button";
+import Toolbar from "primevue/toolbar";
 import Column from "primevue/column";
 import Dialog from "primevue/dialog";
 import FloatLabel from "primevue/floatlabel";
@@ -582,6 +590,9 @@ onMounted(async () => {
 .toolbar-title h1 { margin: 2px 0 0; font-size: 1.45rem; }
 .toolbar-title p { margin: 3px 0 0; color: #778192; font-size: 0.84rem; }
 .toolbar-actions { display: flex; align-items: center; gap: 7px; }
+.action-toolbar { margin-top: 10px; padding: 10px 14px; border: 1px solid #dde4d1; border-radius: 14px; background: #fff; box-shadow: 0 5px 18px rgba(31, 41, 55, 0.055); }
+.action-toolbar :deep(.p-toolbar-start) { display: flex; align-items: center; gap: 7px; }
+.action-toolbar :deep(.new-document) { border-color: #9cc10a; background: #9cc10a; color: #253000; }
 .toolbar-actions :deep(.new-document) { border-color: #9cc10a; background: #9cc10a; color: #253000; }
 .kpi-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: 16px; }
 .kpi { position: relative; display: flex; align-items: center; gap: 14px; padding: 14px 18px; border: 1px solid transparent; border-radius: 14px; text-align: left; font: inherit; cursor: pointer; box-shadow: 0 2px 8px rgba(31, 41, 55, 0.05); transition: transform 0.15s, box-shadow 0.15s, border-color 0.15s; }
