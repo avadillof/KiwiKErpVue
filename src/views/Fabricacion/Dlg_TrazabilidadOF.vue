@@ -108,7 +108,7 @@
               <Column header="Cantidad"><template #body="{ data }">{{ formatQuantity(data.quantity) }}</template></Column>
               <Column field="from" header="Origen" />
               <Column field="to" header="Destino" />
-              <Column header="Series"><template #body="{ data }"><span v-if="data.serials.length" class="trace-serials-list"><template v-for="(sn, i) in data.serials" :key="sn"><a href="#" :title="`Ver genealogía de ${sn}`" @click.prevent="openGen(sn)">{{ sn }}</a><template v-if="i < data.serials.length - 1">, </template></template></span></template></Column>
+              <Column header="Series"><template #body="{ data }"><span v-if="data.serials.length" class="trace-serials-list"><template v-for="(sn, i) in data.serials" :key="sn"><a href="#" :title="`Ver genealogía de ${sn}`" @click.prevent="openGen(sn)">{{ sn }}</a><template v-if="Number(i) < data.serials.length - 1">, </template></template></span></template></Column>
             </DataTable>
           </TabPanel>
 
