@@ -47,3 +47,32 @@ export function mrpCoverageText(p: Pick<MrpProposal, "stock" | "openOrders" | "r
 export const MRP_STRATEGY_LABELS: Record<string, string> = {
   MAKE: "Fabricación interna", SUBCONTRACT: "Fabricación externa", MAKE_OR_BUY: "Fabricación o compra",
 };
+
+export interface MrpBucket { label: string; quantity: number; items: number; kind: "late" | "week" | "undated" }
+
+const dayNumber = (iso: string) => Math.floor(Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)) / 86400000);
+
+/**
+ * Reparte lo que hay que fabricar según la fecha límite de lanzamiento: lo que ya va tarde, cada semana del horizonte y lo que no tiene fecha.
+ * Sirve para ver de un vistazo cuándo se concentra la carga. Los tramos sin nada se conservan para que el eje sea siempre el mismo.
+ */
+export function mrpBuckets(proposals: Pick<MrpProposal, "quantity" | "late" | "releaseDate">[], today: string, days: number): MrpBucket[] {
+  const base = dayNumber(today);
+  const weeks = Math.max(1, Math.ceil(days / 7));
+  const label = (week: number) => {
+    const d = new Date((base + week * 7) * 86400000);
+    return `${String(d.getUTCDate()).padStart(2, "0")}/${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+  };
+  const out: MrpBucket[] = [{ label: "Atrasado", quantity: 0, items: 0, kind: "late" }];
+  for (let w = 0; w < weeks; w++) out.push({ label: label(w), quantity: 0, items: 0, kind: "week" });
+  out.push({ label: "Sin fecha", quantity: 0, items: 0, kind: "undated" });
+  for (const p of proposals) {
+    let index: number;
+    if (p.late) index = 0;
+    else if (!p.releaseDate) index = out.length - 1;
+    else index = 1 + Math.min(weeks - 1, Math.max(0, Math.floor((dayNumber(p.releaseDate) - base) / 7)));
+    out[index].quantity += p.quantity;
+    out[index].items += 1;
+  }
+  return out;
+}

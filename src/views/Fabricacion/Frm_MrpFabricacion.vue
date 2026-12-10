@@ -76,6 +76,8 @@
       </template>
     </section>
 
+    <PnResumenMrp :result="result" />
+
     <Dialog v-model:visible="createVisible" modal header="Crear solicitudes de fabricación" :style="{ width: 'min(620px, 97vw)' }" :draggable="false" class="kiwik-dialog">
       <div class="dialog-intro"><i class="pi pi-info-circle"></i><p>Se creará una solicitud <b>pendiente de aprobar</b> por cada artículo seleccionado ({{ selected.length }}), con la cantidad y la fecha recalculadas ahora. No se crea ninguna orden.</p></div>
       <FloatLabel variant="on"><Select id="mrpLocation" v-model="locationId" :options="locationOptions" optionLabel="label" optionValue="pkid" filter class="w-full" :invalid="createTouched && !locationId" /><label for="mrpLocation">Ubicación de destino *</label></FloatLabel>
@@ -107,6 +109,7 @@ import Tag from "primevue/tag";
 import Toast from "primevue/toast";
 import Toolbar from "primevue/toolbar";
 import { useCompanyStore } from "@/stores/companyStore";
+import PnResumenMrp from "./Pn_ResumenMrp.vue";
 import { formatQuantity, ordGet, ordMessage, ordPost } from "@/services/Fabricacion/ordersApi";
 import { MRP_HORIZONS, MRP_STRATEGY_LABELS, mrpCoverageText, mrpTiming, type MrpProposal, type MrpResult } from "@/services/Fabricacion/mrpApi";
 
