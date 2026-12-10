@@ -1,0 +1,376 @@
+<template>
+  <main class="req-page">
+    <Toast />
+    <header class="page-toolbar">
+      <div class="toolbar-title">
+        <span class="toolbar-icon"><i class="pi pi-inbox"></i></span>
+        <div>
+          <span class="breadcrumb">KiwiKERP / Fabricación</span>
+          <h1>Solicitudes de fabricación</h1>
+          <p>La necesidad de producir un artículo para una fecha: se aprueba y, aprobada, se convierte en una orden en borrador.</p>
+        </div>
+      </div>
+      <div class="toolbar-actions">
+        <Button label="Fabricación" icon="pi pi-arrow-left" text severity="secondary" @click="router.push({ name: 'Fabricacion' })" />
+      </div>
+    </header>
+
+    <section class="count-row" aria-label="Solicitudes por estado">
+      <button v-for="s in COUNT_ORDER" :key="s" type="button" class="count-card" :class="{ active: statusFilter === s }" @click="statusFilter = statusFilter === s ? '' : s">
+        <strong>{{ counts[s] ?? 0 }}</strong><span>{{ REQUEST_STATUS_LABELS[s] }}</span>
+      </button>
+    </section>
+
+    <section class="data-panel">
+      <Toolbar class="maintenance-toolbar">
+        <template #start>
+          <div class="workspace-heading">
+            <span>Solicitudes</span>
+            <small>Pendiente → Aprobada → Convertida en OF. Rechazar o cancelar cierra la solicitud.</small>
+          </div>
+        </template>
+        <template #end><Button class="new-document" label="Nueva solicitud" icon="pi pi-plus" size="small" @click="openNew" /></template>
+      </Toolbar>
+      <div class="table-shell">
+        <GenericDataTable ref="table" endpoint="WebGetManufacturingRequests" :requestConfig="auth.portalRequestConfig" :params="tableParams"
+          selectionMode="single" v-model:selection="selected" :showPaginator="true" :filterable="true" :showActions="true"
+          :pageSize="10" :pageSizeOptions="[10, 25, 50]" @row-select="onRowSelect" @load-error="onLoadError">
+          <template #panelOptions>
+            <Select v-model="statusFilter" :options="statusOptions" optionLabel="label" optionValue="value" placeholder="Todos los estados" class="req-filter" />
+          </template>
+          <template #headerActions><Button icon="pi pi-refresh" text rounded title="Refrescar" @click="refresh(false)" /></template>
+          <Column field="code" header="Solicitud" style="width: 130px"><template #body="{ data }"><span class="code-pill">{{ data.code }}</span></template></Column>
+          <Column header="Artículo" style="min-width: 240px">
+            <template #body="{ data }"><strong>{{ data.productCode }}</strong><small v-if="data.productDescription" class="muted"> · {{ data.productDescription }}</small></template>
+          </Column>
+          <Column header="Cantidad" style="width: 120px" bodyClass="text-right"><template #body="{ data }">{{ formatQuantity(data.quantity) }}</template></Column>
+          <Column header="Se necesita para" style="width: 150px"><template #body="{ data }">{{ formatDate(data.neededDate) }}</template></Column>
+          <Column header="Prioridad" style="width: 110px"><template #body="{ data }">{{ data.priorityLabel }}</template></Column>
+          <Column header="Origen" style="width: 150px"><template #body="{ data }"><small class="muted">{{ REQUEST_SOURCE_LABELS[data.source] ?? data.source }}</small></template></Column>
+          <Column header="Solicitó" style="width: 150px"><template #body="{ data }"><small class="muted">{{ data.createdBy }} · {{ formatDate(data.createdAt) }}</small></template></Column>
+          <Column header="Estado" style="width: 170px">
+            <template #body="{ data }">
+              <Tag :value="REQUEST_STATUS_LABELS[data.status as RequestStatus]" :severity="REQUEST_STATUS_SEVERITY[data.status as RequestStatus]" />
+              <small v-if="data.orderCode" class="muted"> {{ data.orderCode }}</small>
+            </template>
+          </Column>
+          <Column header="Acciones" style="width: 85px">
+            <template #body="{ data }"><div class="row-actions"><Button icon="pi pi-ellipsis-v" text rounded title="Acciones de la solicitud" @click.stop="openRowMenu($event, data)" /></div></template>
+          </Column>
+        </GenericDataTable>
+        <Menu ref="rowMenu" :model="rowMenuItems" popup />
+      </div>
+    </section>
+
+    <Dialog v-model:visible="dialogVisible" modal :header="form.pkid ? `Solicitud ${form.code}` : 'Nueva solicitud de fabricación'" :style="{ width: 'min(820px, 97vw)' }" :draggable="false" class="kiwik-dialog">
+      <div v-if="readOnly" class="dialog-intro"><i class="pi pi-lock"></i><p>Esta solicitud está {{ REQUEST_STATUS_LABELS[form.status].toLowerCase() }} y ya no se puede modificar.<template v-if="form.decidedBy"> Decidida por {{ form.decidedBy }} el {{ formatDate(form.decidedAt) }}.</template><template v-if="form.decisionNote"> Nota: {{ form.decisionNote }}</template></p></div>
+      <div class="req-form">
+        <div class="wide-field">
+          <FloatLabel variant="on"><Select id="reqProduct" v-model="form.productId" :options="productOptions" optionLabel="label" optionValue="pkid" filter showClear :loading="loadingProducts" :disabled="readOnly" class="w-full" @filter="onProductFilter" @show="loadProducts('')" /><label for="reqProduct">Artículo a fabricar *</label></FloatLabel>
+        </div>
+        <FloatLabel variant="on"><InputNumber id="reqQty" v-model="quantityNumber" :min="0" :minFractionDigits="0" :maxFractionDigits="6" locale="es-ES" :disabled="readOnly" class="w-full" :invalid="touched && !(quantityNumber && quantityNumber > 0)" /><label for="reqQty">Cantidad (unidad de stock) *</label></FloatLabel>
+        <FloatLabel variant="on"><DatePicker id="reqNeeded" v-model="neededDate" dateFormat="dd/mm/yy" showIcon :minDate="today" :disabled="readOnly" class="w-full" /><label for="reqNeeded">Se necesita para *</label></FloatLabel>
+        <FloatLabel variant="on"><Select id="reqPriority" v-model="form.priority" :options="PRIORITY_OPTIONS" optionLabel="label" optionValue="value" :disabled="readOnly" class="w-full" /><label for="reqPriority">Prioridad</label></FloatLabel>
+        <FloatLabel variant="on"><Select id="reqSource" v-model="form.source" :options="REQUEST_SOURCES" optionLabel="label" optionValue="value" :disabled="readOnly" class="w-full" /><label for="reqSource">Origen de la necesidad</label></FloatLabel>
+        <div class="wide-field">
+          <FloatLabel variant="on"><Select id="reqLocation" v-model="form.locationId" :options="locationOptions" optionLabel="label" optionValue="pkid" filter :disabled="readOnly" class="w-full" /><label for="reqLocation">Ubicación de destino *</label></FloatLabel>
+        </div>
+        <FloatLabel variant="on" class="wide-field"><Textarea id="reqReason" v-model="reasonText" rows="3" maxlength="300" autoResize :disabled="readOnly" class="w-full" /><label for="reqReason">Motivo o contexto (pedido, cliente, reposición…)</label></FloatLabel>
+      </div>
+      <template #footer>
+        <div class="dialog-footer">
+          <div class="kiwik-separator"></div>
+          <div>
+            <Button :label="readOnly ? 'Cerrar' : 'Cancelar'" text severity="secondary" :disabled="saving" @click="dialogVisible = false" />
+            <Button v-if="!readOnly" :label="form.pkid ? 'Guardar cambios' : 'Crear solicitud'" icon="pi pi-check" :loading="saving" :disabled="saving" @click="save" />
+          </div>
+        </div>
+      </template>
+    </Dialog>
+
+    <Dialog v-model:visible="decisionVisible" modal :header="decisionText.header" :style="{ width: 'min(520px, 96vw)' }" :draggable="false" class="kiwik-dialog">
+      <p v-if="decisionRow" class="decision-title"><strong>{{ decisionRow.code }}</strong> · {{ decisionRow.productCode }} · {{ formatQuantity(decisionRow.quantity) }} uds</p>
+      <div class="dialog-intro"><i class="pi pi-info-circle"></i><p>{{ decisionText.intro }}</p></div>
+      <FloatLabel variant="on"><Textarea id="reqNote" v-model="decisionNote" rows="3" maxlength="300" autoResize class="w-full" :invalid="decisionTouched && !!decisionProblem" /><label for="reqNote">{{ decisionText.noteLabel }}</label></FloatLabel>
+      <small v-if="decisionTouched && decisionProblem" class="req-error"><i class="pi pi-exclamation-circle"></i> {{ decisionProblem }}</small>
+      <template #footer>
+        <div class="dialog-footer">
+          <div class="kiwik-separator"></div>
+          <div>
+            <Button label="Volver" text severity="secondary" :disabled="deciding" @click="decisionVisible = false" />
+            <Button :label="decisionText.button" :icon="decisionText.icon" :severity="decisionAction === 'APPROVE' ? undefined : 'danger'" :loading="deciding" :disabled="deciding" @click="confirmDecision" />
+          </div>
+        </div>
+      </template>
+    </Dialog>
+  </main>
+</template>
+
+<script setup lang="ts">
+import { computed, nextTick, onMounted, reactive, ref, watch } from "vue";
+import { useRouter } from "vue-router";
+import { useToast } from "primevue/usetoast";
+import Button from "primevue/button";
+import Column from "primevue/column";
+import DatePicker from "primevue/datepicker";
+import Dialog from "primevue/dialog";
+import FloatLabel from "primevue/floatlabel";
+import InputNumber from "primevue/inputnumber";
+import Menu from "primevue/menu";
+import Select from "primevue/select";
+import Tag from "primevue/tag";
+import Textarea from "primevue/textarea";
+import Toast from "primevue/toast";
+import Toolbar from "primevue/toolbar";
+import GenericDataTable from "@/components/shared/GenericDataTable.vue";
+import { useAuthStore } from "@/stores/authStore";
+import { useCompanyStore } from "@/stores/companyStore";
+import { PRIORITY_OPTIONS, formatQuantity, fromIsoDate, newRequestKey, ordGet, ordMessage, ordPost, toIsoDate } from "@/services/Fabricacion/ordersApi";
+import {
+  REQUEST_ACTION_TEXT, REQUEST_SOURCES, REQUEST_SOURCE_LABELS, REQUEST_STATUS_LABELS, REQUEST_STATUS_SEVERITY, requestCan, requestFormError,
+  type ManufacturingRequest, type RequestAction, type RequestStatus,
+} from "@/services/Fabricacion/requestsApi";
+
+const router = useRouter();
+const toast = useToast();
+const auth = useAuthStore();
+const companyStore = useCompanyStore();
+const notify = (severity: string, summary: string, detail?: string) =>
+  toast.add({ severity: severity as any, summary, detail, life: companyStore.companyInfo.toastDuration ?? 3000 });
+
+const table = ref<InstanceType<typeof GenericDataTable>>();
+const rowMenu = ref();
+const selected = ref<any>(null);
+const menuRow = ref<any>(null);
+const today = new Date();
+const formatDate = (value?: string | null) => (value ? value.substring(0, 10).split("-").reverse().join("/") : "");
+
+// ------------------------------------------------------------------------------------------ listado y contadores
+const COUNT_ORDER: RequestStatus[] = ["PENDING", "APPROVED", "CONVERTED", "REJECTED", "CANCELLED"];
+const counts = reactive<Record<string, number>>({});
+const statusFilter = ref<"" | RequestStatus>("");
+const statusOptions = [{ value: "", label: "Todos los estados" }, ...COUNT_ORDER.map((s) => ({ value: s, label: REQUEST_STATUS_LABELS[s] }))];
+const tableParams = computed(() => ({ status: statusFilter.value || undefined }));
+
+async function loadCounts() {
+  try {
+    Object.assign(counts, await ordGet<Record<string, number>>("/WebGetManufacturingRequestCounts"));
+  } catch {
+    // Los contadores son informativos: la tabla sigue funcionando sin ellos.
+  }
+}
+const refresh = (silent = true) => {
+  void loadCounts();
+  return table.value?.refresh(silent);
+};
+watch(statusFilter, async () => {
+  await nextTick();
+  void table.value?.refreshFromStart(false);
+});
+const onLoadError = (error: unknown) => notify("error", "No se pudieron cargar las solicitudes", ordMessage(error));
+onMounted(loadCounts);
+
+// ------------------------------------------------------------------------------------------ ficha
+const dialogVisible = ref(false);
+const saving = ref(false);
+const touched = ref(false);
+const emptyRequest = (): ManufacturingRequest => ({ pkid: null, status: "PENDING", source: "MANUAL", productId: null, quantity: null, neededDate: null, priority: 3, locationId: null, reason: "" });
+const form = reactive<ManufacturingRequest>(emptyRequest());
+const readOnly = computed(() => !!form.pkid && !requestCan(form.status).edit);
+const quantityNumber = computed<number | null>({
+  get: () => (form.quantity === null || form.quantity === "" ? null : Number(form.quantity)),
+  set: (value) => (form.quantity = value),
+});
+const neededDate = computed<Date | null>({ get: () => fromIsoDate(form.neededDate), set: (value) => (form.neededDate = toIsoDate(value)) });
+const reasonText = computed<string>({ get: () => form.reason ?? "", set: (value) => (form.reason = value) });
+let requestKey = newRequestKey();
+
+const productOptions = ref<any[]>([]);
+const locationOptions = ref<any[]>([]);
+const loadingProducts = ref(false);
+let filterTimer: number | undefined;
+
+async function loadProducts(query: string) {
+  loadingProducts.value = true;
+  try {
+    const found = await ordGet<any[]>("/WebGetManufacturingOrderProducts", { query: encodeURIComponent(query.trim()) });
+    const current = form.productId && form.productCode ? [{ pkid: form.productId, label: `${form.productCode} · ${form.productDescription ?? ""}` }] : [];
+    productOptions.value = [...found, ...current.filter((c) => !found.some((f) => f.pkid === c.pkid))];
+  } catch (error) {
+    productOptions.value = [];
+    notify("error", "No se pudo cargar la lista de artículos", ordMessage(error));
+  } finally {
+    loadingProducts.value = false;
+  }
+}
+const onProductFilter = (event: { value: string }) => {
+  window.clearTimeout(filterTimer);
+  filterTimer = window.setTimeout(() => void loadProducts(event.value ?? ""), 300);
+};
+async function loadLocations() {
+  try {
+    locationOptions.value = await ordGet<any[]>("/WebGetManufacturingOrderLocations");
+  } catch (error) {
+    locationOptions.value = [];
+    notify("error", "No se pudieron cargar las ubicaciones", ordMessage(error));
+  }
+}
+
+async function openNew() {
+  Object.assign(form, emptyRequest());
+  requestKey = newRequestKey();
+  touched.value = false;
+  productOptions.value = [];
+  await loadLocations();
+  dialogVisible.value = true;
+}
+
+async function openEdit(id: number) {
+  try {
+    const data = await ordGet<ManufacturingRequest>(`/WebGetManufacturingRequest/${id}`);
+    Object.assign(form, emptyRequest(), data);
+    touched.value = false;
+    productOptions.value = [{ pkid: data.productId, label: `${data.productCode} · ${data.productDescription ?? ""}` }];
+    await loadLocations();
+    if (data.locationId && !locationOptions.value.some((l) => l.pkid === data.locationId)) {
+      locationOptions.value = [{ pkid: data.locationId, label: data.destination ?? "Destino" }, ...locationOptions.value];
+    }
+    dialogVisible.value = true;
+  } catch (error) {
+    notify("error", "No se pudo abrir la solicitud", ordMessage(error));
+  }
+}
+
+/** Guarda y cierra el diálogo. */
+async function save() {
+  touched.value = true;
+  const problem = requestFormError(form);
+  if (problem) return notify("warn", "Revisa los datos", problem);
+  if (saving.value) return;
+  saving.value = true;
+  try {
+    const saved = await ordPost<ManufacturingRequest>("/WebSaveManufacturingRequest", {
+      pkid: form.pkid, productId: form.productId, quantity: String(form.quantity), neededDate: form.neededDate, priority: form.priority,
+      locationId: form.locationId, source: form.source, reason: form.reason, requestKey: form.pkid ? undefined : requestKey,
+    });
+    notify("success", form.pkid ? "Solicitud actualizada" : "Solicitud creada", saved.code);
+    dialogVisible.value = false;
+    void refresh();
+  } catch (error) {
+    notify("error", "No se pudo guardar la solicitud", ordMessage(error));
+  } finally {
+    saving.value = false;
+  }
+}
+
+const onRowSelect = (event: any) => {
+  void openEdit(event.data.pkid);
+  selected.value = null;
+};
+
+// ------------------------------------------------------------------------------------------ decisiones
+const decisionVisible = ref(false);
+const decisionRow = ref<any>(null);
+const decisionAction = ref<RequestAction>("APPROVE");
+const decisionNote = ref("");
+const decisionTouched = ref(false);
+const deciding = ref(false);
+const decisionText = computed(() => REQUEST_ACTION_TEXT[decisionAction.value]);
+const decisionProblem = computed(() => {
+  const text = decisionNote.value.trim();
+  if (decisionText.value.noteRequired && text.length < 5) return "Indica el motivo (mínimo 5 caracteres).";
+  return text.length > 300 ? "La nota admite hasta 300 caracteres." : "";
+});
+
+function openDecision(row: any, action: RequestAction) {
+  decisionRow.value = row;
+  decisionAction.value = action;
+  decisionNote.value = "";
+  decisionTouched.value = false;
+  decisionVisible.value = true;
+}
+
+/** Envía la decisión y cierra el diálogo. */
+async function confirmDecision() {
+  decisionTouched.value = true;
+  if (decisionProblem.value || deciding.value || !decisionRow.value) return;
+  deciding.value = true;
+  try {
+    const done = await ordPost<ManufacturingRequest>(`/WebDecideManufacturingRequest/${decisionRow.value.pkid}`, { action: decisionAction.value, note: decisionNote.value.trim() });
+    notify("success", `Solicitud ${REQUEST_STATUS_LABELS[done.status].toLowerCase()}`, done.code);
+    decisionVisible.value = false;
+  } catch (error) {
+    notify("error", "No se pudo registrar la decisión; la solicitud no ha cambiado", ordMessage(error));
+  } finally {
+    deciding.value = false;
+    void refresh();
+  }
+}
+
+async function convert(row: any) {
+  try {
+    const done = await ordPost<ManufacturingRequest>(`/WebConvertManufacturingRequest/${row.pkid}`);
+    notify("success", `Orden ${done.orderCode} creada en borrador`, `Desde la solicitud ${done.code}. Revísala y confírmala en Órdenes de fabricación.`);
+  } catch (error) {
+    notify("error", "No se pudo crear la orden; la solicitud sigue aprobada", ordMessage(error));
+  } finally {
+    void refresh();
+  }
+}
+
+// ------------------------------------------------------------------------------------------ menú «…»
+const openRowMenu = (event: Event, row: any) => {
+  menuRow.value = row;
+  rowMenu.value?.toggle(event);
+};
+const rowMenuItems = computed(() => {
+  const row = menuRow.value;
+  if (!row) return [];
+  const can = requestCan(row.status);
+  const items: any[] = [{ label: can.edit ? "Ver / editar" : "Ver", icon: "pi pi-pencil", command: () => void openEdit(row.pkid) }];
+  if (can.approve) items.push({ label: "Aprobar", icon: "pi pi-check", command: () => openDecision(row, "APPROVE") });
+  if (can.reject) items.push({ label: "Rechazar", icon: "pi pi-times", command: () => openDecision(row, "REJECT") });
+  if (can.convert) items.push({ label: "Crear orden de fabricación", icon: "pi pi-wrench", command: () => void convert(row) });
+  if (can.openOrder && row.orderId) items.push({ label: `Ver orden ${row.orderCode}`, icon: "pi pi-external-link", command: () => router.push({ name: "FabricacionOrdenes", query: { abrir: String(row.orderId) } }) });
+  if (can.cancel) items.push({ separator: true }, { label: "Cancelar solicitud", icon: "pi pi-ban", command: () => openDecision(row, "CANCEL") });
+  return items;
+});
+</script>
+
+<style scoped>
+.req-page { width: 100%; padding: 18px 16px 94px; color: #243044; background: linear-gradient(180deg, #f7faf1 0%, #fff 32%); }
+.page-toolbar { position: relative; overflow: hidden; display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 18px 20px; border: 1px solid #dfe8c8; border-radius: 15px; background: #fff; box-shadow: 0 6px 18px rgba(31, 41, 55, 0.055); }
+.toolbar-title { display: flex; align-items: center; gap: 15px; }
+.toolbar-icon { display: grid; width: 50px; height: 50px; flex: 0 0 auto; place-items: center; border-radius: 13px; color: #fff; background: linear-gradient(135deg, #8d78dc, #6250ad); box-shadow: 0 7px 16px rgba(98, 80, 173, 0.22); }
+.breadcrumb { color: #7d9e0b; font-size: 0.76rem; font-weight: 750; }
+.toolbar-title h1 { margin: 2px 0 0; font-size: 1.45rem; }
+.toolbar-title p { margin: 3px 0 0; color: #778192; font-size: 0.84rem; }
+.toolbar-actions { display: flex; align-items: center; gap: 7px; }
+.count-row { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-top: 14px; }
+.count-card { display: flex; flex-direction: column; gap: 2px; padding: 10px 14px; border: 1px solid #e3e8d2; border-radius: 11px; color: inherit; background: #fff; text-align: left; font: inherit; cursor: pointer; }
+.count-card strong { font-size: 1.3rem; }
+.count-card span { color: #596475; font-size: 0.82rem; }
+.count-card.active { border-color: #9cc10a; background: #f4f9e4; }
+.data-panel { overflow: hidden; margin-top: 16px; border: 1px solid #dde4d1; border-radius: 14px; background: #fff; box-shadow: 0 5px 18px rgba(31, 41, 55, 0.055); }
+.maintenance-toolbar { padding: 13px 17px; border: 0; border-bottom: 1px solid #e8ecf0; border-radius: 0; background: #fff; }
+.workspace-heading { display: flex; flex-direction: column; gap: 3px; }
+.workspace-heading span { color: #344054; font-size: 1rem; font-weight: 800; }
+.workspace-heading small { color: #8a93a2; font-size: 0.82rem; }
+.maintenance-toolbar :deep(.new-document) { border-color: #9cc10a; background: #9cc10a; color: #253000; }
+.table-shell { height: 650px; }
+.req-filter { width: 200px; }
+.code-pill { display: inline-flex; padding: 4px 8px; border-radius: 6px; color: #315f7d; background: #e8f5fb; font-size: 0.78rem; font-weight: 800; }
+.row-actions { display: flex; gap: 2px; }
+.muted { color: #8a93a2; }
+@media (max-width: 900px) { .count-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 680px) { .page-toolbar { align-items: flex-start; flex-direction: column; } .req-filter { width: 100%; } }
+</style>
+
+<!-- Estilos de los diálogos: van fuera de la tabla (teleport), así que no pueden ser "scoped". -->
+<style>
+.kiwik-dialog .req-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.2rem 1rem; padding-top: 0.4rem; }
+.kiwik-dialog .req-form .wide-field { grid-column: 1 / -1; }
+.kiwik-dialog .decision-title { margin: 0 0 0.8rem; }
+.kiwik-dialog .req-error { display: block; margin-top: 0.3rem; color: #c0392b; }
+@media (max-width: 700px) { .kiwik-dialog .req-form { grid-template-columns: 1fr; } }
+</style>

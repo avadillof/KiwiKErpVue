@@ -23,7 +23,9 @@
         <i class="pi pi-angle-right"></i>
         <button type="button" @click="openProcesses"><i class="pi pi-sliders-h"></i><span>Proceso</span></button>
         <i class="pi pi-angle-right"></i>
-        <button type="button" disabled><i class="pi pi-wrench"></i><span>Orden</span></button>
+        <button type="button" @click="openRequests"><i class="pi pi-inbox"></i><span>Solicitud</span></button>
+        <i class="pi pi-angle-right"></i>
+        <button type="button" @click="openOrders"><i class="pi pi-wrench"></i><span>Orden</span></button>
       </div>
     </section>
 
@@ -79,6 +81,7 @@
         <p>Órdenes de fabricación y seguimiento del taller.</p>
       </div>
       <div class="app-grid future-grid">
+        <button class="app-card" type="button" @click="openRequests"><span class="app-card-icon process"><i class="pi pi-inbox"></i></span><span class="app-card-copy"><strong>Solicitudes de fabricación</strong><small>La necesidad de producir un artículo para una fecha: se aprueba y se convierte en orden en borrador.</small><span><i class="pi pi-check"></i> Aprobación <i class="pi pi-check"></i> Orden en borrador</span></span><i class="pi pi-angle-right card-arrow"></i></button>
         <button class="app-card" type="button" @click="openOrders"><span class="app-card-icon orders"><i class="pi pi-wrench"></i></span><span class="app-card-copy"><strong>Órdenes de fabricación</strong><small>Fabricación para stock: borrador, confirmación y copia congelada de lista y ruta.</small><span><i class="pi pi-check"></i> Revisiones fijadas <i class="pi pi-check"></i> Sin tocar el almacén</span></span><i class="pi pi-angle-right card-arrow"></i></button>
         <button class="app-card" type="button" @click="openBoard"><span class="app-card-icon assembly"><i class="pi pi-th-large"></i></span><span class="app-card-copy"><strong>Tablero de taller</strong><small>Cola de órdenes de trabajo: qué puede empezar, qué está bloqueado y por qué.</small><span><i class="pi pi-check"></i> Bloqueos visibles <i class="pi pi-check"></i> Alertas de riesgo</span></span><i class="pi pi-angle-right card-arrow"></i></button>
       </div>
@@ -103,6 +106,7 @@ const openPhases = () => router.push({ name: "FabricacionFases" });
 const openWorkCenters = () => router.push({ name: "FabricacionCentrosTrabajo" });
 const openMachines = () => router.push({ name: "FabricacionMaquinas" });
 const openOrders = () => router.push({ name: "FabricacionOrdenes" });
+const openRequests = () => router.push({ name: "FabricacionSolicitudes" });
 const openBoard = () => router.push({ name: "FabricacionTablero" });
 const openProcesses = () => router.push({ name: "FabricacionProcesos" });
 const kpis = computed(() => [
