@@ -88,3 +88,20 @@ export function headline(summary: SimSummary): string {
 
 export const simOptions = () => ordGet<SimOptions>("/WebGetManufacturingSimulatorOptions");
 export const simulate = (changes: SimChange[], days: number) => ordPost<SimResult>("/WebSimulateManufacturingPlan", { changes, days });
+
+// ------------------------------------------------------------------------------------------ incidencias de recursos
+
+export type IncidentKind = "MACHINE" | "OPERATOR";
+
+export interface Incident { id: number; kind: IncidentKind; resourceId: number; resource: string | null; from: string; to: string | null; reason: string; by: string | null }
+export interface AffectedWorkOrder { pkid: number; code: string; orderCode: string; productCode: string; operation: string | null; center: string | null }
+export interface IncidentImpact { resource: string; summary: SimSummary; orders: SimOrderRow[]; affected: AffectedWorkOrder[] }
+export interface IncidentInput { kind: IncidentKind; resourceId: number; from: string; to: string | null; reason?: string }
+
+/** Fecha y hora local AAAA-MM-DDTHH:mm sin pasar por UTC. */
+export const toIsoDateTime = (d: Date) => `${toIsoDate(d)}T${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+
+export const listIncidents = () => ordGet<Incident[]>("/WebGetManufacturingIncidents");
+export const incidentImpact = (input: IncidentInput) => ordPost<IncidentImpact>("/WebGetManufacturingIncidentImpact", input);
+export const createIncident = (input: IncidentInput, pauseWorkOrders: number[]) => ordPost<{ id: number; paused: number }>("/WebCreateManufacturingIncident", { ...input, pauseWorkOrders });
+export const closeIncident = (id: number) => ordPost(`/WebCloseManufacturingIncident/${id}`);

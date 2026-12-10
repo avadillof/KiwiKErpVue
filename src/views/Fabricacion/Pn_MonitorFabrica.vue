@@ -10,6 +10,7 @@
       </div>
       <div class="monitor-controls">
         <SelectButton v-if="sim" v-model="viewMode" :options="viewOptions" optionLabel="label" optionValue="value" :allowEmpty="false" class="view-switch" aria-label="Plan que se muestra" />
+        <Button label="Incidencia" icon="pi pi-exclamation-triangle" size="small" severity="danger" outlined @click="incidentVisible = true" />
         <Button :label="simOpen ? 'Ocultar simulador' : 'Simulador'" icon="pi pi-compass" size="small" :outlined="!simOpen" severity="warn" @click="simOpen = !simOpen" />
         <SelectButton v-model="mode" :options="modeOptions" optionLabel="label" optionValue="value" :allowEmpty="false" class="mode-switch" aria-label="Ver por">
           <template #option="{ option }"><i :class="option.icon"></i><span>{{ option.label }}</span></template>
@@ -39,6 +40,21 @@
       <span class="legend-shift"><i class="dot shift"></i>Hay operarios (turno)</span>
     </div>
 
+    <article v-if="incidents.length" class="incidents">
+      <header><i class="pi pi-exclamation-triangle"></i><strong>Incidencias abiertas ({{ incidents.length }})</strong><small>El plan no cuenta con estos recursos mientras estén abiertas.</small></header>
+      <ul>
+        <li v-for="inc in incidents" :key="inc.id">
+          <i :class="inc.kind === 'MACHINE' ? 'pi pi-cog' : 'pi pi-user'"></i>
+          <span class="inc-text"><strong>{{ inc.resource ?? (inc.kind === "MACHINE" ? "Máquina" : "Operario") }}</strong>
+            <small>{{ inc.kind === "MACHINE" ? "parada" : "ausente" }} desde {{ fmt(inc.from) }} · {{ inc.to ? `hasta ${fmt(inc.to)}` : "sin fecha de fin conocida" }} · {{ inc.reason }}{{ inc.by ? ` (${inc.by})` : "" }}</small></span>
+          <template v-if="closingId === inc.id">
+            <Button label="Confirmar cierre" size="small" severity="danger" :loading="closing" @click="closeIncidentNow(inc.id)" />
+            <Button label="Cancelar" size="small" text severity="secondary" :disabled="closing" @click="closingId = null" />
+          </template>
+          <Button v-else label="Cerrar incidencia" icon="pi pi-check-circle" size="small" outlined severity="secondary" @click="closingId = inc.id" />
+        </li>
+      </ul>
+    </article>
     <div v-if="sim && viewMode !== 'actual'" class="sim-banner">
       <i class="pi pi-compass"></i>
       <span><strong>Simulación:</strong> {{ viewMode === "compare" ? "se muestra el escenario; el contorno discontinuo marca dónde estaba cada fase en el plan actual." : "se muestra el plan del escenario." }} No se ha modificado nada.</span>
@@ -124,6 +140,7 @@
         </li>
       </ul>
     </article>
+    <Incidencia v-model="incidentVisible" @created="onIncidentChanged" />
     <AsignarCentro v-model="assignVisible" :workOrderId="assignId" @assigned="onAssigned" />
   </section>
 </template>
@@ -136,7 +153,8 @@ import Slider from "primevue/slider";
 import Tag from "primevue/tag";
 import AsignarCentro from "./Dlg_AsignarCentro.vue";
 import Simulador from "./Pn_Simulador.vue";
-import type { SimResult } from "@/services/Fabricacion/simulatorApi";
+import Incidencia from "./Dlg_Incidencia.vue";
+import { closeIncident, listIncidents, type Incident, type SimResult } from "@/services/Fabricacion/simulatorApi";
 import { WORK_ORDER_STATUS_LABELS, ordGet, ordMessage } from "@/services/Fabricacion/ordersApi";
 import { monitorPrefs } from "@/services/Fabricacion/boardPrefs";
 
@@ -180,6 +198,32 @@ const viewOptions = [{ label: "Actual", value: "actual" }, { label: "Escenario",
 const simOpen = ref(false);
 const sim = ref<SimResult<MonitorData> | null>(null);
 const data = computed<MonitorData | null>(() => (sim.value && viewMode.value !== "actual" ? sim.value.scenario : live.value));
+// Incidencias abiertas (máquina averiada, operario que se marcha): se ven aquí y se cierran cuando el recurso vuelve.
+const incidents = ref<Incident[]>([]);
+const incidentVisible = ref(false);
+const closingId = ref<number | null>(null);
+const closing = ref(false);
+async function loadIncidents() {
+  try { incidents.value = await listIncidents(); } catch { /* el monitor sigue funcionando sin la lista */ }
+}
+async function onIncidentChanged() {
+  sim.value = null;
+  viewMode.value = "actual";
+  await Promise.all([load(true), loadIncidents()]);
+  emit("assigned", 0);
+}
+async function closeIncidentNow(id: number) {
+  closing.value = true;
+  try {
+    await closeIncident(id);
+    closingId.value = null;
+    await onIncidentChanged();
+  } catch (e) {
+    error.value = `No se pudo cerrar la incidencia. ${ordMessage(e)}`;
+  } finally {
+    closing.value = false;
+  }
+}
 function onSimResult(result: SimResult | null) {
   sim.value = result as SimResult<MonitorData> | null;
   viewMode.value = result ? "compare" : "actual";
@@ -326,6 +370,7 @@ async function load(manual = false) {
   loading.value = true;
   try {
     live.value = await ordGet<MonitorData>("/WebGetManufacturingMonitor", { days: days.value });
+    void loadIncidents();
     error.value = "";
     if (picked.value) {
       const all = [...(data.value?.machines.flatMap((m) => m.jobs) ?? []), ...(data.value?.unassigned ?? [])];
@@ -490,6 +535,13 @@ onBeforeUnmount(() => {
 .grid { position: relative; background-image: linear-gradient(90deg, #edf1e1 1px, transparent 1px); }
 .lane { position: relative; border-bottom: 1px solid #edf1e1; background: #f3f5f0; }
 .lane.odd { background: #eef1ea; }
+.incidents { border: 1px solid #f3b4b4; border-radius: 14px; background: #fff6f6; padding: 10px 14px; display: grid; gap: 8px; }
+.incidents header { display: flex; align-items: center; gap: 10px; color: #a12626; }
+.incidents header small { color: var(--p-text-muted-color); }
+.incidents ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.incidents li { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 6px 0; border-top: 1px dashed #f3c9c9; }
+.inc-text { flex: 1; display: grid; min-width: 220px; }
+.inc-text small { color: var(--p-text-muted-color); }
 .sim-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 8px 14px; border-radius: 12px; background: #fff3dc; border: 1px solid #f1c27a; color: #7c4a03; font-size: 0.88rem; }
 .sim-key { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; }
 .key { display: inline-block; width: 14px; height: 10px; border-radius: 3px; margin-left: 8px; }
