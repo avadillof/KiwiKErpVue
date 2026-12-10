@@ -153,6 +153,7 @@
         </li>
       </ul>
     </article>
+    <ResumenSecuenciador :data="data" />
     <Incidencia v-model="incidentVisible" @created="onIncidentChanged" />
     <AsignarCentro v-model="assignVisible" :workOrderId="assignId" @assigned="onAssigned" />
     <FijarMaquina v-model="pinVisible" :workOrderId="pinId" @pinned="onAssigned" />
@@ -169,6 +170,7 @@ import AsignarCentro from "./Dlg_AsignarCentro.vue";
 import FijarMaquina from "./Dlg_FijarMaquina.vue";
 import Simulador from "./Pn_Simulador.vue";
 import Incidencia from "./Dlg_Incidencia.vue";
+import ResumenSecuenciador from "./Pn_ResumenSecuenciador.vue";
 import { closeIncident, listIncidents, type Incident, type SimResult } from "@/services/Fabricacion/simulatorApi";
 import { WORK_ORDER_ACTIONS, WORK_ORDER_STATUS_LABELS, ordGet, ordMessage, type WorkOrderAction, type WorkOrderRow } from "@/services/Fabricacion/ordersApi";
 import { monitorPrefs } from "@/services/Fabricacion/boardPrefs";
