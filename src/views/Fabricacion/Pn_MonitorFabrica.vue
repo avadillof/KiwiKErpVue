@@ -95,7 +95,10 @@
         <div><small>Objetivo</small><span>{{ picked.targetDate ? picked.targetDate.split("-").reverse().join("/") : "—" }}</span></div>
       </div>
       <p v-if="late(picked)" class="picked-late"><i class="pi pi-flag-fill"></i> La OF acabaría {{ picked.lateDays }} día(s) después del objetivo.</p>
-      <div class="picked-actions"><Button label="Ver OF y materiales" icon="pi pi-external-link" size="small" text @click="emit('open-order', picked.orderId)" /></div>
+      <div class="picked-actions">
+        <Button label="Ver OF y trazabilidad" icon="pi pi-sitemap" size="small" text @click="emit('open-order', picked.orderId)" />
+        <Button v-if="canAssign(picked)" :label="picked.machineId ? 'Cambiar centro de trabajo' : 'Asignar centro de trabajo'" icon="pi pi-cog" size="small" text :severity="picked.machineId ? 'secondary' : 'warn'" @click="openAssign(picked)" />
+      </div>
     </article>
 
     <article v-if="data && data.unassigned.length" class="unassigned">
@@ -104,9 +107,11 @@
         <li v-for="j in data.unassigned" :key="j.pkid" @click="pick(j)">
           <strong>{{ j.code }}</strong> <span class="muted">{{ j.orderCode }} · {{ j.productCode }}</span>
           <small>{{ j.issue ?? "Sin máquina." }}</small>
+          <Button v-if="canAssign(j)" label="Asignar centro de trabajo" icon="pi pi-cog" size="small" severity="warn" outlined class="assign-btn" @click.stop="openAssign(j)" />
         </li>
       </ul>
     </article>
+    <AsignarCentro v-model="assignVisible" :workOrderId="assignId" @assigned="onAssigned" />
   </section>
 </template>
 
@@ -116,10 +121,11 @@ import Button from "primevue/button";
 import SelectButton from "primevue/selectbutton";
 import Slider from "primevue/slider";
 import Tag from "primevue/tag";
+import AsignarCentro from "./Dlg_AsignarCentro.vue";
 import { WORK_ORDER_STATUS_LABELS, ordGet, ordMessage } from "@/services/Fabricacion/ordersApi";
 import { monitorPrefs } from "@/services/Fabricacion/boardPrefs";
 
-const emit = defineEmits<{ (e: "open-order", orderId: number): void }>();
+const emit = defineEmits<{ (e: "open-order", orderId: number): void; (e: "assigned", workOrderId: number): void }>();
 
 interface MonitorJob {
   pkid: number; code: string; orderId: number; orderCode: string; productCode: string; operation: string | null;
@@ -226,6 +232,13 @@ const nextOf = (m: MonitorMachine) => [...m.jobs].filter((j) => j.start).sort((a
 const ledClass = (m: MonitorMachine) => (runningOf(m) ? "run" : m.jobs.some((j) => j.status === "PAUSED") ? "pause" : m.jobs.length ? "ready" : "idle");
 
 const pick = (job: MonitorJob) => { picked.value = job; };
+
+// Asignar el centro de trabajo de una fase que todavía no ha empezado.
+const assignVisible = ref(false);
+const assignId = ref<number | null>(null);
+const canAssign = (job: MonitorJob) => job.status === "PENDING" || job.status === "READY";
+const openAssign = (job: MonitorJob) => { assignId.value = job.pkid; assignVisible.value = true; };
+const onAssigned = async (workOrderId: number) => { await load(true); emit("assigned", workOrderId); };
 
 function onMove(event: MouseEvent) {
   const el = scroller.value;
@@ -422,6 +435,8 @@ onBeforeUnmount(() => {
 .unassigned ul { display: grid; gap: 6px; margin: 8px 0 0; padding: 0; list-style: none; }
 .unassigned li { display: grid; padding: 7px 10px; border-radius: 9px; background: #fff; border: 1px solid #f3e1e1; cursor: pointer; }
 .unassigned li small { color: #8a6a6a; }
+.unassigned li .assign-btn { justify-self: start; margin-top: 6px; }
+.picked-actions { display: flex; flex-wrap: wrap; gap: 4px; }
 
 @keyframes slide { to { background-position: 34px 0; } }
 @keyframes pulse { 50% { box-shadow: 0 0 0 5px #d4eee0, 0 0 14px #2f9e6b; } }

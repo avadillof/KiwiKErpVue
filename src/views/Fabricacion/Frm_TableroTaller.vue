@@ -31,7 +31,7 @@
       </TabList>
     </Tabs>
 
-    <MonitorFabrica v-if="view === 'monitor'" @open-order="openTrace" />
+    <MonitorFabrica v-if="view === 'monitor'" @open-order="openTrace" @assigned="onAssigned" />
 
     <section v-if="view === 'planning'" class="data-panel plan-panel">
       <div class="plan-intro"><i class="pi pi-calendar"></i><p>Plan calculado con las máquinas activas, los operarios autorizados de alta, sus turnos, los calendarios con festivos y las ausencias de los próximos 60 días. Orden de colocación: primero la prioridad de la OF; entre iguales, la que menos holgura tiene frente a su fecha objetivo (contando el trabajo que le queda detrás). Es una propuesta de lectura: no cambia órdenes ni estados.</p></div>
@@ -175,6 +175,8 @@
           </div>
           <div class="detail-actions">
             <Button label="Ver OF y trazabilidad" icon="pi pi-sitemap" text @click="openTrace(current.orderId)" />
+            <Button v-if="canAssign(current)" :label="current.workCenter ? 'Cambiar centro de trabajo' : 'Asignar centro de trabajo'" icon="pi pi-cog" :severity="current.workCenter ? 'secondary' : 'warn'"
+              :outlined="!!current.workCenter" class="w-full" @click="openAssign(current.pkid)" />
             <Button v-for="action in current.actions" :key="action" :label="WORK_ORDER_ACTIONS[action].label" :icon="WORK_ORDER_ACTIONS[action].icon"
               :severity="action === 'PAUSE' ? 'secondary' : action === 'REPORT' ? 'success' : undefined" :outlined="action === 'FINISH' && Number(current.reportedQuantity) > 0"
               :loading="acting" class="w-full" @click="runAction(current, action)" />
@@ -186,6 +188,7 @@
     </div>
     <ConfirmDialog />
     <TrazabilidadOF v-model="traceVisible" :orderId="traceOrderId" />
+    <AsignarCentro v-model="assignVisible" :workOrderId="assignId" @assigned="onAssigned" />
     <Dialog v-model:visible="reportVisible" modal header="Registrar parte" :style="{ width: 'min(520px, 96vw)' }" :draggable="false" class="kiwik-dialog">
       <template v-if="reportTarget">
         <p class="report-title"><strong>{{ reportTarget.code }}</strong> · {{ reportTarget.operation }}<br /><small class="muted">{{ reportTarget.orderCode }} · {{ reportTarget.productCode }}</small></p>
@@ -250,6 +253,7 @@ import Toast from "primevue/toast";
 import GenericDataTable from "@/components/shared/GenericDataTable.vue";
 import MonitorFabrica from "./Pn_MonitorFabrica.vue";
 import TrazabilidadOF from "./Dlg_TrazabilidadOF.vue";
+import AsignarCentro from "./Dlg_AsignarCentro.vue";
 import { boardPrefs, type BoardPrefs } from "@/services/Fabricacion/boardPrefs";
 import Popover from "primevue/popover";
 import { useAuthStore } from "@/stores/authStore";
@@ -457,6 +461,22 @@ const openTrace = (orderId: number | null | undefined) => {
   traceVisible.value = true;
 };
 
+// Asignar el centro de trabajo de una fase todavía no iniciada (desde la cola, la planificación o el monitor).
+const assignVisible = ref(false);
+const assignId = ref<number | null>(null);
+const canAssign = (row: WorkOrderRow) => row.status === "PENDING" || row.status === "READY";
+const openAssign = (workOrderId: number) => {
+  detailPop.value?.hide();
+  assignId.value = workOrderId;
+  assignVisible.value = true;
+};
+const onAssigned = async () => {
+  void table.value?.refresh(false);
+  void planTable.value?.refresh(false);
+  void loadSummary();
+  if (current.value) await selectRow(current.value);
+};
+
 // Ficha emergente: se abre desde «Ver detalle» en el menú «…» de la fila.
 const detailPop = ref();
 let menuAnchor: HTMLElement | null = null;
@@ -471,6 +491,7 @@ const rowMenuItems = computed(() => {
   return [
     { label: "Ver detalle", icon: "pi pi-eye", command: async () => { await selectRow(row); if (menuAnchor) detailPop.value?.show({ currentTarget: menuAnchor } as any, menuAnchor); } },
     ...row.actions.map((action) => ({ label: WORK_ORDER_ACTIONS[action].label, icon: WORK_ORDER_ACTIONS[action].icon, command: () => runAction(row, action) })),
+    ...(canAssign(row) ? [{ label: row.workCenter ? "Cambiar centro de trabajo" : "Asignar centro de trabajo", icon: "pi pi-cog", command: () => openAssign(row.pkid) }] : []),
     { label: "Ver OF y trazabilidad", icon: "pi pi-sitemap", command: () => openTrace(row.orderId) },
   ];
 });
