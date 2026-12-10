@@ -66,7 +66,7 @@
 
     <div v-if="data" class="sequencer">
       <div class="labels" :style="{ paddingTop: `${axisHeight}px` }">
-        <div v-for="(l, i) in lanes" :key="l.id" class="label-row" :class="{ busy: runningOf(l), odd: i % 2 === 1 }">
+        <div v-for="(l, i) in lanes" :key="l.id" class="label-row" :class="{ busy: runningOf(l), odd: i % 2 === 1 }" :style="{ height: `${laneHeightOf(l)}px` }">
           <span class="led" :class="ledClass(l)"></span>
           <div class="label-text">
             <strong :title="l.label">{{ l.label }}</strong>
@@ -86,11 +86,11 @@
           </div>
 
           <div class="time-grid" :style="{ backgroundSize: `${pph * gridHours}px 100%` }">
-            <div v-for="(l, i) in lanes" :key="l.id" class="lane" :data-lane="l.id" :class="{ odd: i % 2 === 1 }" :style="{ height: `${laneHeight}px` }">
+            <div v-for="(l, i) in lanes" :key="l.id" class="lane" :data-lane="l.id" :class="{ odd: i % 2 === 1 }" :style="{ height: `${laneHeightOf(l)}px` }">
               <i v-for="(w, n) in l.windows" :key="n" class="shift" :style="winStyle(w)"></i>
               <i v-for="(w, n) in l.downs ?? []" :key="'d' + n" class="down" :style="winStyle(w)" title="Máquina parada en el escenario"></i>
               <i v-for="g in ghostsOf(l)" :key="'g' + g.pkid" class="ghost" :style="barStyle(g)" :title="`Plan actual: ${g.code} ${fmt(barStart(g))} → ${fmt(barEnd(g))}`"></i>
-              <button v-for="j in l.jobs" :key="j.pkid" class="bar" :class="barClass(j)" :style="barStyle(j)" type="button"
+              <button v-for="j in l.jobs" :key="j.pkid" class="bar" :class="barClass(j)" :style="barStyleIn(j, l)" type="button"
                 :title="barTitle(j)" @click="pick(j)">
                 <i v-for="(g, n) in gapsOf(j, l)" :key="'o' + n" class="off-shift" :style="g" title="Fuera de turno: la OT se para y sigue en el siguiente turno"></i>
                 <span v-if="barWidth(j) > 46" class="bar-text"><strong>{{ j.code }}</strong><small v-if="barWidth(j) > 120">{{ mode === "operators" ? (j.resource ?? j.productCode) : j.productCode }}</small><small v-if="mode === 'machines' && barWidth(j) > 150" class="bar-time bar-who"><i class="pi pi-user"></i>{{ barWho(j) }}<template v-if="barWidth(j) > 330"> · {{ barTimes(j) }}</template></small><small v-else-if="mode === 'operators' && barWidth(j) > 190" class="bar-time">{{ barTimes(j) }}</small></span>
@@ -342,6 +342,29 @@ const gapsOf = (j: MonitorJob, lane: Lane) => {
   if (cursor < to) push(cursor, to);
   return gaps;
 };
+/** Fila (0, 1, …) de cada barra dentro de su línea: las que coinciden en el tiempo (máquina con varios operarios) se apilan en vez de taparse. */
+const rowsOf = (l: Lane) => {
+  const rows = new Map<number, number>();
+  const ends: number[] = [];
+  const timed = l.jobs
+    .map((j) => ({ j, a: barStart(j) ? t(barStart(j) as string) : NaN, b: barEnd(j) ? t(barEnd(j) as string) : NaN }))
+    .filter((x) => !Number.isNaN(x.a) && !Number.isNaN(x.b))
+    .sort((x, y) => x.a - y.a);
+  for (const x of timed) {
+    let row = ends.findIndex((end) => end <= x.a);
+    if (row < 0) {
+      row = ends.length;
+      ends.push(x.b);
+    } else {
+      ends[row] = x.b;
+    }
+    rows.set(x.j.pkid, row);
+  }
+  return { rows, count: Math.max(1, ends.length) };
+};
+const packing = computed(() => new Map(lanes.value.map((l) => [l.id, rowsOf(l)] as const)));
+const laneHeightOf = (l: Lane) => laneHeight * (packing.value.get(l.id)?.count ?? 1);
+const barStyleIn = (j: MonitorJob, l: Lane) => ({ ...barStyle(j), top: `${11 + (packing.value.get(l.id)?.rows.get(j.pkid) ?? 0) * laneHeight}px` });
 const late = (j: MonitorJob) => (j.lateDays ?? 0) > 0;
 const isWaiting = (j: MonitorJob) => j.status === "PENDING";
 // Comparación con el plan actual: qué fases cambian de sitio y si su OF termina antes o después.
