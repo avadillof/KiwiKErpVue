@@ -157,6 +157,32 @@ body {
   
 }
 
+/* Pie estándar de los diálogos «kiwik-dialog» (Fabricación y demás): la línea corporativa ocupa todo el ancho y los botones van debajo, a la derecha.
+   Va en global porque el diálogo se teletransporta fuera del componente y no depende de qué pantalla se haya cargado antes. */
+.kiwik-dialog .dialog-footer {
+  display: flex;
+  flex-wrap: wrap;
+  width: 100%;
+  min-width: 0;
+}
+.kiwik-dialog .dialog-footer > .kiwik-separator {
+  flex: 0 0 100%;
+  width: 100%;
+  min-width: 100%;
+  height: 2px;
+  margin: 0 0 0.85rem;
+  border-radius: 2px;
+  background: #9cc10a;
+}
+.kiwik-dialog .dialog-footer > div:last-child {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  width: 100%;
+}
+
 /* Pie de los diálogos de almacén: línea completa y acciones debajo.
    Se declara en global para que funcione aunque el diálogo se teletransporte. */
 .dialog-footer.warehouse-dialog-footer {
