@@ -50,7 +50,10 @@
           <Column header="Cubierto" style="width: 110px" bodyClass="text-right"><template #body="{ data }"><span v-tooltip.top="mrpCoverageText(data, formatQuantity)">{{ formatQuantity(data.covered) }}</span></template></Column>
           <Column header="A fabricar" style="width: 120px" bodyClass="text-right"><template #body="{ data }"><strong>{{ formatQuantity(data.quantity) }}</strong></template></Column>
           <Column header="Se necesita" style="width: 125px"><template #body="{ data }">{{ data.neededDate ? formatDate(data.neededDate) : "Sin fecha" }}</template></Column>
-          <Column header="Lanzar el" style="width: 125px"><template #body="{ data }">{{ data.releaseDate ? formatDate(data.releaseDate) : "—" }}<small v-if="data.leadDays" class="muted"> ({{ data.leadDays }} d)</small></template></Column>
+          <Column header="Lanzamiento estimado" style="width: 150px">
+            <template #body="{ data }"><span v-tooltip.top="`Si se aprueba ya, se podría lanzar el ${formatDate(data.estimatedRelease)}. Plazo de la ruta: ${data.leadDays} d; fin previsto ${formatDate(data.estimatedEnd)}.`">{{ formatDate(data.estimatedRelease) }}</span><small v-if="data.leadDays" class="muted"> → {{ formatDate(data.estimatedEnd) }}</small></template>
+          </Column>
+          <Column header="Fecha límite" style="width: 125px"><template #body="{ data }"><span v-tooltip.top="'Último día para lanzar la OF y llegar a la fecha de entrega (entrega menos el plazo de la ruta).'">{{ data.releaseDate ? formatDate(data.releaseDate) : "—" }}</span></template></Column>
           <Column header="Situación" style="width: 140px">
             <template #body="{ data }">
               <Tag v-if="mrpTiming(data) === 'late'" severity="danger" value="Va tarde" />

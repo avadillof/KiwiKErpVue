@@ -12,6 +12,8 @@ export interface MrpProposal {
   quantity: number;
   neededDate: string | null;
   releaseDate: string | null;
+  estimatedRelease: string;
+  estimatedEnd: string;
   leadDays: number;
   strategy: string;
   /** false en fabricación externa: entra en el cálculo, pero todavía no se puede solicitar. */
