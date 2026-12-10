@@ -135,7 +135,7 @@ const loadOptions = {
 </script>
 
 <style scoped>
-.tsum { margin: 0 0 14px; overflow: hidden; border: 1px solid #dfe4ea; border-radius: 14px; background: #fff; }
+.tsum { margin: 14px 0 0; overflow: hidden; border: 1px solid #dfe4ea; border-radius: 14px; background: #fff; }
 .tsum > header { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-bottom: 1px solid #e8ecf0; }
 .tsum > header small { display: block; color: #7d8797; }
 .tsum > header i.pi-chart-pie { color: var(--pink, #c0507a); }

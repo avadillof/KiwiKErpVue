@@ -34,8 +34,6 @@
       </button>
     </section>
 
-    <ResumenTaller v-if="view !== 'monitor'" :summary="summary" />
-
     <Tabs v-model:value="view" class="board-tabs">
       <TabList>
         <Tab value="queue">Cola de trabajo</Tab>
@@ -212,6 +210,8 @@
     <ConfirmDialog />
     <TrazabilidadOF v-model="traceVisible" :orderId="traceOrderId" />
     <ResumenTablero v-model="kpiVisible" :kpi="kpiOpen" :filters="filterParams" @trace="openTrace" @assign="openAssign" />
+    <ResumenTaller v-if="view !== 'monitor'" :summary="summary" />
+
     <InformeDia v-model="dayReportVisible" />
     <GenealogiaSerie v-model="genVisible" :serial="genSerial" />
     <FechaRealista v-model="promiseVisible" />
