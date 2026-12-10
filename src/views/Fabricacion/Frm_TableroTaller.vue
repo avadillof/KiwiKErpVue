@@ -35,13 +35,14 @@
     <MonitorFabrica v-if="view === 'monitor'" @open-order="openTrace" @assigned="onAssigned" />
 
     <section v-if="view === 'planning'" class="data-panel plan-panel">
-      <div class="plan-intro"><i class="pi pi-calendar"></i><p>Plan calculado con las máquinas activas, los operarios autorizados de alta, sus turnos, los calendarios con festivos y las ausencias de los próximos 60 días. Orden de colocación: primero la prioridad de la OF; entre iguales, la que menos holgura tiene frente a su fecha objetivo (contando el trabajo que le queda detrás). Es una propuesta de lectura: no cambia órdenes ni estados.</p></div>
+      <div class="plan-intro"><i class="pi pi-calendar"></i><p>Plan calculado con las máquinas activas, los operarios autorizados de alta, sus turnos, los calendarios con festivos y las ausencias de los próximos 60 días. Orden de colocación: primero la prioridad (la de la OF o la que fijes a mano desde «…» en las fases sin empezar, nunca saltándose a sus predecesoras); entre iguales, la que menos holgura tiene frente a su fecha objetivo (contando el trabajo que le queda detrás). Es una propuesta de lectura: no cambia órdenes ni estados.</p></div>
       <div class="table-shell">
         <GenericDataTable ref="planTable" endpoint="WebGetManufacturingPlan" :requestConfig="auth.portalRequestConfig" :showPaginator="true" :filterable="true"
           :showActions="false" :pageSize="10" :pageSizeOptions="[10, 25, 50]" @load-error="onLoadError">
           <template #headerActions><Button icon="pi pi-refresh" text rounded title="Recalcular" @click="planTable?.refresh(false)" /></template>
           <Column field="rank" header="Orden" sortable style="width: 80px">
-            <template #body="{ data }"><span :class="['rank-badge', { 'is-empty': !data.rank }]" :title="data.rank ? 'Posición en la que el motor colocó esta OT (1 = la primera, la más prioritaria)' : 'Sin posición: el servidor no devolvió el orden de colocación'">{{ data.rank || "–" }}</span></template>
+            <template #body="{ data }"><span :class="['rank-badge', { 'is-empty': !data.rank }]" :title="data.rank ? 'Posición en la que el motor colocó esta OT (1 = la primera, la más prioritaria)' : 'Sin posición: el servidor no devolvió el orden de colocación'">{{ data.rank || "–" }}</span>
+              <i v-if="data.manualPriority !== null && data.manualPriority !== undefined" class="pi pi-bookmark-fill manual-pin" v-tooltip.top="`Prioridad manual ${data.priorityLabel} (${data.manualBy}): ${data.manualReason}`"></i></template>
           </Column>
           <Column field="code" header="OT / OF" sortable style="min-width: 160px">
             <template #body="{ data }"><strong>{{ data.code }}</strong><br /><small class="muted">{{ data.orderCode }} · {{ data.productCode }}</small></template>
@@ -51,6 +52,9 @@
               <strong v-if="data.route">{{ data.route }}</strong><span v-else class="muted">Sin ruta</span>
               <br v-if="data.routeRevision" /><small v-if="data.routeRevision" class="muted">Rev. {{ data.routeRevision }}</small>
             </template>
+          </Column>
+          <Column field="priority" header="Prioridad" sortable style="width: 130px">
+            <template #body="{ data }"><span :class="['priority', 'priority-' + data.priority]">{{ data.priorityLabel }}</span><br /><small v-if="data.manualPriority !== null && data.manualPriority !== undefined" class="muted">Manual (auto: {{ data.priorityAutoLabel }})</small></template>
           </Column>
           <Column field="resource" header="Máquina" sortable style="min-width: 180px"><template #body="{ data }">{{ data.resource ?? "—" }}</template></Column>
           <Column field="operators" header="Operarios" style="min-width: 190px">
@@ -75,7 +79,11 @@
               <small v-else-if="data.noTimes" class="muted">La duración es 0: rellena los tiempos en la ruta para obtener una fecha fiable.</small>
             </template>
           </Column>
-        </GenericDataTable>
+        <Column header="Acciones" style="width: 85px">
+            <template #body="{ data }"><div class="row-actions"><Button icon="pi pi-ellipsis-v" text rounded title="Acciones de la fase" @click.stop="openPlanMenu($event, data)" /></div></template>
+          </Column>
+          </GenericDataTable>
+        <Menu ref="planMenu" :model="planMenuItems" popup />
       </div>
       <p class="foot-note">Un trabajo sin máquina o sin tiempos no puede dar una fecha fiable. Asigna centro con máquinas y tiempos en la ruta del proceso.</p>
     </section>
@@ -190,6 +198,7 @@
     <ConfirmDialog />
     <TrazabilidadOF v-model="traceVisible" :orderId="traceOrderId" />
     <ResumenTablero v-model="kpiVisible" :kpi="kpiOpen" :filters="filterParams" @trace="openTrace" @assign="openAssign" />
+    <PrioridadPlan v-model="prioVisible" :row="prioRow" @changed="onAssigned" />
     <AsignarCentro v-model="assignVisible" :workOrderId="assignId" @assigned="onAssigned" />
     <Dialog v-model:visible="reportVisible" modal header="Registrar parte" :style="{ width: 'min(520px, 96vw)' }" :draggable="false" class="kiwik-dialog">
       <template v-if="reportTarget">
@@ -256,6 +265,7 @@ import GenericDataTable from "@/components/shared/GenericDataTable.vue";
 import MonitorFabrica from "./Pn_MonitorFabrica.vue";
 import TrazabilidadOF from "./Dlg_TrazabilidadOF.vue";
 import AsignarCentro from "./Dlg_AsignarCentro.vue";
+import PrioridadPlan from "./Dlg_PrioridadPlan.vue";
 import ResumenTablero, { type SummaryKpi } from "./Dlg_ResumenTablero.vue";
 import { boardPrefs, type BoardPrefs } from "@/services/Fabricacion/boardPrefs";
 import Popover from "primevue/popover";
@@ -484,6 +494,21 @@ const openAssign = (workOrderId: number) => {
   assignId.value = workOrderId;
   assignVisible.value = true;
 };
+// Menú «…» de la tabla de planificación: prioridad manual, centro y trazabilidad.
+const planMenu = ref();
+const planMenuRow = ref<any>(null);
+const prioVisible = ref(false);
+const prioRow = ref<any>(null);
+const openPlanMenu = (event: Event, row: any) => { planMenuRow.value = row; planMenu.value?.toggle(event); };
+const planMenuItems = computed(() => {
+  const row = planMenuRow.value;
+  if (!row) return [];
+  return [
+    ...(row.canPrioritize ? [{ label: row.manualPriority !== null && row.manualPriority !== undefined ? "Cambiar o quitar prioridad manual" : "Cambiar prioridad", icon: "pi pi-sort-amount-up", command: () => { prioRow.value = row; prioVisible.value = true; } }] : []),
+    ...(row.canPrioritize ? [{ label: "Asignar centro de trabajo", icon: "pi pi-cog", command: () => openAssign(row.pkid) }] : []),
+    { label: "Ver OF y trazabilidad", icon: "pi pi-sitemap", command: () => openTrace(row.orderId) },
+  ];
+});
 const onAssigned = async () => {
   void table.value?.refresh(false);
   void planTable.value?.refresh(false);
@@ -558,6 +583,7 @@ onMounted(async () => {
 .data-panel { overflow: hidden; border: 1px solid #dde4d1; border-radius: 14px; background: #fff; box-shadow: 0 5px 18px rgba(31, 41, 55, 0.055); }
 .table-shell { height: 620px; }
 .board-filter { width: 170px; }
+.manual-pin { color: #d97706; margin-left: 6px; font-size: 0.85rem; }
 .rank-badge.is-empty { background: #cbd5e1; color: #475569; }
 .rank-badge { display: inline-grid; min-width: 28px; height: 28px; place-items: center; border-radius: 50%; color: #fff; background: #16846e; font-size: 0.8rem; font-weight: 800; }
 .plan-intro { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; padding: 11px 14px; border: 1px solid #c9e8d4; border-radius: 10px; color: #22774a; background: #effaf3; }

@@ -170,7 +170,7 @@ export const WORK_ORDER_ACTIONS: Record<WorkOrderAction, { label: string; icon: 
   RESUME: { label: "Reanudar", icon: "pi pi-play", path: "WebResumeManufacturingWorkOrder", done: "reanudada" },
   FINISH: { label: "Terminar", icon: "pi pi-check", path: "WebFinishManufacturingWorkOrder", done: "terminada" },
 };
-export const WORK_ORDER_ACTION_LABELS: Record<string, string> = { START: "Iniciada", REPORT: "Parte registrado", PAUSE: "Pausada", RESUME: "Reanudada", FINISH: "Terminada" };
+export const WORK_ORDER_ACTION_LABELS: Record<string, string> = { START: "Iniciada", REPORT: "Parte registrado", PAUSE: "Pausada", RESUME: "Reanudada", FINISH: "Terminada", PRIORITY: "Prioridad manual" };
 
 export type WorkOrderSummary = { ready: number; inProgress: number; blocked: number; atRisk: number; total: number };
 
@@ -246,7 +246,7 @@ export function buildTraceTimeline(t: OrderTrace): TraceTimelineItem[] {
   return items.sort((a, b) => a.at.localeCompare(b.at));
 }
 
-const WORK_ORDER_ACTION_LABELS_TRACE: Record<string, string> = { START: "Iniciada", REPORT: "Parte registrado", PAUSE: "Pausada", RESUME: "Reanudada", FINISH: "Terminada" };
+const WORK_ORDER_ACTION_LABELS_TRACE: Record<string, string> = { START: "Iniciada", REPORT: "Parte registrado", PAUSE: "Pausada", RESUME: "Reanudada", FINISH: "Terminada", PRIORITY: "Prioridad manual" };
 
 export type ReportQuantityCheck = { ok: true; value: number; error: null } | { ok: false; value: null; error: string };
 
