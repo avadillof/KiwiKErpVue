@@ -158,9 +158,10 @@ async function calculate() {
 </script>
 
 <style scoped>
-.fr-form { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr 1fr auto; gap: 0.75rem; align-items: start; margin-bottom: 1rem; }
-.fr-product { grid-column: 1 / 2; }
-.fr-go { align-self: center; }
+.fr-form { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) auto; gap: 1.1rem 0.75rem; align-items: start; margin: 0.5rem 0 1rem; }
+.fr-product { grid-column: 1 / -1; }
+.fr-go { align-self: start; }
+.fr-form :deep(.p-inputnumber), .fr-form :deep(.p-datepicker), .fr-form :deep(.p-select) { width: 100%; }
 .fr-state { padding: 1.5rem; text-align: center; color: var(--p-text-muted-color); }
 .fr-error, .fr-warn { display: flex; gap: 0.5rem; align-items: flex-start; padding: 0.6rem 0.8rem; border-radius: 6px; margin: 0.5rem 0; }
 .fr-error { background: var(--p-red-50, #fef2f2); color: var(--p-red-700, #b91c1c); }
@@ -173,5 +174,5 @@ async function calculate() {
 .fr-kpi.is-ok b { color: var(--p-green-600, #16a34a); }
 .fr-kpi.is-bad b { color: var(--p-red-600, #dc2626); }
 .fr-section { font-weight: 600; margin: 1rem 0 0.4rem; }
-@media (max-width: 760px) { .fr-form { grid-template-columns: 1fr; } .fr-product { grid-column: auto; } }
+@media (max-width: 760px) { .fr-form { grid-template-columns: repeat(2, minmax(0, 1fr)); } .fr-go { grid-column: 1 / -1; } }
 </style>
