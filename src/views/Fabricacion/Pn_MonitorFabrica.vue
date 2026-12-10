@@ -92,7 +92,7 @@
               <i v-for="g in ghostsOf(l)" :key="'g' + g.pkid" class="ghost" :style="barStyle(g)" :title="`Plan actual: ${g.code} ${fmt(barStart(g))} → ${fmt(barEnd(g))}`"></i>
               <button v-for="j in l.jobs" :key="j.pkid" class="bar" :class="barClass(j)" :style="barStyle(j)" type="button"
                 :title="barTitle(j)" @click="pick(j)">
-                <span v-if="barWidth(j) > 46" class="bar-text"><strong>{{ j.code }}</strong><small v-if="barWidth(j) > 120">{{ mode === "operators" ? (j.resource ?? j.productCode) : j.productCode }}</small><small v-if="barWidth(j) > 190" class="bar-time">{{ barTimes(j) }}</small></span>
+                <span v-if="barWidth(j) > 46" class="bar-text"><strong>{{ j.code }}</strong><small v-if="barWidth(j) > 120">{{ mode === "operators" ? (j.resource ?? j.productCode) : j.productCode }}</small><small v-if="mode === 'machines' && barWidth(j) > 150" class="bar-time bar-who"><i class="pi pi-user"></i>{{ barWho(j) }}<template v-if="barWidth(j) > 330"> · {{ barTimes(j) }}</template></small><small v-else-if="mode === 'operators' && barWidth(j) > 190" class="bar-time">{{ barTimes(j) }}</small></span>
                 <i v-if="late(j)" class="pi pi-flag-fill flag"></i>
               </button>
             </div>
@@ -313,7 +313,7 @@ const barClass = (j: MonitorJob) => ({
 });
 
 const fmt = (value?: string | null) => (value ? `${value.substring(8, 10)}/${value.substring(5, 7)} ${value.substring(11, 16)}` : "—");
-const barTitle = (j: MonitorJob) => `${j.code} · ${j.productCode}\n${fmt(barStart(j))} → ${fmt(barEnd(j))}${late(j) ? `\nOF con ${j.lateDays} d de retraso` : ""}`;
+const barTitle = (j: MonitorJob) => `${j.code} · ${j.productCode}\nOperarios: ${barWho(j)}\n${fmt(barStart(j))} → ${fmt(barEnd(j))}${late(j) ? `\nOF con ${j.lateDays} d de retraso` : ""}`;
 const statusSeverity = (status: string) => (status === "IN_PROGRESS" ? "success" : status === "PAUSED" ? "warn" : status === "READY" ? "info" : "secondary");
 
 const runningOf = (m: { jobs: MonitorJob[] }) => m.jobs.find((j) => j.status === "IN_PROGRESS") ?? null;
@@ -457,6 +457,8 @@ const laneState = (l: Lane) => {
   return runningOf(l) ? (working ? "Trabajando" : "En curso") : l.jobs.some((j) => j.status === "PAUSED") ? "Pausada" : l.jobs.length ? "Con trabajo" : "Libre";
 };
 /** Franja horaria de la barra, sólo cuando cabe. */
+/** Operarios que el plan asigna a la fase (todos los de la operación). */
+const barWho = (j: MonitorJob) => ((j.operators ?? []).length ? j.operators.join(", ") : "Sin operario");
 const barTimes = (j: MonitorJob) => `${(barStart(j) ?? "").substring(11, 16)} – ${(barEnd(j) ?? "").substring(11, 16)}`;
 
 onMounted(async () => {
@@ -570,6 +572,7 @@ onBeforeUnmount(() => {
 .bar-text { display: grid; min-width: 0; line-height: 1.2; }
 .bar-text strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.8rem; }
 .bar-text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.7rem; opacity: 0.9; }
+.bar-text .bar-who i { font-size: 0.62rem; margin-right: 4px; }
 .bar-text .bar-time { font-variant-numeric: tabular-nums; font-weight: 650; opacity: 0.95; }
 .flag { position: absolute; top: 4px; right: 5px; color: #ffe1e1; font-size: 0.7rem; }
 .bar.wait .flag, .bar.pause .flag { color: #d64545; }
