@@ -42,7 +42,7 @@
           <Column field="productCode" header="Artículo" sortable style="min-width: 240px">
             <template #body="{ data }"><strong>{{ data.productCode }}</strong><small v-if="data.productDescription" class="muted"> · {{ data.productDescription }}</small></template>
           </Column>
-          <Column header="Origen" style="width: 150px"><template #body="{ data }"><small class="muted">{{ data.parentCode ? "Hija de " + data.parentCode : "Stock" }}</small></template></Column>
+          <Column header="Origen" style="width: 150px"><template #body="{ data }"><small class="muted">{{ data.parentCode ? "Hija de " + data.parentCode : data.origin === "SALES" ? "Pedido de cliente" : "Stock" }}</small></template></Column>
           <Column field="quantity" header="Cantidad" sortable style="width: 120px" bodyClass="text-right"><template #body="{ data }">{{ formatQuantity(data.quantity) }}</template></Column>
           <Column field="targetDate" header="Fecha objetivo" sortable style="width: 140px"><template #body="{ data }">{{ formatDate(data.targetDate) }}</template></Column>
           <Column field="priority" header="Prioridad" sortable style="width: 110px" bodyClass="text-right" />
