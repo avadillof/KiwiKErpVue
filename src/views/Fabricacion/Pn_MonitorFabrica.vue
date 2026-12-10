@@ -179,7 +179,7 @@ interface MonitorJob {
   pkid: number; code: string; orderId: number; orderCode: string; productCode: string; operation: string | null;
   resource: string | null; machineId: number | null; start: string | null; end: string | null; startedAt: string | null; status: string;
   operators: string[]; operatorsNeeded: number; orderFinish: string | null; targetDate: string | null; lateDays: number | null; issue: string | null;
-  canPin?: boolean; pinnedMachineId?: number | null; crewFixed?: boolean;
+  canPin?: boolean; pinnedMachineId?: number | null; crewFixed?: boolean; segments?: [string, string][];
 }
 interface MonitorMachine { id: number; label: string; maxOperators: number; operators: string[]; windows: [string, string][]; downtimes?: [string, string][]; jobs: MonitorJob[] }
 interface Lane { id: string; label: string; sub: string; crew: string; jobs: MonitorJob[]; windows: [string, string][]; downs?: [string, string][] }
@@ -328,6 +328,16 @@ const barWidth = (j: MonitorJob) => {
 const barStyle = (j: MonitorJob) => ({ left: `${barLeft(j)}px`, width: `${barWidth(j)}px` });
 /** Tramos de la barra fuera de turno (sin nadie trabajando): la OT se para y continúa en la siguiente jornada. Posición relativa a la barra. */
 const gapsOf = (j: MonitorJob, lane: Lane) => {
+  // Lo normal: los tramos exactos que calcula el plan; los huecos son lo que hay entre uno y el siguiente.
+  if (j.segments?.length) {
+    const exact: { abs: number; width: number }[] = [];
+    for (let i = 1; i < j.segments.length; i++) {
+      const a = minutesToPx(t(j.segments[i - 1][1]));
+      const b = minutesToPx(t(j.segments[i][0]));
+      if (b - a >= 3) exact.push({ abs: a, width: b - a });
+    }
+    return exact;
+  }
   const start = barStart(j);
   const end = barEnd(j);
   if (!start || !end || !lane.windows.length) return [];

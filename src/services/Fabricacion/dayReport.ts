@@ -6,6 +6,8 @@
 export interface ReportJob {
   pkid: number; code: string; orderCode: string; productCode: string; operation: string | null; resource: string | null;
   start: string | null; end: string | null; status: string; operators: string[]; lateDays: number | null; issue: string | null;
+  /** Tramos exactos en que se trabaja (los calcula el plan); si faltan se usa el tramo único inicio–fin. */
+  segments?: [string, string][];
 }
 export interface ReportMachine { id: number; label: string; operators: string[]; windows: [string, string][]; downtimes?: [string, string][]; jobs: ReportJob[] }
 export interface ReportSource { now: string; machines: ReportMachine[]; unassigned: ReportJob[] }
@@ -31,6 +33,22 @@ const dm = (iso: string) => `${iso.substring(8, 10)}/${iso.substring(5, 7)}`;
 /** Una fase cuenta en el día si su tramo planificado se solapa con él. */
 export const overlapsDay = (start: string | null, end: string | null, date: string) => !!start && !!end && start < `${nextDay(date)}T00:00` && end > `${date}T00:00`;
 
+/** Tramos de trabajo de la fase que caen en el día, recortados a él; vacío si no trabaja ese día. */
+export function daySpans(job: ReportJob, date: string): [string, string][] {
+  const dayStart = `${date}T00:00`;
+  const dayEnd = `${nextDay(date)}T00:00`;
+  const raw: [string, string][] = job.segments?.length ? job.segments : job.start && job.end ? [[job.start, job.end]] : [];
+  return raw
+    .filter(([a, b]) => a < dayEnd && b > dayStart)
+    .map(([a, b]) => [a < dayStart ? dayStart : a, b > dayEnd ? dayEnd : b] as [string, string]);
+}
+
+/** «08:00–10:30 · 11:00–15:00»: sólo los tramos en que se trabaja ese día (24:00 si sigue a medianoche). */
+export function daySpanLabel(job: ReportJob, date: string): string {
+  const dayEnd = `${nextDay(date)}T00:00`;
+  return daySpans(job, date).map(([a, b]) => `${hhmm(a)}–${b === dayEnd ? "24:00" : hhmm(b)}`).join(" · ");
+}
+
 /** «08:00 – 10:30»; si empieza o acaba otro día, lo indica («ayer 22:00 – 06:00», «… – 11/12 02:00»). */
 export function spanLabel(start: string, end: string, date: string): string {
   const s = start.substring(0, 10) < date ? `${dm(start)} ${hhmm(start)}` : hhmm(start);
@@ -53,7 +71,7 @@ function downtimeOf(machine: ReportMachine, date: string): string | null {
   return hit.length ? hit.map(([a, b]) => spanLabel(a, b, date)).join(" · ") : null;
 }
 
-const byStart = (a: { job: ReportJob }, b: { job: ReportJob }) => (a.job.start ?? "").localeCompare(b.job.start ?? "") || a.job.code.localeCompare(b.job.code);
+const byStart = (a: { job: ReportJob; span: string }, b: { job: ReportJob; span: string }) => a.span.localeCompare(b.span) || a.job.code.localeCompare(b.job.code);
 
 export function buildDayReport(source: ReportSource, incidents: ReportIncident[], date: string, longDate: string): DayReport {
   const machines: ReportMachineBlock[] = [];
@@ -63,8 +81,8 @@ export function buildDayReport(source: ReportSource, incidents: ReportIncident[]
   let withWork = 0;
   for (const m of source.machines) {
     const rows: ReportRow[] = m.jobs
-      .filter((j) => overlapsDay(j.start, j.end, date))
-      .map((job) => ({ job, span: spanLabel(job.start as string, job.end as string, date), late: (job.lateDays ?? 0) > 0 }))
+      .filter((j) => daySpans(j, date).length > 0)
+      .map((job) => ({ job, span: daySpanLabel(job, date), late: (job.lateDays ?? 0) > 0 }))
       .sort(byStart);
     phases += rows.length;
     if (rows.length) withWork++;
@@ -103,7 +121,7 @@ export const REPORT_CSS = `
 .rep .head{display:flex;justify-content:space-between;gap:10px;background:#eef5ea;border:1px solid #d6e3d0;border-radius:6px 6px 0 0;padding:5px 8px}
 .rep .head small{color:#6b7280}.rep .head .down{color:#b42318;font-weight:700}
 .rep table{width:100%;border-collapse:collapse;table-layout:fixed}.rep th:nth-child(1){width:105px}.rep th:nth-child(2){width:115px}.rep td{word-wrap:break-word}.rep th{text-align:left;background:#f9fafb;color:#6b7280;font-size:10px;text-transform:uppercase;padding:4px 6px;border:1px solid #e5e7eb}
-.rep td{padding:4px 6px;border:1px solid #e5e7eb;vertical-align:top}.rep td.time{white-space:nowrap;font-weight:700}
+.rep td{padding:4px 6px;border:1px solid #e5e7eb;vertical-align:top}.rep td.time{font-weight:700}
 .rep .empty{padding:6px 8px;border:1px solid #e5e7eb;border-top:0;color:#6b7280}
 .rep .st{display:inline-block;padding:1px 6px;border-radius:9px;font-size:10px;font-weight:700;background:#e5e7eb}
 .rep .st.IN_PROGRESS{background:#d8f1e3;color:#166a45}.rep .st.PAUSED{background:#fde9c8;color:#92580d}.rep .st.READY{background:#dbe8fb;color:#1d4f9f}
