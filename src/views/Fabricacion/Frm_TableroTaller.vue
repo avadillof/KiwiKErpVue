@@ -216,6 +216,7 @@
         <FloatLabel variant="on" class="pause-field"><InputText id="reportQty" v-model="reportQuantity" inputmode="decimal" autocomplete="off" autofocus class="w-full" :invalid="showReportError" @keydown.enter.prevent="confirmReport" /><label for="reportQty">Cantidad buena a registrar *</label></FloatLabel>
         <small v-if="showReportError" class="report-error"><i class="pi pi-exclamation-circle"></i> {{ reportCheck.error }}</small>
         <small v-else-if="reportCheck.ok" class="report-after">Quedarían {{ formatQuantity(pendingAfterReport) }} pendientes.</small>
+        <SeriesParte :workOrderId="reportTarget.pkid" :quantity="reportCheck.ok ? reportCheck.value : null" @update="onSeriesChosen" />
         <div class="dialog-intro report-hint"><i class="pi pi-info-circle"></i><p>
           Se descuentan del almacén los materiales de esta operación proporcionales a la cantidad registrada.
           <template v-if="reportTarget.deliversOutput"> Esta operación entrega el producto terminado: se darán de alta en almacén las unidades registradas, con una serie nueva por unidad si el artículo las controla.</template>
@@ -227,7 +228,7 @@
           <div class="kiwik-separator"></div>
           <div>
             <Button label="Cancelar" text severity="secondary" :disabled="acting" @click="reportVisible = false" />
-            <Button label="Registrar parte" icon="pi pi-check" :loading="acting" :disabled="acting || !reportCheck.ok" @click="confirmReport" />
+            <Button label="Registrar parte" icon="pi pi-check" :loading="acting" :disabled="acting || !reportCheck.ok || !seriesValid" @click="confirmReport" />
           </div>
         </div>
       </template>
@@ -274,6 +275,7 @@ import AsignarCentro from "./Dlg_AsignarCentro.vue";
 import PrioridadPlan from "./Dlg_PrioridadPlan.vue";
 import InformeDia from "./Dlg_InformeDia.vue";
 import GenealogiaSerie from "./Dlg_GenealogiaSerie.vue";
+import SeriesParte from "./Pn_SeriesParte.vue";
 import ResumenTablero, { type SummaryKpi } from "./Dlg_ResumenTablero.vue";
 import { boardPrefs, type BoardPrefs } from "@/services/Fabricacion/boardPrefs";
 import Popover from "primevue/popover";
@@ -397,6 +399,10 @@ const showReportError = computed(() => !reportCheck.value.ok && (reportTouched.v
 const reportTouched = ref(false);
 /** Identificador del parte: se crea al abrir el diálogo y se reutiliza en los reintentos, para que el servidor no repita movimientos. */
 let reportKey = "";
+/** Series de componentes elegidas a mano para este parte (si no se elige nada, el servidor consume las más antiguas). */
+let chosenSerials: Record<number, string[]> | undefined;
+const seriesValid = ref(true);
+const onSeriesChosen = (v: { chosen: Record<number, string[]> | undefined; valid: boolean }) => { chosenSerials = v.chosen; seriesValid.value = v.valid; };
 const newReportKey = () =>
   typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
 const progressPercent = (row: WorkOrderRow) => {
@@ -408,6 +414,8 @@ async function openReport(row: WorkOrderRow) {
   reportTarget.value = row;
   reportTouched.value = false;
   reportKey = newReportKey();
+  chosenSerials = undefined;
+  seriesValid.value = true;
   const pending = Number(row.pendingQuantity ?? 0);
   reportQuantity.value = pending > 0 ? String(pending) : "";
   reportVisible.value = true;
@@ -418,10 +426,10 @@ async function confirmReport() {
   reportTouched.value = true;
   if (!row || acting.value) return;
   const check = reportCheck.value;
-  if (!check.ok) return; // el motivo ya está bajo el campo: no se envía nada
+  if (!check.ok || !seriesValid.value) return; // el motivo ya está bajo el campo: no se envía nada
   acting.value = true;
   try {
-    const updated = await ordPost<WorkOrderRow>(`/${WORK_ORDER_ACTIONS.REPORT.path}/${row.pkid}`, { quantity: check.value, reportKey });
+    const updated = await ordPost<WorkOrderRow>(`/${WORK_ORDER_ACTIONS.REPORT.path}/${row.pkid}`, { quantity: check.value, reportKey, ...(chosenSerials ? { chosenSerials } : {}) });
     notify("success", "Parte registrado", `${row.code}: ${formatQuantity(updated.reportedQuantity)} registradas, ${formatQuantity(updated.pendingQuantity)} pendientes.`);
     reportVisible.value = false;
     await selectRow(row);
