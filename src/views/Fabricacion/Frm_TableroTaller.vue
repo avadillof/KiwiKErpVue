@@ -17,10 +17,11 @@
     </header>
 
     <section class="kpi-row">
-      <article class="kpi kpi-ready"><strong>{{ summary.ready }}</strong><span>Listas</span></article>
-      <article class="kpi kpi-running"><strong>{{ summary.inProgress }}</strong><span>En curso</span></article>
-      <article class="kpi kpi-blocked"><strong>{{ summary.blocked }}</strong><span>Bloqueadas</span></article>
-      <article class="kpi kpi-risk"><strong>{{ summary.atRisk }}</strong><span>En riesgo</span></article>
+      <button v-for="card in kpiCards" :key="card.kpi" type="button" class="kpi" :class="`kpi-${card.tone}`" :title="`Ver cuáles son: ${card.label.toLowerCase()}`" @click="openKpi(card.kpi)">
+        <span class="kpi-icon"><i :class="card.icon"></i></span>
+        <span class="kpi-text"><strong>{{ summary[card.field] }}</strong><span class="kpi-label">{{ card.label }}</span><small>{{ card.hint }}</small></span>
+        <i class="pi pi-arrow-right kpi-go"></i>
+      </button>
     </section>
 
     <Tabs v-model:value="view" class="board-tabs">
@@ -188,6 +189,7 @@
     </div>
     <ConfirmDialog />
     <TrazabilidadOF v-model="traceVisible" :orderId="traceOrderId" />
+    <ResumenTablero v-model="kpiVisible" :kpi="kpiOpen" :filters="filterParams" @trace="openTrace" @assign="openAssign" />
     <AsignarCentro v-model="assignVisible" :workOrderId="assignId" @assigned="onAssigned" />
     <Dialog v-model:visible="reportVisible" modal header="Registrar parte" :style="{ width: 'min(520px, 96vw)' }" :draggable="false" class="kiwik-dialog">
       <template v-if="reportTarget">
@@ -254,6 +256,7 @@ import GenericDataTable from "@/components/shared/GenericDataTable.vue";
 import MonitorFabrica from "./Pn_MonitorFabrica.vue";
 import TrazabilidadOF from "./Dlg_TrazabilidadOF.vue";
 import AsignarCentro from "./Dlg_AsignarCentro.vue";
+import ResumenTablero, { type SummaryKpi } from "./Dlg_ResumenTablero.vue";
 import { boardPrefs, type BoardPrefs } from "@/services/Fabricacion/boardPrefs";
 import Popover from "primevue/popover";
 import { useAuthStore } from "@/stores/authStore";
@@ -461,6 +464,17 @@ const openTrace = (orderId: number | null | undefined) => {
   traceVisible.value = true;
 };
 
+// Cifras del resumen: al pulsarlas se abre la lista de las OT que cuentan.
+const kpiCards = [
+  { kpi: "READY" as SummaryKpi, field: "ready" as const, label: "Listas", hint: "Pueden empezar ya", icon: "pi pi-play-circle", tone: "ready" },
+  { kpi: "IN_PROGRESS" as SummaryKpi, field: "inProgress" as const, label: "En curso", hint: "Se fabrican ahora", icon: "pi pi-spinner", tone: "running" },
+  { kpi: "BLOCKED" as SummaryKpi, field: "blocked" as const, label: "Bloqueadas", hint: "Esperan algo", icon: "pi pi-lock", tone: "blocked" },
+  { kpi: "AT_RISK" as SummaryKpi, field: "atRisk" as const, label: "En riesgo", hint: "Pueden llegar tarde", icon: "pi pi-exclamation-triangle", tone: "risk" },
+];
+const kpiVisible = ref(false);
+const kpiOpen = ref<SummaryKpi | null>(null);
+const openKpi = (kpi: SummaryKpi) => { kpiOpen.value = kpi; kpiVisible.value = true; };
+
 // Asignar el centro de trabajo de una fase todavía no iniciada (desde la cola, la planificación o el monitor).
 const assignVisible = ref(false);
 const assignId = ref<number | null>(null);
@@ -525,9 +539,16 @@ onMounted(async () => {
 .toolbar-actions { display: flex; align-items: center; gap: 7px; }
 .toolbar-actions :deep(.new-document) { border-color: #9cc10a; background: #9cc10a; color: #253000; }
 .kpi-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: 16px; }
-.kpi { display: flex; align-items: center; gap: 12px; padding: 14px 18px; border-radius: 12px; }
-.kpi strong { font-size: 1.6rem; }
-.kpi span { font-size: 0.9rem; font-weight: 750; }
+.kpi { position: relative; display: flex; align-items: center; gap: 14px; padding: 14px 18px; border: 1px solid transparent; border-radius: 14px; text-align: left; font: inherit; cursor: pointer; box-shadow: 0 2px 8px rgba(31, 41, 55, 0.05); transition: transform 0.15s, box-shadow 0.15s, border-color 0.15s; }
+.kpi:hover { transform: translateY(-2px); box-shadow: 0 10px 22px rgba(31, 41, 55, 0.12); border-color: currentColor; }
+.kpi:focus-visible { outline: 3px solid #243044; outline-offset: 2px; }
+.kpi-icon { display: grid; width: 46px; height: 46px; flex: none; place-items: center; border-radius: 13px; background: rgba(255, 255, 255, 0.75); font-size: 1.25rem; }
+.kpi-text { display: grid; line-height: 1.15; }
+.kpi-text strong { font-size: 1.9rem; }
+.kpi-label { font-size: 0.92rem; font-weight: 750; }
+.kpi-text small { margin-top: 2px; opacity: 0.8; font-size: 0.74rem; }
+.kpi-go { margin-left: auto; opacity: 0; transform: translateX(-6px); transition: opacity 0.15s, transform 0.15s; }
+.kpi:hover .kpi-go { opacity: 0.7; transform: none; }
 .kpi-ready { color: #2f5a1c; background: #eaf4df; }
 .kpi-running { color: #234e8a; background: #e5eefb; }
 .kpi-blocked { color: #8a5a14; background: #fdf0d9; }
