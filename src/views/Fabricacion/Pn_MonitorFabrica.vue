@@ -92,6 +92,7 @@
               <i v-for="g in ghostsOf(l)" :key="'g' + g.pkid" class="ghost" :style="barStyle(g)" :title="`Plan actual: ${g.code} ${fmt(barStart(g))} → ${fmt(barEnd(g))}`"></i>
               <button v-for="j in l.jobs" :key="j.pkid" class="bar" :class="barClass(j)" :style="barStyle(j)" type="button"
                 :title="barTitle(j)" @click="pick(j)">
+                <i v-for="(g, n) in gapsOf(j, l)" :key="'o' + n" class="off-shift" :style="g" title="Fuera de turno: la OT se para y sigue en el siguiente turno"></i>
                 <span v-if="barWidth(j) > 46" class="bar-text"><strong>{{ j.code }}</strong><small v-if="barWidth(j) > 120">{{ mode === "operators" ? (j.resource ?? j.productCode) : j.productCode }}</small><small v-if="mode === 'machines' && barWidth(j) > 150" class="bar-time bar-who"><i class="pi pi-user"></i>{{ barWho(j) }}<template v-if="barWidth(j) > 330"> · {{ barTimes(j) }}</template></small><small v-else-if="mode === 'operators' && barWidth(j) > 190" class="bar-time">{{ barTimes(j) }}</small></span>
                 <i v-if="late(j)" class="pi pi-flag-fill flag"></i>
               </button>
@@ -317,6 +318,30 @@ const barWidth = (j: MonitorJob) => {
   return Math.max(10, right - barLeft(j));
 };
 const barStyle = (j: MonitorJob) => ({ left: `${barLeft(j)}px`, width: `${barWidth(j)}px` });
+/** Tramos de la barra fuera de turno (sin nadie trabajando): la OT se para y continúa en la siguiente jornada. Posición relativa a la barra. */
+const gapsOf = (j: MonitorJob, lane: Lane) => {
+  const start = barStart(j);
+  const end = barEnd(j);
+  if (!start || !end || !lane.windows.length) return [];
+  const from = t(start);
+  const to = Math.min(t(end), data.value ? t(data.value.to) : t(end));
+  const wins = lane.windows.map((w) => [t(w[0]), t(w[1])] as const).sort((a, b) => a[0] - b[0]);
+  const gaps: { left: string; width: string }[] = [];
+  const base = barLeft(j);
+  const push = (a: number, b: number) => {
+    const w = minutesToPx(b) - minutesToPx(a);
+    if (w >= 3) gaps.push({ left: `${minutesToPx(a) - base}px`, width: `${w}px` });
+  };
+  let cursor = from;
+  for (const [ws, we] of wins) {
+    if (we <= cursor) continue;
+    if (ws >= to) break;
+    if (ws > cursor) push(cursor, Math.min(ws, to));
+    cursor = Math.max(cursor, we);
+  }
+  if (cursor < to) push(cursor, to);
+  return gaps;
+};
 const late = (j: MonitorJob) => (j.lateDays ?? 0) > 0;
 const isWaiting = (j: MonitorJob) => j.status === "PENDING";
 // Comparación con el plan actual: qué fases cambian de sitio y si su OF termina antes o después.
@@ -595,7 +620,8 @@ onBeforeUnmount(() => {
 .bar.moved.better { box-shadow: 0 0 0 3px #16a34a, 0 3px 8px rgba(22, 163, 74, 0.35); }
 .bar.moved.worse { box-shadow: 0 0 0 3px #dc2626, 0 3px 8px rgba(220, 38, 38, 0.35); }
 .bar.late { box-shadow: 0 0 0 2px #d64545, 0 3px 8px rgba(214, 69, 69, 0.3); }
-.bar-text { display: grid; min-width: 0; line-height: 1.2; }
+.off-shift { position: absolute; top: 0; bottom: 0; pointer-events: none; background: repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.62) 0 5px, rgba(255, 255, 255, 0.3) 5px 10px); border-left: 1px dashed rgba(255, 255, 255, 0.85); border-right: 1px dashed rgba(255, 255, 255, 0.85); }
+.bar-text { position: relative; z-index: 1; display: grid; min-width: 0; line-height: 1.2; }
 .bar-text strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.8rem; }
 .bar-text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.7rem; opacity: 0.9; }
 .bar-text .bar-who i { font-size: 0.62rem; margin-right: 4px; }
