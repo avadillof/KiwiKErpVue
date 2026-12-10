@@ -85,8 +85,8 @@
             <span v-for="t in ticks" :key="t.x" class="tick" :style="{ left: `${t.x}px` }">{{ t.label }}</span>
           </div>
 
-          <div class="grid" :style="{ backgroundSize: `${pph * gridHours}px 100%` }">
-            <div v-for="(l, i) in lanes" :key="l.id" class="lane" :class="{ odd: i % 2 === 1 }" :style="{ height: `${laneHeight}px` }">
+          <div class="time-grid" :style="{ backgroundSize: `${pph * gridHours}px 100%` }">
+            <div v-for="(l, i) in lanes" :key="l.id" class="lane" :data-lane="l.id" :class="{ odd: i % 2 === 1 }" :style="{ height: `${laneHeight}px` }">
               <i v-for="(w, n) in l.windows" :key="n" class="shift" :style="winStyle(w)"></i>
               <i v-for="(w, n) in l.downs ?? []" :key="'d' + n" class="down" :style="winStyle(w)" title="Máquina parada en el escenario"></i>
               <i v-for="g in ghostsOf(l)" :key="'g' + g.pkid" class="ghost" :style="barStyle(g)" :title="`Plan actual: ${g.code} ${fmt(barStart(g))} → ${fmt(barEnd(g))}`"></i>
@@ -532,8 +532,10 @@ onBeforeUnmount(() => {
 .day-cell.today { color: #16846e; background: #e9f6ef; }
 .day-cell.weekend { color: #9a6a1a; background: #fbf3e2; }
 .tick { position: absolute; bottom: 4px; transform: translateX(-50%); color: #93a0b3; font-size: 0.68rem; }
-.grid { position: relative; background-image: linear-gradient(90deg, #edf1e1 1px, transparent 1px); }
-.lane { position: relative; border-bottom: 1px solid #edf1e1; background: #f3f5f0; }
+/* Ojo: «grid» es una clase global de PrimeFlex (display:flex + wrap), que colocaba las filas una al lado de otra con ancho cero y apilaba
+   todas las barras en la primera. Por eso la rejilla del tiempo tiene nombre propio y fuerza display:block. */
+.time-grid { display: block; position: relative; background-image: linear-gradient(90deg, #edf1e1 1px, transparent 1px); }
+.lane { display: block; position: relative; width: 100%; border-bottom: 1px solid #edf1e1; background: #f3f5f0; }
 .lane.odd { background: #eef1ea; }
 .incidents { border: 1px solid #f3b4b4; border-radius: 14px; background: #fff6f6; padding: 10px 14px; display: grid; gap: 8px; }
 .incidents header { display: flex; align-items: center; gap: 10px; color: #a12626; }
