@@ -1,5 +1,5 @@
 <template>
-  <Dialog v-model:visible="visible" modal header="¿Cuándo puedo entregar?" :style="{ width: 'min(900px, 97vw)' }" :draggable="false" class="kiwik-dialog" @show="onShow">
+  <Dialog v-model:visible="visible" modal header="¿Cuándo puedo entregar?" :style="{ width: 'min(1180px, 97vw)' }" :draggable="false" class="kiwik-dialog" @show="onShow">
     <form class="fr-form" @submit.prevent="calculate()">
       <div class="fr-product">
         <FloatLabel variant="on">
@@ -17,7 +17,7 @@
       </FloatLabel>
       <FloatLabel variant="on">
         <DatePicker id="frTarget" v-model="targetDate" dateFormat="dd/mm/yy" showIcon :minDate="today" class="w-full" />
-        <label for="frTarget">Fecha que pide el cliente</label>
+        <label for="frTarget">Fecha pedida por el cliente</label>
       </FloatLabel>
       <FloatLabel variant="on">
         <InputNumber id="frMargin" v-model="margin" :min="0" :max="200" suffix=" %" class="w-full" />
