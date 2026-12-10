@@ -1,0 +1,49 @@
+/** Respuesta de «¿Cuándo puedo entregar?» (GET /WebGetManufacturingPromise). */
+export type PromisePhase = {
+  operation: string | null;
+  resource: string | null;
+  start: string | null;
+  end: string | null;
+  workMinutes: number | null;
+  issue: string | null;
+  noTimes: boolean | null;
+};
+
+export type PromiseAffected = {
+  orderCode: string | null;
+  productCode: string | null;
+  targetDate: string | null;
+  baseFinish: string | null;
+  newFinish: string | null;
+  baseLateDays: number | null;
+  newLateDays: number | null;
+};
+
+export type PromiseResult = {
+  productId: number;
+  productCode: string;
+  productDescription: string | null;
+  quantity: number | string;
+  priority: number;
+  marginPercent: number;
+  earliestFinish: string | null;
+  earliestDate: string | null;
+  marginDays: number | null;
+  recommendedDate: string | null;
+  meetsTarget: boolean | null;
+  targetDate: string | null;
+  problem: string | null;
+  phases: PromisePhase[];
+  warnings: string[];
+  affected: PromiseAffected[];
+};
+
+/** "2026-12-10" o "2026-12-10T08:30" → "10/12/2026" (con hora si la trae). */
+export function promiseDate(value: string | null | undefined, withTime = false): string {
+  if (!value) return "—";
+  const [d, t] = value.replace(" ", "T").split("T");
+  const [y, m, day] = d.split("-");
+  if (!y || !m || !day) return value;
+  const date = `${day}/${m}/${y}`;
+  return withTime && t ? `${date} ${t.substring(0, 5)}` : date;
+}

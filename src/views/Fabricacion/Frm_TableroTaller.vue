@@ -19,6 +19,7 @@
       <template #start>
         <Button label="Genealogía de serie" icon="pi pi-sitemap" outlined size="small" @click="genSerial = null; genVisible = true" />
         <Button label="Plan del día" icon="pi pi-print" outlined size="small" @click="dayReportVisible = true" />
+        <Button label="¿Cuándo puedo entregar?" icon="pi pi-calendar-clock" outlined size="small" @click="promiseVisible = true" />
       </template>
       <template #end>
         <Button class="new-document" label="Nueva orden manual" icon="pi pi-plus" size="small" @click="router.push({ name: 'FabricacionOrdenes', query: { nueva: '1' } })" />
@@ -211,6 +212,7 @@
     <ResumenTablero v-model="kpiVisible" :kpi="kpiOpen" :filters="filterParams" @trace="openTrace" @assign="openAssign" />
     <InformeDia v-model="dayReportVisible" />
     <GenealogiaSerie v-model="genVisible" :serial="genSerial" />
+    <FechaRealista v-model="promiseVisible" />
     <PrioridadPlan v-model="prioVisible" :row="prioRow" @changed="onAssigned" />
     <AsignarCentro v-model="assignVisible" :workOrderId="assignId" @assigned="onAssigned" />
     <Dialog v-model:visible="reportVisible" modal header="Registrar parte" :style="{ width: 'min(520px, 96vw)' }" :draggable="false" class="kiwik-dialog">
@@ -285,6 +287,7 @@ import AsignarCentro from "./Dlg_AsignarCentro.vue";
 import PrioridadPlan from "./Dlg_PrioridadPlan.vue";
 import InformeDia from "./Dlg_InformeDia.vue";
 import GenealogiaSerie from "./Dlg_GenealogiaSerie.vue";
+import FechaRealista from "./Dlg_FechaRealista.vue";
 import SeriesParte from "./Pn_SeriesParte.vue";
 import ResumenTablero, { type SummaryKpi } from "./Dlg_ResumenTablero.vue";
 import { boardPrefs, type BoardPrefs } from "@/services/Fabricacion/boardPrefs";
@@ -551,6 +554,7 @@ const openAssign = (workOrderId: number) => {
 const isManual = (row: any) => row.manualPriority !== null && row.manualPriority !== undefined;
 const dayReportVisible = ref(false);
 const genVisible = ref(false);
+const promiseVisible = ref(false);
 const genSerial = ref<string | null>(null);
 const planMenu = ref();
 const planMenuRow = ref<any>(null);
