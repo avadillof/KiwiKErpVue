@@ -1,5 +1,5 @@
 <template>
-  <Dialog v-model:visible="visible" modal header="Fijar máquina" :style="{ width: 'min(520px, 96vw)' }" :draggable="false" class="kiwik-dialog">
+  <Dialog v-model:visible="visible" modal header="Máquina y operarios" :style="{ width: 'min(520px, 96vw)' }" :draggable="false" class="kiwik-dialog">
     <div v-if="loading" class="pin-state"><i class="pi pi-spin pi-spinner"></i> Cargando…</div>
     <div v-else-if="error" class="pin-state pin-error"><i class="pi pi-exclamation-triangle"></i> {{ error }}</div>
     <template v-else-if="info">
@@ -7,8 +7,8 @@
       <div v-if="!info.editable" class="pin-locked"><i class="pi pi-lock"></i><span>{{ info.reason }}</span></div>
       <template v-else>
         <div class="dialog-intro"><i class="pi pi-info-circle"></i><p>
-          La fase queda fijada a esa máquina: el plan la respeta en vez de elegir. Si ya está en curso, sirve para indicar en qué máquina se está fabricando de verdad.
-          Para volver a la elección automática, quita la máquina.
+          La fase queda fijada a esa máquina y a esos operarios: el plan los respeta en vez de elegir. Si ya está en curso, sirve para indicar dónde y quién la hace de verdad.
+          Para volver a la elección automática, quita la máquina y los operarios.
         </p></div>
         <FloatLabel variant="on" class="pin-field">
           <Select id="pinMachine" v-model="machineId" :options="info.machines" optionLabel="name" optionValue="id" filter showClear class="w-full">
@@ -21,6 +21,11 @@
           </Select>
           <label for="pinMachine">Máquina</label>
         </FloatLabel>
+        <FloatLabel variant="on" class="pin-field">
+          <MultiSelect id="pinCrew" v-model="crewIds" :options="operatorOptions" optionLabel="name" optionValue="id" filter display="chip" class="w-full" :showToggleAll="false" />
+          <label for="pinCrew">Operarios que la hacen (opcional)</label>
+        </FloatLabel>
+        <small class="muted">Con operarios indicados, el plan los da por ocupados en esta fase y no propone otros. Vacío: los elige el plan.</small>
         <small v-if="!info.machines.length" class="pin-warn"><i class="pi pi-exclamation-circle"></i> No hay máquinas activas que se puedan fijar a esta fase.</small>
       </template>
     </template>
@@ -29,7 +34,7 @@
         <div class="kiwik-separator"></div>
         <div>
           <Button label="Cancelar" text severity="secondary" :disabled="saving" @click="visible = false" />
-          <Button v-if="info?.editable" :label="machineId ? 'Fijar máquina' : 'Quitar máquina'" icon="pi pi-check" :loading="saving" :disabled="saving || !changed" @click="save" />
+          <Button v-if="info?.editable" :label="machineId || crewIds.length ? 'Guardar' : 'Quitar máquina'" icon="pi pi-check" :loading="saving" :disabled="saving || !changed" @click="save" />
         </div>
       </div>
     </template>
@@ -41,12 +46,14 @@ import { computed, ref, watch } from "vue";
 import Button from "primevue/button";
 import Dialog from "primevue/dialog";
 import FloatLabel from "primevue/floatlabel";
+import MultiSelect from "primevue/multiselect";
 import Select from "primevue/select";
 import { useToast } from "primevue/usetoast";
 import { ordGet, ordMessage, ordPost } from "@/services/Fabricacion/ordersApi";
 
 interface PinMachine { id: number; code: string; name: string; centerName: string }
-interface PinInfo { code: string; status: string; orderCode: string; operation: string; pinnedMachineId: number | null; editable: boolean; reason: string | null; machines: PinMachine[] }
+interface PinOperator { id: number; name: string; machineIds: string }
+interface PinInfo { code: string; status: string; orderCode: string; operation: string; pinnedMachineId: number | null; editable: boolean; reason: string | null; machines: PinMachine[]; operators: PinOperator[]; crewIds: number[] }
 
 const props = defineProps<{ modelValue: boolean; workOrderId: number | null }>();
 const emit = defineEmits<{ (e: "update:modelValue", value: boolean): void; (e: "pinned", workOrderId: number): void }>();
@@ -58,9 +65,14 @@ const loading = ref(false);
 const saving = ref(false);
 const error = ref("");
 const machineId = ref<number | null>(null);
+const crewIds = ref<number[]>([]);
+const initialCrew = ref<number[]>([]);
+// Con máquina elegida, sólo los operarios autorizados en ella; si no, todos los autorizados en alguna máquina de la fase.
+const operatorOptions = computed(() => (info.value?.operators ?? []).filter((o) => !machineId.value || o.machineIds.split(",").includes(String(machineId.value))));
 
 const selected = computed(() => info.value?.machines.find((m) => m.id === machineId.value) ?? null);
-const changed = computed(() => (machineId.value ?? null) !== (info.value?.pinnedMachineId ?? null));
+const sameCrew = computed(() => [...crewIds.value].sort().join(",") === [...initialCrew.value].sort().join(","));
+const changed = computed(() => (machineId.value ?? null) !== (info.value?.pinnedMachineId ?? null) || !sameCrew.value);
 
 async function load(id: number) {
   loading.value = true;
@@ -70,6 +82,8 @@ async function load(id: number) {
     const data = await ordGet<PinInfo>(`/WebGetManufacturingWorkOrderMachines/${id}`);
     info.value = data;
     machineId.value = data.pinnedMachineId ?? null;
+    crewIds.value = [...(data.crewIds ?? [])];
+    initialCrew.value = [...(data.crewIds ?? [])];
   } catch (e) {
     error.value = ordMessage(e) || "No se pudo cargar la fase.";
   } finally {
@@ -81,11 +95,11 @@ async function save() {
   if (!props.workOrderId || !changed.value || saving.value) return;
   saving.value = true;
   try {
-    await ordPost(`/WebPinManufacturingWorkOrderMachine/${props.workOrderId}`, { machineId: machineId.value });
+    await ordPost(`/WebPinManufacturingWorkOrderMachine/${props.workOrderId}`, { machineId: machineId.value, employeeIds: crewIds.value });
     toast.add({
       severity: "success",
-      summary: machineId.value ? "Máquina fijada" : "Máquina quitada",
-      detail: machineId.value ? `${info.value?.code}: ${selected.value?.code}. El plan se ha recalculado.` : `${info.value?.code}: vuelve a elegirla el plan.`,
+      summary: machineId.value || crewIds.value.length ? "Máquina y operarios guardados" : "Máquina quitada",
+      detail: machineId.value || crewIds.value.length ? `${info.value?.code}: ${selected.value?.code ?? "máquina elegida por el plan"}${crewIds.value.length ? `, ${crewIds.value.length} operario(s)` : ""}. El plan se ha recalculado.` : `${info.value?.code}: vuelve a elegirla el plan.`,
       life: 4500,
     });
     visible.value = false;

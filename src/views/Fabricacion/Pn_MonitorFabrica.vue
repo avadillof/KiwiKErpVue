@@ -136,7 +136,7 @@
       <div class="picked-actions">
         <Button v-for="action in pickedActions" :key="action" :label="WORK_ORDER_ACTIONS[action].label" :icon="WORK_ORDER_ACTIONS[action].icon" size="small"
           :severity="action === 'FINISH' ? 'success' : action === 'PAUSE' ? 'warn' : 'primary'" outlined @click="emit('act', picked.pkid, action)" />
-        <Button v-if="picked.canPin" :label="picked.pinnedMachineId ? 'Cambiar máquina fijada' : 'Fijar máquina'" icon="pi pi-wrench" size="small" text :severity="picked.machineId ? 'secondary' : 'warn'" @click="openPin(picked)" />
+        <Button v-if="picked.canPin" :label="picked.pinnedMachineId || picked.crewFixed ? 'Cambiar máquina y operarios' : 'Fijar máquina y operarios'" icon="pi pi-wrench" size="small" text :severity="picked.machineId ? 'secondary' : 'warn'" @click="openPin(picked)" />
         <Button label="Ver OF y trazabilidad" icon="pi pi-sitemap" size="small" text @click="emit('open-order', picked.orderId)" />
         <Button v-if="canAssign(picked)" :label="picked.machineId ? 'Cambiar centro de trabajo' : 'Asignar centro de trabajo'" icon="pi pi-cog" size="small" text :severity="picked.machineId ? 'secondary' : 'warn'" @click="openAssign(picked)" />
       </div>
@@ -148,7 +148,7 @@
         <li v-for="j in data.unassigned" :key="j.pkid" @click="pick(j)">
           <strong>{{ j.code }}</strong> <span class="muted">{{ j.orderCode }} · {{ j.productCode }}</span>
           <small>{{ j.issue ?? "Sin máquina." }}</small>
-          <Button v-if="j.canPin" label="Fijar máquina" icon="pi pi-wrench" size="small" severity="warn" outlined class="assign-btn" @click.stop="openPin(j)" />
+          <Button v-if="j.canPin" label="Fijar máquina y operarios" icon="pi pi-wrench" size="small" severity="warn" outlined class="assign-btn" @click.stop="openPin(j)" />
           <Button v-if="canAssign(j)" label="Asignar centro de trabajo" icon="pi pi-cog" size="small" severity="warn" outlined class="assign-btn" @click.stop="openAssign(j)" />
         </li>
       </ul>
@@ -179,7 +179,7 @@ interface MonitorJob {
   pkid: number; code: string; orderId: number; orderCode: string; productCode: string; operation: string | null;
   resource: string | null; machineId: number | null; start: string | null; end: string | null; startedAt: string | null; status: string;
   operators: string[]; operatorsNeeded: number; orderFinish: string | null; targetDate: string | null; lateDays: number | null; issue: string | null;
-  canPin?: boolean; pinnedMachineId?: number | null;
+  canPin?: boolean; pinnedMachineId?: number | null; crewFixed?: boolean;
 }
 interface MonitorMachine { id: number; label: string; maxOperators: number; operators: string[]; windows: [string, string][]; downtimes?: [string, string][]; jobs: MonitorJob[] }
 interface Lane { id: string; label: string; sub: string; crew: string; jobs: MonitorJob[]; windows: [string, string][]; downs?: [string, string][] }
