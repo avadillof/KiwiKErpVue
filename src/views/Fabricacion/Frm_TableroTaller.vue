@@ -250,6 +250,7 @@ import Toast from "primevue/toast";
 import GenericDataTable from "@/components/shared/GenericDataTable.vue";
 import MonitorFabrica from "./Pn_MonitorFabrica.vue";
 import TrazabilidadOF from "./Dlg_TrazabilidadOF.vue";
+import { boardPrefs, type BoardPrefs } from "@/services/Fabricacion/boardPrefs";
 import Popover from "primevue/popover";
 import { useAuthStore } from "@/stores/authStore";
 import { useCompanyStore } from "@/stores/companyStore";
@@ -283,6 +284,15 @@ const statusFilterOptions = [
 ];
 // "En curso" se consulta con el filtro de estado; "Planificación" y "Monitor" son vistas de lectura sobre el plan calculado.
 const view = ref("queue");
+
+// Lo que el usuario deja a su gusto (pestaña, centro y estado) se recuerda y se recupera al volver.
+let prefsReady = false;
+let prefsTimer: ReturnType<typeof setTimeout> | undefined;
+watch([view, centerFilter, statusFilter], () => {
+  if (!prefsReady) return;
+  clearTimeout(prefsTimer);
+  prefsTimer = setTimeout(() => void boardPrefs.save({ view: view.value as BoardPrefs["view"], centerId: centerFilter.value, status: statusFilter.value }), 500);
+});
 
 const blockerFilter = ref("");
 /** Una alerta compuesta («Espera A · Falta B») se reparte en un botón por motivo. */
@@ -466,6 +476,14 @@ const rowMenuItems = computed(() => {
 });
 
 onMounted(async () => {
+  const saved = await boardPrefs.load();
+  if (saved) {
+    if (saved.view) view.value = saved.view;
+    if (saved.centerId !== undefined) centerFilter.value = saved.centerId;
+    if (saved.status !== undefined) statusFilter.value = saved.status as typeof statusFilter.value;
+  }
+  await nextTick();
+  prefsReady = true;
   try {
     const data = await ordGet<any>("/WebGetManufacturingWorkCenters", { page: 0, size: 200 });
     centers.value = data.content ?? [];

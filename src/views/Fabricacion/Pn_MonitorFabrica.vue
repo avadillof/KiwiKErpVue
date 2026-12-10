@@ -25,22 +25,24 @@
     </div>
 
     <div class="legend">
-      <span><i class="dot run"></i>En curso</span>
-      <span><i class="dot pause"></i>Pausada</span>
-      <span><i class="dot ready"></i>Lista</span>
-      <span><i class="dot wait"></i>Espera a otras fases</span>
-      <span><i class="dot late"></i>La OF llega tarde</span>
-      <span><i class="dot shift"></i>Hay operarios (turno)</span>
+      <span class="stat run"><i class="dot run"></i><b>{{ stats.run }}</b> en curso</span>
+      <span class="stat pause"><i class="dot pause"></i><b>{{ stats.pause }}</b> pausadas</span>
+      <span class="stat ready"><i class="dot ready"></i><b>{{ stats.ready }}</b> listas</span>
+      <span class="stat wait"><i class="dot wait"></i><b>{{ stats.wait }}</b> esperan a otras fases</span>
+      <span class="stat late" :class="{ none: !stats.late }"><i class="dot late"></i><b>{{ stats.late }}</b> con la OF tarde</span>
+      <span class="stat unassigned" :class="{ none: !stats.unassigned }"><i class="pi pi-exclamation-circle"></i><b>{{ stats.unassigned }}</b> sin máquina</span>
+      <span class="legend-shift"><i class="dot shift"></i>Hay operarios (turno)</span>
     </div>
 
     <div v-if="error" class="monitor-error"><i class="pi pi-exclamation-triangle"></i><span>{{ error }}</span></div>
 
     <div v-if="data" class="sequencer">
       <div class="labels" :style="{ paddingTop: `${axisHeight}px` }">
-        <div v-for="m in data.machines" :key="m.id" class="label-row" :class="{ busy: runningOf(m) }">
+        <div v-for="(m, i) in data.machines" :key="m.id" class="label-row" :class="{ busy: runningOf(m), odd: i % 2 === 1 }">
           <span class="led" :class="ledClass(m)"></span>
           <div class="label-text">
             <strong>{{ m.label }}</strong>
+            <span class="state-pill" :class="ledClass(m)">{{ machineState(m) }}</span>
             <small v-if="runningOf(m)">{{ runningOf(m)!.code }} · {{ runningOf(m)!.productCode }}</small>
             <small v-else-if="m.jobs.length">Siguiente: {{ nextOf(m)?.code ?? "—" }}</small>
             <small v-else>Libre</small>
@@ -58,16 +60,17 @@
           </div>
 
           <div class="grid" :style="{ backgroundSize: `${pph * gridHours}px 100%` }">
-            <div v-for="m in data.machines" :key="m.id" class="lane" :style="{ height: `${laneHeight}px` }">
+            <div v-for="(m, i) in data.machines" :key="m.id" class="lane" :class="{ odd: i % 2 === 1 }" :style="{ height: `${laneHeight}px` }">
               <i v-for="(w, i) in m.windows" :key="i" class="shift" :style="winStyle(w)"></i>
               <button v-for="j in m.jobs" :key="j.pkid" class="bar" :class="barClass(j)" :style="barStyle(j)" type="button"
                 :title="barTitle(j)" @click="pick(j)">
-                <span v-if="barWidth(j) > 46" class="bar-text"><strong>{{ j.code }}</strong><small v-if="barWidth(j) > 120">{{ j.productCode }}</small></span>
+                <span v-if="barWidth(j) > 46" class="bar-text"><strong>{{ j.code }}</strong><small v-if="barWidth(j) > 120">{{ j.productCode }}</small><small v-if="barWidth(j) > 190" class="bar-time">{{ barTimes(j) }}</small></span>
                 <i v-if="late(j)" class="pi pi-flag-fill flag"></i>
               </button>
             </div>
           </div>
 
+          <div v-if="nowX > 0" class="past" :style="{ width: `${Math.min(nowX, width)}px`, top: `${axisHeight}px` }"></div>
           <div v-if="nowX >= 0 && nowX <= width" class="now" :style="{ left: `${nowX}px` }"><span>{{ nowLabel }}</span></div>
           <div v-if="hoverX !== null" class="hover" :style="{ left: `${hoverX}px` }"><span>{{ hoverLabel }}</span></div>
         </div>
@@ -114,6 +117,7 @@ import SelectButton from "primevue/selectbutton";
 import Slider from "primevue/slider";
 import Tag from "primevue/tag";
 import { WORK_ORDER_STATUS_LABELS, ordGet, ordMessage } from "@/services/Fabricacion/ordersApi";
+import { monitorPrefs } from "@/services/Fabricacion/boardPrefs";
 
 const emit = defineEmits<{ (e: "open-order", orderId: number): void }>();
 
@@ -125,12 +129,12 @@ interface MonitorJob {
 interface MonitorMachine { id: number; label: string; maxOperators: number; operators: string[]; windows: [string, string][]; jobs: MonitorJob[] }
 interface MonitorData { from: string; to: string; now: string; machines: MonitorMachine[]; unassigned: MonitorJob[] }
 
-const days = ref(3);
+const days = ref(1);
 const dayOptions = [{ label: "1 día", value: 1 }, { label: "3 días", value: 3 }, { label: "7 días", value: 7 }];
-const PX_PER_HOUR: Record<number, number> = { 1: 64, 3: 30, 7: 14 };
 const MIN_PPH = 4;
 const MAX_PPH = 400;
-const pph = ref(PX_PER_HOUR[3]);
+/** Por defecto, la escala más cercana: así se leen las horas (y los cuartos de hora) sin acercar. */
+const pph = ref(MAX_PPH);
 /** Paso de la rejilla en horas: el más pequeño que deja al menos 56 px entre marcas. */
 const STEPS = [0.25, 0.5, 1, 2, 3, 4, 6, 12, 24];
 const gridHours = computed(() => STEPS.find((step) => step * pph.value >= 56) ?? 24);
@@ -282,15 +286,47 @@ function schedule() {
   if (auto.value) timer = window.setInterval(() => void load(), 30_000);
 }
 
-watch(days, async () => { pph.value = PX_PER_HOUR[days.value] ?? 24; await load(); await nextTick(); scrollToNow(); });
+watch(days, async () => { await load(); await nextTick(); scrollToNow(); });
 watch(auto, schedule);
+
+// Lo que el usuario cambia en el panel (periodo, escala y «en vivo») se recuerda y se recupera al volver.
+let prefsReady = false;
+let prefsTimer: number | undefined;
+watch([days, pph, auto], () => {
+  if (!prefsReady) return;
+  window.clearTimeout(prefsTimer);
+  prefsTimer = window.setTimeout(() => void monitorPrefs.save({ days: days.value, zoom: Math.round(pph.value * 100) / 100, auto: auto.value }), 600);
+});
+
+// Resumen por estado de lo que hay en el periodo.
+const stats = computed(() => {
+  const jobs = data.value?.machines.flatMap((m) => m.jobs) ?? [];
+  const count = (status: string) => jobs.filter((j) => j.status === status).length;
+  return { run: count("IN_PROGRESS"), pause: count("PAUSED"), ready: count("READY"), wait: count("PENDING"), unassigned: data.value?.unassigned.length ?? 0, late: jobs.filter(late).length };
+});
+const machineState = (m: MonitorMachine) => (runningOf(m) ? "En curso" : m.jobs.some((j) => j.status === "PAUSED") ? "Pausada" : m.jobs.length ? "Con trabajo" : "Libre");
+/** Franja horaria de la barra, sólo cuando cabe. */
+const barTimes = (j: MonitorJob) => `${(barStart(j) ?? "").substring(11, 16)} – ${(barEnd(j) ?? "").substring(11, 16)}`;
+
 onMounted(async () => {
+  const saved = await monitorPrefs.load();
+  if (saved) {
+    if (saved.days) days.value = saved.days;
+    if (saved.zoom) pph.value = Math.min(MAX_PPH, Math.max(MIN_PPH, saved.zoom));
+    if (saved.auto !== undefined) auto.value = saved.auto;
+  }
+  await nextTick();
+  prefsReady = true;
   await load();
   await nextTick();
   scrollToNow();
   schedule();
 });
-onBeforeUnmount(() => window.clearInterval(timer));
+onBeforeUnmount(() => {
+  window.clearInterval(timer);
+  // Si se sale justo después de un cambio, no se pierde.
+  if (prefsReady) { window.clearTimeout(prefsTimer); void monitorPrefs.save({ days: days.value, zoom: Math.round(pph.value * 100) / 100, auto: auto.value }); }
+});
 </script>
 
 <style scoped>
@@ -305,7 +341,13 @@ onBeforeUnmount(() => window.clearInterval(timer));
 .zoom-slider { width: 110px; margin: 0 6px; }
 .auto { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 999px; background: #eef0f3; color: #6b7585; font-size: 0.8rem; font-weight: 700; cursor: pointer; user-select: none; }
 .auto.on { background: #e6f5ee; color: #16846e; }
-.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 0 4px; color: #566176; font-size: 0.78rem; }
+.legend { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 2px; color: #566176; font-size: 0.78rem; }
+.stat { display: inline-flex; align-items: center; gap: 7px; padding: 5px 12px; border: 1px solid #e3e8d4; border-radius: 999px; background: #fff; box-shadow: 0 1px 3px rgba(31, 41, 55, 0.05); }
+.stat b { font-size: 0.95rem; color: #243044; }
+.stat.none { opacity: 0.5; box-shadow: none; }
+.stat.unassigned { color: #b23131; border-color: #f0d6d6; background: #fff8f8; }
+.stat.unassigned b { color: #b23131; }
+.legend-shift { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; color: #778192; }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
 .dot { display: inline-block; width: 12px; height: 12px; border-radius: 4px; }
 .dot.run { background: #2f9e6b; } .dot.pause { background: #e9a23b; } .dot.ready { background: #3f7fd6; }
@@ -315,6 +357,11 @@ onBeforeUnmount(() => window.clearInterval(timer));
 .sequencer { display: flex; border: 1px solid #dfe8c8; border-radius: 14px; background: #fff; overflow: hidden; box-shadow: 0 6px 18px rgba(31, 41, 55, 0.055); }
 .labels { flex: 0 0 230px; border-right: 1px solid #e3e8d4; background: #fbfdf6; z-index: 3; }
 .label-row { display: flex; align-items: center; gap: 10px; height: 76px; padding: 0 12px; border-bottom: 1px solid #edf1e1; }
+.label-row.odd { background: #f7faef; }
+.state-pill { justify-self: start; margin: 1px 0; padding: 0 8px; border-radius: 999px; background: #eef0f3; color: #6b7585; font-size: 0.66rem; font-weight: 750; letter-spacing: 0.02em; text-transform: uppercase; }
+.state-pill.run { background: #d9f0e4; color: #16784f; }
+.state-pill.pause { background: #fbeccd; color: #9a6a1a; }
+.state-pill.ready { background: #dce8f9; color: #2c5fae; }
 .label-row.busy { background: #f0f9f3; }
 .label-text { display: grid; min-width: 0; line-height: 1.25; }
 .label-text strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.86rem; }
@@ -333,28 +380,32 @@ onBeforeUnmount(() => window.clearInterval(timer));
 .day-cell.weekend { color: #9a6a1a; background: #fbf3e2; }
 .tick { position: absolute; bottom: 4px; transform: translateX(-50%); color: #93a0b3; font-size: 0.68rem; }
 .grid { position: relative; background-image: linear-gradient(90deg, #edf1e1 1px, transparent 1px); }
-.lane { position: relative; border-bottom: 1px solid #edf1e1; }
-.shift { position: absolute; top: 0; bottom: 0; background: #eef6dc; pointer-events: none; }
+.lane { position: relative; border-bottom: 1px solid #edf1e1; background: #f3f5f0; }
+.lane.odd { background: #eef1ea; }
+.shift { position: absolute; top: 0; bottom: 0; background: #fcfef7; box-shadow: inset 0 3px 0 #cfe3a0; pointer-events: none; }
+.lane.odd .shift { background: #f9fcf1; }
+.past { position: absolute; bottom: 0; background: rgba(36, 48, 68, 0.06); pointer-events: none; z-index: 0; }
 
-.bar { position: absolute; top: 12px; height: 52px; display: flex; align-items: center; gap: 4px; padding: 0 8px; border: 0; border-radius: 9px; color: #fff; text-align: left; cursor: pointer; overflow: hidden; background: #3f7fd6; box-shadow: 0 3px 8px rgba(31, 41, 55, 0.18); transition: transform 0.12s, box-shadow 0.12s; z-index: 1; }
+.bar { position: absolute; top: 11px; height: 54px; display: flex; align-items: center; gap: 4px; padding: 0 8px; border: 0; border-radius: 9px; color: #fff; text-align: left; cursor: pointer; overflow: hidden; background: #3f7fd6; box-shadow: 0 3px 8px rgba(31, 41, 55, 0.18); transition: transform 0.12s, box-shadow 0.12s; z-index: 1; }
 .bar:hover { transform: translateY(-2px); box-shadow: 0 7px 14px rgba(31, 41, 55, 0.25); }
 .bar.selected { outline: 3px solid #1f2937; outline-offset: 1px; }
 .bar.hidden { display: none; }
 .bar.run { background: repeating-linear-gradient(-45deg, #2f9e6b 0 12px, #3bb07a 12px 24px); background-size: 34px 34px; animation: slide 1.4s linear infinite; }
 .bar.pause { background: #e9a23b; color: #3b2a07; }
-.bar.ready { background: #3f7fd6; }
+.bar.ready { background: linear-gradient(135deg, #4a8be0, #3470c4); }
 .bar.wait { color: #2d3b57; background: repeating-linear-gradient(45deg, #b9c6dd 0 6px, #d5deee 6px 12px); box-shadow: 0 2px 5px rgba(31, 41, 55, 0.1); }
 .bar.late { box-shadow: 0 0 0 2px #d64545, 0 3px 8px rgba(214, 69, 69, 0.3); }
 .bar-text { display: grid; min-width: 0; line-height: 1.2; }
 .bar-text strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.8rem; }
 .bar-text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.7rem; opacity: 0.9; }
+.bar-text .bar-time { font-variant-numeric: tabular-nums; font-weight: 650; opacity: 0.95; }
 .flag { position: absolute; top: 4px; right: 5px; color: #ffe1e1; font-size: 0.7rem; }
 .bar.wait .flag, .bar.pause .flag { color: #d64545; }
 
 .now { position: absolute; top: 0; bottom: 0; width: 2px; background: #d64545; pointer-events: none; z-index: 2; box-shadow: 0 0 8px rgba(214, 69, 69, 0.55); }
 .now span { position: absolute; top: 3px; left: 50%; transform: translateX(-50%); padding: 1px 7px; border-radius: 6px; background: #d64545; color: #fff; font-size: 0.7rem; font-weight: 750; }
 .hover { position: absolute; top: 0; bottom: 0; width: 1px; background: rgba(36, 48, 68, 0.35); pointer-events: none; z-index: 2; }
-.hover span { position: absolute; top: 30px; left: 5px; padding: 1px 6px; border-radius: 5px; background: #243044; color: #fff; font-size: 0.68rem; white-space: nowrap; }
+.hover span { position: absolute; top: 31px; left: 5px; padding: 1px 6px; border-radius: 5px; background: #243044; color: #fff; font-size: 0.68rem; white-space: nowrap; }
 
 .monitor-error { display: flex; align-items: center; gap: 10px; padding: 11px 14px; border: 1px solid #f0d6d6; border-radius: 10px; color: #b23131; background: #fff8f8; }
 .monitor-empty { padding: 30px; text-align: center; color: #778192; }
