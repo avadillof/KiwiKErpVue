@@ -125,6 +125,8 @@
       <p v-if="pickedBefore" class="picked-before"><i class="pi pi-history"></i> Plan actual: {{ pickedBefore.resource ?? "sin máquina" }}, {{ fmt(pickedBefore.start) }} → {{ fmt(pickedBefore.end) }}{{ pickedBefore.operators?.length ? ` · ${pickedBefore.operators.join(", ")}` : "" }}</p>
       <p v-if="late(picked)" class="picked-late"><i class="pi pi-flag-fill"></i> La OF acabaría {{ picked.lateDays }} día(s) después del objetivo.</p>
       <div class="picked-actions">
+        <Button v-for="action in pickedActions" :key="action" :label="WORK_ORDER_ACTIONS[action].label" :icon="WORK_ORDER_ACTIONS[action].icon" size="small"
+          :severity="action === 'FINISH' ? 'success' : action === 'PAUSE' ? 'warn' : 'primary'" outlined @click="emit('act', picked.pkid, action)" />
         <Button label="Ver OF y trazabilidad" icon="pi pi-sitemap" size="small" text @click="emit('open-order', picked.orderId)" />
         <Button v-if="canAssign(picked)" :label="picked.machineId ? 'Cambiar centro de trabajo' : 'Asignar centro de trabajo'" icon="pi pi-cog" size="small" text :severity="picked.machineId ? 'secondary' : 'warn'" @click="openAssign(picked)" />
       </div>
@@ -155,10 +157,10 @@ import AsignarCentro from "./Dlg_AsignarCentro.vue";
 import Simulador from "./Pn_Simulador.vue";
 import Incidencia from "./Dlg_Incidencia.vue";
 import { closeIncident, listIncidents, type Incident, type SimResult } from "@/services/Fabricacion/simulatorApi";
-import { WORK_ORDER_STATUS_LABELS, ordGet, ordMessage } from "@/services/Fabricacion/ordersApi";
+import { WORK_ORDER_ACTIONS, WORK_ORDER_STATUS_LABELS, ordGet, ordMessage, type WorkOrderAction, type WorkOrderRow } from "@/services/Fabricacion/ordersApi";
 import { monitorPrefs } from "@/services/Fabricacion/boardPrefs";
 
-const emit = defineEmits<{ (e: "open-order", orderId: number): void; (e: "assigned", workOrderId: number): void }>();
+const emit = defineEmits<{ (e: "open-order", orderId: number): void; (e: "assigned", workOrderId: number): void; (e: "act", workOrderId: number, action: WorkOrderAction): void }>();
 
 interface MonitorJob {
   pkid: number; code: string; orderId: number; orderCode: string; productCode: string; operation: string | null;
@@ -233,6 +235,20 @@ const loading = ref(false);
 const error = ref("");
 const auto = ref(true);
 const picked = ref<MonitorJob | null>(null);
+// Acciones que el servidor permite ahora mismo sobre la OT elegida (iniciar, parte, pausar, reanudar, terminar).
+const pickedActions = ref<WorkOrderAction[]>([]);
+async function loadPickedActions() {
+  const id = picked.value?.pkid;
+  pickedActions.value = [];
+  if (!id) return;
+  try {
+    const row = await ordGet<WorkOrderRow>(`/WebGetManufacturingWorkOrder/${id}`);
+    if (picked.value?.pkid === id) pickedActions.value = row.actions ?? [];
+  } catch {
+    pickedActions.value = [];
+  }
+}
+watch(() => [picked.value?.pkid, picked.value?.status], () => void loadPickedActions());
 const scroller = ref<HTMLElement>();
 const hoverX = ref<number | null>(null);
 let timer: number | undefined;
@@ -364,6 +380,8 @@ function scrollToNow(smooth = false) {
   if (!el || nowX.value < 0) return;
   el.scrollTo({ left: Math.max(0, nowX.value - 140), behavior: smooth ? "smooth" : "auto" });
 }
+
+defineExpose({ reload: () => load(true) });
 
 async function load(manual = false) {
   if (loading.value) return;

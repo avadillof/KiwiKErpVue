@@ -41,7 +41,7 @@
       </TabList>
     </Tabs>
 
-    <MonitorFabrica v-if="view === 'monitor'" @open-order="openTrace" @assigned="onAssigned" />
+    <MonitorFabrica v-if="view === 'monitor'" ref="monitorRef" @open-order="openTrace" @assigned="onAssigned" @act="onMonitorAct" />
 
     <section v-if="view === 'planning'" class="data-panel plan-panel">
       <div class="plan-intro"><i class="pi pi-calendar"></i><p>Plan calculado con las máquinas activas, los operarios autorizados de alta, sus turnos, los calendarios con festivos y las ausencias de los próximos 60 días. Orden de colocación: primero la prioridad (la de la OF o la que fijes a mano desde «…» en las fases sin empezar, nunca saltándose a sus predecesoras); entre iguales, la que menos holgura tiene frente a su fecha objetivo (contando el trabajo que le queda detrás). Es una propuesta de lectura: no cambia órdenes ni estados.</p></div>
@@ -446,6 +446,7 @@ async function confirmReport() {
   } finally {
     acting.value = false;
     refresh();
+    void monitorRef.value?.reload();
   }
 }
 
@@ -481,6 +482,17 @@ async function runAction(row: WorkOrderRow, action: WorkOrderAction, body: Recor
   } finally {
     acting.value = false;
     refresh();
+    void monitorRef.value?.reload();
+  }
+}
+// Acciones desde la ficha del Monitor: se abre la OT y se ejecuta igual que desde la cola (pausa pide motivo, parte abre su diálogo).
+const monitorRef = ref<{ reload: () => Promise<void> } | null>(null);
+async function onMonitorAct(workOrderId: number, action: WorkOrderAction) {
+  try {
+    const row = await ordGet<WorkOrderRow>(`/WebGetManufacturingWorkOrder/${workOrderId}`);
+    await runAction(row, action);
+  } catch (error) {
+    notify("error", "No se pudo abrir la orden de trabajo", ordMessage(error));
   }
 }
 const confirmPause = () => {
