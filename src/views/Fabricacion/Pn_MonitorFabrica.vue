@@ -99,6 +99,11 @@
                 <span v-if="barWidth(j) > 46" class="bar-text"><strong>{{ j.code }}</strong><small v-if="barWidth(j) > 120">{{ mode === "operators" ? (j.resource ?? j.productCode) : j.productCode }}</small><small v-if="mode === 'machines' && barWidth(j) > 150" class="bar-time bar-who"><i class="pi pi-user"></i>{{ barWho(j) }}<template v-if="barWidth(j) > 330"> · {{ barTimes(j) }}</template></small><small v-else-if="mode === 'operators' && barWidth(j) > 190" class="bar-time">{{ barTimes(j) }}</small></span>
                 <i v-if="late(j)" class="pi pi-flag-fill flag"></i>
               </button>
+              <template v-for="j in l.jobs" :key="'s' + j.pkid">
+                <span v-for="(x, n) in tailsOf(j, l)" :key="'t' + n" class="seg-label" :style="{ left: `${x}px`, top: `${11 + (packing.get(l.id)?.rows.get(j.pkid) ?? 0) * laneHeight}px`, color: tailColor(j) }">
+                  <strong>{{ j.code }}</strong><small>{{ j.productCode }}</small>
+                </span>
+              </template>
             </div>
           </div>
 
@@ -366,6 +371,12 @@ const rowsOf = (l: Lane) => {
 };
 const packing = computed(() => new Map(lanes.value.map((l) => [l.id, rowsOf(l)] as const)));
 const laneHeightOf = (l: Lane) => laneHeight * (packing.value.get(l.id)?.count ?? 1);
+/** Inicio (px) de cada tramo posterior al primero que tenga sitio para escribir el código de la OT. */
+const tailsOf = (j: MonitorJob, l: Lane) => {
+  const right = barLeft(j) + barWidth(j);
+  return gapsOf(j, l).map((g) => g.abs + g.width + 8).filter((x) => right - x > 70);
+};
+const tailColor = (j: MonitorJob) => (j.status === "PAUSED" ? "#3b2a07" : j.status === "PENDING" ? "#2d3b57" : "#fff");
 /** Estilo de la barra: en su fila y recortada en los tramos fuera de turno (acaba al terminar el turno y sigue en el siguiente). */
 const barStyleIn = (j: MonitorJob, l: Lane) => {
   const style: Record<string, string> = { ...barStyle(j), top: `${11 + (packing.value.get(l.id)?.rows.get(j.pkid) ?? 0) * laneHeight}px` };
@@ -666,6 +677,9 @@ onBeforeUnmount(() => {
 .bar.moved.better { box-shadow: 0 0 0 3px #16a34a, 0 3px 8px rgba(22, 163, 74, 0.35); }
 .bar.moved.worse { box-shadow: 0 0 0 3px #dc2626, 0 3px 8px rgba(220, 38, 38, 0.35); }
 .bar.late { box-shadow: 0 0 0 2px #d64545, 0 3px 8px rgba(214, 69, 69, 0.3); }
+.seg-label { position: absolute; height: 54px; display: grid; align-content: center; line-height: 1.2; pointer-events: none; max-width: 160px; overflow: hidden; white-space: nowrap; }
+.seg-label strong { font-size: 0.8rem; }
+.seg-label small { font-size: 0.7rem; opacity: 0.9; }
 .off-shift { position: absolute; height: 0; border-top: 2px dotted #8a9bb0; pointer-events: none; }
 .bar-text { display: grid; min-width: 0; line-height: 1.2; }
 .bar-text strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.8rem; }
