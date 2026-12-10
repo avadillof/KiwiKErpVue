@@ -147,7 +147,7 @@
       <ul>
         <li v-for="j in data.unassigned" :key="j.pkid" @click="pick(j)">
           <strong>{{ j.code }}</strong> <span class="muted">{{ j.orderCode }} · {{ j.productCode }}</span>
-          <small>{{ j.issue ?? "Sin máquina." }}</small>
+          <small>{{ j.issue ?? (j.noTimes ? "Sin tiempos (preparación y tiempo por unidad): el plan no puede darle duración." : "Sin máquina.") }}</small>
           <Button v-if="j.canPin" label="Fijar máquina y operarios" icon="pi pi-wrench" size="small" severity="warn" outlined class="assign-btn" @click.stop="openPin(j)" />
           <Button v-if="canAssign(j)" label="Asignar centro de trabajo" icon="pi pi-cog" size="small" severity="warn" outlined class="assign-btn" @click.stop="openAssign(j)" />
         </li>
@@ -179,7 +179,7 @@ interface MonitorJob {
   pkid: number; code: string; orderId: number; orderCode: string; productCode: string; operation: string | null;
   resource: string | null; machineId: number | null; start: string | null; end: string | null; startedAt: string | null; status: string;
   operators: string[]; operatorsNeeded: number; orderFinish: string | null; targetDate: string | null; lateDays: number | null; issue: string | null;
-  canPin?: boolean; pinnedMachineId?: number | null; crewFixed?: boolean; segments?: [string, string][];
+  canPin?: boolean; noTimes?: boolean; pinnedMachineId?: number | null; crewFixed?: boolean; segments?: [string, string][];
 }
 interface MonitorMachine { id: number; label: string; maxOperators: number; operators: string[]; windows: [string, string][]; downtimes?: [string, string][]; jobs: MonitorJob[] }
 interface Lane { id: string; label: string; sub: string; crew: string; jobs: MonitorJob[]; windows: [string, string][]; downs?: [string, string][] }
