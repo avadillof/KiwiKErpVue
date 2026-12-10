@@ -13,6 +13,9 @@ export interface MrpProposal {
   neededDate: string | null;
   releaseDate: string | null;
   leadDays: number;
+  strategy: string;
+  /** false en fabricación externa: entra en el cálculo, pero todavía no se puede solicitar. */
+  requestable: boolean;
   late: boolean;
   undatedQuantity: number;
   shortfalls: MrpShortfall[];
@@ -38,3 +41,7 @@ export function mrpTiming(p: Pick<MrpProposal, "late" | "releaseDate">): "late" 
 export function mrpCoverageText(p: Pick<MrpProposal, "stock" | "openOrders" | "requests">, fmt: (n: number) => string): string {
   return `Stock ${fmt(Math.max(0, p.stock))} · OF abiertas ${fmt(p.openOrders)} · Solicitudes ${fmt(p.requests)}`;
 }
+
+export const MRP_STRATEGY_LABELS: Record<string, string> = {
+  MAKE: "Fabricación interna", SUBCONTRACT: "Fabricación externa", MAKE_OR_BUY: "Fabricación o compra",
+};

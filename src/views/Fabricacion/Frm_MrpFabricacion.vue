@@ -7,7 +7,7 @@
         <div>
           <span class="breadcrumb">KiwiKERP / Fabricación</span>
           <h1>Necesidades de fabricación (MRP)</h1>
-          <p>Pedidos de cliente pendientes menos stock, OF abiertas y solicitudes ya hechas. Solo propone: tú eliges qué solicitar.</p>
+          <p>Pedidos de cliente pendientes de artículos de fabricación (unidad «Unidad») menos stock, OF abiertas y solicitudes ya hechas. Solo propone: tú eliges qué solicitar.</p>
         </div>
       </div>
       <div class="toolbar-actions">
@@ -33,12 +33,18 @@
       <div v-if="error" class="mrp-state mrp-error"><i class="pi pi-exclamation-triangle"></i><span>{{ error }}</span></div>
       <template v-else>
         <div v-for="w in result?.warnings ?? []" :key="w" class="mrp-warning"><i class="pi pi-info-circle"></i><span>{{ w }}</span></div>
-        <DataTable v-model:selection="selection" v-model:expandedRows="expanded" :value="result?.proposals ?? []" dataKey="productId" size="small" stripedRows :loading="loading" class="mrp-table">
+        <DataTable v-model:selection="selection" v-model:expandedRows="expanded" :value="result?.proposals ?? []" dataKey="productId" :isRowSelectable="(e: any) => e.data.requestable" size="small" stripedRows :loading="loading" class="mrp-table">
           <template #empty><div class="mrp-state"><i class="pi pi-check-circle"></i> No hay necesidades: los pedidos del horizonte están cubiertos.</div></template>
           <Column selectionMode="multiple" style="width: 48px" />
           <Column expander style="width: 48px" />
           <Column header="Artículo" style="min-width: 260px">
             <template #body="{ data }"><strong>{{ data.productCode }}</strong><small v-if="data.productDescription" class="muted"> · {{ data.productDescription }}</small></template>
+          </Column>
+          <Column header="Suministro" style="width: 170px">
+            <template #body="{ data }">
+              <small class="muted">{{ MRP_STRATEGY_LABELS[data.strategy] ?? data.strategy }}</small>
+              <Tag v-if="!data.requestable" v-tooltip.top="'La orden de fabricación actual es interna: todavía no se puede solicitar ni crear su orden.'" severity="warn" value="No solicitable" class="ml-1" />
+            </template>
           </Column>
           <Column header="Demanda" style="width: 110px" bodyClass="text-right"><template #body="{ data }">{{ formatQuantity(data.demand) }}</template></Column>
           <Column header="Cubierto" style="width: 110px" bodyClass="text-right"><template #body="{ data }"><span v-tooltip.top="mrpCoverageText(data, formatQuantity)">{{ formatQuantity(data.covered) }}</span></template></Column>
@@ -99,7 +105,7 @@ import Toast from "primevue/toast";
 import Toolbar from "primevue/toolbar";
 import { useCompanyStore } from "@/stores/companyStore";
 import { formatQuantity, ordGet, ordMessage, ordPost } from "@/services/Fabricacion/ordersApi";
-import { MRP_HORIZONS, mrpCoverageText, mrpTiming, type MrpProposal, type MrpResult } from "@/services/Fabricacion/mrpApi";
+import { MRP_HORIZONS, MRP_STRATEGY_LABELS, mrpCoverageText, mrpTiming, type MrpProposal, type MrpResult } from "@/services/Fabricacion/mrpApi";
 
 const router = useRouter();
 const toast = useToast();
