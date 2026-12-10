@@ -9,6 +9,9 @@
         </div>
       </div>
       <div class="monitor-controls">
+        <SelectButton v-model="mode" :options="modeOptions" optionLabel="label" optionValue="value" :allowEmpty="false" class="mode-switch" aria-label="Ver por">
+          <template #option="{ option }"><i :class="option.icon"></i><span>{{ option.label }}</span></template>
+        </SelectButton>
         <SelectButton v-model="days" :options="dayOptions" optionLabel="label" optionValue="value" :allowEmpty="false" />
         <div class="zoom" title="Escala del tiempo (también Ctrl + rueda del ratón)">
           <Button icon="pi pi-search-minus" text rounded size="small" title="Alejar" :disabled="pph <= MIN_PPH" @click="zoomBy(1 / 1.35)" />
@@ -38,18 +41,16 @@
 
     <div v-if="data" class="sequencer">
       <div class="labels" :style="{ paddingTop: `${axisHeight}px` }">
-        <div v-for="(m, i) in data.machines" :key="m.id" class="label-row" :class="{ busy: runningOf(m), odd: i % 2 === 1 }">
-          <span class="led" :class="ledClass(m)"></span>
+        <div v-for="(l, i) in lanes" :key="l.id" class="label-row" :class="{ busy: runningOf(l), odd: i % 2 === 1 }">
+          <span class="led" :class="ledClass(l)"></span>
           <div class="label-text">
-            <strong>{{ m.label }}</strong>
-            <span class="state-pill" :class="ledClass(m)">{{ machineState(m) }}</span>
-            <small v-if="runningOf(m)">{{ runningOf(m)!.code }} · {{ runningOf(m)!.productCode }}</small>
-            <small v-else-if="m.jobs.length">Siguiente: {{ nextOf(m)?.code ?? "—" }}</small>
-            <small v-else>Libre</small>
-            <small class="crew"><i class="pi pi-users"></i>{{ m.operators.length }} autorizados · máx. {{ m.maxOperators }}</small>
+            <strong :title="l.label">{{ l.label }}</strong>
+            <span class="state-pill" :class="ledClass(l)">{{ laneState(l) }}</span>
+            <small>{{ l.sub }}</small>
+            <small class="crew"><i :class="mode === 'machines' ? 'pi pi-users' : 'pi pi-cog'"></i>{{ l.crew }}</small>
           </div>
         </div>
-        <div v-if="!data.machines.length" class="label-row"><div class="label-text"><strong>Sin máquinas activas</strong></div></div>
+        <div v-if="!lanes.length" class="label-row"><div class="label-text"><strong>{{ mode === "machines" ? "Sin máquinas activas" : "Sin operarios autorizados" }}</strong></div></div>
       </div>
 
       <div ref="scroller" class="scroller" @mousemove="onMove" @mouseleave="hoverX = null" @wheel="onWheel">
@@ -60,11 +61,11 @@
           </div>
 
           <div class="grid" :style="{ backgroundSize: `${pph * gridHours}px 100%` }">
-            <div v-for="(m, i) in data.machines" :key="m.id" class="lane" :class="{ odd: i % 2 === 1 }" :style="{ height: `${laneHeight}px` }">
-              <i v-for="(w, i) in m.windows" :key="i" class="shift" :style="winStyle(w)"></i>
-              <button v-for="j in m.jobs" :key="j.pkid" class="bar" :class="barClass(j)" :style="barStyle(j)" type="button"
+            <div v-for="(l, i) in lanes" :key="l.id" class="lane" :class="{ odd: i % 2 === 1 }" :style="{ height: `${laneHeight}px` }">
+              <i v-for="(w, n) in l.windows" :key="n" class="shift" :style="winStyle(w)"></i>
+              <button v-for="j in l.jobs" :key="j.pkid" class="bar" :class="barClass(j)" :style="barStyle(j)" type="button"
                 :title="barTitle(j)" @click="pick(j)">
-                <span v-if="barWidth(j) > 46" class="bar-text"><strong>{{ j.code }}</strong><small v-if="barWidth(j) > 120">{{ j.productCode }}</small><small v-if="barWidth(j) > 190" class="bar-time">{{ barTimes(j) }}</small></span>
+                <span v-if="barWidth(j) > 46" class="bar-text"><strong>{{ j.code }}</strong><small v-if="barWidth(j) > 120">{{ mode === "operators" ? (j.resource ?? j.productCode) : j.productCode }}</small><small v-if="barWidth(j) > 190" class="bar-time">{{ barTimes(j) }}</small></span>
                 <i v-if="late(j)" class="pi pi-flag-fill flag"></i>
               </button>
             </div>
@@ -133,9 +134,14 @@ interface MonitorJob {
   operators: string[]; operatorsNeeded: number; orderFinish: string | null; targetDate: string | null; lateDays: number | null; issue: string | null;
 }
 interface MonitorMachine { id: number; label: string; maxOperators: number; operators: string[]; windows: [string, string][]; jobs: MonitorJob[] }
+interface Lane { id: string; label: string; sub: string; crew: string; jobs: MonitorJob[]; windows: [string, string][] }
 interface MonitorData { from: string; to: string; now: string; machines: MonitorMachine[]; unassigned: MonitorJob[] }
 
 const days = ref(1);
+/** Cada fila del monitor es una máquina o una persona. */
+type Mode = "machines" | "operators";
+const mode = ref<Mode>("machines");
+const modeOptions = [{ label: "Máquinas", value: "machines", icon: "pi pi-cog" }, { label: "Operarios", value: "operators", icon: "pi pi-users" }];
 const dayOptions = [{ label: "1 día", value: 1 }, { label: "3 días", value: 3 }, { label: "7 días", value: 7 }];
 const MIN_PPH = 4;
 const MAX_PPH = 400;
@@ -227,9 +233,9 @@ const fmt = (value?: string | null) => (value ? `${value.substring(8, 10)}/${val
 const barTitle = (j: MonitorJob) => `${j.code} · ${j.productCode}\n${fmt(barStart(j))} → ${fmt(barEnd(j))}${late(j) ? `\nOF con ${j.lateDays} d de retraso` : ""}`;
 const statusSeverity = (status: string) => (status === "IN_PROGRESS" ? "success" : status === "PAUSED" ? "warn" : status === "READY" ? "info" : "secondary");
 
-const runningOf = (m: MonitorMachine) => m.jobs.find((j) => j.status === "IN_PROGRESS") ?? null;
-const nextOf = (m: MonitorMachine) => [...m.jobs].filter((j) => j.start).sort((a, b) => t(a.start!) - t(b.start!))[0] ?? null;
-const ledClass = (m: MonitorMachine) => (runningOf(m) ? "run" : m.jobs.some((j) => j.status === "PAUSED") ? "pause" : m.jobs.length ? "ready" : "idle");
+const runningOf = (m: { jobs: MonitorJob[] }) => m.jobs.find((j) => j.status === "IN_PROGRESS") ?? null;
+const nextOf = (m: { jobs: MonitorJob[] }) => [...m.jobs].filter((j) => j.start).sort((a, b) => t(a.start!) - t(b.start!))[0] ?? null;
+const ledClass = (m: { jobs: MonitorJob[] }) => (runningOf(m) ? "run" : m.jobs.some((j) => j.status === "PAUSED") ? "pause" : m.jobs.length ? "ready" : "idle");
 
 const pick = (job: MonitorJob) => { picked.value = job; };
 
@@ -305,10 +311,52 @@ watch(auto, schedule);
 // Lo que el usuario cambia en el panel (periodo, escala y «en vivo») se recuerda y se recupera al volver.
 let prefsReady = false;
 let prefsTimer: number | undefined;
-watch([days, pph, auto], () => {
+watch([days, pph, auto, mode], () => {
   if (!prefsReady) return;
   window.clearTimeout(prefsTimer);
-  prefsTimer = window.setTimeout(() => void monitorPrefs.save({ days: days.value, zoom: Math.round(pph.value * 100) / 100, auto: auto.value }), 600);
+  prefsTimer = window.setTimeout(() => void monitorPrefs.save({ days: days.value, zoom: Math.round(pph.value * 100) / 100, auto: auto.value, mode: mode.value }), 600);
+});
+
+const NO_OPERATOR = "__none__";
+/**
+ * Filas del monitor. Por máquina: una por máquina activa. Por operario: una por persona autorizada en alguna máquina, con las OT
+ * que el plan le asigna (a una OT con varios operarios le salen barras en cada uno); las OT planificadas sin ningún operario
+ * van a una fila aparte para que se vea que faltan personas.
+ */
+const lanes = computed<Lane[]>(() => {
+  const d = data.value;
+  if (!d) return [];
+  if (mode.value === "machines") {
+    return d.machines.map((m) => ({
+      id: `m${m.id}`, label: m.label, jobs: m.jobs, windows: m.windows,
+      sub: runningOf(m) ? `${runningOf(m)!.code} · ${runningOf(m)!.productCode}` : m.jobs.length ? `Siguiente: ${nextOf(m)?.code ?? "—"}` : "Libre",
+      crew: `${m.operators.length} autorizados · máx. ${m.maxOperators}`,
+    }));
+  }
+  const allJobs = d.machines.flatMap((m) => m.jobs);
+  const names = new Set<string>();
+  const where = new Map<string, Set<string>>();
+  for (const m of d.machines) {
+    for (const person of m.operators) {
+      names.add(person);
+      if (!where.has(person)) where.set(person, new Set());
+      where.get(person)!.add(m.label.split(" · ")[0]);
+    }
+  }
+  for (const j of allJobs) for (const person of j.operators ?? []) names.add(person);
+  const result: Lane[] = [...names].sort((a, b) => a.localeCompare(b, "es")).map((person) => {
+    const jobs = allJobs.filter((j) => (j.operators ?? []).includes(person));
+    const l = { jobs };
+    const running = runningOf(l);
+    return {
+      id: `o${person}`, label: person, jobs, windows: [],
+      sub: running ? `En ${running.resource ?? "una máquina"} · ${running.code}` : jobs.length ? `Siguiente: ${nextOf(l)?.code ?? "—"}` : "Libre",
+      crew: where.get(person)?.size ? `Autorizado: ${[...where.get(person)!].join(", ")}` : "Sin máquinas autorizadas",
+    };
+  });
+  const unstaffed = allJobs.filter((j) => j.start && !(j.operators ?? []).length);
+  if (unstaffed.length) result.push({ id: NO_OPERATOR, label: "Sin operario asignado", jobs: unstaffed, windows: [], sub: `${unstaffed.length} OT sin personal en el plan`, crew: "Faltan operarios autorizados o de turno" });
+  return result;
 });
 
 // Resumen por estado de lo que hay en el periodo.
@@ -317,7 +365,11 @@ const stats = computed(() => {
   const count = (status: string) => jobs.filter((j) => j.status === status).length;
   return { run: count("IN_PROGRESS"), pause: count("PAUSED"), ready: count("READY"), wait: count("PENDING"), unassigned: data.value?.unassigned.length ?? 0, late: jobs.filter(late).length };
 });
-const machineState = (m: MonitorMachine) => (runningOf(m) ? "En curso" : m.jobs.some((j) => j.status === "PAUSED") ? "Pausada" : m.jobs.length ? "Con trabajo" : "Libre");
+const laneState = (l: Lane) => {
+  if (l.id === NO_OPERATOR) return "Sin dotar";
+  const working = mode.value === "operators";
+  return runningOf(l) ? (working ? "Trabajando" : "En curso") : l.jobs.some((j) => j.status === "PAUSED") ? "Pausada" : l.jobs.length ? "Con trabajo" : "Libre";
+};
 /** Franja horaria de la barra, sólo cuando cabe. */
 const barTimes = (j: MonitorJob) => `${(barStart(j) ?? "").substring(11, 16)} – ${(barEnd(j) ?? "").substring(11, 16)}`;
 
@@ -327,6 +379,7 @@ onMounted(async () => {
     if (saved.days) days.value = saved.days;
     if (saved.zoom) pph.value = Math.min(MAX_PPH, Math.max(MIN_PPH, saved.zoom));
     if (saved.auto !== undefined) auto.value = saved.auto;
+    if (saved.mode) mode.value = saved.mode;
   }
   await nextTick();
   prefsReady = true;
@@ -338,7 +391,7 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   window.clearInterval(timer);
   // Si se sale justo después de un cambio, no se pierde.
-  if (prefsReady) { window.clearTimeout(prefsTimer); void monitorPrefs.save({ days: days.value, zoom: Math.round(pph.value * 100) / 100, auto: auto.value }); }
+  if (prefsReady) { window.clearTimeout(prefsTimer); void monitorPrefs.save({ days: days.value, zoom: Math.round(pph.value * 100) / 100, auto: auto.value, mode: mode.value }); }
 });
 </script>
 
@@ -350,6 +403,7 @@ onBeforeUnmount(() => {
 .monitor-title strong { display: block; }
 .monitor-title small { color: #778192; }
 .monitor-controls { display: flex; align-items: center; gap: 8px; }
+.mode-switch :deep(.p-togglebutton-content) { display: inline-flex; align-items: center; gap: 6px; }
 .zoom { display: inline-flex; align-items: center; gap: 2px; padding: 0 4px; border: 1px solid #e3e8d4; border-radius: 999px; background: #fbfdf6; }
 .zoom-slider { width: 110px; margin: 0 6px; }
 .auto { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 999px; background: #eef0f3; color: #6b7585; font-size: 0.8rem; font-weight: 700; cursor: pointer; user-select: none; }

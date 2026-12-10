@@ -13,6 +13,8 @@ export interface MonitorPrefs {
   /** Píxeles por hora de la escala del tiempo. */
   zoom?: number;
   auto?: boolean;
+  /** Filas del monitor: por máquina o por operario. */
+  mode?: "machines" | "operators";
 }
 
 export interface BoardPrefs {
@@ -73,6 +75,7 @@ export const monitorPrefs = createPrefs<MonitorPrefs>("monitor", (raw) => ({
   days: [1, 3, 7].includes(raw?.days) ? raw.days : undefined,
   zoom: num(raw?.zoom),
   auto: typeof raw?.auto === "boolean" ? raw.auto : undefined,
+  mode: ["machines", "operators"].includes(raw?.mode) ? raw.mode : undefined,
 }));
 
 export const boardPrefs = createPrefs<BoardPrefs>("board", (raw) => ({
