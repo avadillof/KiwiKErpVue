@@ -1,0 +1,111 @@
+<template>
+  <Dialog v-model:visible="visible" modal header="Fijar máquina" :style="{ width: 'min(520px, 96vw)' }" :draggable="false" class="kiwik-dialog">
+    <div v-if="loading" class="pin-state"><i class="pi pi-spin pi-spinner"></i> Cargando…</div>
+    <div v-else-if="error" class="pin-state pin-error"><i class="pi pi-exclamation-triangle"></i> {{ error }}</div>
+    <template v-else-if="info">
+      <p class="pin-title"><strong>{{ info.code }}</strong> · {{ info.operation }}<br /><small class="muted">{{ info.orderCode }}</small></p>
+      <div v-if="!info.editable" class="pin-locked"><i class="pi pi-lock"></i><span>{{ info.reason }}</span></div>
+      <template v-else>
+        <div class="dialog-intro"><i class="pi pi-info-circle"></i><p>
+          La fase queda fijada a esa máquina: el plan la respeta en vez de elegir. Si ya está en curso, sirve para indicar en qué máquina se está fabricando de verdad.
+          Para volver a la elección automática, quita la máquina.
+        </p></div>
+        <FloatLabel variant="on" class="pin-field">
+          <Select id="pinMachine" v-model="machineId" :options="info.machines" optionLabel="name" optionValue="id" filter showClear class="w-full">
+            <template #option="{ option }"><span><strong>{{ option.code }}</strong> {{ option.name }} <small class="muted">· {{ option.centerName }}</small></span></template>
+            <template #value="{ value }">
+              <span v-if="selected"><strong>{{ selected.code }}</strong> {{ selected.name }}</span>
+              <span v-else-if="value">{{ value }}</span>
+              <span v-else>&nbsp;</span>
+            </template>
+          </Select>
+          <label for="pinMachine">Máquina</label>
+        </FloatLabel>
+        <small v-if="!info.machines.length" class="pin-warn"><i class="pi pi-exclamation-circle"></i> No hay máquinas activas que se puedan fijar a esta fase.</small>
+      </template>
+    </template>
+    <template #footer>
+      <div class="dialog-footer">
+        <div class="kiwik-separator"></div>
+        <div>
+          <Button label="Cancelar" text severity="secondary" :disabled="saving" @click="visible = false" />
+          <Button v-if="info?.editable" :label="machineId ? 'Fijar máquina' : 'Quitar máquina'" icon="pi pi-check" :loading="saving" :disabled="saving || !changed" @click="save" />
+        </div>
+      </div>
+    </template>
+  </Dialog>
+</template>
+
+<script setup lang="ts">
+import { computed, ref, watch } from "vue";
+import Button from "primevue/button";
+import Dialog from "primevue/dialog";
+import FloatLabel from "primevue/floatlabel";
+import Select from "primevue/select";
+import { useToast } from "primevue/usetoast";
+import { ordGet, ordMessage, ordPost } from "@/services/Fabricacion/ordersApi";
+
+interface PinMachine { id: number; code: string; name: string; centerName: string }
+interface PinInfo { code: string; status: string; orderCode: string; operation: string; pinnedMachineId: number | null; editable: boolean; reason: string | null; machines: PinMachine[] }
+
+const props = defineProps<{ modelValue: boolean; workOrderId: number | null }>();
+const emit = defineEmits<{ (e: "update:modelValue", value: boolean): void; (e: "pinned", workOrderId: number): void }>();
+
+const toast = useToast();
+const visible = computed({ get: () => props.modelValue, set: (v: boolean) => emit("update:modelValue", v) });
+const info = ref<PinInfo | null>(null);
+const loading = ref(false);
+const saving = ref(false);
+const error = ref("");
+const machineId = ref<number | null>(null);
+
+const selected = computed(() => info.value?.machines.find((m) => m.id === machineId.value) ?? null);
+const changed = computed(() => (machineId.value ?? null) !== (info.value?.pinnedMachineId ?? null));
+
+async function load(id: number) {
+  loading.value = true;
+  error.value = "";
+  info.value = null;
+  try {
+    const data = await ordGet<PinInfo>(`/WebGetManufacturingWorkOrderMachines/${id}`);
+    info.value = data;
+    machineId.value = data.pinnedMachineId ?? null;
+  } catch (e) {
+    error.value = ordMessage(e) || "No se pudo cargar la fase.";
+  } finally {
+    loading.value = false;
+  }
+}
+
+async function save() {
+  if (!props.workOrderId || !changed.value || saving.value) return;
+  saving.value = true;
+  try {
+    await ordPost(`/WebPinManufacturingWorkOrderMachine/${props.workOrderId}`, { machineId: machineId.value });
+    toast.add({
+      severity: "success",
+      summary: machineId.value ? "Máquina fijada" : "Máquina quitada",
+      detail: machineId.value ? `${info.value?.code}: ${selected.value?.code}. El plan se ha recalculado.` : `${info.value?.code}: vuelve a elegirla el plan.`,
+      life: 4500,
+    });
+    visible.value = false;
+    emit("pinned", props.workOrderId);
+  } catch (e) {
+    toast.add({ severity: "error", summary: "No se pudo fijar la máquina; no se ha cambiado nada", detail: ordMessage(e), life: 7000 });
+  } finally {
+    saving.value = false;
+  }
+}
+
+watch(() => [props.modelValue, props.workOrderId] as const, ([open, id]) => { if (open && id != null) void load(id); }, { immediate: true });
+</script>
+
+<style scoped>
+.pin-state { padding: 1.5rem; text-align: center; color: var(--p-text-muted-color); }
+.pin-error { color: var(--p-red-500); }
+.pin-title { margin: 0 0 0.75rem; }
+.muted { color: var(--p-text-muted-color); }
+.pin-field { margin-top: 1rem; display: block; }
+.pin-warn { display: block; margin-top: 6px; color: #c0392b; font-weight: 600; }
+.pin-locked { display: flex; gap: 0.6rem; align-items: center; padding: 0.8rem 1rem; border-radius: 10px; background: #fff8ec; border: 1px solid #f1d9a8; color: #8a5a14; }
+</style>
