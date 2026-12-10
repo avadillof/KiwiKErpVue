@@ -11,6 +11,7 @@
         </div>
       </div>
       <div class="toolbar-actions">
+        <Button label="Necesidades (MRP)" icon="pi pi-calculator" outlined @click="router.push({ name: 'FabricacionMrp' })" />
         <Button label="Fabricación" icon="pi pi-arrow-left" text severity="secondary" @click="router.push({ name: 'Fabricacion' })" />
       </div>
     </header>

@@ -1,0 +1,197 @@
+<template>
+  <main class="mrp-page">
+    <Toast />
+    <header class="page-toolbar">
+      <div class="toolbar-title">
+        <span class="toolbar-icon"><i class="pi pi-calculator"></i></span>
+        <div>
+          <span class="breadcrumb">KiwiKERP / Fabricación</span>
+          <h1>Necesidades de fabricación (MRP)</h1>
+          <p>Pedidos de cliente pendientes menos stock, OF abiertas y solicitudes ya hechas. Solo propone: tú eliges qué solicitar.</p>
+        </div>
+      </div>
+      <div class="toolbar-actions">
+        <Button label="Solicitudes" icon="pi pi-inbox" text severity="secondary" @click="router.push({ name: 'FabricacionSolicitudes' })" />
+        <Button label="Fabricación" icon="pi pi-arrow-left" text severity="secondary" @click="router.push({ name: 'Fabricacion' })" />
+      </div>
+    </header>
+
+    <section class="data-panel">
+      <Toolbar class="maintenance-toolbar">
+        <template #start>
+          <div class="mrp-controls">
+            <FloatLabel variant="on"><Select id="mrpDays" v-model="days" :options="MRP_HORIZONS" optionLabel="label" optionValue="value" class="mrp-days" :disabled="loading" @change="load" /><label for="mrpDays">Horizonte de entrega</label></FloatLabel>
+            <Button icon="pi pi-refresh" label="Recalcular" size="small" outlined :loading="loading" @click="load" />
+            <small v-if="result" class="muted">{{ result.lines }} línea(s) de pedido revisadas · hoy {{ formatDate(result.today) }}</small>
+          </div>
+        </template>
+        <template #end>
+          <Button class="new-document" label="Crear solicitudes" icon="pi pi-inbox" size="small" :disabled="!selection.length || loading" @click="openCreate" />
+        </template>
+      </Toolbar>
+
+      <div v-if="error" class="mrp-state mrp-error"><i class="pi pi-exclamation-triangle"></i><span>{{ error }}</span></div>
+      <template v-else>
+        <div v-for="w in result?.warnings ?? []" :key="w" class="mrp-warning"><i class="pi pi-info-circle"></i><span>{{ w }}</span></div>
+        <DataTable v-model:selection="selection" v-model:expandedRows="expanded" :value="result?.proposals ?? []" dataKey="productId" size="small" stripedRows :loading="loading" class="mrp-table">
+          <template #empty><div class="mrp-state"><i class="pi pi-check-circle"></i> No hay necesidades: los pedidos del horizonte están cubiertos.</div></template>
+          <Column selectionMode="multiple" style="width: 48px" />
+          <Column expander style="width: 48px" />
+          <Column header="Artículo" style="min-width: 260px">
+            <template #body="{ data }"><strong>{{ data.productCode }}</strong><small v-if="data.productDescription" class="muted"> · {{ data.productDescription }}</small></template>
+          </Column>
+          <Column header="Demanda" style="width: 110px" bodyClass="text-right"><template #body="{ data }">{{ formatQuantity(data.demand) }}</template></Column>
+          <Column header="Cubierto" style="width: 110px" bodyClass="text-right"><template #body="{ data }"><span v-tooltip.top="mrpCoverageText(data, formatQuantity)">{{ formatQuantity(data.covered) }}</span></template></Column>
+          <Column header="A fabricar" style="width: 120px" bodyClass="text-right"><template #body="{ data }"><strong>{{ formatQuantity(data.quantity) }}</strong></template></Column>
+          <Column header="Se necesita" style="width: 125px"><template #body="{ data }">{{ data.neededDate ? formatDate(data.neededDate) : "Sin fecha" }}</template></Column>
+          <Column header="Lanzar el" style="width: 125px"><template #body="{ data }">{{ data.releaseDate ? formatDate(data.releaseDate) : "—" }}<small v-if="data.leadDays" class="muted"> ({{ data.leadDays }} d)</small></template></Column>
+          <Column header="Situación" style="width: 140px">
+            <template #body="{ data }">
+              <Tag v-if="mrpTiming(data) === 'late'" severity="danger" value="Va tarde" />
+              <Tag v-else-if="mrpTiming(data) === 'undated'" severity="secondary" value="Sin fecha" />
+              <Tag v-else severity="success" value="A tiempo" />
+            </template>
+          </Column>
+          <template #expansion="{ data }">
+            <div class="mrp-detail">
+              <small class="muted">{{ mrpCoverageText(data, formatQuantity) }}</small>
+              <DataTable :value="data.shortfalls" size="small" class="mrp-inner">
+                <Column field="orderCode" header="Pedido" style="width: 140px" />
+                <Column field="customer" header="Cliente" />
+                <Column header="Entrega" style="width: 130px"><template #body="{ data: s }">{{ s.date ? formatDate(s.date) : "Sin fecha" }}</template></Column>
+                <Column header="Sin cubrir" style="width: 120px" bodyClass="text-right"><template #body="{ data: s }">{{ formatQuantity(s.quantity) }}</template></Column>
+              </DataTable>
+            </div>
+          </template>
+        </DataTable>
+      </template>
+    </section>
+
+    <Dialog v-model:visible="createVisible" modal header="Crear solicitudes de fabricación" :style="{ width: 'min(620px, 97vw)' }" :draggable="false" class="kiwik-dialog">
+      <div class="dialog-intro"><i class="pi pi-info-circle"></i><p>Se creará una solicitud <b>pendiente de aprobar</b> por cada artículo seleccionado ({{ selection.length }}), con la cantidad y la fecha recalculadas ahora. No se crea ninguna orden.</p></div>
+      <FloatLabel variant="on"><Select id="mrpLocation" v-model="locationId" :options="locationOptions" optionLabel="label" optionValue="pkid" filter class="w-full" :invalid="createTouched && !locationId" /><label for="mrpLocation">Ubicación de destino *</label></FloatLabel>
+      <small v-if="createTouched && !locationId" class="mrp-field-error"><i class="pi pi-exclamation-circle"></i> Selecciona la ubicación de destino.</small>
+      <template #footer>
+        <div class="dialog-footer">
+          <div class="kiwik-separator"></div>
+          <div>
+            <Button label="Cancelar" text severity="secondary" :disabled="creating" @click="createVisible = false" />
+            <Button label="Crear solicitudes" icon="pi pi-check" :loading="creating" :disabled="creating" @click="create" />
+          </div>
+        </div>
+      </template>
+    </Dialog>
+  </main>
+</template>
+
+<script setup lang="ts">
+import { onMounted, ref } from "vue";
+import { useRouter } from "vue-router";
+import { useToast } from "primevue/usetoast";
+import Button from "primevue/button";
+import Column from "primevue/column";
+import DataTable from "primevue/datatable";
+import Dialog from "primevue/dialog";
+import FloatLabel from "primevue/floatlabel";
+import Select from "primevue/select";
+import Tag from "primevue/tag";
+import Toast from "primevue/toast";
+import Toolbar from "primevue/toolbar";
+import { useCompanyStore } from "@/stores/companyStore";
+import { formatQuantity, ordGet, ordMessage, ordPost } from "@/services/Fabricacion/ordersApi";
+import { MRP_HORIZONS, mrpCoverageText, mrpTiming, type MrpProposal, type MrpResult } from "@/services/Fabricacion/mrpApi";
+
+const router = useRouter();
+const toast = useToast();
+const companyStore = useCompanyStore();
+const notify = (severity: string, summary: string, detail?: string) =>
+  toast.add({ severity: severity as any, summary, detail, life: companyStore.companyInfo.toastDuration ?? 3000 });
+const formatDate = (value?: string | null) => (value ? value.substring(0, 10).split("-").reverse().join("/") : "");
+
+const days = ref(30);
+const loading = ref(false);
+const error = ref("");
+const result = ref<MrpResult | null>(null);
+const selection = ref<MrpProposal[]>([]);
+const expanded = ref<Record<string, boolean>>({});
+
+async function load() {
+  loading.value = true;
+  error.value = "";
+  try {
+    result.value = await ordGet<MrpResult>("/WebGetManufacturingMrp", { days: days.value });
+    selection.value = [];
+    expanded.value = {};
+  } catch (e) {
+    result.value = null;
+    error.value = `No se pudieron calcular las necesidades. ${ordMessage(e)}`;
+  } finally {
+    loading.value = false;
+  }
+}
+onMounted(load);
+
+// ------------------------------------------------------------------------------------------ crear solicitudes
+const createVisible = ref(false);
+const creating = ref(false);
+const createTouched = ref(false);
+const locationId = ref<number | null>(null);
+const locationOptions = ref<any[]>([]);
+
+async function openCreate() {
+  createTouched.value = false;
+  try {
+    locationOptions.value = await ordGet<any[]>("/WebGetManufacturingOrderLocations");
+  } catch (e) {
+    return notify("error", "No se pudieron cargar las ubicaciones", ordMessage(e));
+  }
+  createVisible.value = true;
+}
+
+/** Crea las solicitudes y cierra el diálogo; la lista se recalcula (lo recién solicitado ya cuenta como cubierto). */
+async function create() {
+  createTouched.value = true;
+  if (!locationId.value || creating.value) return;
+  creating.value = true;
+  try {
+    const res = await ordPost<{ created: string[]; skippedProductIds: string[] }>("/WebCreateManufacturingRequestsFromMrp", {
+      days: days.value, locationId: locationId.value, productIds: selection.value.map((p) => p.productId),
+    });
+    const skipped = res.skippedProductIds.length;
+    notify(skipped ? "warn" : "success", `${res.created.length} solicitud(es) creada(s)`,
+      skipped ? `${skipped} artículo(s) ya no tenían necesidad y se han omitido.` : res.created.join(", "));
+    createVisible.value = false;
+  } catch (e) {
+    notify("error", "No se crearon las solicitudes; no se ha guardado nada", ordMessage(e));
+  } finally {
+    creating.value = false;
+    void load();
+  }
+}
+</script>
+
+<style scoped>
+.mrp-page { width: 100%; padding: 18px 16px 94px; color: #243044; background: linear-gradient(180deg, #f7faf1 0%, #fff 32%); }
+.page-toolbar { position: relative; overflow: hidden; display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 18px 20px; border: 1px solid #dfe8c8; border-radius: 15px; background: #fff; box-shadow: 0 6px 18px rgba(31, 41, 55, 0.055); }
+.toolbar-title { display: flex; align-items: center; gap: 15px; }
+.toolbar-icon { display: grid; width: 50px; height: 50px; flex: 0 0 auto; place-items: center; border-radius: 13px; color: #fff; background: linear-gradient(135deg, #42b99b, #16846e); box-shadow: 0 7px 16px rgba(22, 132, 110, 0.22); }
+.breadcrumb { color: #7d9e0b; font-size: 0.76rem; font-weight: 750; }
+.toolbar-title h1 { margin: 2px 0 0; font-size: 1.45rem; }
+.toolbar-title p { margin: 3px 0 0; color: #778192; font-size: 0.84rem; }
+.toolbar-actions { display: flex; align-items: center; gap: 7px; }
+.data-panel { overflow: hidden; margin-top: 16px; border: 1px solid #dde4d1; border-radius: 14px; background: #fff; box-shadow: 0 5px 18px rgba(31, 41, 55, 0.055); }
+.maintenance-toolbar { padding: 13px 17px; border: 0; border-bottom: 1px solid #e8ecf0; border-radius: 0; background: #fff; }
+.maintenance-toolbar :deep(.new-document) { border-color: #9cc10a; background: #9cc10a; color: #253000; }
+.mrp-controls { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.mrp-days { width: 170px; }
+.mrp-state { display: flex; align-items: center; gap: 8px; padding: 1.4rem; color: #8a93a2; }
+.mrp-error { color: #c0392b; }
+.mrp-warning { display: flex; gap: 8px; align-items: flex-start; margin: 10px 16px 0; padding: 9px 12px; border: 1px solid #f3dca8; border-radius: 9px; color: #8a5a14; background: #fff8e8; font-size: 0.84rem; }
+.mrp-detail { padding: 6px 14px 12px 60px; display: flex; flex-direction: column; gap: 8px; }
+.muted { color: #8a93a2; }
+@media (max-width: 680px) { .page-toolbar { align-items: flex-start; flex-direction: column; } }
+</style>
+
+<style>
+.kiwik-dialog .mrp-field-error { display: block; margin-top: 0.3rem; color: #c0392b; }
+</style>
