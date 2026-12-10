@@ -34,6 +34,8 @@
       </button>
     </section>
 
+    <ResumenTaller v-if="view !== 'monitor'" :summary="summary" />
+
     <Tabs v-model:value="view" class="board-tabs">
       <TabList>
         <Tab value="queue">Cola de trabajo</Tab>
@@ -288,6 +290,7 @@ import PrioridadPlan from "./Dlg_PrioridadPlan.vue";
 import InformeDia from "./Dlg_InformeDia.vue";
 import GenealogiaSerie from "./Dlg_GenealogiaSerie.vue";
 import FechaRealista from "./Dlg_FechaRealista.vue";
+import ResumenTaller from "./Pn_ResumenTaller.vue";
 import SeriesParte from "./Pn_SeriesParte.vue";
 import ResumenTablero, { type SummaryKpi } from "./Dlg_ResumenTablero.vue";
 import { boardPrefs, type BoardPrefs } from "@/services/Fabricacion/boardPrefs";
