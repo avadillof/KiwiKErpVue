@@ -339,7 +339,8 @@ const gapsOf = (j: MonitorJob, lane: Lane) => {
     const w = minutesToPx(b) - minutesToPx(a);
     if (w >= 3) gaps.push({ abs: minutesToPx(a), width: w });
   };
-  let cursor = from;
+  // Una OT en curso ya ha trabajado hasta ahora (quizá con horas extra): sólo lo que falta es plan y se corta por turnos.
+  let cursor = j.status === "IN_PROGRESS" && data.value ? Math.max(from, t(data.value.now)) : from;
   for (const [ws, we] of wins) {
     if (we <= cursor) continue;
     if (ws >= to) break;
