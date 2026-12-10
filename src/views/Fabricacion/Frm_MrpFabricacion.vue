@@ -26,7 +26,7 @@
           </div>
         </template>
         <template #end>
-          <Button class="new-document" label="Crear solicitudes" icon="pi pi-inbox" size="small" :disabled="!selection.length || loading" @click="openCreate" />
+          <Button class="new-document" label="Crear solicitudes" icon="pi pi-inbox" size="small" :disabled="!selected.length || loading" @click="openCreate" />
         </template>
       </Toolbar>
 
@@ -43,7 +43,7 @@
           <Column header="Suministro" style="width: 170px">
             <template #body="{ data }">
               <small class="muted">{{ MRP_STRATEGY_LABELS[data.strategy] ?? data.strategy }}</small>
-              <Tag v-if="!data.requestable" v-tooltip.top="'La orden de fabricación actual es interna: todavía no se puede solicitar ni crear su orden.'" severity="warn" value="No solicitable" class="ml-1" />
+              <Tag v-if="!data.requestable" v-tooltip.top="'Fabricación externa: las solicitudes y órdenes son internas, así que todavía no se puede solicitar desde aquí.'" severity="warn" value="No solicitable" class="ml-1" />
             </template>
           </Column>
           <Column header="Demanda" style="width: 110px" bodyClass="text-right"><template #body="{ data }">{{ formatQuantity(data.demand) }}</template></Column>
@@ -77,7 +77,7 @@
     </section>
 
     <Dialog v-model:visible="createVisible" modal header="Crear solicitudes de fabricación" :style="{ width: 'min(620px, 97vw)' }" :draggable="false" class="kiwik-dialog">
-      <div class="dialog-intro"><i class="pi pi-info-circle"></i><p>Se creará una solicitud <b>pendiente de aprobar</b> por cada artículo seleccionado ({{ selection.length }}), con la cantidad y la fecha recalculadas ahora. No se crea ninguna orden.</p></div>
+      <div class="dialog-intro"><i class="pi pi-info-circle"></i><p>Se creará una solicitud <b>pendiente de aprobar</b> por cada artículo seleccionado ({{ selected.length }}), con la cantidad y la fecha recalculadas ahora. No se crea ninguna orden.</p></div>
       <FloatLabel variant="on"><Select id="mrpLocation" v-model="locationId" :options="locationOptions" optionLabel="label" optionValue="pkid" filter class="w-full" :invalid="createTouched && !locationId" /><label for="mrpLocation">Ubicación de destino *</label></FloatLabel>
       <small v-if="createTouched && !locationId" class="mrp-field-error"><i class="pi pi-exclamation-circle"></i> Selecciona la ubicación de destino.</small>
       <template #footer>
@@ -94,7 +94,7 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from "vue";
+import { computed, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
 import { useToast } from "primevue/usetoast";
 import Button from "primevue/button";
@@ -122,6 +122,8 @@ const loading = ref(false);
 const error = ref("");
 const result = ref<MrpResult | null>(null);
 const selection = ref<MrpProposal[]>([]);
+// Sólo cuentan las necesidades que se pueden solicitar (la fabricación externa no): el «seleccionar todo» no debe colarlas.
+const selected = computed(() => selection.value.filter((p) => p.requestable));
 const expanded = ref<Record<string, boolean>>({});
 
 async function load() {
@@ -164,7 +166,7 @@ async function create() {
   creating.value = true;
   try {
     const res = await ordPost<{ created: string[]; skippedProductIds: string[] }>("/WebCreateManufacturingRequestsFromMrp", {
-      days: days.value, locationId: locationId.value, productIds: selection.value.map((p) => p.productId),
+      days: days.value, locationId: locationId.value, productIds: selected.value.map((p) => p.productId),
     });
     const skipped = res.skippedProductIds.length;
     notify(skipped ? "warn" : "success", `${res.created.length} solicitud(es) creada(s)`,

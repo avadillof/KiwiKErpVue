@@ -71,7 +71,7 @@ export type ManufacturingOrder = {
 };
 
 export const ORDER_STATUS_LABELS: Record<string, string> = { DRAFT: "Borrador", CONFIRMED: "Confirmada", FINISHED: "Terminada" };
-export const ORDER_ORIGIN_LABELS: Record<string, string> = { STOCK: "Fabricación para stock", COMPONENT: "Componente de otra OF" };
+export const ORDER_ORIGIN_LABELS: Record<string, string> = { STOCK: "Fabricación para stock", COMPONENT: "Componente de otra OF", SALES: "Fabricación para pedido de cliente" };
 export const PRIORITY_OPTIONS = [
   { value: 1, label: "1 · Urgente" },
   { value: 2, label: "2 · Alta" },
