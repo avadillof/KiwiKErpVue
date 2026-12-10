@@ -11,7 +11,8 @@
         </div>
       </div>
       <div class="toolbar-actions">
-        <Button label="Plan del día" icon="pi pi-print" outlined @click="reportVisible = true" />
+        <Button label="Genealogía de serie" icon="pi pi-sitemap" outlined @click="genSerial = null; genVisible = true" />
+        <Button label="Plan del día" icon="pi pi-print" outlined @click="dayReportVisible = true" />
         <Button label="Nueva orden manual" icon="pi pi-plus" class="new-document" @click="router.push({ name: 'FabricacionOrdenes', query: { nueva: '1' } })" />
         <Button label="Fabricación" icon="pi pi-arrow-left" text severity="secondary" @click="router.push({ name: 'Fabricacion' })" />
       </div>
@@ -200,7 +201,8 @@
     <ConfirmDialog />
     <TrazabilidadOF v-model="traceVisible" :orderId="traceOrderId" />
     <ResumenTablero v-model="kpiVisible" :kpi="kpiOpen" :filters="filterParams" @trace="openTrace" @assign="openAssign" />
-    <InformeDia v-model="reportVisible" />
+    <InformeDia v-model="dayReportVisible" />
+    <GenealogiaSerie v-model="genVisible" :serial="genSerial" />
     <PrioridadPlan v-model="prioVisible" :row="prioRow" @changed="onAssigned" />
     <AsignarCentro v-model="assignVisible" :workOrderId="assignId" @assigned="onAssigned" />
     <Dialog v-model:visible="reportVisible" modal header="Registrar parte" :style="{ width: 'min(520px, 96vw)' }" :draggable="false" class="kiwik-dialog">
@@ -271,6 +273,7 @@ import TrazabilidadOF from "./Dlg_TrazabilidadOF.vue";
 import AsignarCentro from "./Dlg_AsignarCentro.vue";
 import PrioridadPlan from "./Dlg_PrioridadPlan.vue";
 import InformeDia from "./Dlg_InformeDia.vue";
+import GenealogiaSerie from "./Dlg_GenealogiaSerie.vue";
 import ResumenTablero, { type SummaryKpi } from "./Dlg_ResumenTablero.vue";
 import { boardPrefs, type BoardPrefs } from "@/services/Fabricacion/boardPrefs";
 import Popover from "primevue/popover";
@@ -501,7 +504,9 @@ const openAssign = (workOrderId: number) => {
 };
 // Menú «…» de la tabla de planificación: prioridad manual, centro y trazabilidad.
 const isManual = (row: any) => row.manualPriority !== null && row.manualPriority !== undefined;
-const reportVisible = ref(false);
+const dayReportVisible = ref(false);
+const genVisible = ref(false);
+const genSerial = ref<string | null>(null);
 const planMenu = ref();
 const planMenuRow = ref<any>(null);
 const prioVisible = ref(false);

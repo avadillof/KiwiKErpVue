@@ -108,7 +108,7 @@
               <Column header="Cantidad"><template #body="{ data }">{{ formatQuantity(data.quantity) }}</template></Column>
               <Column field="from" header="Origen" />
               <Column field="to" header="Destino" />
-              <Column header="Series"><template #body="{ data }"><span v-if="data.serials.length" class="trace-serials-list">{{ data.serials.join(", ") }}</span></template></Column>
+              <Column header="Series"><template #body="{ data }"><span v-if="data.serials.length" class="trace-serials-list"><template v-for="(sn, i) in data.serials" :key="sn"><a href="#" :title="`Ver genealogía de ${sn}`" @click.prevent="openGen(sn)">{{ sn }}</a><template v-if="i < data.serials.length - 1">, </template></template></span></template></Column>
             </DataTable>
           </TabPanel>
 
@@ -138,6 +138,7 @@
       </div>
     </template>
   </Dialog>
+  <GenealogiaSerie v-model="genVisible" :serial="genSerial" />
 </template>
 
 <script setup lang="ts">
@@ -152,6 +153,7 @@ import TabPanel from "primevue/tabpanel";
 import TabPanels from "primevue/tabpanels";
 import Tabs from "primevue/tabs";
 import Tag from "primevue/tag";
+import GenealogiaSerie from "./Dlg_GenealogiaSerie.vue";
 import {
   ORDER_ORIGIN_LABELS, ORDER_STATUS_LABELS, WORK_ORDER_STATUS_LABELS, buildTraceTimeline, formatQuantity, ordGet, ordMessage, workOrderSeverity,
   type OrderMaterial, type OrderTrace,
@@ -202,6 +204,9 @@ async function load(id: number) {
   }
 }
 
+const genVisible = ref(false);
+const genSerial = ref<string | null>(null);
+const openGen = (serial: string) => { genSerial.value = serial; genVisible.value = true; };
 const go = (id: number) => {
   if (currentId.value != null) history.value.push(currentId.value);
   load(id);
