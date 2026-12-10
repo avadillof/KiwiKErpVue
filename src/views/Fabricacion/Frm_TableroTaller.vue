@@ -319,7 +319,7 @@ const menuRow = ref<WorkOrderRow | null>(null);
 
 const centers = ref<any[]>([]);
 const centerFilter = ref<number | "">("");
-const statusFilter = ref<"" | "PENDING" | "READY" | "IN_PROGRESS" | "PAUSED" | "DONE" | "CANCELLED">("");
+const statusFilter = ref<"" | "PENDING" | "READY" | "IN_PROGRESS" | "PAUSED" | "DONE" | "CANCELLED">("PENDING");
 const centerFilterOptions = computed(() => [{ value: "", label: "Centro: Todos" }, ...centers.value.map((c) => ({ value: c.pkid, label: c.name }))]);
 const statusFilterOptions = [
   { value: "", label: "Estado: Todos" },

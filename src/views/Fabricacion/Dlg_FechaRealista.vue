@@ -1,16 +1,20 @@
 <template>
   <Dialog v-model:visible="visible" modal header="¿Cuándo puedo entregar?" :style="{ width: 'min(1180px, 97vw)' }" :draggable="false" class="kiwik-dialog" @show="onShow">
-    <form class="fr-form" @submit.prevent="calculate()">
-      <div class="fr-product">
-        <FloatLabel variant="on">
-          <Select id="frProduct" v-model="productId" :options="productOptions" optionLabel="label" optionValue="pkid" filter showClear :loading="loadingProducts" class="w-full" @filter="onProductFilter" />
-          <label for="frProduct">Artículo *</label>
+    <div class="fr-lines">
+      <div v-for="(line, i) in lines" :key="line.key" class="fr-line">
+        <FloatLabel variant="on" class="fr-product">
+          <Select :id="`frProduct${i}`" v-model="line.productId" :options="productOptions" optionLabel="label" optionValue="pkid" filter showClear :loading="loadingProducts" class="w-full" @filter="onProductFilter" />
+          <label :for="`frProduct${i}`">Artículo *</label>
         </FloatLabel>
+        <FloatLabel variant="on" class="fr-qty">
+          <InputNumber :id="`frQty${i}`" v-model="line.quantity" :min="0" :minFractionDigits="0" :maxFractionDigits="6" locale="es-ES" class="w-full" />
+          <label :for="`frQty${i}`">Cantidad *</label>
+        </FloatLabel>
+        <Button icon="pi pi-trash" text rounded severity="danger" title="Quitar el artículo" :disabled="lines.length === 1" @click="removeLine(i)" />
       </div>
-      <FloatLabel variant="on">
-        <InputNumber id="frQty" v-model="quantity" :min="0" :minFractionDigits="0" :maxFractionDigits="6" locale="es-ES" class="w-full" />
-        <label for="frQty">Cantidad *</label>
-      </FloatLabel>
+      <div><Button label="Añadir artículo" icon="pi pi-plus" text size="small" :disabled="lines.length >= MAX_LINES" @click="addLine()" /></div>
+    </div>
+    <form class="fr-form" @submit.prevent="calculate()">
       <FloatLabel variant="on">
         <Select id="frPriority" v-model="priority" :options="PRIORITY_OPTIONS" optionLabel="label" optionValue="value" class="w-full" />
         <label for="frPriority">Prioridad</label>
@@ -43,9 +47,19 @@
 
       <div v-for="w in result.warnings" :key="w" class="fr-warn"><i class="pi pi-info-circle"></i><span>{{ w }}</span></div>
 
-      <template v-if="result.phases.length">
+      <template v-if="result.lines.length > 1">
+        <div class="fr-section">Fecha de cada artículo</div>
+        <DataTable :value="result.lines" size="small" stripedRows>
+          <Column header="Artículo"><template #body="{ data }"><b>{{ data.productCode }}</b> <span class="fr-sub">{{ data.productDescription }}</span></template></Column>
+          <Column header="Cantidad"><template #body="{ data }">{{ data.quantity }}</template></Column>
+          <Column header="Lo antes posible"><template #body="{ data }"><Tag v-if="data.problem" value="Sin fecha" severity="danger" /><span v-else>{{ promiseDate(data.earliestFinish, true) }}</span></template></Column>
+        </DataTable>
+      </template>
+
+      <template v-if="phaseRows.length">
         <div class="fr-section">Fases previstas</div>
-        <DataTable :value="result.phases" size="small" stripedRows>
+        <DataTable :value="phaseRows" size="small" stripedRows>
+          <Column v-if="result.lines.length > 1" field="productCode" header="Artículo" />
           <Column field="operation" header="Operación" />
           <Column field="resource" header="Recurso" />
           <Column header="Inicio"><template #body="{ data }">{{ promiseDate(data.start, true) }}</template></Column>
@@ -90,15 +104,20 @@ import Select from "primevue/select";
 import Tag from "primevue/tag";
 import { PRIORITY_OPTIONS, fromIsoDate, ordGet, ordMessage, toIsoDate } from "@/services/Fabricacion/ordersApi";
 import { promiseDate } from "@/services/Fabricacion/promiseApi";
-import type { PromiseResult } from "@/services/Fabricacion/promiseApi";
+import type { PromisePhase, PromiseResult } from "@/services/Fabricacion/promiseApi";
 
 const props = defineProps<{ modelValue: boolean }>();
 const emit = defineEmits<{ (e: "update:modelValue", value: boolean): void }>();
 const visible = computed({ get: () => props.modelValue, set: (v: boolean) => emit("update:modelValue", v) });
 
 const today = new Date();
-const productId = ref<number | null>(null);
-const quantity = ref<number | null>(null);
+const MAX_LINES = 20;
+type FormLine = { key: number; productId: number | null; quantity: number | null };
+let lineKey = 0;
+const newLine = (): FormLine => ({ key: ++lineKey, productId: null, quantity: null });
+const lines = ref<FormLine[]>([newLine()]);
+const addLine = () => { if (lines.value.length < MAX_LINES) lines.value.push(newLine()); };
+const removeLine = (index: number) => { if (lines.value.length > 1) lines.value.splice(index, 1); };
 const priority = ref(3);
 const margin = ref<number | null>(20);
 const targetIso = ref<string | null>(null);
@@ -111,13 +130,14 @@ const error = ref("");
 const result = ref<PromiseResult | null>(null);
 let filterTimer: number | undefined;
 
-const canCalculate = computed(() => !!productId.value && !!quantity.value && quantity.value > 0 && !loading.value);
+const canCalculate = computed(() => lines.value.every((l) => !!l.productId && !!l.quantity && l.quantity > 0) && !loading.value);
+const phaseRows = computed<(PromisePhase & { productCode: string })[]>(() => (result.value?.lines ?? []).flatMap((l) => l.phases.map((p) => ({ ...p, productCode: l.productCode }))));
 
 async function loadProducts(query: string) {
   loadingProducts.value = true;
   try {
     const found = await ordGet<{ pkid: number; label: string }[]>("/WebGetManufacturingOrderProducts", { query: encodeURIComponent(query.trim()) });
-    const current = productOptions.value.filter((o) => o.pkid === productId.value && !found.some((f) => f.pkid === o.pkid));
+    const current = productOptions.value.filter((o) => lines.value.some((l) => l.productId === o.pkid) && !found.some((f) => f.pkid === o.pkid));
     productOptions.value = [...found, ...current];
   } catch (e) {
     error.value = ordMessage(e);
@@ -142,8 +162,7 @@ async function calculate() {
   result.value = null;
   try {
     const params: Record<string, string | number> = {
-      productId: productId.value as number,
-      quantity: String(quantity.value),
+      lines: lines.value.map((l) => `${l.productId}:${l.quantity}`).join(";"),
       priority: priority.value,
       margin: margin.value ?? 0,
     };
@@ -158,10 +177,12 @@ async function calculate() {
 </script>
 
 <style scoped>
-.fr-form { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) auto; gap: 1.1rem 0.75rem; align-items: start; margin: 0.5rem 0 1rem; }
-.fr-product { grid-column: 1 / -1; }
+.fr-lines { display: flex; flex-direction: column; gap: 0.9rem; margin: 0.5rem 0 1rem; }
+.fr-line { display: grid; grid-template-columns: minmax(0, 1fr) 170px auto; gap: 0.75rem; align-items: center; }
+.fr-form { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) auto; gap: 1.1rem 0.75rem; align-items: start; margin: 0 0 1rem; }
 .fr-go { align-self: start; }
-.fr-form :deep(.p-inputnumber), .fr-form :deep(.p-datepicker), .fr-form :deep(.p-select) { width: 100%; }
+.fr-sub { color: var(--p-text-muted-color); }
+.fr-form :deep(.p-inputnumber), .fr-form :deep(.p-datepicker), .fr-form :deep(.p-select), .fr-line :deep(.p-inputnumber), .fr-line :deep(.p-select) { width: 100%; }
 .fr-state { padding: 1.5rem; text-align: center; color: var(--p-text-muted-color); }
 .fr-error, .fr-warn { display: flex; gap: 0.5rem; align-items: flex-start; padding: 0.6rem 0.8rem; border-radius: 6px; margin: 0.5rem 0; }
 .fr-error { background: var(--p-red-50, #fef2f2); color: var(--p-red-700, #b91c1c); }
@@ -174,5 +195,5 @@ async function calculate() {
 .fr-kpi.is-ok b { color: var(--p-green-600, #16a34a); }
 .fr-kpi.is-bad b { color: var(--p-red-600, #dc2626); }
 .fr-section { font-weight: 600; margin: 1rem 0 0.4rem; }
-@media (max-width: 760px) { .fr-form { grid-template-columns: repeat(2, minmax(0, 1fr)); } .fr-go { grid-column: 1 / -1; } }
+@media (max-width: 760px) { .fr-form { grid-template-columns: repeat(2, minmax(0, 1fr)); } .fr-go { grid-column: 1 / -1; } .fr-line { grid-template-columns: minmax(0, 1fr) 120px auto; } }
 </style>

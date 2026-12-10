@@ -19,11 +19,18 @@ export type PromiseAffected = {
   newLateDays: number | null;
 };
 
-export type PromiseResult = {
+export type PromiseLine = {
   productId: number;
   productCode: string;
   productDescription: string | null;
   quantity: number | string;
+  earliestFinish: string | null;
+  earliestDate: string | null;
+  problem: string | null;
+  phases: PromisePhase[];
+};
+
+export type PromiseResult = {
   priority: number;
   marginPercent: number;
   earliestFinish: string | null;
@@ -33,7 +40,7 @@ export type PromiseResult = {
   meetsTarget: boolean | null;
   targetDate: string | null;
   problem: string | null;
-  phases: PromisePhase[];
+  lines: PromiseLine[];
   warnings: string[];
   affected: PromiseAffected[];
 };
