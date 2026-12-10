@@ -1,0 +1,90 @@
+import { ordGet, ordPost } from "@/services/Fabricacion/ordersApi";
+
+/** Un cambio del escenario tal y como lo espera el servidor. */
+export type SimChange =
+  | { type: "MACHINE_DOWN"; machineId: number; from: string; to: string }
+  | { type: "OPERATOR_ABSENT"; employeeId: number; from: string; to: string }
+  | { type: "EXTRA_OPERATORS"; centerId: number; count: number }
+  | { type: "PRIORITY"; orderId: number; priority: number }
+  | { type: "DUE_DATE"; orderId: number; date: string }
+  | { type: "SPEEDUP"; centerId: number; percent: number };
+
+export type SimChangeType = SimChange["type"];
+
+export interface SimOptions {
+  machines: { id: number; label: string; centerId: number }[];
+  centers: { id: number; name: string }[];
+  operators: { id: number; name: string }[];
+  orders: { orderId: number; orderCode: string; productCode: string; priorityLabel: string; targetDate: string | null }[];
+  today: string;
+}
+
+export interface SimOrderRow {
+  orderId: number; orderCode: string; productCode: string; targetDate: string | null;
+  baseFinish: string | null; scenarioFinish: string | null; baseLateDays: number | null; scenarioLateDays: number | null;
+  scenarioIssue: string | null; effect: "IMPROVED" | "WORSE" | "SAME";
+}
+
+export interface SimTotals { orders: number; late: number; lateDays: number; unplanned: number; lastFinish: string | null }
+export interface SimSummary {
+  base: SimTotals; scenario: SimTotals; improved: number; worse: number; same: number;
+  machines: { id: number; label: string; baseLoad: number; scenarioLoad: number }[];
+  baseBottleneck: string | null; scenarioBottleneck: string | null;
+}
+
+export interface SimResult<Monitor = any> { base: Monitor; scenario: Monitor; summary: SimSummary; orders: SimOrderRow[] }
+
+export const SIM_TYPES: { value: SimChangeType; label: string; icon: string; hint: string }[] = [
+  { value: "MACHINE_DOWN", label: "Máquina parada", icon: "pi pi-ban", hint: "Una máquina no está disponible en un periodo." },
+  { value: "OPERATOR_ABSENT", label: "Operario ausente", icon: "pi pi-user-minus", hint: "Un operario no trabaja en un periodo." },
+  { value: "EXTRA_OPERATORS", label: "Operarios extra", icon: "pi pi-user-plus", hint: "Más operarios en un centro, con el turno de uno de sus operarios." },
+  { value: "PRIORITY", label: "Prioridad de una OF", icon: "pi pi-sort-amount-up", hint: "Cambia la prioridad de una OF (sólo afecta a sus fases sin empezar)." },
+  { value: "DUE_DATE", label: "Fecha objetivo", icon: "pi pi-calendar", hint: "Adelanta o retrasa la fecha objetivo de una OF." },
+  { value: "SPEEDUP", label: "Reducir tiempos", icon: "pi pi-bolt", hint: "Reduce un porcentaje los tiempos de las fases de un centro." },
+];
+
+export const SIM_PRIORITIES = [
+  { label: "Máxima", value: 0 }, { label: "Urgente", value: 1 }, { label: "Alta", value: 2 },
+  { label: "Normal", value: 3 }, { label: "Baja", value: 4 }, { label: "Muy baja", value: 5 },
+];
+
+export const MAX_SIM_CHANGES = 20;
+
+/** Fecha local AAAA-MM-DD sin pasar por UTC (evita el desfase de un día). */
+export const toIsoDate = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const shortDate = (iso: string) => iso.split("-").reverse().slice(0, 2).join("/");
+const period = (from: string, to: string) => (from === to ? shortDate(from) : `${shortDate(from)} – ${shortDate(to)}`);
+
+/** Texto corto de un cambio para su chip. */
+export function describeChange(change: SimChange, options: SimOptions): string {
+  const machine = (id: number) => options.machines.find((m) => m.id === id)?.label.split(" · ")[0] ?? `Máquina ${id}`;
+  const center = (id: number) => options.centers.find((c) => c.id === id)?.name ?? `Centro ${id}`;
+  const order = (id: number) => options.orders.find((o) => o.orderId === id)?.orderCode ?? `OF ${id}`;
+  switch (change.type) {
+    case "MACHINE_DOWN": return `${machine(change.machineId)} parada ${period(change.from, change.to)}`;
+    case "OPERATOR_ABSENT": return `${options.operators.find((o) => o.id === change.employeeId)?.name ?? "Operario"} ausente ${period(change.from, change.to)}`;
+    case "EXTRA_OPERATORS": return `+${change.count} operario${change.count === 1 ? "" : "s"} en ${center(change.centerId)}`;
+    case "PRIORITY": return `${order(change.orderId)} → ${SIM_PRIORITIES.find((p) => p.value === change.priority)?.label ?? change.priority}`;
+    case "DUE_DATE": return `${order(change.orderId)} objetivo ${shortDate(change.date)}`;
+    case "SPEEDUP": return `−${change.percent} % tiempos en ${center(change.centerId)}`;
+  }
+}
+
+/** Frase de lectura del resultado, calculada con las cifras que devuelve el servidor. */
+export function headline(summary: SimSummary): string {
+  const parts: string[] = [];
+  const lateDiff = summary.scenario.late - summary.base.late;
+  if (lateDiff < 0) parts.push(`${-lateDiff} OF${-lateDiff === 1 ? "" : "s"} dejan de llegar tarde`);
+  else if (lateDiff > 0) parts.push(`${lateDiff} OF${lateDiff === 1 ? "" : "s"} más llegan tarde`);
+  const daysDiff = summary.scenario.lateDays - summary.base.lateDays;
+  if (daysDiff < 0) parts.push(`${daysDiff} d de retraso`.replace("-", "−"));
+  else if (daysDiff > 0) parts.push(`+${daysDiff} d de retraso`);
+  const unplanned = summary.scenario.unplanned - summary.base.unplanned;
+  if (unplanned > 0) parts.push(`${unplanned} OF sin fecha calculada`);
+  else if (unplanned < 0) parts.push(`${-unplanned} OF recuperan fecha calculada`);
+  if (summary.baseBottleneck !== summary.scenarioBottleneck && summary.scenarioBottleneck) parts.push(`el cuello de botella pasa a ${summary.scenarioBottleneck.split(" · ")[0]}`);
+  return parts.length ? parts.join(" · ") : "El escenario no cambia las fechas de ninguna OF.";
+}
+
+export const simOptions = () => ordGet<SimOptions>("/WebGetManufacturingSimulatorOptions");
+export const simulate = (changes: SimChange[], days: number) => ordPost<SimResult>("/WebSimulateManufacturingPlan", { changes, days });

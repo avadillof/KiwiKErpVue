@@ -9,6 +9,8 @@
         </div>
       </div>
       <div class="monitor-controls">
+        <SelectButton v-if="sim" v-model="viewMode" :options="viewOptions" optionLabel="label" optionValue="value" :allowEmpty="false" class="view-switch" aria-label="Plan que se muestra" />
+        <Button :label="simOpen ? 'Ocultar simulador' : 'Simulador'" icon="pi pi-compass" size="small" :outlined="!simOpen" severity="warn" @click="simOpen = !simOpen" />
         <SelectButton v-model="mode" :options="modeOptions" optionLabel="label" optionValue="value" :allowEmpty="false" class="mode-switch" aria-label="Ver por">
           <template #option="{ option }"><i :class="option.icon"></i><span>{{ option.label }}</span></template>
         </SelectButton>
@@ -37,6 +39,13 @@
       <span class="legend-shift"><i class="dot shift"></i>Hay operarios (turno)</span>
     </div>
 
+    <div v-if="sim && viewMode !== 'actual'" class="sim-banner">
+      <i class="pi pi-compass"></i>
+      <span><strong>Simulación:</strong> {{ viewMode === "compare" ? "se muestra el escenario; el contorno discontinuo marca dónde estaba cada fase en el plan actual." : "se muestra el plan del escenario." }} No se ha modificado nada.</span>
+      <span v-if="viewMode === 'compare'" class="sim-key"><i class="key better"></i>termina antes <i class="key worse"></i>termina después <i class="key moved"></i>cambia de sitio</span>
+    </div>
+    <Simulador v-if="simOpen" :days="7" @close="simOpen = false" @result="onSimResult" />
+
     <div v-if="error" class="monitor-error"><i class="pi pi-exclamation-triangle"></i><span>{{ error }}</span></div>
 
     <div v-if="data" class="sequencer">
@@ -63,6 +72,8 @@
           <div class="grid" :style="{ backgroundSize: `${pph * gridHours}px 100%` }">
             <div v-for="(l, i) in lanes" :key="l.id" class="lane" :class="{ odd: i % 2 === 1 }" :style="{ height: `${laneHeight}px` }">
               <i v-for="(w, n) in l.windows" :key="n" class="shift" :style="winStyle(w)"></i>
+              <i v-for="(w, n) in l.downs ?? []" :key="'d' + n" class="down" :style="winStyle(w)" title="Máquina parada en el escenario"></i>
+              <i v-for="g in ghostsOf(l)" :key="'g' + g.pkid" class="ghost" :style="barStyle(g)" :title="`Plan actual: ${g.code} ${fmt(barStart(g))} → ${fmt(barEnd(g))}`"></i>
               <button v-for="j in l.jobs" :key="j.pkid" class="bar" :class="barClass(j)" :style="barStyle(j)" type="button"
                 :title="barTitle(j)" @click="pick(j)">
                 <span v-if="barWidth(j) > 46" class="bar-text"><strong>{{ j.code }}</strong><small v-if="barWidth(j) > 120">{{ mode === "operators" ? (j.resource ?? j.productCode) : j.productCode }}</small><small v-if="barWidth(j) > 190" class="bar-time">{{ barTimes(j) }}</small></span>
@@ -95,6 +106,7 @@
         <div><small>Fin de la OF</small><span>{{ fmt(picked.orderFinish) }}</span></div>
         <div><small>Objetivo</small><span>{{ picked.targetDate ? picked.targetDate.split("-").reverse().join("/") : "—" }}</span></div>
       </div>
+      <p v-if="pickedBefore" class="picked-before"><i class="pi pi-history"></i> Plan actual: {{ pickedBefore.resource ?? "sin máquina" }}, {{ fmt(pickedBefore.start) }} → {{ fmt(pickedBefore.end) }}{{ pickedBefore.operators?.length ? ` · ${pickedBefore.operators.join(", ")}` : "" }}</p>
       <p v-if="late(picked)" class="picked-late"><i class="pi pi-flag-fill"></i> La OF acabaría {{ picked.lateDays }} día(s) después del objetivo.</p>
       <div class="picked-actions">
         <Button label="Ver OF y trazabilidad" icon="pi pi-sitemap" size="small" text @click="emit('open-order', picked.orderId)" />
@@ -123,6 +135,8 @@ import SelectButton from "primevue/selectbutton";
 import Slider from "primevue/slider";
 import Tag from "primevue/tag";
 import AsignarCentro from "./Dlg_AsignarCentro.vue";
+import Simulador from "./Pn_Simulador.vue";
+import type { SimResult } from "@/services/Fabricacion/simulatorApi";
 import { WORK_ORDER_STATUS_LABELS, ordGet, ordMessage } from "@/services/Fabricacion/ordersApi";
 import { monitorPrefs } from "@/services/Fabricacion/boardPrefs";
 
@@ -133,8 +147,8 @@ interface MonitorJob {
   resource: string | null; machineId: number | null; start: string | null; end: string | null; startedAt: string | null; status: string;
   operators: string[]; operatorsNeeded: number; orderFinish: string | null; targetDate: string | null; lateDays: number | null; issue: string | null;
 }
-interface MonitorMachine { id: number; label: string; maxOperators: number; operators: string[]; windows: [string, string][]; jobs: MonitorJob[] }
-interface Lane { id: string; label: string; sub: string; crew: string; jobs: MonitorJob[]; windows: [string, string][] }
+interface MonitorMachine { id: number; label: string; maxOperators: number; operators: string[]; windows: [string, string][]; downtimes?: [string, string][]; jobs: MonitorJob[] }
+interface Lane { id: string; label: string; sub: string; crew: string; jobs: MonitorJob[]; windows: [string, string][]; downs?: [string, string][] }
 interface MonitorData { from: string; to: string; now: string; machines: MonitorMachine[]; unassigned: MonitorJob[] }
 
 const days = ref(1);
@@ -158,7 +172,19 @@ const zoomValue = computed({
 const axisHeight = 54;
 const laneHeight = 76;
 
-const data = ref<MonitorData | null>(null);
+const live = ref<MonitorData | null>(null);
+// Simulador: con un resultado se puede ver el plan actual, el del escenario o la comparación de ambos.
+type ViewMode = "actual" | "scenario" | "compare";
+const viewMode = ref<ViewMode>("actual");
+const viewOptions = [{ label: "Actual", value: "actual" }, { label: "Escenario", value: "scenario" }, { label: "Comparar", value: "compare" }];
+const simOpen = ref(false);
+const sim = ref<SimResult<MonitorData> | null>(null);
+const data = computed<MonitorData | null>(() => (sim.value && viewMode.value !== "actual" ? sim.value.scenario : live.value));
+function onSimResult(result: SimResult | null) {
+  sim.value = result as SimResult<MonitorData> | null;
+  viewMode.value = result ? "compare" : "actual";
+  picked.value = null;
+}
 const loading = ref(false);
 const error = ref("");
 const auto = ref(true);
@@ -203,7 +229,11 @@ const ticks = computed(() => {
   return out;
 });
 
-const winStyle = (w: [string, string]) => ({ left: `${minutesToPx(t(w[0]))}px`, width: `${Math.max(0, minutesToPx(t(w[1])) - minutesToPx(t(w[0])))}px` });
+const winStyle = (w: [string, string]) => {
+  const left = Math.max(0, minutesToPx(t(w[0])));
+  const right = Math.min(width.value, minutesToPx(t(w[1])));
+  return { left: `${left}px`, width: `${Math.max(0, right - left)}px` };
+};
 
 const barStart = (j: MonitorJob) => (j.status === "IN_PROGRESS" && j.startedAt ? j.startedAt : j.start);
 const barEnd = (j: MonitorJob) => {
@@ -224,7 +254,16 @@ const barWidth = (j: MonitorJob) => {
 const barStyle = (j: MonitorJob) => ({ left: `${barLeft(j)}px`, width: `${barWidth(j)}px` });
 const late = (j: MonitorJob) => (j.lateDays ?? 0) > 0;
 const isWaiting = (j: MonitorJob) => j.status === "PENDING";
+// Comparación con el plan actual: qué fases cambian de sitio y si su OF termina antes o después.
+const indexJobs = (d?: MonitorData | null) => new Map((d ? [...d.machines.flatMap((m) => m.jobs), ...d.unassigned] : []).map((j) => [j.pkid, j] as const));
+const baseIndex = computed(() => indexJobs(sim.value?.base));
+const scenIndex = computed(() => indexJobs(sim.value?.scenario));
+const effectByOrder = computed(() => new Map((sim.value?.orders ?? []).map((o) => [o.orderId, o.effect] as const)));
+const differs = (a: MonitorJob, b?: MonitorJob) => !b || a.start !== b.start || a.end !== b.end || a.machineId !== b.machineId || (a.operators ?? []).join("|") !== (b.operators ?? []).join("|");
+const isMoved = (j: MonitorJob) => viewMode.value === "compare" && differs(j, baseIndex.value.get(j.pkid));
+const pickedBefore = computed(() => (picked.value && isMoved(picked.value) ? baseIndex.value.get(picked.value.pkid) ?? null : null));
 const barClass = (j: MonitorJob) => ({
+  moved: isMoved(j), better: isMoved(j) && effectByOrder.value.get(j.orderId) === "IMPROVED", worse: isMoved(j) && effectByOrder.value.get(j.orderId) === "WORSE",
   run: j.status === "IN_PROGRESS", pause: j.status === "PAUSED", ready: j.status === "READY", wait: isWaiting(j), late: late(j), selected: picked.value?.pkid === j.pkid,
   hidden: !barStart(j) || barLeft(j) > width.value,
 });
@@ -286,7 +325,7 @@ async function load(manual = false) {
   if (loading.value) return;
   loading.value = true;
   try {
-    data.value = await ordGet<MonitorData>("/WebGetManufacturingMonitor", { days: days.value });
+    live.value = await ordGet<MonitorData>("/WebGetManufacturingMonitor", { days: days.value });
     error.value = "";
     if (picked.value) {
       const all = [...(data.value?.machines.flatMap((m) => m.jobs) ?? []), ...(data.value?.unassigned ?? [])];
@@ -302,7 +341,7 @@ async function load(manual = false) {
 
 function schedule() {
   window.clearInterval(timer);
-  if (auto.value) timer = window.setInterval(() => void load(), 30_000);
+  if (auto.value) timer = window.setInterval(() => { if (viewMode.value === "actual") void load(); }, 30_000);
 }
 
 watch(days, async () => { await load(); await nextTick(); scrollToNow(); });
@@ -323,12 +362,10 @@ const NO_OPERATOR = "__none__";
  * que el plan le asigna (a una OT con varios operarios le salen barras en cada uno); las OT planificadas sin ningún operario
  * van a una fila aparte para que se vea que faltan personas.
  */
-const lanes = computed<Lane[]>(() => {
-  const d = data.value;
-  if (!d) return [];
+const buildLanes = (d: MonitorData): Lane[] => {
   if (mode.value === "machines") {
     return d.machines.map((m) => ({
-      id: `m${m.id}`, label: m.label, jobs: m.jobs, windows: m.windows,
+      id: `m${m.id}`, label: m.label, jobs: m.jobs, windows: m.windows, downs: m.downtimes,
       sub: runningOf(m) ? `${runningOf(m)!.code} · ${runningOf(m)!.productCode}` : m.jobs.length ? `Siguiente: ${nextOf(m)?.code ?? "—"}` : "Libre",
       crew: `${m.operators.length} autorizados · máx. ${m.maxOperators}`,
     }));
@@ -357,7 +394,11 @@ const lanes = computed<Lane[]>(() => {
   const unstaffed = allJobs.filter((j) => j.start && !(j.operators ?? []).length);
   if (unstaffed.length) result.push({ id: NO_OPERATOR, label: "Sin operario asignado", jobs: unstaffed, windows: [], sub: `${unstaffed.length} OT sin personal en el plan`, crew: "Faltan operarios autorizados o de turno" });
   return result;
-});
+};
+const lanes = computed<Lane[]>(() => (data.value ? buildLanes(data.value) : []));
+const baseLanes = computed<Lane[]>(() => (viewMode.value === "compare" && sim.value ? buildLanes(sim.value.base) : []));
+/** Dónde estaban, en el plan actual, las fases de esta fila que el escenario ha movido o cambiado. */
+const ghostsOf = (l: Lane) => (viewMode.value !== "compare" ? [] : (baseLanes.value.find((b) => b.id === l.id)?.jobs ?? []).filter((j) => j.start && differs(j, scenIndex.value.get(j.pkid)) && barWidth(j) > 0 && barLeft(j) < width.value));
 
 // Resumen por estado de lo que hay en el periodo.
 const stats = computed(() => {
@@ -449,6 +490,13 @@ onBeforeUnmount(() => {
 .grid { position: relative; background-image: linear-gradient(90deg, #edf1e1 1px, transparent 1px); }
 .lane { position: relative; border-bottom: 1px solid #edf1e1; background: #f3f5f0; }
 .lane.odd { background: #eef1ea; }
+.sim-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 8px 14px; border-radius: 12px; background: #fff3dc; border: 1px solid #f1c27a; color: #7c4a03; font-size: 0.88rem; }
+.sim-key { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; }
+.key { display: inline-block; width: 14px; height: 10px; border-radius: 3px; margin-left: 8px; }
+.key.better { background: #16a34a; } .key.worse { background: #dc2626; } .key.moved { background: #f59e0b; }
+.down { position: absolute; top: 0; bottom: 0; background: repeating-linear-gradient(-45deg, rgba(220, 38, 38, 0.18) 0 8px, rgba(220, 38, 38, 0.06) 8px 16px); box-shadow: inset 0 3px 0 #ef4444; pointer-events: none; z-index: 0; }
+.ghost { position: absolute; top: 11px; height: 54px; border: 2px dashed #64748b; border-radius: 9px; background: rgba(148, 163, 184, 0.12); pointer-events: none; z-index: 0; }
+.picked-before { margin: 10px 0 0; color: #7c4a03; font-size: 0.86rem; display: flex; gap: 6px; align-items: center; }
 .shift { position: absolute; top: 0; bottom: 0; background: #fcfef7; box-shadow: inset 0 3px 0 #cfe3a0; pointer-events: none; }
 .lane.odd .shift { background: #f9fcf1; }
 .past { position: absolute; bottom: 0; background: rgba(36, 48, 68, 0.06); pointer-events: none; z-index: 0; }
@@ -461,6 +509,9 @@ onBeforeUnmount(() => {
 .bar.pause { background: #e9a23b; color: #3b2a07; }
 .bar.ready { background: linear-gradient(135deg, #4a8be0, #3470c4); }
 .bar.wait { color: #2d3b57; background: repeating-linear-gradient(45deg, #b9c6dd 0 6px, #d5deee 6px 12px); box-shadow: 0 2px 5px rgba(31, 41, 55, 0.1); }
+.bar.moved { box-shadow: 0 0 0 3px #f59e0b, 0 3px 8px rgba(245, 158, 11, 0.35); }
+.bar.moved.better { box-shadow: 0 0 0 3px #16a34a, 0 3px 8px rgba(22, 163, 74, 0.35); }
+.bar.moved.worse { box-shadow: 0 0 0 3px #dc2626, 0 3px 8px rgba(220, 38, 38, 0.35); }
 .bar.late { box-shadow: 0 0 0 2px #d64545, 0 3px 8px rgba(214, 69, 69, 0.3); }
 .bar-text { display: grid; min-width: 0; line-height: 1.2; }
 .bar-text strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.8rem; }
