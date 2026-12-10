@@ -1,5 +1,5 @@
 <template>
-  <Dialog v-model:visible="visible" modal header="Máquina y operarios" :style="{ width: 'min(520px, 96vw)' }" :draggable="false" class="kiwik-dialog">
+  <Dialog v-model:visible="visible" modal :header="startMode ? `Iniciar ${info?.code ?? ''}: máquina y operarios` : 'Máquina y operarios'" :style="{ width: 'min(520px, 96vw)' }" :draggable="false" class="kiwik-dialog">
     <div v-if="loading" class="pin-state"><i class="pi pi-spin pi-spinner"></i> Cargando…</div>
     <div v-else-if="error" class="pin-state pin-error"><i class="pi pi-exclamation-triangle"></i> {{ error }}</div>
     <template v-else-if="info">
@@ -34,7 +34,7 @@
         <div class="kiwik-separator"></div>
         <div>
           <Button label="Cancelar" text severity="secondary" :disabled="saving" @click="visible = false" />
-          <Button v-if="info?.editable" :label="machineId || crewIds.length ? 'Guardar' : 'Quitar máquina'" icon="pi pi-check" :loading="saving" :disabled="saving || !changed" @click="save" />
+          <Button v-if="info?.editable" :label="startMode ? 'Iniciar' : machineId || crewIds.length ? 'Guardar' : 'Quitar máquina'" :icon="startMode ? 'pi pi-play' : 'pi pi-check'" :loading="saving" :disabled="saving || (!startMode && !changed)" @click="save" />
         </div>
       </div>
     </template>
@@ -55,7 +55,7 @@ interface PinMachine { id: number; code: string; name: string; centerName: strin
 interface PinOperator { id: number; name: string; machineIds: string }
 interface PinInfo { code: string; status: string; orderCode: string; operation: string; pinnedMachineId: number | null; editable: boolean; reason: string | null; machines: PinMachine[]; operators: PinOperator[]; crewIds: number[] }
 
-const props = defineProps<{ modelValue: boolean; workOrderId: number | null }>();
+const props = defineProps<{ modelValue: boolean; workOrderId: number | null; startMode?: boolean }>();
 const emit = defineEmits<{ (e: "update:modelValue", value: boolean): void; (e: "pinned", workOrderId: number): void }>();
 
 const toast = useToast();
@@ -92,9 +92,15 @@ async function load(id: number) {
 }
 
 async function save() {
-  if (!props.workOrderId || !changed.value || saving.value) return;
+  if (!props.workOrderId || saving.value || (!changed.value && !props.startMode)) return;
   saving.value = true;
   try {
+    if (!changed.value) {
+      // Al iniciar sin cambiar nada: no hay nada que guardar, sólo se sigue con el inicio.
+      visible.value = false;
+      emit("pinned", props.workOrderId);
+      return;
+    }
     await ordPost(`/WebPinManufacturingWorkOrderMachine/${props.workOrderId}`, { machineId: machineId.value, employeeIds: crewIds.value });
     toast.add({
       severity: "success",

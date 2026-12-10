@@ -37,10 +37,11 @@
       <TabList>
         <Tab value="queue">Cola de trabajo</Tab>
         <Tab value="planning">Planificación</Tab>
-        <Tab value="monitor">Monitor</Tab>
+        <Tab value="monitor">Secuenciador</Tab>
       </TabList>
     </Tabs>
 
+    <FijarMaquina v-model="startPinVisible" :workOrderId="startPinId" startMode @pinned="onStartPinned" />
     <MonitorFabrica v-if="view === 'monitor'" ref="monitorRef" @open-order="openTrace" @assigned="onAssigned" @act="onMonitorAct" />
 
     <section v-if="view === 'planning'" class="data-panel plan-panel">
@@ -278,6 +279,7 @@ import Tag from "primevue/tag";
 import Toast from "primevue/toast";
 import GenericDataTable from "@/components/shared/GenericDataTable.vue";
 import MonitorFabrica from "./Pn_MonitorFabrica.vue";
+import FijarMaquina from "./Dlg_FijarMaquina.vue";
 import TrazabilidadOF from "./Dlg_TrazabilidadOF.vue";
 import AsignarCentro from "./Dlg_AsignarCentro.vue";
 import PrioridadPlan from "./Dlg_PrioridadPlan.vue";
@@ -461,8 +463,23 @@ function askFinish(row: WorkOrderRow) {
   });
 }
 
+const startPinVisible = ref(false);
+const startPinId = ref<number | null>(null);
+let startPinRow: WorkOrderRow | null = null;
+const onStartPinned = () => {
+  const row = startPinRow;
+  startPinRow = null;
+  if (row) void runAction(row, "START", { pinned: true });
+};
 async function runAction(row: WorkOrderRow, action: WorkOrderAction, body: Record<string, unknown> = {}) {
   if (action === "REPORT") return openReport(row);
+  if (action === "START" && !body.pinned) {
+    // Al iniciar se indica dónde y quién la hace de verdad (opcional): el plan lo respeta y deja de proponer a esos operarios para otras fases.
+    startPinRow = row;
+    startPinId.value = row.pkid;
+    startPinVisible.value = true;
+    return;
+  }
   if (action === "FINISH" && !body.confirmed && Number(row.reportedQuantity ?? 0) > 0 && Number(row.pendingQuantity ?? 0) > 0) return askFinish(row);
   if (action === "PAUSE" && !body.reason) {
     pauseTarget = row;
