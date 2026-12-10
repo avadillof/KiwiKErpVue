@@ -40,9 +40,10 @@
         <GenericDataTable ref="planTable" endpoint="WebGetManufacturingPlan" :requestConfig="auth.portalRequestConfig" :showPaginator="true" :filterable="true"
           :showActions="false" :pageSize="10" :pageSizeOptions="[10, 25, 50]" @load-error="onLoadError">
           <template #headerActions><Button icon="pi pi-refresh" text rounded title="Recalcular" @click="planTable?.refresh(false)" /></template>
-          <Column field="rank" header="Orden" sortable style="width: 80px">
-            <template #body="{ data }"><span :class="['rank-badge', { 'is-empty': !data.rank }]" :title="data.rank ? 'Posición en la que el motor colocó esta OT (1 = la primera, la más prioritaria)' : 'Sin posición: el servidor no devolvió el orden de colocación'">{{ data.rank || "–" }}</span>
-              <i v-if="data.manualPriority !== null && data.manualPriority !== undefined" class="pi pi-bookmark-fill manual-pin" v-tooltip.top="`Prioridad manual ${data.priorityLabel} (${data.manualBy}): ${data.manualReason}`"></i></template>
+          <Column field="rank" header="Orden" sortable style="width: 110px">
+            <template #body="{ data }"><Chip :class="['rank-chip', isManual(data) ? 'is-manual' : 'is-auto', { 'is-empty': !data.rank }]" :label="`#${data.rank || '–'}`" :icon="isManual(data) ? 'pi pi-user-edit' : 'pi pi-bolt'"
+                v-tooltip.top="isManual(data) ? `Prioridad MANUAL ${data.priorityLabel} (${data.manualBy}): ${data.manualReason}` : `Prioridad calculada por el sistema (${data.priorityAutoLabel}). Posición ${data.rank || 'sin calcular'} en el plan.`" />
+            </template>
           </Column>
           <Column field="code" header="OT / OF" sortable style="min-width: 160px">
             <template #body="{ data }"><strong>{{ data.code }}</strong><br /><small class="muted">{{ data.orderCode }} · {{ data.productCode }}</small></template>
@@ -255,6 +256,7 @@ import ProgressBar from "primevue/progressbar";
 import ConfirmDialog from "primevue/confirmdialog";
 import { useConfirm } from "primevue/useconfirm";
 import Menu from "primevue/menu";
+import Chip from "primevue/chip";
 import Select from "primevue/select";
 import Tab from "primevue/tab";
 import TabList from "primevue/tablist";
@@ -495,6 +497,7 @@ const openAssign = (workOrderId: number) => {
   assignVisible.value = true;
 };
 // Menú «…» de la tabla de planificación: prioridad manual, centro y trazabilidad.
+const isManual = (row: any) => row.manualPriority !== null && row.manualPriority !== undefined;
 const planMenu = ref();
 const planMenuRow = ref<any>(null);
 const prioVisible = ref(false);
@@ -583,6 +586,10 @@ onMounted(async () => {
 .data-panel { overflow: hidden; border: 1px solid #dde4d1; border-radius: 14px; background: #fff; box-shadow: 0 5px 18px rgba(31, 41, 55, 0.055); }
 .table-shell { height: 620px; }
 .board-filter { width: 170px; }
+.rank-chip { font-weight: 800; font-size: 0.8rem; }
+.rank-chip.is-auto { background: #e6f4f0; color: #16846e; }
+.rank-chip.is-manual { background: #fff3dc; color: #b45309; box-shadow: inset 0 0 0 1px #f1c27a; }
+.rank-chip.is-empty { background: #e2e8f0; color: #475569; }
 .manual-pin { color: #d97706; margin-left: 6px; font-size: 0.85rem; }
 .rank-badge.is-empty { background: #cbd5e1; color: #475569; }
 .rank-badge { display: inline-grid; min-width: 28px; height: 28px; place-items: center; border-radius: 50%; color: #fff; background: #16846e; font-size: 0.8rem; font-weight: 800; }
