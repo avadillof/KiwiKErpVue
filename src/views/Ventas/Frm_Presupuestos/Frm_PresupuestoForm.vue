@@ -424,6 +424,16 @@
               }}</span></template
             ></Column
           >
+          <Column v-if="isOrder && hasLineFulfilment" style="min-width: 150px"
+            ><template #header
+              ><span class="line-header"><i class="pi pi-cog"></i> Fabricación</span></template
+            ><template #body="{ data }"
+              ><div v-if="data.fulfilment" class="line-fulfilment" :title="fulfilmentTitle(data.fulfilment)">
+                <Tag v-if="Number(data.fulfilment.ready) > 0" severity="success" :value="`Listo ${formatQuantity(data.fulfilment.ready)}`" />
+                <Tag v-if="Number(data.fulfilment.inProduction) > 0" severity="info" :value="`En fabricación ${formatQuantity(data.fulfilment.inProduction)}`" />
+              </div></template
+            ></Column
+          >
           <Column
             v-if="isOrder"
             header="Realizado sin cargo"
@@ -710,6 +720,7 @@ import { HelperDates, parseCalendarDate } from "@/libs/HelperDates";
 import { backendUrl } from "@/services/backendUrl";
 import { computed, nextTick, ref, watch } from "vue";
 import axios from "axios";
+import Tag from "primevue/tag";
 import PriceRecalculationDialog from "@/components/shared/PriceRecalculationDialog.vue";
 import { useSalesPricing } from "@/services/salesPricing";
 
@@ -1051,6 +1062,12 @@ const linePending = (line: SalesQuoteLineDTO) =>
         ? Number(line.quantityDelivered ?? 0)
         : Number(line.quantityInvoiced ?? 0)),
   );
+/** Fabricación: sólo las líneas vinculadas a una OF traen información; si ninguna la trae, la columna no se muestra. */
+const hasLineFulfilment = computed(() =>
+  quote.value.lines.some((line: any) => !!line.fulfilment),
+);
+const fulfilmentTitle = (f: any) =>
+  (f.orders ?? []).map((o: any) => `${o.code} (${o.status})`).join(", ");
 const formatQuantity = (value?: number | null) =>
   new Intl.NumberFormat("de-DE", { maximumFractionDigits: 3 }).format(
     Number(value) || 0,
@@ -1872,4 +1889,5 @@ defineExpose({ open });
 .maintenance-details-footer .kiwik-separator {
   margin-bottom: 1rem;
 }
+.line-fulfilment { display: flex; flex-wrap: wrap; gap: 0.25rem; }
 </style>
