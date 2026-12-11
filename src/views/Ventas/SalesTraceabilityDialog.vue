@@ -48,7 +48,7 @@
 
       <Timeline v-else-if="stages.length" :value="stages" align="left" class="sales-timeline">
       <template #marker="{ item }">
-        <span class="stage-marker" :class="`stage-${item.type.toLowerCase()}`">
+        <span class="stage-marker" :class="`stage-${item.type.toLowerCase()}`" :style="{ background: STAGE_COLORS[item.type] }">
           <i :class="item.icon" />
         </span>
       </template>
@@ -192,6 +192,10 @@ interface TraceStage {
 const router = useRouter();
 const props = withDefaults(defineProps<{ mode?: 'sales' | 'purchases' }>(), { mode: 'sales' });
 const endpoint = () => (props.mode === 'purchases' ? '/WebGetPurchasesTraceability' : '/WebGetSalesTraceability');
+// Color del marcador de cada etapa (también en línea, para que ninguna etapa se quede con el círculo en blanco).
+const STAGE_COLORS: Record<string, string> = {
+  QUOTE: "#7a69bd", ORDER: "#dc8b2f", MANUFACTURING: "#5a7d9a", DELIVERY: "#23967f", INVOICE: "#c84f73", RECTIFICATION: "#bd3e43", PAYMENT: "#5485b8",
+};
 const visible = ref(false);
 // Trazabilidad completa de una OF (materiales, fases, series y genealogía): es el diálogo del módulo de Fabricación.
 const manufacturingTraceVisible = ref(false);

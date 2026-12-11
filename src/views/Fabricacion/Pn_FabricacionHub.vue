@@ -2,7 +2,7 @@
   <main class="manufacturing-hub">
     <header class="manufacturing-toolbar">
       <div class="toolbar-title">
-        <div class="app-icon"><i class="pi pi-cog"></i></div>
+        <div class="app-icon"><i class="pi pi-wrench"></i></div>
         <div>
           <span class="breadcrumb">KiwiKERP / Fabricación</span>
           <h1>Módulo de Fabricación</h1>
