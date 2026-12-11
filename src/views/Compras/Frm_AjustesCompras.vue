@@ -11,6 +11,7 @@
         <div class="section-heading"><span><i class="pi pi-hashtag"/></span><div><h2>Numeración de documentos</h2><p>Series utilizadas al crear cada documento. Vacío = serie clásica (FP- / ALP-). Solo afecta a los documentos creados después de guardar.</p></div></div>
         <div class="series-row"><label class="field"><span>Prefijo de serie · Facturas (opcional)</span><InputText v-model="form.invoiceSeriesPrefix" maxlength="10" @update:modelValue="(v) => normalizeSeriesField('invoiceSeriesPrefix', v)" fluid/></label><div class="series-preview"><small>Ejemplo del número resultante</small><strong>FP-{{ seriesInfix(form.invoiceSeriesPrefix) }}{{ currentYear }}/0001</strong></div></div>
         <div class="series-row"><label class="field"><span>Prefijo de serie · Albaranes (opcional)</span><InputText v-model="form.deliverySeriesPrefix" maxlength="10" @update:modelValue="(v) => normalizeSeriesField('deliverySeriesPrefix', v)" fluid/></label><div class="series-preview"><small>Ejemplo del número resultante</small><strong>ALP-{{ seriesInfix(form.deliverySeriesPrefix) }}{{ currentYear }}/0001</strong></div></div>
+        <div class="series-row"><label class="field"><span>Prefijo de serie · Pedidos a proveedor (opcional)</span><InputText v-model="form.orderSeriesPrefix" maxlength="10" @update:modelValue="(v) => normalizeSeriesField('orderSeriesPrefix', v)" fluid/></label><div class="series-preview"><small>Ejemplo del número resultante</small><strong>PP-{{ seriesInfix(form.orderSeriesPrefix) }}{{ currentYear }}/0001</strong></div></div>
         <Message severity="warn" :closable="false" class="series-warning">Cambiar la serie solo afecta a los documentos que se creen después de guardar. Los ya creados conservan su número.</Message>
       </section>
       <section v-if="warehouseEnabled" class="settings-card">
@@ -44,13 +45,13 @@ const currentYear = new Date().getFullYear();
 const loading = ref(true);
 const loaded = ref(false);
 const saving = ref(false);
-const form = reactive<any>({ invoiceSeriesPrefix: '', deliverySeriesPrefix: '', stockEntryEnabled: false, receptionLocationId: null });
+const form = reactive<any>({ invoiceSeriesPrefix: '', deliverySeriesPrefix: '', orderSeriesPrefix: '', stockEntryEnabled: false, receptionLocationId: null });
 const warehouseEnabled = computed(() => securityStore.isApplicationModuleEnabled('WAREHOUSE'));
 const canEdit = computed(() => securityStore.hasPermission(PERM.PURCHASE_SETTINGS));
 const locations = ref<any[]>([]);
 const storageLocations = computed(() => locations.value.filter((item: any) => item.type === 'STORAGE'));
 const loadLocations = async () => { if (!warehouseEnabled.value) return; try { locations.value = (await axios.get(backendUrl('/WebGetWarehouseOptions'))).data?.locations || []; } catch { locations.value = []; } };
-const normalizeSeriesField = (field: 'invoiceSeriesPrefix' | 'deliverySeriesPrefix', value: string | undefined) => { form[field] = String(value || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10); };
+const normalizeSeriesField = (field: 'invoiceSeriesPrefix' | 'deliverySeriesPrefix' | 'orderSeriesPrefix', value: string | undefined) => { form[field] = String(value || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10); };
 const seriesInfix = (value: string | undefined) => { const clean = String(value || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10); return clean ? `${clean}-` : ''; };
 const load = async () => {
   loading.value = true; loaded.value = false;

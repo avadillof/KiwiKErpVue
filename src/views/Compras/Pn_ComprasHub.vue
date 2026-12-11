@@ -20,9 +20,12 @@
     <section class="purchase-flow" aria-label="Flujo de compras">
       <div class="flow-copy">
         <span>Flujo de compras</span>
-        <small>Del albarán del proveedor a la factura y su pago. Sin VeriFactu: son facturas recibidas.</small>
+        <small>Del pedido al proveedor, su albarán, la factura y su pago. Sin VeriFactu: son facturas recibidas.</small>
       </div>
       <div class="flow-steps">
+        <button v-if="can(PERM.PURCHASE_NAV_ORDERS)" type="button" @click="router.push({ name: 'PedidosCompra' })">
+          <i class="pi pi-shopping-cart"></i><span>Pedido</span></button
+        ><i v-if="can(PERM.PURCHASE_NAV_ORDERS)" class="pi pi-angle-right"></i>
         <button v-if="can(PERM.PURCHASE_NAV_DELIVERY)" type="button" @click="router.push({ name: 'AlbaranesCompra' })">
           <i class="pi pi-truck"></i><span>Albarán</span></button
         ><i class="pi pi-angle-right"></i>
@@ -223,6 +226,17 @@ const gruposCompras: Array<{
     icono: "pi pi-sync",
     descripcion: "Registro de lo que llega del proveedor y lo que factura.",
     opciones: [      {
+        id: "pedidos",
+        nombre: "Pedidos a proveedor",
+        descripcion: "Lo que pides al proveedor antes de recibir su albarán.",
+        icono: "pi pi-shopping-cart",
+        ruta: "PedidosCompra",
+        color: "#ffffff",
+        fondo: "linear-gradient(135deg, #8fb339, #5f7d12)",
+        disponible: true,
+        funciones: ["Borrador y confirmación", "Entrega prevista"],
+      },
+      {
         id: "albaranes",
         nombre: "Albaranes de compra",
         descripcion: "Registra el albarán del proveedor y su recepción de mercancía.",

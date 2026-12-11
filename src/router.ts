@@ -142,6 +142,12 @@ const routes = [
         component: () => import('./views/Compras/Pn_ComprasHub.vue')
       },
       {
+        path: '/compras/pedidos',
+        name: 'PedidosCompra',
+        meta: { perm: PERM.PURCHASE_NAV_ORDERS, applicationModule: 'PURCHASES' },
+        component: () => import('./views/Compras/Frm_PedidosCompra.vue')
+      },
+      {
         path: '/compras/albaranes',
         name: 'AlbaranesCompra',
         meta: { perm: PERM.PURCHASE_NAV_DELIVERY, applicationModule: 'PURCHASES' },
