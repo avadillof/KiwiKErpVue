@@ -447,6 +447,14 @@
               </h4>
             </div>
           </Tab>
+          <Tab v-if="operationsTabAvailable" value="5">
+            <div class="flex align-items-center">
+              <i class="pi pi-chart-bar text-primary mr-2" style="font-size: 1.3rem" />
+              <h4 class="m-0 text-primary font-semibold">
+                Existencias y fabricación.
+              </h4>
+            </div>
+          </Tab>
         </TabList>
 
         <TabPanels>
@@ -1650,6 +1658,14 @@
               </div>
             </Panel>
           </TabPanel>
+          <TabPanel v-if="operationsTabAvailable" value="5">
+            <ProductOperationsPanel
+              :productId="product.pkid || null"
+              :storable="warehouseControlAvailable"
+              :manufacturable="manufacturingTabsAvailable"
+              :supplyStrategy="product.supplyStrategy"
+            />
+          </TabPanel>
         </TabPanels>
       </Tabs>
     </div>
@@ -2364,6 +2380,7 @@ import ProductPricePreview from "@/components/shared/ProductPricePreview.vue";
 
 import { ref, watch, computed } from "vue";
 import axios from "axios";
+import ProductOperationsPanel from "./Pn_ProductoOperaciones.vue";
 import FileUpload from "primevue/fileupload";
 
 import Dialog from "primevue/dialog";
@@ -2905,6 +2922,10 @@ const warehouseControlAvailable = computed(() => {
       product.value.manufacturingSerialNumber === true)
   );
 });
+/** Pestaña de consulta con las existencias y la fabricación del artículo, para no salir al módulo de Almacén o Fabricación. */
+const operationsTabAvailable = computed(
+  () => !!product.value.pkid && (warehouseControlAvailable.value || manufacturingTabsAvailable.value),
+);
 const selectedManufacturingNature = computed(() =>
   manufacturingNatures.find(
     (item) => item.value === product.value.manufacturingNature,
