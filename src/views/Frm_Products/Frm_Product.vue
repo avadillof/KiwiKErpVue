@@ -1656,6 +1656,18 @@
                   Control por lotes</label
                 >
               </div>
+              <div v-if="product.manufacturingSerialNumber" class="serial-label-option">
+                <label for="serialLabelMode">Etiquetas de las series al fabricar</label>
+                <Select
+                  id="serialLabelMode"
+                  v-model="product.serialLabelMode"
+                  :options="serialLabelModes"
+                  optionLabel="label"
+                  optionValue="value"
+                  class="w-full"
+                />
+                <small>{{ serialLabelModeHelp }}</small>
+              </div>
             </Panel>
           </TabPanel>
           <TabPanel v-if="operationsTabAvailable" value="5">
@@ -2717,6 +2729,7 @@ type Product = {
   supplyStrategy: "STANDARD" | "BUY" | "MAKE" | "SUBCONTRACT" | "MAKE_OR_BUY";
   manufacturingNature: "PHYSICAL" | "ASSEMBLY" | "PHANTOM" | "MATERIAL";
   manufacturingSerialNumber: boolean;
+  serialLabelMode: "NO" | "ASK" | "ALWAYS";
   manufacturingLotTracking: boolean;
   manufacturingCertificateRequired: boolean;
   manufacturingQualityControl: boolean;
@@ -2740,6 +2753,20 @@ type PurchaseSupplier = {
   preferred: boolean;
   notes: string;
 };
+
+const serialLabelModes = [
+  { value: "NO", label: "No imprimir" },
+  { value: "ASK", label: "Preguntar al registrar el parte" },
+  { value: "ALWAYS", label: "Imprimir siempre" },
+];
+const serialLabelModeHelp = computed(
+  () =>
+    ({
+      NO: "No se ofrece imprimir al crear las series; siempre se puede reimprimir desde la serie o la OF.",
+      ASK: "Al registrar un parte que crea series se ofrece imprimir sus etiquetas.",
+      ALWAYS: "Al crear las series se abre la impresión directamente.",
+    })[product.value.serialLabelMode] ?? "",
+);
 
 const createProduct = (): Product => ({
   pkid: null,
@@ -2794,6 +2821,7 @@ const createProduct = (): Product => ({
   supplyStrategy: "STANDARD",
   manufacturingNature: "PHYSICAL",
   manufacturingSerialNumber: false,
+  serialLabelMode: "NO",
   manufacturingLotTracking: false,
   manufacturingCertificateRequired: false,
   manufacturingQualityControl: false,
@@ -5743,6 +5771,16 @@ const handleImageSelected = (event: Event) => {
 </script>
 
 <style scoped>
+.serial-label-option {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 12px;
+  max-width: 420px;
+}
+.serial-label-option small {
+  color: #6b7280;
+}
 .sales-flow-card {
   border: 1px solid var(--primary-200);
   border-left: 4px solid var(--primary-color);

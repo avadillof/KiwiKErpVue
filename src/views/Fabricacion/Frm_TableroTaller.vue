@@ -213,6 +213,7 @@
     <ResumenTaller v-if="view !== 'monitor'" :summary="summary" />
 
     <InformeDia v-model="dayReportVisible" />
+    <DlgEtiquetasSerie v-model:visible="serialLabelVisible" :serials="serialLabelSerials" :autoPrint="serialLabelAuto" />
     <GenealogiaSerie v-model="genVisible" :serial="genSerial" />
     <FechaRealista v-model="promiseVisible" />
     <PrioridadPlan v-model="prioVisible" :row="prioRow" @changed="onAssigned" />
@@ -288,6 +289,7 @@ import TrazabilidadOF from "./Dlg_TrazabilidadOF.vue";
 import AsignarCentro from "./Dlg_AsignarCentro.vue";
 import PrioridadPlan from "./Dlg_PrioridadPlan.vue";
 import InformeDia from "./Dlg_InformeDia.vue";
+import DlgEtiquetasSerie from "../Frm_Products/Frm_Etiquetas/Dlg_EtiquetasSerie.vue";
 import GenealogiaSerie from "./Dlg_GenealogiaSerie.vue";
 import FechaRealista from "./Dlg_FechaRealista.vue";
 import ResumenTaller from "./Pn_ResumenTaller.vue";
@@ -437,6 +439,19 @@ async function openReport(row: WorkOrderRow) {
   reportVisible.value = true;
 }
 
+// Series creadas al dar entrada al producto terminado: según el artículo se ofrece imprimir su etiqueta (NO / ASK / ALWAYS).
+const serialLabelVisible = ref(false);
+const serialLabelSerials = ref<string[]>([]);
+const serialLabelAuto = ref(false);
+function offerSerialLabels(result: { newSerials?: string[]; serialLabelMode?: string } | null | undefined) {
+  const serials = result?.newSerials ?? [];
+  const mode = result?.serialLabelMode ?? "NO";
+  if (!serials.length || (mode !== "ASK" && mode !== "ALWAYS")) return;
+  serialLabelSerials.value = serials;
+  serialLabelAuto.value = mode === "ALWAYS";
+  serialLabelVisible.value = true;
+}
+
 async function confirmReport() {
   const row = reportTarget.value;
   reportTouched.value = true;
@@ -445,9 +460,10 @@ async function confirmReport() {
   if (!check.ok || !seriesValid.value) return; // el motivo ya está bajo el campo: no se envía nada
   acting.value = true;
   try {
-    const updated = await ordPost<WorkOrderRow>(`/${WORK_ORDER_ACTIONS.REPORT.path}/${row.pkid}`, { quantity: check.value, reportKey, ...(chosenSerials ? { chosenSerials } : {}) });
+    const updated = await ordPost<WorkOrderRow & { newSerials?: string[]; serialLabelMode?: string }>(`/${WORK_ORDER_ACTIONS.REPORT.path}/${row.pkid}`, { quantity: check.value, reportKey, ...(chosenSerials ? { chosenSerials } : {}) });
     notify("success", "Parte registrado", `${row.code}: ${formatQuantity(updated.reportedQuantity)} registradas, ${formatQuantity(updated.pendingQuantity)} pendientes.`);
     reportVisible.value = false;
+    offerSerialLabels(updated);
     await selectRow(row);
   } catch (error) {
     notify("error", "No se pudo registrar el parte; no se ha guardado nada", ordMessage(error));
@@ -496,9 +512,10 @@ async function runAction(row: WorkOrderRow, action: WorkOrderAction, body: Recor
   if (acting.value) return;
   acting.value = true;
   try {
-    await ordPost(`/${WORK_ORDER_ACTIONS[action].path}/${row.pkid}`, action === "PAUSE" ? body : {});
+    const done = await ordPost<{ newSerials?: string[]; serialLabelMode?: string }>(`/${WORK_ORDER_ACTIONS[action].path}/${row.pkid}`, action === "PAUSE" ? body : {});
     notify("success", `Orden de trabajo ${WORK_ORDER_ACTIONS[action].done}`, row.code);
     pauseVisible.value = false;
+    offerSerialLabels(done);
     await selectRow(row);
   } catch (error) {
     notify("error", `No se pudo ${WORK_ORDER_ACTIONS[action].label.toLowerCase()}`, ordMessage(error));

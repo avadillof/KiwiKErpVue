@@ -10,7 +10,7 @@
     <ul v-if="items.length" class="serial-list">
       <li v-for="item in items" :key="item.code"><b>{{ item.code }}</b> <span>{{ item.productCode }} · {{ item.productName }}</span></li>
     </ul>
-    <PnLabelPrinters :zpl="zpl" />
+    <PrinterControls ref="printer" language="ZPL" :zpl="zpl" />
     <small v-if="msg" class="msg" role="status">{{ msg }}</small>
     <template #footer>
       <div class="print-footer">
@@ -25,12 +25,12 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import Dialog from 'primevue/dialog';
 import Button from 'primevue/button';
 import Select from 'primevue/select';
 import InputNumber from 'primevue/inputnumber';
-import PnLabelPrinters from './Pn_LabelPrinters.vue';
+import PrinterControls from '../../../components/Printing/PrinterControls.vue';
 import { LABEL_SAMPLE, withAttributeValues, type LabelTemplate } from '../../../libs/labels/labelTemplate';
 import { buildZpl, downloadZpl } from '../../../libs/labels/zplGenerator';
 import { loadTemplates, templateError } from '../../../services/Labels/labelTemplateService';
@@ -38,7 +38,7 @@ import { loadProductLabelAttributes } from '../../../services/Labels/labelAttrib
 import { loadSerialLabelData, serialSample, type SerialLabelData } from '../../../services/Labels/serialLabelService';
 
 /** Etiquetas de números de serie (con datos reales de Almacén y Fabricación). Se usa desde las series y desde el parte de fabricación. */
-const props = defineProps<{ serials: string[] }>();
+const props = defineProps<{ serials: string[]; autoPrint?: boolean }>();
 const visible = defineModel<boolean>('visible', { default: false });
 
 const templates = ref<LabelTemplate[]>([]);
@@ -49,6 +49,7 @@ const msg = ref('');
 const items = ref<SerialLabelData[]>([]);
 const attributes = ref<Record<string, Record<string, string>>>({});
 let loadId = 0;
+const printer = ref<{ print: () => Promise<void>; canPrint: () => boolean } | null>(null);
 
 watch(visible, (open) => { if (open) void load(); else loadId++; });
 async function load(): Promise<void> {
@@ -62,6 +63,11 @@ async function load(): Promise<void> {
     if (!rows.some((t) => t.id === templateId.value)) templateId.value = rows[0]?.id ?? '';
     if (!rows.length) msg.value = 'No hay plantillas. Crea una en Productos / Etiquetas.';
     attributes.value = await loadProductLabelAttributes(data.map((d) => d.productId));
+    if (request === loadId && props.autoPrint && zpl.value) {
+      await nextTick();
+      // Una sola vez por apertura: si no hay impresora elegida, el diálogo queda abierto para imprimir a mano.
+      if (printer.value?.canPrint()) await printer.value.print();
+    }
   } catch (e) {
     if (request === loadId) msg.value = templateError(e);
   } finally {

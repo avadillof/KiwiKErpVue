@@ -558,6 +558,8 @@ async function printLabel() {
     printing.value = false;
   }
 }
+/** Permite imprimir desde fuera (impresión automática de etiquetas); sin impresora elegida no hace nada. */
+defineExpose({ print: printLabel, canPrint: () => !!selected.value });
 </script>
 
 <style scoped>
