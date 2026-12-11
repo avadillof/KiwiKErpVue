@@ -230,6 +230,7 @@ const outputSerialList = (value?: string | null): string[] =>
 </script>
 
 <style scoped>
+:global(.trace-dialog.kiwik-dialog .p-dialog-content) { flex: 1 1 auto !important; min-height: 0 !important; overflow-y: auto !important; }
 .trace-state { padding: 1.5rem; text-align: center; color: var(--p-text-muted-color); }
 .trace-error { color: var(--p-red-500); }
 .trace-head { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; margin-bottom: 0.75rem; }
