@@ -133,7 +133,7 @@ import { useConfirm } from 'primevue/useconfirm';
 import { useToast } from 'primevue/usetoast';
 import PnLabelDesigner from './Pn_LabelDesigner.vue';
 import PnLabelPrinters from './Pn_LabelPrinters.vue';
-import { LABEL_SAMPLE, type LabelTemplate } from '../../../libs/labels/labelTemplate';
+import { LABEL_SAMPLE, withAttributeValues, type LabelTemplate } from '../../../libs/labels/labelTemplate';
 import { buildZpl, downloadZpl } from '../../../libs/labels/zplGenerator';
 import { loadTemplates, removeTemplate, upsertTemplate, templateError } from '../../../services/Labels/labelTemplateService';
 
@@ -190,7 +190,7 @@ onBeforeRouteLeave(async () => {
 function blank(): LabelTemplate {
   return { id: '', nombre: '', tipo: 'producto', anchoMm: 100, altoMm: 50, dpi: 203, orientacion: 'horizontal', margenMm: 2, oscuridad: 20, elementos: [], updatedAt: new Date().toISOString() };
 }
-const zplPreview = computed(() => (draft.value ? buildZpl(draft.value, LABEL_SAMPLE) : ''));
+const zplPreview = computed(() => (draft.value ? buildZpl(draft.value, withAttributeValues(LABEL_SAMPLE, draft.value, null, (code) => code)) : ''));
 function fmtDate(s: string): string {
   try { return new Date(s).toLocaleString('es-ES'); } catch { return s; }
 }
@@ -248,7 +248,7 @@ function askDelete(t: LabelTemplate): void {
   } });
 }
 function testPrint(t: LabelTemplate): void {
-  downloadZpl(t.nombre || 'etiqueta', buildZpl(t, LABEL_SAMPLE));
+  downloadZpl(t.nombre || 'etiqueta', buildZpl(t, withAttributeValues(LABEL_SAMPLE, t, null, (code) => code)));
   toast.add({ severity: 'info', summary: '.zpl descargado', detail: 'Envialo a la Zebra o usa Browser Print', life: 3000 });
 }
 </script>

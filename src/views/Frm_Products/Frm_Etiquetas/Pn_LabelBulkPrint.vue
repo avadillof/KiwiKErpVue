@@ -79,8 +79,9 @@ import PnLabelPrinters from './Pn_LabelPrinters.vue';
 import { backendUrl } from '../../../services/backendUrl';
 import { useAuthStore } from '../../../stores/authStore';
 import { resolveSalesPrice } from '../../../services/salesPricing';
-import { LABEL_SAMPLE, type LabelTemplate } from '../../../libs/labels/labelTemplate';
+import { LABEL_SAMPLE, withAttributeValues, type LabelTemplate } from '../../../libs/labels/labelTemplate';
 import { buildZpl, downloadZpl } from '../../../libs/labels/zplGenerator';
+import { loadProductLabelAttributes } from '../../../services/Labels/labelAttributeService';
 import { loadTemplates, templateError } from '../../../services/Labels/labelTemplateService';
 
 interface BulkLine { key: string; pkid: number | null; code: string; description: string; barcode: string; price?: number | null; copies: number }
@@ -195,7 +196,20 @@ const tpl = computed(() => templates.value.find((t) => t.id === templateId.value
 const totalLabels = computed(() => lines.value.reduce((n, l) => n + (Math.min(l.copies || 0, 999)), 0));
 const canPrint = computed(() => !!tpl.value && lines.value.length > 0 && totalLabels.value > 0 && totalLabels.value <= MAX_LABELS);
 
+// Atributos técnicos por producto (sólo si la plantilla usa algún {{atributo.*}}).
+const attributesByProduct = ref<Record<string, Record<string, string>>>({});
+const usesAttributes = computed(() => !!tpl.value?.elementos.some((el) => (el.campo ?? '').startsWith('{{atributo.')));
+watch([usesAttributes, () => lines.value.map((l) => l.pkid).join(',')], async () => {
+  if (!usesAttributes.value) { attributesByProduct.value = {}; return; }
+  const ids = lines.value.map((l) => l.pkid).filter((id): id is number => id != null);
+  attributesByProduct.value = await loadProductLabelAttributes(ids);
+}, { immediate: true });
+
 function sampleOf(l: BulkLine): Record<string, string> {
+  const base = baseSampleOf(l);
+  return tpl.value ? withAttributeValues(base, tpl.value, l.pkid != null ? attributesByProduct.value[String(l.pkid)] : undefined) : base;
+}
+function baseSampleOf(l: BulkLine): Record<string, string> {
   return {
     ...LABEL_SAMPLE,
     '{{producto.codigo}}': l.code || LABEL_SAMPLE['{{producto.codigo}}'],

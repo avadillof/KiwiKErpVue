@@ -82,3 +82,27 @@ export function resolveValue(el: LabelElement, sample: Record<string, string>): 
 export function newElementId(): string {
   return `e${Date.now().toString(36)}${Math.floor(Math.random() * 9999)}`;
 }
+
+/** Campos dinámicos: atributos técnicos de la clase del producto, como {{atributo.CODIGO}}. */
+export const ATTRIBUTE_PREFIX = '{{atributo.';
+export const attributeFieldCode = (code: string): string => `${ATTRIBUTE_PREFIX}${code}}}`;
+
+/**
+ * Completa la muestra con los atributos que usa la plantilla: el valor real del producto si lo tiene y, si no,
+ * cadena vacía (así nunca se imprime el texto "{{atributo.X}}"). Con `placeholder` se rellena para la vista previa.
+ */
+export function withAttributeValues(
+  sample: Record<string, string>,
+  template: LabelTemplate,
+  values?: Record<string, string> | null,
+  placeholder?: (code: string) => string,
+): Record<string, string> {
+  const out = { ...sample };
+  for (const el of template.elementos) {
+    const key = (el.campo ?? '').trim();
+    if (!key.startsWith(ATTRIBUTE_PREFIX) || !key.endsWith('}}')) continue;
+    const code = key.slice(ATTRIBUTE_PREFIX.length, -2);
+    out[key] = values?.[code] ?? (placeholder ? placeholder(code) : '');
+  }
+  return out;
+}

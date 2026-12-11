@@ -29,8 +29,9 @@ import PnLabelPrinters from './Pn_LabelPrinters.vue';
 import Button from 'primevue/button';
 import Select from 'primevue/select';
 import InputNumber from 'primevue/inputnumber';
-import { LABEL_SAMPLE, type LabelTemplate } from '../../../libs/labels/labelTemplate';
+import { LABEL_SAMPLE, withAttributeValues, type LabelTemplate } from '../../../libs/labels/labelTemplate';
 import { buildZpl, downloadZpl } from '../../../libs/labels/zplGenerator';
+import { loadProductLabelAttributes } from '../../../services/Labels/labelAttributeService';
 import { loadTemplates, templateError } from '../../../services/Labels/labelTemplateService';
 
 const props = defineProps<{ product?: any }>();
@@ -56,7 +57,13 @@ async function refreshTemplates(): Promise<void> {
   finally { if (request === loadId) loading.value = false; }
 }
 
-const sample = computed(() => ({
+const attributeValues = ref<Record<string, string>>({});
+watch(visible, async (open) => {
+  attributeValues.value = {};
+  const id = Number(props.product?.pkid);
+  if (open && Number.isFinite(id)) attributeValues.value = (await loadProductLabelAttributes([id]))[String(id)] ?? {};
+});
+const baseSample = computed(() => ({
   ...LABEL_SAMPLE,
   '{{producto.codigo}}': String(props.product?.code ?? LABEL_SAMPLE['{{producto.codigo}}']),
   '{{producto.descripcion}}': String(props.product?.description ?? LABEL_SAMPLE['{{producto.descripcion}}']),
@@ -65,6 +72,7 @@ const sample = computed(() => ({
   '{{cantidad}}': '1',
 }));
 const tpl = computed(() => templates.value.find((t: LabelTemplate) => t.id === templateId.value));
+const sample = computed(() => (tpl.value ? withAttributeValues(baseSample.value, tpl.value, attributeValues.value) : baseSample.value));
 const zpl = computed(() => {
   if (!tpl.value) return '';
   const one = buildZpl(tpl.value, sample.value);

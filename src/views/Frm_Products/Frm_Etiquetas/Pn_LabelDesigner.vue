@@ -101,7 +101,7 @@
             <label>X (mm)<InputNumber v-model="selected.xMm" :min="0" :max="maxX" :step="snapStep || 0.5" :maxFractionDigits="2" locale="es-ES" fluid size="small" /></label>
             <label>Y (mm)<InputNumber v-model="selected.yMm" :min="0" :max="maxY" :step="snapStep || 0.5" :maxFractionDigits="2" locale="es-ES" fluid size="small" /></label>
             <label v-if="selected.tipo === 'texto'" class="full">Texto fijo<InputText v-model="selected.texto" fluid size="small" /></label>
-            <label v-if="['campo', 'barcode', 'qr'].includes(selected.tipo)" class="full">Campo<Select v-model="selected.campo" :options="LABEL_FIELDS" optionLabel="label" optionValue="code" fluid size="small" /></label>
+            <label v-if="['campo', 'barcode', 'qr'].includes(selected.tipo)" class="full">Campo<Select v-model="selected.campo" :options="fieldOptions" optionLabel="label" optionValue="code" fluid size="small" /></label>
             <template v-if="selected.tipo === 'barcode'">
               <label class="full">
                 Tipo de código
@@ -162,15 +162,28 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import Button from 'primevue/button';
 import Dialog from 'primevue/dialog';
 import InputNumber from 'primevue/inputnumber';
 import InputText from 'primevue/inputtext';
 import Select from 'primevue/select';
-import { LABEL_FIELDS, LABEL_SAMPLE, newElementId, resolveValue, type LabelElement, type LabelElementType, type LabelTemplate } from '../../../libs/labels/labelTemplate';
+import { attributeFieldCode, LABEL_FIELDS, LABEL_SAMPLE, newElementId, resolveValue, type LabelElement, type LabelElementType, type LabelTemplate } from '../../../libs/labels/labelTemplate';
+import { loadLabelAttributes, type LabelAttribute } from '../../../services/Labels/labelAttributeService';
 
 const props = defineProps<{ modelValue: LabelTemplate }>();
+// Atributos técnicos de las clases de producto: campos dinámicos {{atributo.CODIGO}} además de los fijos.
+const attributes = ref<LabelAttribute[]>([]);
+onMounted(async () => { attributes.value = await loadLabelAttributes(); });
+const fieldOptions = computed(() => [
+  ...LABEL_FIELDS,
+  ...attributes.value.map((a) => ({ code: attributeFieldCode(a.code), label: `Atributo: ${a.name}` })),
+]);
+const previewSample = computed<Record<string, string>>(() => {
+  const sample: Record<string, string> = { ...LABEL_SAMPLE };
+  for (const a of attributes.value) sample[attributeFieldCode(a.code)] = a.unit ? `${a.name} ${a.unit}` : a.name;
+  return sample;
+});
 const emit = defineEmits<{ (e: 'update:modelValue', v: LabelTemplate): void }>();
 const template = computed({ get: () => props.modelValue, set: (value) => emit('update:modelValue', value) });
 const selectedId = ref('');
@@ -351,7 +364,7 @@ function fit(): void {
   setZoom(Math.floor(Math.min((viewport.value.clientWidth - 64 - RULER_SIZE) / paperWidth.value, (viewport.value.clientHeight - 64 - RULER_SIZE) / paperHeight.value) * 100));
 }
 function previewText(el: LabelElement): string {
-  return resolveValue(el, LABEL_SAMPLE);
+  return resolveValue(el, previewSample.value);
 }
 function elementName(el: LabelElement): string {
   const name = elementTools.find((tool) => tool.type === el.tipo)?.label ?? el.tipo;
