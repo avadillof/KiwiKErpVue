@@ -10,7 +10,7 @@
 
     <section class="list-card">
       <Toolbar class="list-toolbar">
-        <template #start><div class="workspace-heading"><span>Listado de albaranes</span><small>Las cantidades sólo se contabilizan como entradas al confirmar.</small></div></template>
+        <template #start><div class="workspace-heading"><span>Listado de albaranes</span><small>Las cantidades sólo cuentan como recibidas al confirmar.</small></div></template>
         <template #end><div class="toolbar-actions"><Message severity="info" variant="simple" icon="pi pi-info-circle">Los borradores aún no mueven almacén</Message><Button v-if="aiImportEnabled && securityStore.hasPermission(PERM.PURCHASE_DELIV_EDIT)" label="Importar PDF con IA" icon="pi pi-sparkles" severity="secondary" outlined size="small" @click="pdfImportDialogRef?.open()" /><Button v-if="securityStore.hasPermission(PERM.PURCHASE_DELIV_EDIT)" label="Nuevo albarán manual" icon="pi pi-plus" size="small" @click="manualDialogRef?.open()" /></div></template>
       </Toolbar>
       <Message v-if="tableLoadError" severity="error" :closable="false" class="table-error">No se pudo cargar el listado de albaranes. Comprueba que el backend esté reiniciado y vuelve a intentarlo.</Message>
@@ -137,6 +137,7 @@ import SalesTraceabilityDialog from "../Ventas/SalesTraceabilityDialog.vue";
 import ManualPurchaseDeliveryDialog from "./ManualPurchaseDeliveryDialog.vue";
 import PurchaseInvoicePdfImportDialog from "./PurchaseInvoicePdfImportDialog.vue";
 import { useSecurityStore } from "@/stores/securityStore";
+import { confirmDeliveryMessage, confirmedDeliveryToast, deliveryStockMode } from "@/services/Compras/deliveryStockMessages";
 import { useAuthStore } from "@/stores/authStore";
 import { PERM } from "@/services/Frm_Main/permissions";
 
@@ -449,9 +450,17 @@ const saveDetail = async (showSuccess = true) => {
     return false;
   } finally { detailSaving.value = false; }
 };
-const confirmDetail = () => askLocalConfirm({
+const confirmDetail = async () => {
+  // El texto depende de la configuración real: entrada automática en Almacén solo con el módulo activo y el ajuste encendido.
+  let entryEnabled: boolean | null = null;
+  if (securityStore.isApplicationModuleEnabled('WAREHOUSE')) {
+    try { entryEnabled = Boolean((await axios.get(backendUrl('/WebGetPurchasesSettings'))).data?.stockEntryEnabled); } catch { entryEnabled = null; }
+  }
+  askConfirmDelivery(confirmDeliveryMessage(deliveryStockMode(securityStore.isApplicationModuleEnabled('WAREHOUSE'), entryEnabled)));
+};
+const askConfirmDelivery = (message: string) => askLocalConfirm({
   header: 'Confirmar albarán',
-  message: 'Las cantidades se contabilizarán como entradas y el documento quedará bloqueado. Después no podrá editarse.',
+  message,
   acceptLabel: 'Confirmar albarán',
   acceptIcon: 'pi pi-check-circle',
   action: async () => {
@@ -459,7 +468,7 @@ const confirmDetail = () => askLocalConfirm({
       const saved = await saveDetail(false);
       if (!saved) return;
       const { data: confirmed } = await axios.post(backendUrl(`/WebConfirmPurchasesDelivery/${detail.value.pkid}`));
-      toast.add({ severity: 'success', summary: 'Albarán confirmado', detail: confirmed?.stockEntry?.moved ? 'Lo recibido ha entrado en Almacén.' : 'Las cantidades ya constan como entradas.', life: 4000 });
+      toast.add({ severity: 'success', summary: 'Albarán confirmado', detail: confirmedDeliveryToast(Number(confirmed?.stockEntry?.moved || 0)), life: 4000 });
       if (confirmed?.stockEntry?.skipped?.length) toast.add({ severity: 'warn', summary: 'Sin entrada automática en Almacén', detail: confirmed.stockEntry.skipped.join(' '), life: 10000 });
       detailVisible.value = false;
       refresh();
