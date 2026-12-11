@@ -65,11 +65,11 @@
 
                 <Column v-if="hasStockData" header="Existencias" style="width: 7rem">
                     <template #body="{ data }">
-                        <button v-if="stockByProduct[String(data.pkid)]" type="button" class="stock-chip"
-                            :class="stockClass(stockByProduct[String(data.pkid)])" title="Ver existencias" @click="toggleStock($event, data)">
-                            {{ stockQty(stockByProduct[String(data.pkid)].available) }}
-                            <i v-if="Number(stockByProduct[String(data.pkid)].pending) > 0" class="pi pi-exclamation-triangle"></i>
-                        </button>
+                        <Button v-if="stockByProduct[String(data.pkid)]" size="small" outlined rounded class="stock-btn"
+                            :severity="stockSeverity(stockByProduct[String(data.pkid)])"
+                            :label="stockQty(stockByProduct[String(data.pkid)].available)"
+                            :icon="Number(stockByProduct[String(data.pkid)].pending) > 0 ? 'pi pi-exclamation-triangle' : 'pi pi-angle-down'"
+                            iconPos="right" title="Ver existencias" aria-label="Ver existencias" @click="toggleStock($event, data)" />
                         <span v-else class="stock-none">—</span>
                     </template>
                 </Column>
@@ -227,8 +227,7 @@
 .stats-header{display:flex;align-items:center;justify-content:space-between;padding:13px 16px;border-bottom:1px solid #e8ecf0}.stats-header h6{margin:0 0 .2rem;color:#344054;font-size:.98rem}.stats-header h6 i{margin-right:.45rem;color:#7d9e0b}.stats-header span{color:#7d8797;font-size:.82rem}.stats-body{padding:14px 16px 18px}.stats-loading{min-height:130px;display:flex;align-items:center;justify-content:center;gap:.55rem;color:#687386}.stats-section-title{margin-bottom:.55rem;color:#6b7565;font-size:.76rem;font-weight:800;text-transform:uppercase;letter-spacing:.06em}.kpi-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:.7rem}.kpi-card{display:flex;align-items:center;gap:.7rem;min-width:0;padding:.8rem;border:1px solid #e7eadf;border-radius:9px;background:#fbfcfa}.kpi-icon{display:grid;place-items:center;width:35px;height:35px;flex:0 0 35px;border-radius:9px}.kpi-icon.active{background:#e8f3ff;color:#2875b6}.kpi-icon.physical{background:#e7f5f1;color:#16846e}.kpi-icon.services{background:#f5ebfb;color:#9253b5}.kpi-icon.new{background:#fff3d6;color:#a66c00}.kpi-icon.price{background:#fdeaea;color:#c33f3f}.kpi-icon.quality{background:#fff0e5;color:#c65d16}.kpi-icon.quoted{background:#edf5d9;color:#66880c}.kpi-icon.ordered{background:#e8f3ff;color:#2875b6}.kpi-icon.delivered{background:#e7f5f1;color:#16846e}.kpi-icon.pending{background:#fff3d6;color:#a66c00}.kpi-icon.draft{background:#f5ebfb;color:#9253b5}.kpi-icon.invoiced{background:#eef1f5;color:#667085}.kpi-card small,.kpi-card strong,.kpi-card em{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.kpi-card small{color:#788071;font-size:.72rem}.kpi-card strong{margin:.12rem 0;color:#303b32;font-size:1.08rem}.kpi-card em{color:#899184;font-size:.68rem;font-style:normal}.selected-stats{margin-top:1rem;padding-top:1rem;border-top:1px solid #e7eadf}.selected-heading{display:flex;align-items:center;justify-content:space-between;margin-bottom:.65rem}.selected-heading b,.selected-heading span{display:block}.selected-heading b{color:#465143;font-size:.9rem}.selected-heading span{margin-top:.15rem;color:#7d8797;font-size:.78rem}
 @media(max-width:1200px){.kpi-grid{grid-template-columns:repeat(3,1fr)}}
 @media (max-width:700px) { .products-page { min-height: calc(100dvh - 58px); padding: 12px 10px 66px; } .products-header { align-items: flex-start; margin-bottom: 12px; } .products-title p { display: none; } .header-actions :deep(.p-button-label) { display: none; } .workspace-heading small { display: none; } .products-workspace{height:560px;min-height:420px}.kpi-grid{grid-template-columns:1fr}.stats-header span{display:none} }
-.stock-chip{display:inline-flex;align-items:center;gap:.3rem;border:0;border-radius:999px;padding:.15rem .6rem;font-size:.78rem;font-weight:700;cursor:pointer}
-.stock-chip.stock-ok{background:#e4f4e4;color:#1d6b2a}.stock-chip.stock-zero{background:#fdeaea;color:#b03030}.stock-none{color:#9ca3af}
+.stock-btn{min-width:4.2rem;font-weight:700;padding-top:.2rem;padding-bottom:.2rem}.stock-none{color:#9ca3af}
 .stock-pop{min-width:260px;display:flex;flex-direction:column;gap:4px}.stock-pop small{color:#6b7280}.stock-pop table{border-collapse:collapse;margin:6px 0;width:100%}
 .stock-pop td{padding:5px 4px;border-bottom:1px dotted #e5e7eb;font-size:.82rem}.stock-pop td:last-child{text-align:right;font-weight:700}.stock-pop td i{color:#7d9e0b;margin-right:6px}.stock-pop-strong td{font-weight:800}
 .stock-pop-locations th{font-size:.68rem;color:#6b7280;text-align:right;padding:2px 4px;text-transform:uppercase}.stock-pop-locations th:first-child{text-align:left}.stock-pop-locations td:first-child{text-align:left;font-weight:400}.stock-pop-locations td:first-child b{display:block;font-size:.82rem}.stock-pop-locations td:first-child small{font-size:.7rem}.stock-pop-total{margin-top:6px;font-size:.7rem;font-weight:800;color:#6b7280;text-transform:uppercase}
@@ -312,7 +311,7 @@ const onProductsLoaded = async (rows: any[]) => {
     }
 };
 const stockQty = (value: unknown) => new Intl.NumberFormat('es-ES', { maximumFractionDigits: 3 }).format(Number(value ?? 0));
-const stockClass = (s: StockSummary) => (Number(s.available) > 0 ? 'stock-ok' : 'stock-zero');
+const stockSeverity = (s: StockSummary) => (Number(s.pending) > 0 ? 'warn' : Number(s.available) > 0 ? 'success' : 'danger');
 const toggleStock = (event: Event, row: any) => { stockPopRow.value = row; stockPopover.value?.toggle(event); };
 
 const tableRef = ref();
