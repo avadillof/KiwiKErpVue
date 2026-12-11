@@ -110,6 +110,19 @@
                 <div v-if="stockPopRow && stockByProduct[String(stockPopRow.pkid)]" class="stock-pop">
                     <strong>{{ stockPopRow.code }}</strong>
                     <small>{{ stockPopRow.description }}</small>
+                    <table v-if="stockByProduct[String(stockPopRow.pkid)].locations?.length" class="stock-pop-locations">
+                        <thead><tr><th>Ubicación</th><th>Físico</th><th>Reserv.</th><th>Disp.</th></tr></thead>
+                        <tbody>
+                            <tr v-for="(loc, i) in stockByProduct[String(stockPopRow.pkid)].locations" :key="i">
+                                <td><b>{{ loc.location }}</b><small>{{ loc.warehouse }}<template v-if="loc.lot"> · Lote {{ loc.lot }}</template></small></td>
+                                <td>{{ stockQty(loc.physical) }}</td>
+                                <td>{{ stockQty(loc.reserved) }}</td>
+                                <td>{{ stockQty(loc.available) }}</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                    <small v-if="stockByProduct[String(stockPopRow.pkid)].moreLocations">Hay más ubicaciones: consúltalas en la ficha.</small>
+                    <div class="stock-pop-total">Total de la pieza</div>
                     <table>
                         <tbody>
                             <tr><td><i class="pi pi-box"></i> Físico</td><td>{{ stockQty(stockByProduct[String(stockPopRow.pkid)].physical) }}</td></tr>
@@ -218,6 +231,7 @@
 .stock-chip.stock-ok{background:#e4f4e4;color:#1d6b2a}.stock-chip.stock-zero{background:#fdeaea;color:#b03030}.stock-none{color:#9ca3af}
 .stock-pop{min-width:260px;display:flex;flex-direction:column;gap:4px}.stock-pop small{color:#6b7280}.stock-pop table{border-collapse:collapse;margin:6px 0;width:100%}
 .stock-pop td{padding:5px 4px;border-bottom:1px dotted #e5e7eb;font-size:.82rem}.stock-pop td:last-child{text-align:right;font-weight:700}.stock-pop td i{color:#7d9e0b;margin-right:6px}.stock-pop-strong td{font-weight:800}
+.stock-pop-locations th{font-size:.68rem;color:#6b7280;text-align:right;padding:2px 4px;text-transform:uppercase}.stock-pop-locations th:first-child{text-align:left}.stock-pop-locations td:first-child{text-align:left;font-weight:400}.stock-pop-locations td:first-child b{display:block;font-size:.82rem}.stock-pop-locations td:first-child small{font-size:.7rem}.stock-pop-total{margin-top:6px;font-size:.7rem;font-weight:800;color:#6b7280;text-transform:uppercase}
 </style>
 
 
@@ -279,7 +293,8 @@ function volver() {
     router.push({ name: esFabricacion.value ? 'Fabricacion' : esCompras.value ? 'Compras' : 'Ventas' });
 }
 // Existencias del catálogo: los mismos totales que Almacén, sólo de los artículos de la página que se ve. Sin Almacén o sin movimientos no se muestra nada.
-interface StockSummary { physical: number; reserved: number; available: number; serialized: number; pending: number; serialTracking: boolean }
+interface StockLocation { warehouse: string; location: string; lot: string | null; physical: number; reserved: number; available: number; serialized: number; pending: number }
+interface StockSummary { physical: number; reserved: number; available: number; serialized: number; pending: number; serialTracking: boolean; locations?: StockLocation[]; moreLocations?: boolean }
 const stockByProduct = ref<Record<string, StockSummary>>({});
 const hasStockData = computed(() => Object.keys(stockByProduct.value).length > 0);
 const stockPopover = ref();
