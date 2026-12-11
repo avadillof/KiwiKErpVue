@@ -21,7 +21,7 @@
         <Column field="phase" header="Fase" />
         <Column header="Centro de trabajo" style="min-width: 300px">
           <template #body="{ data }">
-            <Select v-if="data.problem" v-model="chosen[data.id]" :options="centerOptions" optionLabel="label" optionValue="id" optionDisabled="disabled"
+            <Select v-if="data.problem" v-model="chosen[data.id]" :options="optionsFor(data)" optionLabel="label" optionValue="id" optionDisabled="disabled"
               placeholder="Elige un centro" class="w-full" size="small" filter :class="{ 'p-invalid': touched && !chosen[data.id] }" />
             <span v-else>{{ data.centerName }}</span>
           </template>
@@ -29,7 +29,7 @@
         <Column header="Estado" style="width: 14rem"><template #body="{ data }"><Tag v-if="data.problem" :value="data.problem" severity="danger" /><Tag v-else value="Correcta" severity="success" /></template></Column>
       </DataTable>
 
-      <p class="cr-note">Se creará la revisión {{ nextHint }} con los mismos tiempos, dependencias y datos que la actual, solo con los centros elegidos, y se publicará como vigente. La actual quedará obsoleta y los {{ preview.productCount }} artículo(s) de arriba pasarán a la nueva con sus tiempos propios. Las OF ya confirmadas no cambian: se actualizan después con «Actualizar a la revisión vigente».</p>
+      <p class="cr-note">★ marca los centros que el catálogo de fases admite para cada fase. Se creará la revisión {{ nextHint }} con los mismos tiempos, dependencias y datos que la actual, solo con los centros elegidos, y se publicará como vigente. La actual quedará obsoleta y los {{ preview.productCount }} artículo(s) de arriba pasarán a la nueva con sus tiempos propios. Las OF ya confirmadas no cambian: se actualizan después con «Actualizar a la revisión vigente».</p>
       <div v-if="saveError" class="cr-error"><i class="pi pi-exclamation-triangle"></i><span>{{ saveError }}</span></div>
     </template>
 
@@ -54,7 +54,7 @@ import Dialog from "primevue/dialog";
 import Select from "primevue/select";
 import Tag from "primevue/tag";
 import { ordGet, ordMessage, ordPost } from "@/services/Fabricacion/ordersApi";
-import type { RouteFixPreview, RouteFixResult } from "@/services/Fabricacion/promiseApi";
+import type { RouteFixOperation, RouteFixPreview, RouteFixResult } from "@/services/Fabricacion/promiseApi";
 
 /** Corrección guiada de la ruta de un artículo: asigna centro a las fases que no lo tienen y publica una revisión nueva. */
 const props = defineProps<{ productId: number | null }>();
@@ -69,13 +69,17 @@ const touched = ref(false);
 const preview = ref<RouteFixPreview | null>(null);
 const chosen = ref<Record<number, number | null>>({});
 
-const centerOptions = computed(() =>
-  (preview.value?.centers ?? []).map((c) => ({
+/** Centros para una fase: primero los que el catálogo de fases admite para ella (marcados), luego el resto; sin máquinas, deshabilitados. */
+function optionsFor(op: RouteFixOperation) {
+  const allowed = new Set(op.allowedCenterIds ?? []);
+  const all = (preview.value?.centers ?? []).map((c) => ({
     id: c.id,
-    label: `${c.name} · ${c.external ? "externo" : `${c.machines} máquina(s)`}`,
+    label: `${allowed.has(c.id) ? "★ " : ""}${c.name} · ${c.external ? "externo" : `${c.machines} máquina(s)`}`,
     disabled: !c.external && c.machines === 0,
-  })),
-);
+    rank: allowed.has(c.id) ? 0 : 1,
+  }));
+  return all.sort((a, b) => a.rank - b.rank || a.label.localeCompare(b.label));
+}
 const nextHint = computed(() => {
   const current = preview.value?.revision ?? "";
   return /^\d{1,18}$/.test(current) ? String(Number(current) + 1).padStart(current.length, "0") : `${current}.1`;
@@ -91,7 +95,13 @@ async function load() {
   chosen.value = {};
   try {
     if (props.productId == null) throw new Error("Falta el artículo.");
-    preview.value = await ordGet<RouteFixPreview>("/WebGetManufacturingRouteFixPreview", { productId: props.productId });
+    const loaded = await ordGet<RouteFixPreview>("/WebGetManufacturingRouteFixPreview", { productId: props.productId });
+    preview.value = loaded;
+    // Si el catálogo de fases marca un centro preferido con máquinas, se propone ya elegido (se puede cambiar).
+    for (const op of loaded.operations) {
+      const preferred = loaded.centers.find((c) => c.id === op.preferredCenterId);
+      if (op.problem && preferred && (preferred.external || preferred.machines > 0)) chosen.value[op.id] = preferred.id;
+    }
   } catch (e) {
     error.value = ordMessage(e);
   } finally {

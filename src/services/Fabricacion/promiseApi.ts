@@ -67,7 +67,7 @@ export function promiseDate(value: string | null | undefined, withTime = false):
 }
 
 /** Vista previa de «Corregir la ruta» (GET /WebGetManufacturingRouteFixPreview). */
-export type RouteFixOperation = { id: number; sequence: number; phase: string; centerId: number | null; centerName: string | null; problem: string | null };
+export type RouteFixOperation = { id: number; sequence: number; phase: string; centerId: number | null; centerName: string | null; problem: string | null; allowedCenterIds?: number[]; preferredCenterId?: number | null };
 export type RouteFixCenter = { id: number; code: string; name: string; external: boolean; machines: number };
 export type RouteFixPreview = {
   revisionId: number;
