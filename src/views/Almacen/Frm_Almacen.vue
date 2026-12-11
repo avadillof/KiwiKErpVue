@@ -325,6 +325,8 @@
             class="warehouse-data-table"
             endpoint="WebGetWarehouseSerials"
             dataKey="pkid"
+            selectionMode="multiple"
+            v-model:selection="serialSelection"
             :requestConfig="auth.portalRequestConfig"
             :showPaginator="true"
             :filterable="true"
@@ -349,6 +351,7 @@
                 @click="openTableMenu($event, serialTable)"
               />
             </template>
+            <Column selectionMode="multiple" headerStyle="width: 3rem" />
             <Column
               field="serialCode"
               header="Número de serie"
@@ -360,7 +363,7 @@
                   type="button"
                   class="serial-link"
                   title="Ver trazabilidad de la serie"
-                  @click="serialTrace?.toggle($event, data.pkid)"
+                  @click.stop="serialTrace?.toggle($event, data.pkid)"
                 >
                   <strong>{{ data.serialCode }}</strong>
                   <i class="pi pi-sitemap"></i></button
@@ -426,6 +429,10 @@
             </Column>
           </GenericDataTable>
           <PopTrazaSerie ref="serialTrace" />
+          <DlgEtiquetasSerie
+            v-model:visible="serialLabelVisible"
+            :serials="serialLabelCodes"
+          />
         </TabPanel>
 
         <TabPanel value="movements">
@@ -1891,6 +1898,7 @@ import Toolbar from "primevue/toolbar";
 import { useToast } from "primevue/usetoast";
 import GenericDataTable from "@/components/shared/GenericDataTable.vue";
 import PopTrazaSerie from "./Pop_TrazaSerie.vue";
+import DlgEtiquetasSerie from "../Frm_Products/Frm_Etiquetas/Dlg_EtiquetasSerie.vue";
 import PnResumenAlmacen from "./Pn_ResumenAlmacen.vue";
 import { backendUrl } from "@/services/backendUrl";
 import { useAuthStore } from "@/stores/authStore";
@@ -1942,6 +1950,35 @@ const stockTable = ref<any>(),
   reservationTable = ref<any>(),
   warehouseTable = ref<any>(),
   locationTable = ref<any>();
+const serialSelection = ref<any[]>([]),
+  serialLabelVisible = ref(false),
+  serialLabelCodes = ref<string[]>([]);
+const MAX_SERIAL_LABELS = 200;
+const printSelectedSerialLabels = () => {
+  const codes = (serialSelection.value || [])
+    .map((row: any) => String(row.serialCode || ""))
+    .filter(Boolean);
+  if (!codes.length) {
+    toast.add({
+      severity: "info",
+      summary: "Selecciona series",
+      detail: "Marca con la casilla las series cuya etiqueta quieres imprimir.",
+      life: 3000,
+    });
+    return;
+  }
+  if (codes.length > MAX_SERIAL_LABELS) {
+    toast.add({
+      severity: "warn",
+      summary: "Demasiadas series",
+      detail: `Se pueden imprimir hasta ${MAX_SERIAL_LABELS} etiquetas de una vez.`,
+      life: 4000,
+    });
+    return;
+  }
+  serialLabelCodes.value = codes;
+  serialLabelVisible.value = true;
+};
 const tableMenu = ref<any>(),
   rowMenu = ref<any>(),
   menuTable = ref<any>(null),
@@ -2956,6 +2993,18 @@ async function releaseReservation(data: any) {
   }
 }
 const tableMenuItems = computed(() => [
+  ...(menuTable.value === serialTable.value && serialTable.value
+    ? [
+        {
+          label: serialSelection.value.length
+            ? `Imprimir etiquetas (${serialSelection.value.length})`
+            : "Imprimir etiquetas de las series seleccionadas",
+          icon: "pi pi-print",
+          command: printSelectedSerialLabels,
+        },
+        { separator: true },
+      ]
+    : []),
   {
     label: "Refrescar",
     icon: "pi pi-refresh",
