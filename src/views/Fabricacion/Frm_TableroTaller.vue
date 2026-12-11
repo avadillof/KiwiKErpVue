@@ -588,6 +588,7 @@ const planMenuItems = computed(() => {
     ...(row.canPrioritize ? [{ label: row.manualPriority !== null && row.manualPriority !== undefined ? "Cambiar o quitar prioridad manual" : "Cambiar prioridad", icon: "pi pi-sort-amount-up", command: () => { prioRow.value = row; prioVisible.value = true; } }] : []),
     ...(row.canPrioritize ? [{ label: "Asignar centro de trabajo", icon: "pi pi-cog", command: () => openAssign(row.pkid) }] : []),
     { label: "Ver OF y trazabilidad", icon: "pi pi-sitemap", command: () => openTrace(row.orderId) },
+    { label: "Etiquetas de series", icon: "pi pi-print", command: () => openOrderSerialLabels(row.orderId) },
   ];
 });
 const onAssigned = async () => {
@@ -613,8 +614,26 @@ const rowMenuItems = computed(() => {
     ...row.actions.map((action) => ({ label: WORK_ORDER_ACTIONS[action].label, icon: WORK_ORDER_ACTIONS[action].icon, command: () => runAction(row, action) })),
     ...(canAssign(row) ? [{ label: row.workCenter ? "Cambiar centro de trabajo" : "Asignar centro de trabajo", icon: "pi pi-cog", command: () => openAssign(row.pkid) }] : []),
     { label: "Ver OF y trazabilidad", icon: "pi pi-sitemap", command: () => openTrace(row.orderId) },
+    { label: "Etiquetas de series", icon: "pi pi-print", command: () => openOrderSerialLabels(row.orderId) },
   ];
 });
+
+// Reimpresión: busca las series que dio la OF y abre el diálogo de etiquetas (no depende de la opción del artículo).
+async function openOrderSerialLabels(orderId: number) {
+  try {
+    const trace = await ordGet<{ outputSerials?: string | null }>(`/WebGetManufacturingOrderTrace/${orderId}`);
+    const serials = (trace.outputSerials ?? "").split(",").map((c) => c.trim()).filter(Boolean);
+    if (!serials.length) {
+      notify("info", "Sin series", "Esta orden no ha generado números de serie.");
+      return;
+    }
+    serialLabelSerials.value = serials;
+    serialLabelAuto.value = false;
+    serialLabelVisible.value = true;
+  } catch (e) {
+    notify("error", "No se pudieron cargar las series", ordMessage(e));
+  }
+}
 
 onMounted(async () => {
   const saved = await boardPrefs.load();
