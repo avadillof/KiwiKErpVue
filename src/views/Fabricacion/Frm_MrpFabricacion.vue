@@ -33,9 +33,18 @@
       <div v-if="error" class="mrp-state mrp-error"><i class="pi pi-exclamation-triangle"></i><span>{{ error }}</span></div>
       <template v-else>
         <div v-for="w in result?.warnings ?? []" :key="w" class="mrp-warning"><i class="pi pi-info-circle"></i><span>{{ w }}</span></div>
-        <DataTable v-model:selection="selection" v-model:expandedRows="expanded" :value="result?.proposals ?? []" dataKey="productId" :isRowSelectable="(e: any) => e.data.requestable" size="small" stripedRows :loading="loading" class="mrp-table">
+        <DataTable v-model:expandedRows="expanded" :value="result?.proposals ?? []" dataKey="productId" size="small" stripedRows :loading="loading" class="mrp-table">
           <template #empty><div class="mrp-state"><i class="pi pi-check-circle"></i> No hay necesidades: los pedidos del horizonte están cubiertos.</div></template>
-          <Column selectionMode="multiple" style="width: 48px" />
+          <!-- Casillas propias: la elegibilidad la marca el backend (requestable), no el texto de la etiqueta. Las no solicitables se ven pero no se marcan. -->
+          <Column style="width: 48px">
+            <template #header>
+              <Checkbox :modelValue="allSelectableChecked" :indeterminate="someSelectableChecked && !allSelectableChecked" binary :disabled="!selectableProposals.length || loading"
+                aria-label="Seleccionar todas las necesidades solicitables" @update:modelValue="toggleAll" />
+            </template>
+            <template #body="{ data }">
+              <Checkbox :modelValue="selectedIds.includes(data.productId)" binary :disabled="!data.requestable || loading" :aria-label="`Seleccionar ${data.productCode}`" @update:modelValue="(v: boolean) => toggleOne(data, v)" />
+            </template>
+          </Column>
           <Column expander style="width: 48px" />
           <Column header="Artículo" style="min-width: 260px">
             <template #body="{ data }"><strong>{{ data.productCode }}</strong><small v-if="data.productDescription" class="muted"> · {{ data.productDescription }}</small></template>
@@ -100,6 +109,7 @@ import { computed, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
 import { useToast } from "primevue/usetoast";
 import Button from "primevue/button";
+import Checkbox from "primevue/checkbox";
 import Column from "primevue/column";
 import DataTable from "primevue/datatable";
 import Dialog from "primevue/dialog";
@@ -124,9 +134,20 @@ const days = ref(30);
 const loading = ref(false);
 const error = ref("");
 const result = ref<MrpResult | null>(null);
-const selection = ref<MrpProposal[]>([]);
-// Sólo cuentan las necesidades que se pueden solicitar (la fabricación externa no): el «seleccionar todo» no debe colarlas.
-const selected = computed(() => selection.value.filter((p) => p.requestable));
+// Selección por artículo. Sólo se puede marcar lo que el backend declara solicitable (la fabricación externa no); «Seleccionar todo» marca sólo esas filas.
+const selectedIds = ref<number[]>([]);
+const selectableProposals = computed(() => (result.value?.proposals ?? []).filter((p) => p.requestable === true));
+const selected = computed(() => selectableProposals.value.filter((p) => selectedIds.value.includes(p.productId)));
+const allSelectableChecked = computed(() => selectableProposals.value.length > 0 && selected.value.length === selectableProposals.value.length);
+const someSelectableChecked = computed(() => selected.value.length > 0);
+function toggleOne(p: MrpProposal, checked: boolean) {
+  if (!p.requestable) return;
+  const without = selectedIds.value.filter((id) => id !== p.productId);
+  selectedIds.value = checked ? [...without, p.productId] : without;
+}
+function toggleAll(checked: boolean) {
+  selectedIds.value = checked ? selectableProposals.value.map((p) => p.productId) : [];
+}
 const expanded = ref<Record<string, boolean>>({});
 
 async function load() {
@@ -134,10 +155,13 @@ async function load() {
   error.value = "";
   try {
     result.value = await ordGet<MrpResult>("/WebGetManufacturingMrp", { days: days.value });
-    selection.value = [];
+    // Al recalcular se conserva lo marcado que siga siendo solicitable; lo que ha desaparecido o ha dejado de serlo se desmarca.
+    const eligible = new Set(selectableProposals.value.map((p) => p.productId));
+    selectedIds.value = selectedIds.value.filter((id) => eligible.has(id));
     expanded.value = {};
   } catch (e) {
     result.value = null;
+    selectedIds.value = [];
     error.value = `No se pudieron calcular las necesidades. ${ordMessage(e)}`;
   } finally {
     loading.value = false;
