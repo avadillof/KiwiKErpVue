@@ -102,7 +102,10 @@ const menuItems = computed(() => {
 .sum-icon.is-running { color: #234e8a; background: #e5eefb; }
 .sum-icon.is-blocked { color: #8a5a14; background: #fdf0d9; }
 .sum-icon.is-risk { color: #8a2f2a; background: #fbe6e4; }
-.sum-body { min-height: 0; }
+.summary-dialog :deep(.p-dialog-content) { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow: hidden; }
+/* La tabla ocupa toda la altura que deja el diálogo; si hay más filas, desplaza dentro. */
+.sum-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.sum-body > :deep(.table-container) { flex: 1 1 auto; min-height: 0; height: auto; }
 .muted { color: var(--p-text-muted-color); }
 .sum-risk { margin-left: 6px; }
 .sum-reasons { display: grid; gap: 4px; margin: 8px 0 0; padding: 0; list-style: none; }
