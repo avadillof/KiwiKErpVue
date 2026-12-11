@@ -17,6 +17,13 @@
                         <Tag v-if="Number(line.fulfilment.inProduction) > 0" severity="info" :value="`En fabricación ${fmt(line.fulfilment.inProduction)}`" />
                     </div>
                 </template></Column>
+                <Column v-if="hasCoverage" header="Origen de lo que se entrega" style="min-width: 210px"><template #body="{ data: line }">
+                    <div v-if="line.coverage" class="fulfilment-cell" :title="coverageTitle(line.coverage)">
+                        <Tag v-if="Number(line.coverage.fromReserved) > 0" severity="success" :value="`Reservado/fabricado ${fmt(line.coverage.fromReserved)}`" />
+                        <Tag v-if="Number(line.coverage.fromFreeStock) > 0" severity="info" :value="`Stock libre ${fmt(line.coverage.fromFreeStock)}`" />
+                        <Tag v-if="Number(line.coverage.uncovered) > 0" severity="warn" :value="`Sin cubrir ${fmt(line.coverage.uncovered)}`" />
+                    </div>
+                </template></Column>
                 <Column field="orderedQuantity" header="Pedida" style="width: 11%" />
                 <Column field="deliveredQuantity" header="Entregada" style="width: 11%" />
                 <Column field="pendingQuantity" header="Pendiente" style="width: 11%"><template #body="{ data: line }"><b>{{ line.pendingQuantity }}</b> {{ line.uomDescription }}</template></Column>
@@ -39,6 +46,8 @@ const toast = useToast(); const authStore = useAuthStore();
 const visible = ref(false); const loading = ref(false); const generating = ref(false); const lines = ref<any[]>([]); const data = ref<any>({}); const selectedOrderIds = ref<number[]>([]); const compatibleVisible = ref(false); const compatibleOrders = ref<any[]>([]); const compatibleSelection = ref<any[]>([]);
 const busy = computed(() => loading.value || generating.value);
 const hasFulfilment = computed(() => lines.value.some(line => !!line.fulfilment));
+const hasCoverage = computed(() => lines.value.some(line => !!line.coverage));
+const coverageTitle = (c: any) => `Reservado para este pedido o fabricado para él: ${fmt(c.fromReserved)}. Stock libre (físico menos todo lo reservado, también lo de otros pedidos): ${fmt(c.fromFreeStock)} de ${fmt(c.freeStock)} disponibles. Sin cubrir: ${fmt(c.uncovered)}.`;
 const fmt = (value: number | string) => Number(value).toLocaleString('es-ES', { maximumFractionDigits: 3 });
 const fulfilmentTitle = (f: any) => (f.orders ?? []).map((o: any) => `${o.code} (${o.status})`).join(', ');
 const availableCompatibleOrders = computed(() => compatibleOrders.value.filter(order => !selectedOrderIds.value.includes(order.pkid)));

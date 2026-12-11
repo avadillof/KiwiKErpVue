@@ -589,6 +589,17 @@
             />
             <label>Espera (min)</label>
           </FloatLabel>
+          <label
+            class="operation-wait-mandatory"
+            title="Si está marcada, taller no podrá iniciar la fase siguiente hasta que pase la espera (secado, curado, enfriado...), contada desde el fin real de esta fase. Si no, es solo un margen de planificación y se puede adelantar."
+          >
+            <Checkbox
+              v-model="selectedOperation.waitMandatory"
+              binary
+              :disabled="!editable || !Number(selectedOperation.waitMinutes)"
+            />
+            Espera obligatoria
+          </label>
           <FloatLabel variant="on">
             <InputNumber
               v-model="selectedOperation.subcontractMinutes"
@@ -721,6 +732,7 @@ type Operation = {
   setupMinutes: number | null;
   unitMinutes: number | null;
   waitMinutes: number | null;
+  waitMandatory: boolean;
   subcontractMinutes: number | null;
   requiredOperators: number;
   instructions: string;
@@ -813,6 +825,7 @@ function blankOperation(sequence: number): Operation {
     setupMinutes: null,
     unitMinutes: null,
     waitMinutes: null,
+    waitMandatory: false,
     subcontractMinutes: null,
     requiredOperators: 1,
     instructions: "",
@@ -2382,6 +2395,7 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 8px;
 }
+.operation-wait-mandatory { display: flex; align-items: center; gap: 0.5rem; font-size: 0.9rem; cursor: help; }
 .optional-operation-badge {
   padding: 3px 7px;
   border: 1px solid #d5dfb8;

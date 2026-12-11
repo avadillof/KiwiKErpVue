@@ -128,7 +128,7 @@
         <div><small>Inicio</small><span>{{ fmt(picked.status === "IN_PROGRESS" && picked.startedAt ? picked.startedAt : picked.start) }}</span></div>
         <div><small>Fin previsto</small><span>{{ fmt(picked.end) }}</span></div>
         <div><small>Operarios</small><span>{{ picked.operators?.length ? picked.operators.join(", ") : "—" }} (necesarios: {{ picked.operatorsNeeded ?? 1 }})</span></div>
-        <div><small>Fin de la OF</small><span>{{ fmt(picked.orderFinish) }}</span></div>
+        <div><small>Fin de la OF</small><span>{{ fmt(picked.orderFinish) }}</span><em v-if="(picked.finalWaitMinutes ?? 0) > 0" class="final-wait" title="La OF acaba cuando termina la última fase más su espera.">Espera final: {{ Math.round(picked.finalWaitMinutes ?? 0) }} min · última fase hasta {{ fmt(picked.lastPhaseEnd ?? null) }}</em></div>
         <div><small>Objetivo</small><span>{{ picked.targetDate ? picked.targetDate.split("-").reverse().join("/") : "—" }}</span></div>
       </div>
       <p v-if="pickedBefore" class="picked-before"><i class="pi pi-history"></i> Plan actual: {{ pickedBefore.resource ?? "sin máquina" }}, {{ fmt(pickedBefore.start) }} → {{ fmt(pickedBefore.end) }}{{ pickedBefore.operators?.length ? ` · ${pickedBefore.operators.join(", ")}` : "" }}</p>
@@ -180,7 +180,7 @@ const emit = defineEmits<{ (e: "open-order", orderId: number): void; (e: "assign
 interface MonitorJob {
   pkid: number; code: string; orderId: number; orderCode: string; productCode: string; operation: string | null;
   resource: string | null; machineId: number | null; start: string | null; end: string | null; startedAt: string | null; status: string;
-  operators: string[]; operatorsNeeded: number; orderFinish: string | null; targetDate: string | null; lateDays: number | null; issue: string | null;
+  operators: string[]; operatorsNeeded: number; orderFinish: string | null; lastPhaseEnd?: string | null; finalWaitMinutes?: number; targetDate: string | null; lateDays: number | null; issue: string | null;
   canPin?: boolean; noTimes?: boolean; pinnedMachineId?: number | null; crewFixed?: boolean; segments?: [string, string][];
 }
 interface MonitorMachine { id: number; label: string; maxOperators: number; operators: string[]; windows: [string, string][]; downtimes?: [string, string][]; jobs: MonitorJob[] }
@@ -728,4 +728,5 @@ onBeforeUnmount(() => {
 @keyframes slide { to { background-position: 34px 0; } }
 @keyframes pulse { 50% { box-shadow: 0 0 0 5px #d4eee0, 0 0 14px #2f9e6b; } }
 @media (max-width: 760px) { .labels { flex-basis: 150px; } .label-text .crew { display: none; } }
+.final-wait { display: block; font-style: normal; font-size: 0.75rem; color: var(--p-text-muted-color); }
 </style>

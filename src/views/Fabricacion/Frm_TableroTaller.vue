@@ -79,7 +79,7 @@
           <Column field="workMinutes" header="Duración" sortable style="width: 110px"><template #body="{ data }">{{ formatMinutes(data.workMinutes) }}</template></Column>
           <Column field="start" header="Inicio" sortable style="width: 150px"><template #body="{ data }">{{ data.start ? formatDateTime(data.start) : "—" }}</template></Column>
           <Column field="end" header="Fin" sortable style="width: 150px"><template #body="{ data }">{{ data.end ? formatDateTime(data.end) : "—" }}</template></Column>
-          <Column field="orderFinish" header="Fin de la OF" sortable style="width: 150px"><template #body="{ data }">{{ data.orderFinish ? formatDateTime(data.orderFinish) : "—" }}</template></Column>
+          <Column field="orderFinish" header="Fin de la OF" sortable style="width: 150px"><template #body="{ data }">{{ data.orderFinish ? formatDateTime(data.orderFinish) : "—" }}<small v-if="data.orderFinish && Number(data.finalWaitMinutes) > 0" class="final-wait" title="La OF acaba cuando termina la última fase más su espera.">Espera final: {{ formatMinutes(data.finalWaitMinutes) }}</small></template></Column>
           <Column field="targetDate" header="Objetivo" sortable style="width: 120px"><template #body="{ data }">{{ data.targetDate ? formatDate(data.targetDate) : "—" }}</template></Column>
           <Column field="lateDays" header="Situación" sortable style="min-width: 190px">
             <template #body="{ data }">
@@ -163,6 +163,10 @@
             <strong>Bloqueos:</strong>
             <ul v-if="current.blockReasons.length"><li v-for="reason in current.blockReasons" :key="reason">{{ capitalize(reason) }}</li></ul>
             <span v-else> ninguno.</span>
+          </div>
+          <div v-if="current.marginNotes?.length" class="detail-block">
+            <strong>Margen de planificación:</strong>
+            <ul><li v-for="note in current.marginNotes" :key="note">{{ note }}</li></ul>
           </div>
           <div class="detail-block">
             <strong>Plan:</strong> {{ current.plan }}<br />
@@ -733,4 +737,5 @@ onMounted(async () => {
 .muted { color: #8a93a2; }
 @media (max-width: 1100px) { .kpi-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 680px) { .page-toolbar { align-items: flex-start; flex-direction: column; } .board-filter { width: 100%; } }
+.final-wait { display: block; font-size: 0.74rem; color: var(--p-text-muted-color); }
 </style>

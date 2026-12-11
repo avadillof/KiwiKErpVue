@@ -142,6 +142,10 @@ export type WorkOrderRow = {
   workCenter: string | null;
   blocked: boolean;
   blockReasons: string[];
+  /** Hora a la que acaba una espera obligatoria y se puede iniciar (ISO local), o null. */
+  canStartAt?: string | null;
+  /** Esperas que son solo margen de planificación: la fase se puede adelantar. */
+  marginNotes?: string[];
   alert: string | null;
   atRisk: boolean;
   plan: string;
