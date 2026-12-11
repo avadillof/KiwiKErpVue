@@ -11,7 +11,7 @@
     <section class="list-card">
       <Toolbar class="list-toolbar">
         <template #start><div class="workspace-heading"><span>Listado de albaranes</span><small>Las cantidades sólo cuentan como recibidas al confirmar.</small></div></template>
-        <template #end><div class="toolbar-actions"><Message severity="info" variant="simple" icon="pi pi-info-circle">Los borradores aún no mueven almacén</Message><Button v-if="aiImportEnabled && securityStore.hasPermission(PERM.PURCHASE_DELIV_EDIT)" label="Importar PDF con IA" icon="pi pi-sparkles" severity="secondary" outlined size="small" @click="pdfImportDialogRef?.open()" /><Button v-if="securityStore.hasPermission(PERM.PURCHASE_DELIV_EDIT)" label="Nuevo albarán manual" icon="pi pi-plus" size="small" @click="manualDialogRef?.open()" /></div></template>
+        <template #end><div class="toolbar-actions"><Message severity="info" variant="simple" icon="pi pi-info-circle">{{ stockModeHint }}</Message><Button v-if="aiImportEnabled && securityStore.hasPermission(PERM.PURCHASE_DELIV_EDIT)" label="Importar PDF con IA" icon="pi pi-sparkles" severity="secondary" outlined size="small" @click="pdfImportDialogRef?.open()" /><Button v-if="securityStore.hasPermission(PERM.PURCHASE_DELIV_EDIT)" label="Nuevo albarán manual" icon="pi pi-plus" size="small" @click="manualDialogRef?.open()" /></div></template>
       </Toolbar>
       <Message v-if="tableLoadError" severity="error" :closable="false" class="table-error">No se pudo cargar el listado de albaranes. Comprueba que el backend esté reiniciado y vuelve a intentarlo.</Message>
       <GenericDataTable ref="tableRef" class="delivery-table" dataKey="pkid" selectionMode="single" v-model:selection="selected" endpoint="WebGetPurchasesDeliveries" :params="{ state: selectedState || undefined, invoiceStatus: selectedInvoiceStatus || undefined }" :showPaginator="true" :filterable="true" :showActions="true" @data-loaded="tableLoadError=false" @load-error="tableLoadError=true">
@@ -61,7 +61,7 @@
           <div><small>Fecha</small><DatePicker v-if="isDraftDetail" v-model="detailDate" dateFormat="dd/mm/yy" showIcon iconDisplay="input" showTime showSeconds hourFormat="24" fluid /><strong v-else>{{ formatDate(detail.createDate) }}</strong></div>
           <div><small>Estado</small><Tag :value="stateLabel(detail.state)" :severity="stateSeverity(detail.state)" rounded /></div>
         </div>
-        <Message v-if="isDraftDetail" severity="warn" :closable="false">Este albarán todavía no contabiliza la entrada. Se hará efectiva al confirmar.</Message>
+        <Message v-if="isDraftDetail" severity="warn" :closable="false">{{ draftNotice }}</Message>
         <div v-if="isDraftDetail" class="lines-toolbar"><Button label="Añadir línea" icon="pi pi-plus" size="small" @click="addDetailLine" /></div>
         <DataTable :value="detail.lines || []" size="small" stripedRows scrollable scrollHeight="flex" class="detail-lines">
           <Column field="productCode" header="Producto" style="width:20%"><template #body="{ data }"><ProductLookup v-if="isDraftDetail" mode="purchase" v-model="data.productId" :label="data.productLabel || data.productCode" @selected="selectDetailProduct(data, $event)" @cleared="clearDetailProduct(data)" /><span v-else>{{ data.productCode }}</span></template></Column>
@@ -137,7 +137,7 @@ import SalesTraceabilityDialog from "../Ventas/SalesTraceabilityDialog.vue";
 import ManualPurchaseDeliveryDialog from "./ManualPurchaseDeliveryDialog.vue";
 import PurchaseInvoicePdfImportDialog from "./PurchaseInvoicePdfImportDialog.vue";
 import { useSecurityStore } from "@/stores/securityStore";
-import { confirmDeliveryMessage, confirmedDeliveryToast, deliveryStockMode } from "@/services/Compras/deliveryStockMessages";
+import { confirmDeliveryMessage, confirmedDeliveryToast, deliveryStockMode, draftDeliveryNotice, type DeliveryStockMode } from "@/services/Compras/deliveryStockMessages";
 import { useAuthStore } from "@/stores/authStore";
 import { PERM } from "@/services/Frm_Main/permissions";
 
@@ -256,12 +256,14 @@ const loadStatistics = async () => {
 };
 watch(selectedStatisticsYear, loadStatistics);
 onMounted(() => {
+  void refreshStockMode();
   loadStatistics();
   loadAiImportStatus();
 });
 const applyFilters = () => { selected.value = null; tableLoadError.value = false; tableRef.value?.refreshWithQuery('', { state: selectedState.value || undefined, invoiceStatus: selectedInvoiceStatus.value || undefined }); };
 watch([selectedState, selectedInvoiceStatus], applyFilters);
 const openDetail = async (item: any) => {
+  void refreshStockMode();
   if (!item?.pkid) return;
   detailVisible.value = true; detailLoading.value = true;
   try {
@@ -450,13 +452,21 @@ const saveDetail = async (showSuccess = true) => {
     return false;
   } finally { detailSaving.value = false; }
 };
-const confirmDetail = async () => {
-  // El texto depende de la configuración real: entrada automática en Almacén solo con el módulo activo y el ajuste encendido.
+// Un único criterio (ficha, cabecera y diálogo): entrada automática solo con módulo Almacén activo y ajuste encendido.
+const stockMode = ref<DeliveryStockMode>('UNKNOWN');
+const warehouseOn = () => securityStore.isApplicationModuleEnabled('WAREHOUSE');
+const refreshStockMode = async (): Promise<DeliveryStockMode> => {
   let entryEnabled: boolean | null = null;
-  if (securityStore.isApplicationModuleEnabled('WAREHOUSE')) {
+  if (warehouseOn()) {
     try { entryEnabled = Boolean((await axios.get(backendUrl('/WebGetPurchasesSettings'))).data?.stockEntryEnabled); } catch { entryEnabled = null; }
   }
-  askConfirmDelivery(confirmDeliveryMessage(deliveryStockMode(securityStore.isApplicationModuleEnabled('WAREHOUSE'), entryEnabled)));
+  stockMode.value = deliveryStockMode(warehouseOn(), entryEnabled);
+  return stockMode.value;
+};
+const draftNotice = computed(() => draftDeliveryNotice(stockMode.value));
+const stockModeHint = computed(() => stockMode.value === 'OFF' ? 'Los borradores no generan movimientos de almacén' : 'Los borradores aún no mueven almacén');
+const confirmDetail = async () => {
+  askConfirmDelivery(confirmDeliveryMessage(await refreshStockMode()));
 };
 const askConfirmDelivery = (message: string) => askLocalConfirm({
   header: 'Confirmar albarán',

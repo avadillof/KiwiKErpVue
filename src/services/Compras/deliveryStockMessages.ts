@@ -18,6 +18,13 @@ export function confirmDeliveryMessage(mode: DeliveryStockMode): string {
   return base;
 }
 
+/** Aviso de la ficha de un borrador: mismo criterio que el diálogo de confirmación. */
+export function draftDeliveryNotice(mode: DeliveryStockMode): string {
+  if (mode === 'OFF') return 'Este albarán está en borrador. Al confirmarlo no se generarán movimientos de almacén.';
+  if (mode === 'ON') return 'Este albarán está en borrador. Al confirmarlo entrarán automáticamente en Almacén solo las líneas aptas; las demás no generarán movimiento.';
+  return 'Este albarán está en borrador.';
+}
+
 export function confirmedDeliveryToast(moved: number): string {
   return moved > 0 ? 'Lo recibido ha entrado en Almacén.' : 'El albarán ha quedado confirmado.';
 }
