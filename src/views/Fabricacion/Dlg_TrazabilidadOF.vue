@@ -52,7 +52,7 @@
                 </div>
               </div>
             </div>
-            <div v-if="trace.outputSerials" class="trace-serials"><i class="pi pi-tag"></i> Series entregadas: <b>{{ trace.outputSerials }}</b></div>
+            <div v-if="trace.outputSerials" class="trace-serials"><i class="pi pi-tag"></i> Series entregadas: <b>{{ trace.outputSerials }}</b> <Button icon="pi pi-print" label="Etiquetas" text size="small" @click="serialLabelVisible = true" /></div>
             <p v-if="trace.notes" class="trace-notes"><i class="pi pi-align-left"></i> {{ trace.notes }}</p>
           </TabPanel>
 
@@ -138,6 +138,7 @@
       </div>
     </template>
   </Dialog>
+  <DlgEtiquetasSerie v-model:visible="serialLabelVisible" :serials="outputSerialList(trace?.outputSerials)" />
   <GenealogiaSerie v-model="genVisible" :serial="genSerial" />
 </template>
 
@@ -153,6 +154,7 @@ import TabPanel from "primevue/tabpanel";
 import TabPanels from "primevue/tabpanels";
 import Tabs from "primevue/tabs";
 import Tag from "primevue/tag";
+import DlgEtiquetasSerie from "../Frm_Products/Frm_Etiquetas/Dlg_EtiquetasSerie.vue";
 import GenealogiaSerie from "./Dlg_GenealogiaSerie.vue";
 import {
   ORDER_ORIGIN_LABELS, ORDER_STATUS_LABELS, WORK_ORDER_STATUS_LABELS, buildTraceTimeline, formatQuantity, ordGet, ordMessage, workOrderSeverity,
@@ -222,6 +224,9 @@ watch(() => [props.modelValue, props.orderId] as const, ([open, id]) => {
   trace.value = null;
   load(id);
 }, { immediate: true });
+const serialLabelVisible = ref(false);
+const outputSerialList = (value?: string | null): string[] =>
+  (value ?? "").split(",").map((c) => c.trim()).filter(Boolean);
 </script>
 
 <style scoped>

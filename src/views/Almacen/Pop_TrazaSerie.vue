@@ -10,7 +10,10 @@
             <small>{{ trace.productCode }} · {{ trace.productName }}</small>
             <small v-if="trace.externalCode">Cód. externo {{ trace.externalCode }}<template v-if="trace.lotCode"> · Lote {{ trace.lotCode }}</template></small>
           </div>
-          <Tag :value="statusLabel(trace.status)" severity="secondary" />
+          <div class="trace-head-actions">
+            <Button icon="pi pi-print" text rounded size="small" severity="secondary" title="Imprimir etiqueta de esta serie" aria-label="Imprimir etiqueta de esta serie" @click="labelVisible = true" />
+            <Tag :value="statusLabel(trace.status)" severity="secondary" />
+          </div>
         </header>
         <button v-if="history.length" type="button" class="trace-back" @click="back()"><i class="pi pi-arrow-left"></i> Volver a {{ history[history.length - 1].code }}</button>
 
@@ -58,6 +61,7 @@
       </template>
     </div>
   </Popover>
+  <DlgEtiquetasSerie v-model:visible="labelVisible" :serials="trace ? [trace.code] : []" />
 </template>
 
 <script setup lang="ts">
@@ -65,6 +69,8 @@ import { computed, ref } from "vue";
 import axios from "axios";
 import Popover from "primevue/popover";
 import Tag from "primevue/tag";
+import Button from "primevue/button";
+import DlgEtiquetasSerie from "../Frm_Products/Frm_Etiquetas/Dlg_EtiquetasSerie.vue";
 import { backendUrl } from "@/services/backendUrl";
 import { useAuthStore } from "@/stores/authStore";
 
@@ -79,6 +85,7 @@ interface Trace {
 
 const auth = useAuthStore();
 const pop = ref<InstanceType<typeof Popover>>();
+const labelVisible = ref(false);
 const trace = ref<Trace | null>(null);
 const loading = ref(false);
 const error = ref("");
@@ -145,6 +152,7 @@ defineExpose({ toggle });
 </script>
 
 <style scoped>
+.trace-head-actions { display: flex; align-items: center; gap: 4px; }
 .trace { min-width: 340px; max-width: 460px; max-height: 70vh; overflow: auto; }
 .trace-state { padding: 18px; color: #778192; display: flex; align-items: center; gap: 8px; }
 .trace-error { color: #b23131; }
