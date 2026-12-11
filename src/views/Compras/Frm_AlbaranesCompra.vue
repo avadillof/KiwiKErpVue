@@ -458,8 +458,9 @@ const confirmDetail = () => askLocalConfirm({
     try {
       const saved = await saveDetail(false);
       if (!saved) return;
-      await axios.post(backendUrl(`/WebConfirmPurchasesDelivery/${detail.value.pkid}`));
-      toast.add({ severity: 'success', summary: 'Albarán confirmado', detail: 'Las cantidades ya constan como entradas.', life: 4000 });
+      const { data: confirmed } = await axios.post(backendUrl(`/WebConfirmPurchasesDelivery/${detail.value.pkid}`));
+      toast.add({ severity: 'success', summary: 'Albarán confirmado', detail: confirmed?.stockEntry?.moved ? 'Lo recibido ha entrado en Almacén.' : 'Las cantidades ya constan como entradas.', life: 4000 });
+      if (confirmed?.stockEntry?.skipped?.length) toast.add({ severity: 'warn', summary: 'Sin entrada automática en Almacén', detail: confirmed.stockEntry.skipped.join(' '), life: 10000 });
       detailVisible.value = false;
       refresh();
     } catch (e: any) {
