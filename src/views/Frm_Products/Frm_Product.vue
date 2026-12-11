@@ -856,7 +856,37 @@
                     filter
                     showClear
                     class="w-full"
-                  />
+                  >
+                    <template #value="{ value, placeholder }">
+                      <span v-if="selectedProcessOption" class="process-option">
+                        <span>{{ selectedProcessOption.displayName }}</span>
+                        <Tag
+                          v-if="selectedProcessOption.status === 'OBSOLETE'"
+                          value="Obsoleta"
+                          severity="warn"
+                          rounded
+                        />
+                      </span>
+                      <span v-else>{{ value ? "" : placeholder }}</span>
+                    </template>
+                    <template #option="{ option }">
+                      <span class="process-option">
+                        <span>{{ option.displayName }}</span>
+                        <Tag
+                          v-if="option.status === 'OBSOLETE'"
+                          value="Obsoleta"
+                          severity="warn"
+                          rounded
+                        />
+                        <Tag
+                          v-else-if="option.status === 'ACTIVE'"
+                          value="Vigente"
+                          severity="success"
+                          rounded
+                        />
+                      </span>
+                    </template>
+                  </Select>
                   <label for="manufacturingProcessRevision"
                     >Proceso de fabricación preferente</label
                   >
@@ -2454,6 +2484,13 @@ const productCategoryTypes = ref<any[]>([]);
 const productTechnicalClasses = ref<any[]>([]);
 const productTechnicalAttributes = ref<TechnicalAttribute[]>([]);
 const manufacturingProcesses = ref<any[]>([]);
+const selectedProcessOption = computed(
+  () =>
+    manufacturingProcesses.value.find(
+      (item) =>
+        item.revisionId === product.value.manufacturingProcessRevisionId,
+    ) ?? null,
+);
 const bomActionsMenu = ref();
 type ManufacturingTimeKey =
   | "setupMinutes"
@@ -4654,8 +4691,25 @@ const loadCatalogs = async () => {
       .map((item: any) => ({
         processId: item.pkid,
         revisionId: item.currentRevisionId,
+        status: "ACTIVE",
         displayName: `${item.code} — ${item.description} · Rev. ${item.currentRevision || "-"}`,
       }));
+    // Vigentes y obsoletas (para poder fabricar con una versión antigua). Si falla, se mantiene la lista de vigentes.
+    try {
+      const optionsResponse = await axios.get(
+        backendUrl(`/WebGetManufacturingRevisionOptions`),
+      );
+      if (Array.isArray(optionsResponse.data) && optionsResponse.data.length) {
+        manufacturingProcesses.value = optionsResponse.data.map((item: any) => ({
+          processId: item.processId,
+          revisionId: item.revisionId,
+          status: item.status,
+          displayName: `${item.code} — ${item.description} · Rev. ${item.revision}`,
+        }));
+      }
+    } catch (optionsError) {
+      console.error(optionsError);
+    }
     if (!product.value.technicalClassId) {
       product.value.technicalClassId =
         productTechnicalClasses.value.find((item) => item.code === "PRODUCT")
@@ -6138,6 +6192,13 @@ const handleImageSelected = (event: Event) => {
   gap: 1rem;
   margin-bottom: 1rem;
 }
+.process-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
 .manufacturing-process-row {
   display: grid;
   grid-template-columns: minmax(340px, 680px) minmax(240px, 1fr);
