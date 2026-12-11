@@ -65,3 +65,22 @@ export function promiseDate(value: string | null | undefined, withTime = false):
   const date = `${day}/${m}/${y}`;
   return withTime && t ? `${date} ${t.substring(0, 5)}` : date;
 }
+
+/** Vista previa de «Corregir la ruta» (GET /WebGetManufacturingRouteFixPreview). */
+export type RouteFixOperation = { id: number; sequence: number; phase: string; centerId: number | null; centerName: string | null; problem: string | null };
+export type RouteFixCenter = { id: number; code: string; name: string; external: boolean; machines: number };
+export type RouteFixPreview = {
+  revisionId: number;
+  revision: string;
+  status: string;
+  processId: number;
+  processCode: string;
+  processDescription: string;
+  products: { id: number; code: string; description: string | null }[];
+  productCount: number;
+  operations: RouteFixOperation[];
+  pendingOperations: number;
+  centers: RouteFixCenter[];
+  canFix: boolean;
+};
+export type RouteFixResult = { revisionId: number; revision: string; processCode: string; previousRevision: string; products: number };

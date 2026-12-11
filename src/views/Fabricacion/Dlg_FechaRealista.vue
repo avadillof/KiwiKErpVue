@@ -45,6 +45,14 @@
         </div>
       </div>
 
+      <div v-if="routeProblemLines.length" class="fr-stale">
+        <div class="fr-section"><i class="pi pi-sitemap"></i> Ruta con fases sin centro utilizable</div>
+        <div v-for="l in routeProblemLines" :key="l.productId" class="fr-stale-row">
+          <div><b>{{ l.productCode }}</b><br /><small class="fr-muted">{{ l.problem }}</small></div>
+          <Button label="Corregir la ruta" icon="pi pi-wrench" size="small" severity="secondary" outlined @click="openFix(l.productId)" />
+        </div>
+      </div>
+
       <div v-if="staleOrders.length" class="fr-stale">
         <div class="fr-section"><i class="pi pi-wrench"></i> Órdenes con la ruta desactualizada</div>
         <p>Estas OF se congelaron con una ruta anterior o sin centro de trabajo, y no usan lo que tiene hoy el artículo.</p>
@@ -99,6 +107,7 @@
       </div>
     </template>
   </Dialog>
+  <DlgCorregirRuta v-model:visible="fixVisible" :productId="fixProductId" @fixed="onRouteFixed" />
 </template>
 
 <script setup lang="ts">
@@ -117,6 +126,8 @@ import { useConfirm } from "primevue/useconfirm";
 import { useToast } from "primevue/usetoast";
 import { promiseDate } from "@/services/Fabricacion/promiseApi";
 import type { PromiseOrder, PromisePhase, PromiseResult } from "@/services/Fabricacion/promiseApi";
+import type { RouteFixResult } from "@/services/Fabricacion/promiseApi";
+import DlgCorregirRuta from "./Dlg_CorregirRuta.vue";
 
 const props = defineProps<{ modelValue: boolean }>();
 const emit = defineEmits<{ (e: "update:modelValue", value: boolean): void }>();
@@ -166,6 +177,21 @@ const onShow = () => {
   error.value = "";
   if (!productOptions.value.length) void loadProducts("");
 };
+
+// Líneas cuyo problema viene de la ruta (fase sin centro o sin máquinas): se puede corregir la ruta desde aquí.
+const routeProblemLines = computed(() =>
+  (result.value?.lines ?? []).filter((l) => l.problem && l.phases.some((p) => /centro|máquina/i.test(p.issue ?? "") || /máquina/i.test(l.problem ?? ""))),
+);
+const fixVisible = ref(false);
+const fixProductId = ref<number | null>(null);
+function openFix(productId: number) {
+  fixProductId.value = productId;
+  fixVisible.value = true;
+}
+async function onRouteFixed(r: RouteFixResult) {
+  toast.add({ severity: "success", summary: `Ruta ${r.processCode} corregida`, detail: `Revisión ${r.revision} vigente (${r.products} artículo(s)). Se recalcula el plazo.`, life: 5000 });
+  await calculate();
+}
 
 const confirmService = useConfirm();
 const toast = useToast();
