@@ -45,6 +45,16 @@
         </div>
       </div>
 
+      <div v-if="staleOrders.length" class="fr-stale">
+        <div class="fr-section"><i class="pi pi-wrench"></i> Órdenes con la ruta desactualizada</div>
+        <p>Estas OF se congelaron con una ruta anterior o sin centro de trabajo, y no usan lo que tiene hoy el artículo.</p>
+        <div v-for="o in staleOrders" :key="o.id" class="fr-stale-row">
+          <div><b>{{ o.code }}</b> <small>{{ o.productCode }} × {{ formatQuantity(o.quantity) }}</small><br /><small class="fr-muted">{{ o.reason }}</small></div>
+          <Button v-if="o.canRefresh" label="Actualizar a la revisión vigente" icon="pi pi-refresh" size="small" severity="secondary" outlined :loading="refreshingId === o.id" @click="askRefresh(o)" />
+          <small v-else class="fr-muted fr-stale-why"><i class="pi pi-lock"></i> {{ o.refreshIssue }}</small>
+        </div>
+      </div>
+
       <div v-for="w in result.warnings" :key="w" class="fr-warn"><i class="pi pi-info-circle"></i><span>{{ w }}</span></div>
 
       <template v-if="result.lines.length > 1">
@@ -102,9 +112,11 @@ import FloatLabel from "primevue/floatlabel";
 import InputNumber from "primevue/inputnumber";
 import Select from "primevue/select";
 import Tag from "primevue/tag";
-import { PRIORITY_OPTIONS, fromIsoDate, ordGet, ordMessage, toIsoDate } from "@/services/Fabricacion/ordersApi";
+import { PRIORITY_OPTIONS, formatQuantity, fromIsoDate, ordGet, ordMessage, ordPost, toIsoDate } from "@/services/Fabricacion/ordersApi";
+import { useConfirm } from "primevue/useconfirm";
+import { useToast } from "primevue/usetoast";
 import { promiseDate } from "@/services/Fabricacion/promiseApi";
-import type { PromisePhase, PromiseResult } from "@/services/Fabricacion/promiseApi";
+import type { PromiseOrder, PromisePhase, PromiseResult } from "@/services/Fabricacion/promiseApi";
 
 const props = defineProps<{ modelValue: boolean }>();
 const emit = defineEmits<{ (e: "update:modelValue", value: boolean): void }>();
@@ -155,6 +167,35 @@ const onShow = () => {
   if (!productOptions.value.length) void loadProducts("");
 };
 
+const confirmService = useConfirm();
+const toast = useToast();
+const refreshingId = ref<number | null>(null);
+/** OF afectadas de todas las líneas, con el artículo al que pertenecen. */
+const staleOrders = computed(() =>
+  (result.value?.lines ?? []).flatMap((line) => (line.orders ?? []).map((o: PromiseOrder) => ({ ...o, productCode: line.productCode }))),
+);
+function askRefresh(order: PromiseOrder) {
+  confirmService.require({
+    header: "Actualizar a la revisión vigente",
+    message: `Se volverán a copiar a ${order.code} la ruta y la lista de materiales vigentes ahora (con sus tiempos). Solo es posible si ninguna fase ha empezado y no hay OF hijas. ¿Continuar?`,
+    icon: "pi pi-refresh",
+    acceptLabel: "Actualizar",
+    rejectLabel: "Cancelar",
+    accept: async () => {
+      refreshingId.value = order.id;
+      try {
+        await ordPost(`/WebRefreshManufacturingOrder/${order.id}`);
+        toast.add({ severity: "success", summary: `Orden ${order.code} actualizada`, detail: "Se recalcula el plazo.", life: 3000 });
+        await calculate();
+      } catch (e) {
+        toast.add({ severity: "error", summary: "No se pudo actualizar la orden", detail: ordMessage(e), life: 6000 });
+      } finally {
+        refreshingId.value = null;
+      }
+    },
+  });
+}
+
 async function calculate() {
   if (!canCalculate.value) return;
   loading.value = true;
@@ -177,6 +218,11 @@ async function calculate() {
 </script>
 
 <style scoped>
+.fr-stale { border: 1px solid #f2d9a6; background: #fff9ec; border-radius: 10px; padding: 0.6rem 0.9rem; margin: 0.6rem 0; }
+.fr-stale p { margin: 0.2rem 0 0.5rem; color: #6b5a2a; font-size: 0.82rem; }
+.fr-stale-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 0; border-top: 1px dotted #ecd9ae; }
+.fr-stale-why { max-width: 420px; text-align: right; }
+.fr-muted { color: #6b7280; }
 .fr-lines { display: flex; flex-direction: column; gap: 0.9rem; margin: 0.5rem 0 1rem; }
 .fr-line { display: grid; grid-template-columns: minmax(0, 1fr) 170px auto; gap: 0.75rem; align-items: center; }
 .fr-form { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) auto; gap: 1.1rem 0.75rem; align-items: start; margin: 0 0 1rem; }

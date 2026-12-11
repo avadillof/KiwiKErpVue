@@ -19,6 +19,16 @@ export type PromiseAffected = {
   newLateDays: number | null;
 };
 
+/** OF confirmada del artículo con la ruta congelada desactualizada o sin centro; `canRefresh` dice si se puede actualizar a la revisión vigente. */
+export type PromiseOrder = {
+  id: number;
+  code: string;
+  quantity: number | string;
+  reason: string;
+  canRefresh: boolean;
+  refreshIssue: string | null;
+};
+
 export type PromiseLine = {
   productId: number;
   productCode: string;
@@ -28,6 +38,7 @@ export type PromiseLine = {
   earliestDate: string | null;
   problem: string | null;
   phases: PromisePhase[];
+  orders?: PromiseOrder[];
 };
 
 export type PromiseResult = {
