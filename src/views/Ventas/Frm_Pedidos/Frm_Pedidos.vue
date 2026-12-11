@@ -35,11 +35,39 @@
                 <Column field="validityDate" sortField="dateValidity" header="Entrega prevista" sortable style="width: 10%" bodyClass="nowrap-cell"><template #body="{ data }"><Tag v-if="data.validityDate && !isDraft(data.state) && Number(data.deliveryPendingLines || 0) > 0" :value="formatDate(data.validityDate)" :severity="deliveryDateSeverity(data.validityDate)" rounded /><span v-else>{{ data.validityDate ? formatDate(data.validityDate) : '-' }}</span></template></Column>
                 <Column field="creatorName" header="Creado por" sortable style="width: 10%" bodyClass="nowrap-cell"><template #body="{ data }"><span class="creator-cell" :title="data.creatorName || data.creatorCode"><Avatar shape="circle" class="creator-avatar"><img v-if="data.creatorId && !creatorPhotoErrors[data.creatorId]" :src="getCreatorPhotoUrl(data.creatorId)" :alt="data.creatorName || data.creatorCode" @error="handleCreatorPhotoError(data.creatorId)" /><span v-else>{{ creatorInitials(data.creatorName || data.creatorCode) }}</span></Avatar><span>{{ data.creatorName || data.creatorCode || '-' }}</span></span></template></Column>
                 <Column field="state" sortField="state" header="Estado" sortable style="width: 11%" bodyClass="nowrap-cell"><template #body="{ data }"><div class="order-state-line"><Tag :value="stateLabel(data.state)" :severity="stateSeverity(data.state)" rounded /><i v-if="data.locked" class="pi pi-lock order-lock" title="Pedido bloqueado"></i></div></template></Column>
-                <Column header="Seguimiento" style="width: 11%"><template #body="{ data }"><Tag v-if="isDraft(data.state)" value="Sin iniciar" severity="secondary" rounded /><div v-else class="list-progress" :title="progressTooltip(data)"><span class="delivery"><i class="pi pi-truck"></i>{{ data.deliveryPendingLines ?? 0 }}</span><span class="invoice"><i class="pi pi-receipt"></i>{{ data.directInvoiceLines ?? 0 }}</span><span class="complete"><i class="pi pi-check-circle"></i>{{ data.completedLines ?? 0 }}</span></div><Tag v-if="data.fulfilment" class="mfg-tag" :severity="Number(data.fulfilment.inProduction) > 0 ? 'info' : 'success'" :value="Number(data.fulfilment.inProduction) > 0 ? 'En fabricación' : 'Fabricado'" :title="fulfilmentTooltip(data.fulfilment)" icon="pi pi-cog" rounded /></template></Column>
+                <Column header="Seguimiento" style="width: 11%"><template #body="{ data }"><Tag v-if="isDraft(data.state)" value="Sin iniciar" severity="secondary" rounded /><div v-else class="list-progress" :title="progressTooltip(data)"><span class="delivery"><i class="pi pi-truck"></i>{{ data.deliveryPendingLines ?? 0 }}</span><span class="invoice"><i class="pi pi-receipt"></i>{{ data.directInvoiceLines ?? 0 }}</span><span class="complete"><i class="pi pi-check-circle"></i>{{ data.completedLines ?? 0 }}</span></div><Tag v-if="data.fulfilment" class="mfg-tag" :severity="Number(data.fulfilment.inProduction) > 0 ? 'info' : 'success'" :value="Number(data.fulfilment.inProduction) > 0 ? 'En fabricación' : 'Fabricado'" icon="pi pi-cog" rounded role="button" tabindex="0" aria-label="Ver detalle de fabricación" @click.stop="toggleOrigin($event, data)" @keydown.enter.stop="toggleOrigin($event, data)" /></template></Column>
                 <Column field="totalTotal" sortField="totalTotal" header="Total" sortable style="width: 10%; text-align: right" bodyStyle="text-align: right"><template #body="{ data }">{{ formatCurrency(data.totalTotal) }}</template></Column>
                 <Column header="Acciones" style="width: 4%"><template #body="{ data }"><Button icon="pi pi-ellipsis-v" text rounded @click="openOrderMenu($event, data)" /></template></Column>
             </GenericDataTable>
             <Menu ref="orderMenu" :model="orderMenuItems" popup />
+            <Popover ref="originPopover">
+                <div class="origin-pop">
+                    <strong>{{ originRow?.code }}</strong>
+                    <small>Fabricación del pedido</small>
+                    <div v-if="originLoading" class="origin-pop-note"><i class="pi pi-spin pi-spinner"></i> Cargando…</div>
+                    <div v-else-if="originError" class="origin-pop-note">{{ originError }}</div>
+                    <template v-else-if="originSummary">
+                        <div class="origin-pop-title">Entrega</div>
+                        <table><tbody>
+                            <tr class="origin-pop-strong"><td><i class="pi pi-truck"></i> Entregadas</td><td>{{ qty(originSummary.delivered) }} de {{ qty(originSummary.ordered) }}</td></tr>
+                            <tr><td><i class="pi pi-clock"></i> Pendientes de entrega</td><td>{{ qty(originSummary.pending) }}</td></tr>
+                        </tbody></table>
+                        <div class="origin-pop-title">Fabricación</div>
+                        <table><tbody>
+                            <tr><td><i class="pi pi-cog"></i> Fabricadas para este pedido</td><td>{{ originSummary.made === null ? '—' : qty(originSummary.made) }}</td></tr>
+                            <tr><td><i class="pi pi-box"></i> Listas para entregar</td><td>{{ qty(originSummary.ready) }}</td></tr>
+                            <tr><td><i class="pi pi-hourglass"></i> En fabricación o por empezar</td><td>{{ qty(originSummary.inProduction) }}</td></tr>
+                        </tbody></table>
+                        <div class="origin-pop-title">Origen de lo entregado</div>
+                        <table><tbody>
+                            <tr v-for="item in originSummary.fromOrders" :key="item.order"><td><i class="pi pi-cog"></i> Fabricadas ({{ item.order }})</td><td>{{ qty(item.quantity) }}</td></tr>
+                            <tr><td><i class="pi pi-warehouse"></i> Servidas desde stock</td><td>{{ qty(originSummary.fromStock) }}</td></tr>
+                            <tr v-if="originSummary.unverified > 0"><td><i class="pi pi-question-circle"></i> Origen no verificable</td><td>{{ qty(originSummary.unverified) }}</td></tr>
+                        </tbody></table>
+                        <small v-if="originSummary.unverified > 0">El origen solo se verifica con números de serie; no se deduce por diferencia.</small>
+                    </template>
+                </div>
+            </Popover>
         </div>
 
         <section class="order-stats-card">
@@ -87,6 +115,7 @@ import DataTable from 'primevue/datatable';
 import Menu from 'primevue/menu';
 import Message from 'primevue/message';
 import OverlayPanel from 'primevue/overlaypanel';
+import Popover from 'primevue/popover';
 import Select from 'primevue/select';
 import Tag from 'primevue/tag';
 import Toolbar from 'primevue/toolbar';
@@ -138,7 +167,27 @@ const stateLabel = (state = '') => ({ 'Para Aprobar / To Approved Sale': 'Borrad
 const getCreatorPhotoUrl = (userId: number) => backendUrl(`/gestdoc/users/${userId}/photoPerfil.jpg`);
 const handleCreatorPhotoError = (userId: number) => { creatorPhotoErrors.value[userId] = true; };
 const creatorInitials = (creator?: string) => (creator || '?').trim().split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part.charAt(0).toUpperCase()).join('');
-const fulfilmentTooltip = (f: any) => `Fabricación: ${Number(f.ready)} listo para entregar, ${Number(f.inProduction)} en fabricación o pendiente de empezar (${f.lines} línea(s) vinculada(s)).`;
+const originPopover = ref<any>(); const originRow = ref<any>(null); const originLoading = ref(false); const originError = ref(''); const originSummary = ref<any>(null);
+const qty = (value: number | string | null | undefined) => Number(value ?? 0).toLocaleString('es-ES', { maximumFractionDigits: 3 });
+/** Suma las líneas vinculadas a Fabricación: lo no verificable (sin series) no se reparte entre OF y stock. */
+const summarizeOrigin = (lines: any[]) => {
+    const fromOrders = new Map<string, number>();
+    const total = { ordered: 0, delivered: 0, pending: 0, ready: 0, inProduction: 0, fromStock: 0, unverified: 0, made: null as number | null };
+    for (const line of lines) {
+        total.ordered += Number(line.ordered || 0); total.delivered += Number(line.delivered || 0); total.pending += Number(line.pending || 0);
+        total.ready += Number(line.ready || 0); total.inProduction += Number(line.inProduction || 0);
+        total.fromStock += Number(line.deliveredFromStock || 0); total.unverified += Number(line.unverified || 0);
+        if (Number(line.made) >= 0) total.made = (total.made ?? 0) + Number(line.made);
+        for (const item of line.deliveredFromOrders || []) fromOrders.set(item.order, (fromOrders.get(item.order) || 0) + Number(item.quantity || 0));
+    }
+    return { ...total, fromOrders: Array.from(fromOrders, ([order, quantity]) => ({ order, quantity })) };
+};
+const toggleOrigin = async (event: Event, row: any) => {
+    originPopover.value?.toggle(event); originRow.value = row; originSummary.value = null; originError.value = ''; originLoading.value = true;
+    try { const { data } = await axios.get(backendUrl(`/WebGetSalesOrderManufacturingOrigin/${row.pkid}`)); originSummary.value = summarizeOrigin(data?.lines || []); }
+    catch (e: any) { originError.value = e.response?.data || 'No se pudo cargar el detalle.'; }
+    finally { originLoading.value = false; }
+};
 const progressTooltip = (order: any) => `${order.deliveryPendingLines ?? 0} líneas pendientes de entrega — ${order.deliveryPendingQuantity ?? 0} uds.\n${order.directInvoiceLines ?? 0} líneas pendientes de facturación\n${order.completedLines ?? 0} líneas completadas`;
 const stateSeverity = (state = '') => { if (state.includes('Completado')) return 'success'; if (state.includes('Entregado')) return 'info'; if (state.includes('Parcialmente')) return 'warn'; if (state.includes('Cancelado')) return 'danger'; if (state.includes('Confirmado') || state.includes('Albarán')) return 'info'; return 'secondary'; };
 const pendingFlowSeverity = (value = '') => value === 'delivery' ? 'info' : 'warn';
@@ -276,5 +325,6 @@ const formatQuantity = (value?: number | null) => new Intl.NumberFormat('de-DE',
 .list-card :deep(.p-datatable-thead > tr > th),.list-card :deep(.p-datatable-tbody > tr > td) { font-size:.875rem; }
 .stats-header span { font-size:.88rem; }.kpi-card small { font-size:.84rem; }.kpi-card em { font-size:.8rem; }.comparison-line { font-size:.92rem; }.chart-card h6,.top-customers-card h6 { font-size:.96rem; }.ranking-customer b { font-size:.9rem; }.ranking-customer small,.empty-ranking { font-size:.82rem; }.ranking-row strong { font-size:.9rem; }
 @media (max-width:700px) { .page-header { align-items:flex-start; }.page-header::after { width:110px; height:110px; right:18px; opacity:.035; }.page-heading p { display:none; }.header-actions :deep(.p-button-label) { display:none; }.workspace-heading small { display:none; } }
-.mfg-tag { margin-top: .25rem; font-size: .7rem; }
+.mfg-tag { margin-top: .25rem; font-size: .7rem; cursor: pointer; }
+.origin-pop{min-width:300px;display:flex;flex-direction:column;gap:4px}.origin-pop small{color:#6b7280}.origin-pop table{border-collapse:collapse;margin:2px 0 6px;width:100%}.origin-pop td{padding:5px 4px;border-bottom:1px dotted #e5e7eb;font-size:.82rem}.origin-pop td:last-child{text-align:right;font-weight:700;white-space:nowrap}.origin-pop td i{color:#7d9e0b;margin-right:6px}.origin-pop-strong td{font-weight:800}.origin-pop-title{margin-top:6px;font-size:.7rem;font-weight:800;color:#6b7280;text-transform:uppercase}.origin-pop-note{color:#6b7280;font-size:.85rem}
 </style>
