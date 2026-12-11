@@ -84,7 +84,7 @@ export const APP_MODULES: AppModule[] = [
     nombre: 'Fabricación',
     descripcion: 'Define productos fabricables, sus características técnicas y la estructura jerárquica de sus listas de materiales.',
     funcionalidades: ['Productos fabricables', 'Clases técnicas', 'Listas de materiales', 'Trazabilidad de componentes'],
-    icono: 'pi pi-cog',
+    icono: 'pi pi-wrench',
     ruta: 'Fabricacion',
     colorIcono: '#536d12',
     bgIcono: '#edf4dc',
