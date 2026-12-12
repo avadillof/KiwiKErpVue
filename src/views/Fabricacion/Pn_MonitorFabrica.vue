@@ -117,7 +117,7 @@
     <div v-else-if="loading" class="monitor-empty"><i class="pi pi-spin pi-spinner"></i> Cargando el monitor…</div>
 
     <Teleport to="body">
-    <div v-if="tip && tipOpen" ref="tipBox" class="job-popover" :style="tipStyle">
+    <div v-if="tip && tipOpen" ref="tipBox" class="job-popover" :class="{ clickable: tip.kind === 'job' }" :style="tipStyle" @mouseenter="clearTipTimer" @mouseleave="hideTip" @click="onTipClick">
       <div class="job-pop">
         <template v-if="tip.kind === 'job'">
           <header class="job-pop-head">
@@ -608,7 +608,13 @@ function showTip(event: Event, kind: TipKind, job: MonitorJob) {
 }
 function hideTip() {
   clearTipTimer();
-  tipTimer = setTimeout(() => { tipOpen.value = false; }, 60);
+  tipTimer = setTimeout(() => { tipOpen.value = false; }, 200);
+}
+/** Clic sobre la ficha: igual que clicar la barra (abre el detalle y las acciones). */
+function onTipClick() {
+  const job = tip.value?.kind === "job" ? tip.value.job : null;
+  hideTipNow();
+  if (job) pick(job);
 }
 function hideTipNow() {
   clearTipTimer();
@@ -933,7 +939,8 @@ onBeforeUnmount(() => {
 @media (max-width: 760px) { .labels { flex-basis: 150px; } .label-text .crew { display: none; } }
 .final-wait { display: block; font-style: normal; font-size: 0.75rem; color: var(--p-text-muted-color); }
 /* Ficha flotante de cada trabajo (mismo estilo que el desglose de existencias de Almacén) */
-.job-popover { position: fixed; z-index: 3000; overflow: hidden; padding: 12px 14px; border: 1px solid #dfe6c8; border-radius: 10px; background: #fff; box-shadow: 0 12px 28px rgba(31, 41, 55, 0.22); pointer-events: none; }
+.job-popover { position: fixed; z-index: 3000; overflow: hidden; padding: 12px 14px; border: 1px solid #dfe6c8; border-radius: 10px; background: #fff; box-shadow: 0 12px 28px rgba(31, 41, 55, 0.22); }
+.job-popover.clickable { cursor: pointer; }
 .job-pop { min-width: 300px; max-width: 380px; }
 .job-pop-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .job-pop-head strong { display: block; font-size: 1rem; }
