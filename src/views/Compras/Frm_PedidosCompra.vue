@@ -79,7 +79,7 @@
             <div class="quote-summary mt-4">
               <div class="conditions-stack">
                 <div class="conditions-card"><label for="po-terms">Condiciones del pedido</label><Textarea id="po-terms" v-model="form.terms" rows="5" maxlength="400" :disabled="!editable" style="width: 95%" /></div>
-                <div class="conditions-card"><label for="po-notes">Observaciones</label><Textarea id="po-notes" v-model="form.notes" rows="5" maxlength="500" :disabled="!editable" style="width: 95%" /></div>
+                <div v-if="access.notes" class="conditions-card"><label for="po-notes">Observaciones</label><Textarea id="po-notes" v-model="form.notes" rows="5" maxlength="500" :disabled="!editable" style="width: 95%" /></div>
               </div>
               <div class="totals-card">
                 <div v-if="totals.discount" class="total-row discount-row"><span><i class="pi pi-tag"></i> Descuento</span><b>- {{ currency(totals.discount) }}</b></div>
@@ -319,7 +319,7 @@ const persist = async (): Promise<number | null> => {
   const f = form.value;
   const payload = {
     userId: authStore.user?.pkid ?? null, entityId: f.entityId, salesTarifaId: f.salesTarifaId, dateCreate: (f.date || new Date()).toISOString(),
-    deliveryDate: isoDay(f.deliveryDate), reference: f.reference, notes: f.notes, terms: f.terms, termId: f.termId,
+    deliveryDate: isoDay(f.deliveryDate), reference: f.reference, notes: access.value.notes ? f.notes : undefined, terms: f.terms, termId: f.termId,
     lines: f.lines.map((l: any) => ({ productId: l.productId, uomId: l.uomId, description: l.description, quantity: l.quantity, priceUnit: l.priceUnit, discount: l.discount ?? 0, tax: l.tax })),
   };
   try {
