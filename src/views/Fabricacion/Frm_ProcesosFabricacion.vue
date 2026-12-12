@@ -72,7 +72,7 @@
           />
           <Menu ref="tableMenu" :model="tableMenuItems" popup />
         </template>
-        <Column field="code" header="Código" sortable style="width: 150px"
+        <Column field="code" header="Código" sortable style="width: 270px; min-width: 270px"
           ><template #body="{ data }"
             ><strong class="process-code">{{ data.code }}</strong></template
           ></Column
@@ -81,8 +81,10 @@
           field="description"
           header="Descripción"
           sortable
-          style="min-width: 280px"
-        />
+          style="min-width: 200px"
+        ><template #body="{ data }"
+          ><span class="process-description">{{ data.description }}</span></template
+        ></Column>
         <Column field="currentRevision" header="Revisión" style="width: 100px"
           ><template #body="{ data }">{{
             data.currentRevision || "—"
@@ -134,6 +136,14 @@
       </GenericDataTable>
       <Menu ref="rowMenu" :model="rowMenuItems" popup />
       <Dlg_ProductosProceso ref="productsDialog" />
+      <AttachmentsDialog
+        v-model:visible="showProcessDocuments"
+        moduleFolder="ATTACHEMENTS_MANUFACTURINGPROCESSES_DOCUMENTS"
+        :title="`Documentos del proceso ${selectedProcess?.code ?? ''}`"
+        :entityId="selectedProcess?.pkid || 0"
+        accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx,.xls,.xlsx"
+        :maxFileSize="15728640"
+      />
     </section>
 
     <Dialog
@@ -715,6 +725,7 @@ import { useConfirm } from "primevue/useconfirm";
 import { useToast } from "primevue/usetoast";
 import GenericDataTable from "@/components/shared/GenericDataTable.vue";
 import Dlg_ProductosProceso from "./Dlg_ProductosProceso.vue";
+import AttachmentsDialog from "@/components/attachments/AttachmentsDialog.vue";
 import { backendUrl } from "@/services/backendUrl";
 import {
   buildReportPdf,
@@ -776,6 +787,7 @@ const processTable = ref<any>(),
   deletingProcessId = ref<number | null>(null),
   selectedRevisionId = ref<number | null>(null);
 const productsDialog = ref<any>(null);
+const showProcessDocuments = ref(false);
 const tableMenu = ref(),
   rowMenu = ref(),
   selectedProcess = ref<any>(null);
@@ -1876,6 +1888,13 @@ const rowMenuItems = computed(() => {
       command: () => productsDialog.value?.open(process),
     },
     {
+      label: "Documentos",
+      icon: "pi pi-paperclip",
+      command: () => {
+        showProcessDocuments.value = true;
+      },
+    },
+    {
       label: process.active ? "Desactivar proceso" : "Activar proceso",
       icon: process.active ? "pi pi-eye-slash" : "pi pi-eye",
       command: () => toggleProcess(process),
@@ -2058,6 +2077,10 @@ onBeforeUnmount(() => {
 }
 .process-code {
   color: #58700a;
+  white-space: nowrap;
+}
+.process-description {
+  font-size: 0.88rem;
 }
 .status-pill {
   display: inline-flex;
