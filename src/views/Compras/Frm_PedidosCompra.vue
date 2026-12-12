@@ -29,6 +29,8 @@
       <Menu ref="rowMenu" :model="menuItems" popup />
     </section>
 
+    <PurchaseOrderStatistics v-if="access.read" ref="statsRef" />
+
     <Dialog v-model:visible="dialogVisible" modal maximizable :header="dialogTitle" :style="{ width: '95vw', maxWidth: '95vw', height: '95dvh' }" class="kiwik-dialog" :closable="!saving && !dialogLoading" :dismissableMask="!saving && !dialogLoading" :pt="{ content: { class: 'overflow-y-auto overflow-x-hidden' } }">
       <div class="quote-content flex flex-column gap-4">
         <div v-if="dialogLoading" class="loading"><i class="pi pi-spin pi-spinner"></i> Cargando pedido...</div>
@@ -128,6 +130,7 @@ import GenericDataTable from "@/components/shared/GenericDataTable.vue";
 import AttachmentsDialog from "@/components/attachments/AttachmentsDialog.vue";
 import DialogNotes from "@/components/dialogs/DialogNotes.vue";
 import PurchaseOrderProductLookup from "./PurchaseOrderProductLookup.vue";
+import PurchaseOrderStatistics from "./PurchaseOrderStatistics.vue";
 import SupplierLookup from "@/components/shared/SupplierLookup.vue";
 import { useSecurityStore } from "@/stores/securityStore";
 import { useAuthStore } from "@/stores/authStore";
@@ -187,7 +190,8 @@ const formatDate = (value?: any) => { const d = parseServerDate(value); return d
 const formatDay = (value?: any) => { const d = parseServerDate(value); return d ? `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}` : '-'; };
 const isoDay = (d: Date | null) => d ? `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` : null;
 
-const refresh = () => { selected.value = null; tableLoadError.value = false; tableRef.value?.refresh(); };
+const statsRef = ref<any>(null);
+const refresh = () => { selected.value = null; tableLoadError.value = false; tableRef.value?.refresh(); statsRef.value?.refresh(); };
 
 // ---- diálogo del pedido (alta, edición de borrador y consulta) ----
 const dialogVisible = ref(false);
