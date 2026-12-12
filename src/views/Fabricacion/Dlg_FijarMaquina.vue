@@ -25,6 +25,7 @@
           <MultiSelect id="pinCrew" v-model="crewIds" :options="operatorOptions" optionLabel="name" optionValue="id" filter display="chip" class="w-full" :showToggleAll="false" />
           <label for="pinCrew">Operarios que la hacen (opcional)</label>
         </FloatLabel>
+        <small v-if="suggested" class="pin-suggest"><i class="pi pi-calendar"></i> Es la máquina y los operarios que tiene previstos el Secuenciador. Cámbialos si la haces en otro sitio.</small>
         <small class="muted">Con operarios indicados, el plan los da por ocupados en esta fase y no propone otros. Vacío: los elige el plan.</small>
         <small v-if="!info.machines.length" class="pin-warn"><i class="pi pi-exclamation-circle"></i> No hay máquinas activas que se puedan fijar a esta fase.</small>
       </template>
@@ -53,7 +54,7 @@ import { ordGet, ordMessage, ordPost } from "@/services/Fabricacion/ordersApi";
 
 interface PinMachine { id: number; code: string; name: string; centerName: string }
 interface PinOperator { id: number; name: string; machineIds: string }
-interface PinInfo { code: string; status: string; orderCode: string; operation: string; pinnedMachineId: number | null; editable: boolean; reason: string | null; machines: PinMachine[]; operators: PinOperator[]; crewIds: number[] }
+interface PinInfo { code: string; status: string; orderCode: string; operation: string; pinnedMachineId: number | null; editable: boolean; reason: string | null; machines: PinMachine[]; operators: PinOperator[]; crewIds: number[]; plannedMachineId?: number | null; plannedCrewIds?: number[] }
 
 const props = defineProps<{ modelValue: boolean; workOrderId: number | null; startMode?: boolean }>();
 const emit = defineEmits<{ (e: "update:modelValue", value: boolean): void; (e: "pinned", workOrderId: number): void }>();
@@ -64,6 +65,7 @@ const info = ref<PinInfo | null>(null);
 const loading = ref(false);
 const saving = ref(false);
 const error = ref("");
+const suggested = ref(false);
 const machineId = ref<number | null>(null);
 const crewIds = ref<number[]>([]);
 const initialCrew = ref<number[]>([]);
@@ -79,11 +81,21 @@ async function load(id: number) {
   error.value = "";
   info.value = null;
   try {
-    const data = await ordGet<PinInfo>(`/WebGetManufacturingWorkOrderMachines/${id}`);
+    const data = await ordGet<PinInfo>(`/WebGetManufacturingWorkOrderMachines/${id}${props.startMode ? "?suggest=true" : ""}`);
     info.value = data;
     machineId.value = data.pinnedMachineId ?? null;
     crewIds.value = [...(data.crewIds ?? [])];
     initialCrew.value = [...(data.crewIds ?? [])];
+    suggested.value = false;
+    // Al iniciar, se propone lo que tiene el plan del Secuenciador (sólo si la fase no estaba ya fijada a mano).
+    if (props.startMode && data.editable && data.pinnedMachineId == null && data.plannedMachineId != null && data.machines.some((m) => m.id === data.plannedMachineId)) {
+      machineId.value = data.plannedMachineId;
+      if (!crewIds.value.length) {
+        const allowed = new Set(data.operators.filter((o) => o.machineIds.split(",").includes(String(data.plannedMachineId))).map((o) => o.id));
+        crewIds.value = (data.plannedCrewIds ?? []).filter((c) => allowed.has(c));
+      }
+      suggested.value = true;
+    }
   } catch (e) {
     error.value = ordMessage(e) || "No se pudo cargar la fase.";
   } finally {
@@ -126,6 +138,7 @@ watch(() => [props.modelValue, props.workOrderId] as const, ([open, id]) => { if
 .pin-title { margin: 0 0 0.75rem; }
 .muted { color: var(--p-text-muted-color); }
 .pin-field { margin-top: 1rem; display: block; }
+.pin-suggest { display: block; margin-top: 6px; color: #5b7a00; font-weight: 600; }
 .pin-warn { display: block; margin-top: 6px; color: #c0392b; font-weight: 600; }
 .pin-locked { display: flex; gap: 0.6rem; align-items: center; padding: 0.8rem 1rem; border-radius: 10px; background: #fff8ec; border: 1px solid #f1d9a8; color: #8a5a14; }
 </style>
