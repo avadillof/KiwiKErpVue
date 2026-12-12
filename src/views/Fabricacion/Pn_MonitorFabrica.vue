@@ -89,13 +89,13 @@
             <div v-for="(l, i) in lanes" :key="l.id" class="lane" :data-lane="l.id" :class="{ odd: i % 2 === 1 }" :style="{ height: `${laneHeightOf(l)}px` }">
               <i v-for="(w, n) in l.windows" :key="n" class="shift" :style="winStyle(w)"></i>
               <i v-for="(w, n) in l.downs ?? []" :key="'d' + n" class="down" :style="winStyle(w)" title="Máquina parada en el escenario"></i>
-              <i v-for="g in ghostsOf(l)" :key="'g' + g.pkid" class="ghost" :style="barStyle(g)" :title="`Plan actual: ${g.code} ${fmt(barStart(g))} → ${fmt(barEnd(g))}`"></i>
+              <i v-for="g in ghostsOf(l)" :key="'g' + g.pkid" class="ghost" :style="barStyle(g)" @mouseenter="showTip($event, 'ghost', g)" @mouseleave="hideTip"></i>
               <template v-for="j in l.jobs" :key="'c' + j.pkid">
                 <i v-for="(g, n) in gapsOf(j, l)" :key="'o' + n" class="off-shift" :style="{ left: `${g.abs}px`, width: `${g.width}px`, top: `${11 + 27 + (packing.get(l.id)?.rows.get(j.pkid) ?? 0) * laneHeight}px` }"
-                  :title="`${j.code}: fuera de turno, se para y sigue en el siguiente turno`"></i>
+                  @mouseenter="showTip($event, 'gap', j)" @mouseleave="hideTip"></i>
               </template>
               <button v-for="j in l.jobs" :key="j.pkid" class="bar" :class="barClass(j)" :style="barStyleIn(j, l)" type="button"
-                :title="barTitle(j)" @click="pick(j)">
+                @mouseenter="showTip($event, 'job', j)" @mouseleave="hideTip" @focus="showTip($event, 'job', j)" @blur="hideTip" @click="hideTip(true); pick(j)">
                 <span v-if="barWidth(j) > 46" class="bar-text"><strong>{{ j.code }}</strong><small v-if="barWidth(j) > 120">{{ mode === "operators" ? (j.resource ?? j.productCode) : j.productCode }}</small><small v-if="mode === 'machines' && barWidth(j) > 150" class="bar-time bar-who"><i class="pi pi-user"></i>{{ barWho(j) }}<template v-if="barWidth(j) > 330"> · {{ barTimes(j) }}</template></small><small v-else-if="mode === 'operators' && barWidth(j) > 190" class="bar-time">{{ barTimes(j) }}</small></span>
                 <i v-if="late(j)" class="pi pi-flag-fill flag"></i>
               </button>
@@ -115,6 +115,52 @@
     </div>
 
     <div v-else-if="loading" class="monitor-empty"><i class="pi pi-spin pi-spinner"></i> Cargando el monitor…</div>
+
+    <Popover ref="tipPopover" class="job-popover" :dismissable="false">
+      <div v-if="tip" class="job-pop">
+        <template v-if="tip.kind === 'job'">
+          <header class="job-pop-head">
+            <div>
+              <strong>{{ tip.job.code }}</strong>
+              <small>{{ tip.job.operation ?? "Fase sin nombre" }}</small>
+            </div>
+            <Tag :severity="statusSeverity(tip.job.status)" :value="WORK_ORDER_STATUS_LABELS[tip.job.status] ?? tip.job.status" />
+          </header>
+          <p class="job-pop-where">{{ tip.job.orderCode }} · <span class="code-pill">{{ tip.job.productCode }}</span></p>
+          <table class="job-pop-table">
+            <tbody>
+              <tr><td><i class="pi pi-cog"></i>Máquina</td><td>{{ tip.job.resource ?? "Sin máquina" }}</td></tr>
+              <tr><td><i class="pi pi-users"></i>Operarios</td><td :class="{ 'is-warn': !(tip.job.operators ?? []).length }">{{ barWho(tip.job) }} <small>({{ (tip.job.operators ?? []).length }}/{{ tip.job.operatorsNeeded ?? 1 }})</small></td></tr>
+              <tr><td><i class="pi pi-play"></i>{{ tip.job.status === "IN_PROGRESS" ? "Inicio real" : "Inicio" }}</td><td>{{ fmt(barStart(tip.job)) }}</td></tr>
+              <tr><td><i class="pi pi-stop"></i>Fin previsto</td><td>{{ fmt(barEnd(tip.job)) }}</td></tr>
+              <tr><td><i class="pi pi-stopwatch"></i>Duración</td><td>{{ durationLabel(tip.job) }}</td></tr>
+              <tr class="is-strong"><td><i class="pi pi-flag"></i>Fin de la OF</td><td :class="{ 'is-bad': late(tip.job) }">{{ fmt(tip.job.orderFinish) }}</td></tr>
+              <tr v-if="tip.job.targetDate"><td><i class="pi pi-calendar"></i>Objetivo</td><td>{{ tip.job.targetDate.split("-").reverse().join("/") }}</td></tr>
+            </tbody>
+          </table>
+          <p v-if="late(tip.job)" class="job-pop-note is-bad"><i class="pi pi-flag-fill"></i> La OF acabaría {{ tip.job.lateDays }} d después del objetivo.</p>
+          <p v-if="(tip.job.finalWaitMinutes ?? 0) > 0" class="job-pop-note"><i class="pi pi-clock"></i> Espera final de la OF: {{ Math.round(tip.job.finalWaitMinutes ?? 0) }} min.</p>
+          <p v-if="tip.job.segments && tip.job.segments.length > 1" class="job-pop-note"><i class="pi pi-moon"></i> Se para fuera de turno y sigue en el siguiente.</p>
+          <p v-if="tipBefore" class="job-pop-note is-moved"><i class="pi pi-history"></i> Plan actual: {{ tipBefore.resource ?? "sin máquina" }}, {{ fmt(tipBefore.start) }} → {{ fmt(tipBefore.end) }}</p>
+          <p v-if="tip.job.issue" class="job-pop-note is-bad"><i class="pi pi-exclamation-triangle"></i> {{ tip.job.issue }}</p>
+          <footer class="job-pop-foot">Clic para ver el detalle y las acciones</footer>
+        </template>
+        <template v-else-if="tip.kind === 'ghost'">
+          <header class="job-pop-head"><div><strong>{{ tip.job.code }}</strong><small>Posición en el plan actual</small></div></header>
+          <table class="job-pop-table">
+            <tbody>
+              <tr><td><i class="pi pi-cog"></i>Máquina</td><td>{{ tip.job.resource ?? "Sin máquina" }}</td></tr>
+              <tr><td><i class="pi pi-play"></i>Inicio</td><td>{{ fmt(barStart(tip.job)) }}</td></tr>
+              <tr><td><i class="pi pi-stop"></i>Fin previsto</td><td>{{ fmt(barEnd(tip.job)) }}</td></tr>
+            </tbody>
+          </table>
+        </template>
+        <template v-else>
+          <header class="job-pop-head"><div><strong>{{ tip.job.code }}</strong><small>Fuera de turno</small></div></header>
+          <p class="job-pop-note"><i class="pi pi-moon"></i> La fase se para y sigue en el siguiente turno.</p>
+        </template>
+      </div>
+    </Popover>
 
     <article v-if="picked" class="picked">
       <header>
@@ -164,6 +210,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import Button from "primevue/button";
 import SelectButton from "primevue/selectbutton";
+import Popover from "primevue/popover";
 import Slider from "primevue/slider";
 import Tag from "primevue/tag";
 import AsignarCentro from "./Dlg_AsignarCentro.vue";
@@ -429,7 +476,39 @@ const barClass = (j: MonitorJob) => ({
 });
 
 const fmt = (value?: string | null) => (value ? `${value.substring(8, 10)}/${value.substring(5, 7)} ${value.substring(11, 16)}` : "—");
-const barTitle = (j: MonitorJob) => `${j.code} · ${j.productCode}\nOperarios: ${barWho(j)}\n${fmt(barStart(j))} → ${fmt(barEnd(j))}${late(j) ? `\nOF con ${j.lateDays} d de retraso` : ""}`;
+/** Duración de la barra en horas y minutos (el tiempo de reloj entre inicio y fin, turnos incluidos). */
+const durationLabel = (j: MonitorJob) => {
+  const a = barStart(j);
+  const b = barEnd(j);
+  if (!a || !b) return "—";
+  const minutes = Math.max(0, Math.round((t(b) - t(a)) / 60000));
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return h ? (m ? `${h} h ${m} min` : `${h} h`) : `${m} min`;
+};
+// Ficha flotante al pasar el ratón por una barra (sustituye al tooltip nativo, que no cabe en trabajos cortos).
+type TipKind = "job" | "ghost" | "gap";
+const tipPopover = ref<InstanceType<typeof Popover>>();
+const tip = ref<{ kind: TipKind; job: MonitorJob } | null>(null);
+const tipBefore = computed(() => (tip.value?.kind === "job" && isMoved(tip.value.job) ? baseIndex.value.get(tip.value.job.pkid) ?? null : null));
+let tipTimer: ReturnType<typeof setTimeout> | null = null;
+function clearTipTimer() {
+  if (tipTimer) { clearTimeout(tipTimer); tipTimer = null; }
+}
+function showTip(event: Event, kind: TipKind, job: MonitorJob) {
+  clearTipTimer();
+  const target = event.currentTarget as HTMLElement;
+  tipTimer = setTimeout(() => {
+    tip.value = { kind, job };
+    void nextTick(() => tipPopover.value?.show(event, target));
+  }, 120);
+}
+function hideTip(now = false) {
+  clearTipTimer();
+  if (now === true) { tipPopover.value?.hide(); return; }
+  tipTimer = setTimeout(() => tipPopover.value?.hide(), 60);
+}
+onBeforeUnmount(clearTipTimer);
 const statusSeverity = (status: string) => (status === "IN_PROGRESS" ? "success" : status === "PAUSED" ? "warn" : status === "READY" ? "info" : "secondary");
 
 const runningOf = (m: { jobs: MonitorJob[] }) => m.jobs.find((j) => j.status === "IN_PROGRESS") ?? null;
@@ -729,4 +808,27 @@ onBeforeUnmount(() => {
 @keyframes pulse { 50% { box-shadow: 0 0 0 5px #d4eee0, 0 0 14px #2f9e6b; } }
 @media (max-width: 760px) { .labels { flex-basis: 150px; } .label-text .crew { display: none; } }
 .final-wait { display: block; font-style: normal; font-size: 0.75rem; color: var(--p-text-muted-color); }
+/* Ficha flotante de cada trabajo (mismo estilo que el desglose de existencias de Almacén) */
+.job-popover { pointer-events: none; }
+.job-pop { min-width: 300px; max-width: 380px; }
+.job-pop-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.job-pop-head strong { display: block; font-size: 1rem; }
+.job-pop-head small { color: #778192; }
+.job-pop-where { margin: 4px 0 10px; color: #8a93a2; font-size: 0.78rem; }
+.code-pill { font-weight: 800; color: #52670b; }
+.job-pop-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.job-pop-table td { padding: 6px 8px; border-top: 1px solid #edf1e1; font-size: 0.86rem; text-align: right; }
+.job-pop-table td:first-child { color: #4a5568; text-align: left; white-space: nowrap; }
+.job-pop-table td:first-child i { margin-right: 6px; color: #9cc10a; }
+.job-pop-table td small { color: #8a93a2; }
+.job-pop-table .is-strong td { font-weight: 800; }
+.job-pop-table .is-warn { color: #b86e00; font-weight: 700; }
+.job-pop-table .is-bad { color: #c13838; font-weight: 800; }
+.job-pop-note { margin: 8px 0 0; padding: 6px 8px; border-radius: 6px; background: #f4f7ea; color: #4a5568; font-size: 0.78rem; }
+.job-pop-note i { margin-right: 6px; color: #9cc10a; }
+.job-pop-note.is-bad { background: #fdecec; color: #a12d2d; }
+.job-pop-note.is-bad i { color: #c13838; }
+.job-pop-note.is-moved { background: #fff7e8; color: #9a5b00; }
+.job-pop-note.is-moved i { color: #b86e00; }
+.job-pop-foot { margin-top: 10px; padding-top: 8px; border-top: 1px solid #c9dc7a; color: #8a93a2; font-size: 0.72rem; text-align: right; }
 </style>
