@@ -101,7 +101,7 @@
               </button>
               <template v-for="j in l.jobs" :key="'s' + j.pkid">
                 <span v-for="(x, n) in tailsOf(j, l)" :key="'t' + n" class="seg-label" :style="{ left: `${x}px`, top: `${11 + (packing.get(l.id)?.rows.get(j.pkid) ?? 0) * laneHeight}px`, color: tailColor(j) }">
-                  <strong>{{ j.code }}</strong><small>{{ j.productCode }}</small>
+                  <strong>{{ j.code }}</strong><small v-if="j.operation" class="seg-op">{{ j.operation }}</small><small>{{ j.productCode }}</small>
                 </span>
               </template>
             </div>
@@ -818,8 +818,9 @@ onBeforeUnmount(() => {
 .bar.moved.better { box-shadow: 0 0 0 3px #16a34a, 0 3px 8px rgba(22, 163, 74, 0.35); }
 .bar.moved.worse { box-shadow: 0 0 0 3px #dc2626, 0 3px 8px rgba(220, 38, 38, 0.35); }
 .bar.late { box-shadow: 0 0 0 2px #d64545, 0 3px 8px rgba(214, 69, 69, 0.3); }
-.seg-label { position: absolute; height: 54px; display: grid; align-content: center; line-height: 1.2; pointer-events: none; max-width: 160px; overflow: hidden; white-space: nowrap; }
+.seg-label { position: absolute; z-index: 2; height: 54px; display: grid; align-content: center; line-height: 1.2; pointer-events: none; max-width: 260px; overflow: hidden; white-space: nowrap; }
 .seg-label strong { font-size: 0.8rem; }
+.seg-label .seg-op { font-weight: 600; opacity: 1; }
 .seg-label small { font-size: 0.7rem; opacity: 0.9; }
 .off-shift { position: absolute; height: 0; border-top: 2px dotted #8a9bb0; pointer-events: none; }
 .bar-text { display: grid; min-width: 0; line-height: 1.2; }
