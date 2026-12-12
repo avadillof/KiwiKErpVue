@@ -467,12 +467,13 @@ const gapsOf = (j: MonitorJob, lane: Lane) => {
 const rowsOf = (l: Lane) => {
   const rows = new Map<number, number>();
   const ends: number[] = [];
-  const timed = l.jobs
-    .map((j) => ({ j, a: barStart(j) ? t(barStart(j) as string) : NaN, b: barEnd(j) ? t(barEnd(j) as string) : NaN }))
-    .filter((x) => !Number.isNaN(x.a) && !Number.isNaN(x.b))
-    .sort((x, y) => x.a - y.a);
-  for (const x of timed) {
-    let row = ends.findIndex((end) => end <= x.a);
+  // Se empaqueta en píxeles (lo que se ve), no en minutos: una fase muy corta ocupa un ancho mínimo y no debe taparse con la siguiente.
+  const placed = l.jobs
+    .filter((j) => barStart(j) && barEnd(j))
+    .map((j) => ({ j, a: barLeft(j), b: barLeft(j) + barWidth(j) }))
+    .sort((x, y) => x.a - y.a || x.b - y.b);
+  for (const x of placed) {
+    let row = ends.findIndex((end) => end <= x.a + 0.5);
     if (row < 0) {
       row = ends.length;
       ends.push(x.b);
@@ -493,7 +494,7 @@ const tailsOf = (j: MonitorJob, l: Lane) => {
 const tailColor = (j: MonitorJob) => (isBlocked(j) ? "#6b3a00" : j.status === "PAUSED" ? "#3b2a07" : j.status === "PENDING" ? "#2d3b57" : "#fff");
 /** Estilo de la barra: en su fila y recortada en los tramos fuera de turno (acaba al terminar el turno y sigue en el siguiente). */
 const barStyleIn = (j: MonitorJob, l: Lane) => {
-  const style: Record<string, string> = { ...barStyle(j), top: `${11 + (packing.value.get(l.id)?.rows.get(j.pkid) ?? 0) * laneHeight}px` };
+  const style: Record<string, string> = { left: `${barLeft(j) + 1}px`, width: `${Math.max(8, barWidth(j) - 2)}px`, top: `${11 + (packing.value.get(l.id)?.rows.get(j.pkid) ?? 0) * laneHeight}px` };
   const gaps = gapsOf(j, l);
   if (gaps.length) {
     const base = barLeft(j);
