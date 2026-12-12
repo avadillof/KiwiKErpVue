@@ -31,3 +31,25 @@ export const orderTotals = (lines: OrderLineLike[]): { net: number; tax: number;
   net = round2(net); tax = round2(tax);
   return { net, tax, total: round2(net + tax) };
 };
+
+const roundQuantity = (value: number): number => Math.round((value + Number.EPSILON) * 1000) / 1000;
+
+/** Error de la cantidad de una línea ('' si es válida). No corrige nunca el valor escrito. */
+export const quantityError = (value: any): string => {
+  if (value === null || value === undefined || value === '') return 'Indica la cantidad.';
+  const n = Number(value);
+  if (!Number.isFinite(n)) return 'La cantidad no es válida.';
+  if (roundQuantity(n) <= 0) return 'La cantidad debe ser mayor que cero.';
+  return '';
+};
+
+/** Primer error de una línea (producto y cantidad). Con strict=false solo se informa de una cantidad ya escrita mal. */
+export const orderLineError = (line: { productId?: any; quantity?: any }, strict: boolean): string => {
+  const quantity = quantityError(line.quantity);
+  if (quantity && (strict || (line.quantity !== null && line.quantity !== undefined))) return quantity;
+  if (strict && !line.productId) return 'Selecciona un producto.';
+  return '';
+};
+
+/** Errores de todas las líneas, en el mismo orden; sirve para impedir el envío si alguna falla. */
+export const orderLineErrors = (lines: Array<{ productId?: any; quantity?: any }>, strict: boolean): string[] => (lines || []).map(line => orderLineError(line, strict));

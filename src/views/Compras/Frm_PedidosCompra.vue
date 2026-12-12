@@ -43,7 +43,7 @@
         <DataTable :value="form.lines" size="small" stripedRows scrollable scrollHeight="flex" class="detail-lines">
           <Column header="Producto" style="width:22%"><template #body="{ data }"><ProductLookup v-if="editable" mode="purchase" v-model="data.productId" :label="data.productLabel" @selected="selectProduct(data, $event)" @cleared="clearProduct(data)" /><span v-else>{{ data.productLabel }}</span></template></Column>
           <Column header="Descripción"><template #body="{ data }"><InputText v-if="editable" v-model="data.description" maxlength="165" fluid /><span v-else>{{ data.description }}</span></template></Column>
-          <Column header="Cantidad" style="width:12%;text-align:right" bodyStyle="text-align:right" headerStyle="text-align:right" headerClass="text-right"><template #body="{ data }"><InputNumber v-if="editable" v-model="data.quantity" :min="0.001" :maxFractionDigits="3" locale="de-DE" fluid inputClass="text-right" /><span v-else>{{ quantity(data.quantity) }}</span></template></Column>
+          <Column header="Cantidad" style="width:14%;text-align:right" bodyStyle="text-align:right" headerStyle="text-align:right" headerClass="text-right"><template #body="{ data }"><template v-if="editable"><InputNumber v-model="data.quantity" :maxFractionDigits="3" locale="de-DE" fluid inputClass="text-right" :invalid="!!lineErrorOf(data)" /><small v-if="lineErrorOf(data)" class="line-error">{{ lineErrorOf(data) }}</small></template><span v-else>{{ quantity(data.quantity) }}</span></template></Column>
           <Column v-if="!editable" header="Recibido" style="width:10%;text-align:right" bodyStyle="text-align:right" headerStyle="text-align:right" headerClass="text-right"><template #body="{ data }">{{ quantity(data.received) }}</template></Column>
           <Column header="Coste" style="width:12%;text-align:right" bodyStyle="text-align:right" headerStyle="text-align:right" headerClass="text-right"><template #body="{ data }"><InputNumber v-if="editable" v-model="data.priceUnit" :min="0" :minFractionDigits="2" :maxFractionDigits="4" mode="currency" currency="EUR" locale="de-DE" fluid inputClass="text-right" /><span v-else>{{ currency(data.priceUnit) }}</span></template></Column>
           <Column header="IVA %" style="width:10%;text-align:right" bodyStyle="text-align:right" headerStyle="text-align:right" headerClass="text-right"><template #body="{ data }"><InputNumber v-if="editable" v-model="data.tax" :min="0" :max="100" :maxFractionDigits="2" suffix=" %" fluid inputClass="text-right" /><span v-else>{{ data.tax }} %</span></template></Column>
@@ -93,7 +93,7 @@ import SupplierLookup from "@/components/shared/SupplierLookup.vue";
 import { useSecurityStore } from "@/stores/securityStore";
 import { useAuthStore } from "@/stores/authStore";
 import { PERM } from "@/services/Frm_Main/permissions";
-import { isDraftOrder, orderStateLabel, orderStateSeverity, orderTotals, orderLineNet, ORDER_STATES } from "@/services/Compras/purchaseOrders";
+import { isDraftOrder, orderLineError, orderLineErrors, orderStateLabel, orderStateSeverity, orderTotals, orderLineNet, ORDER_STATES } from "@/services/Compras/purchaseOrders";
 
 const router = useRouter();
 const toast = useToast();
@@ -162,6 +162,9 @@ const editable = computed(() => !form.value.pkid || isDraft(form.value.state));
 const dialogTitle = computed(() => form.value.pkid ? `Pedido ${form.value.code}` : 'Nuevo pedido a proveedor');
 const supplierLabel = computed(() => selectedSupplier.value ? `${selectedSupplier.value.code ? `${selectedSupplier.value.code} — ` : ''}${selectedSupplier.value.name}` : form.value.entityName || '');
 const totals = computed(() => orderTotals(form.value.lines));
+// Errores junto a cada línea: la cantidad escrita mal se ve al momento; el resto (producto, vacío) tras intentar guardar.
+const attempted = ref(false);
+const lineErrorOf = (line: any) => orderLineError(line, attempted.value);
 
 const selectSupplier = (supplier: any) => { selectedSupplier.value = supplier; };
 const addLine = () => form.value.lines.push(newLine());
@@ -176,12 +179,12 @@ const loadDefaultTarifa = async () => {
   try { form.value.salesTarifaId = (await axios.get(backendUrl('/WebLoadSalesQuoteCatalog'))).data?.defaultTarifaId ?? null; } catch { form.value.salesTarifaId = null; }
 };
 const openNew = async () => {
-  form.value = emptyForm(); selectedSupplier.value = null; dialogLoading.value = false; dialogVisible.value = true;
+  form.value = emptyForm(); attempted.value = false; selectedSupplier.value = null; dialogLoading.value = false; dialogVisible.value = true;
   await loadDefaultTarifa();
 };
 const openOrder = async (item: any) => {
   if (!item?.pkid) return;
-  dialogVisible.value = true; dialogLoading.value = true; selectedSupplier.value = null;
+  dialogVisible.value = true; dialogLoading.value = true; selectedSupplier.value = null; attempted.value = false;
   try {
     const { data } = await axios.get(backendUrl(`/WebGetPurchasesOrder/${item.pkid}`));
     const day = parseServerDate(data.deliveryDate);
@@ -198,9 +201,12 @@ const openOrder = async (item: any) => {
 };
 
 const validate = (): string | null => {
+  attempted.value = true;
   if (!form.value.entityId) return 'Selecciona el proveedor del pedido.';
   if (!form.value.lines.length) return 'Añade al menos una línea.';
-  if (form.value.lines.some((l: any) => !l.productId || !(Number(l.quantity) > 0))) return 'Todas las líneas deben tener producto y una cantidad mayor que cero.';
+  const errors = orderLineErrors(form.value.lines, true);
+  const first = errors.findIndex(e => e);
+  if (first >= 0) return `Línea ${first + 1}: ${errors[first]} No se ha guardado nada.`;
   if (!form.value.salesTarifaId) return 'Configura una tarifa por defecto en Ventas → Lista de precios.';
   return null;
 };
@@ -245,7 +251,13 @@ const confirmById = async (id: number) => {
     toast.add({ severity: 'error', summary: 'No se pudo confirmar', detail: e.response?.data || 'Inténtalo de nuevo.', life: 5000 });
   }
 };
-const confirmFromDialog = () => askLocalConfirm({
+const confirmFromDialog = () => {
+  // Si hay un error se avisa antes de pedir confirmación y no se envía nada.
+  const problem = validate();
+  if (problem) { toast.add({ severity: 'warn', summary: 'Revisa el pedido', detail: problem, life: 4500 }); return; }
+  askConfirmOrder();
+};
+const askConfirmOrder = () => askLocalConfirm({
   header: 'Confirmar pedido', message: confirmMessage, acceptLabel: 'Guardar y confirmar', acceptIcon: 'pi pi-check-circle',
   action: async () => { saving.value = true; try { const id = await persist(); if (id != null) await confirmById(id); } finally { saving.value = false; } },
 });
@@ -331,6 +343,7 @@ const openMenu = (event: Event, item: any) => { selected.value = item; rowMenu.v
 .local-confirm-body { display: flex; align-items: flex-start; gap: 0.8rem; }
 .local-confirm-body i { font-size: 1.6rem; color: #c96a1e; margin-top: 0.15rem; }
 .local-confirm-body p { margin: 0; line-height: 1.5; }
+.line-error { display:block; margin-top:.2rem; color:#c0392b; font-size:.76rem; text-align:right; }
 .order-hint { color:#7d8797; font-size:.84rem; }
 :deep(.p-datatable-mask){background:rgba(255,255,255,.92);backdrop-filter:blur(2px)}
 </style>
