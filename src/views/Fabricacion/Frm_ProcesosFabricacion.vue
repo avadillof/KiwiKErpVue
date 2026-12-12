@@ -133,6 +133,7 @@
         ></Column>
       </GenericDataTable>
       <Menu ref="rowMenu" :model="rowMenuItems" popup />
+      <Dlg_ProductosProceso ref="productsDialog" />
     </section>
 
     <Dialog
@@ -713,6 +714,7 @@ import Toast from "primevue/toast";
 import { useConfirm } from "primevue/useconfirm";
 import { useToast } from "primevue/usetoast";
 import GenericDataTable from "@/components/shared/GenericDataTable.vue";
+import Dlg_ProductosProceso from "./Dlg_ProductosProceso.vue";
 import { backendUrl } from "@/services/backendUrl";
 import {
   buildReportPdf,
@@ -773,6 +775,7 @@ const processTable = ref<any>(),
   saving = ref(false),
   deletingProcessId = ref<number | null>(null),
   selectedRevisionId = ref<number | null>(null);
+const productsDialog = ref<any>(null);
 const tableMenu = ref(),
   rowMenu = ref(),
   selectedProcess = ref<any>(null);
@@ -1866,6 +1869,11 @@ const rowMenuItems = computed(() => {
       label: "Editar proceso",
       icon: "pi pi-pencil",
       command: () => openEdit(process),
+    },
+    {
+      label: "Productos asignados",
+      icon: "pi pi-box",
+      command: () => productsDialog.value?.open(process),
     },
     {
       label: process.active ? "Desactivar proceso" : "Activar proceso",
