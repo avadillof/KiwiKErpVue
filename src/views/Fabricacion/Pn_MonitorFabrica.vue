@@ -78,7 +78,7 @@
         <div v-if="!lanes.length" class="label-row"><div class="label-text"><strong>{{ mode === "machines" ? "Sin máquinas activas" : "Sin operarios autorizados" }}</strong></div></div>
       </div>
 
-      <div ref="scroller" class="scroller" @mousemove="onMove" @mouseleave="hoverX = null" @wheel="onWheel">
+      <div ref="scroller" class="scroller" @scroll.passive="hideTipNow" @mousemove="onMove" @mouseleave="hoverX = null" @wheel="onWheel">
         <div class="canvas" :style="{ width: `${width}px` }">
           <div class="axis" :style="{ height: `${axisHeight}px` }">
             <div v-for="d in dayCells" :key="d.key" class="day-cell" :style="{ left: `${d.x}px`, width: `${24 * pph}px` }" :class="{ today: d.today, weekend: d.weekend }">{{ d.label }}</div>
@@ -116,8 +116,9 @@
 
     <div v-else-if="loading" class="monitor-empty"><i class="pi pi-spin pi-spinner"></i> Cargando el monitor…</div>
 
-    <Popover ref="tipPopover" class="job-popover" :dismissable="false">
-      <div v-if="tip" class="job-pop">
+    <Teleport to="body">
+    <div v-if="tip && tipOpen" ref="tipBox" class="job-popover" :style="tipStyle">
+      <div class="job-pop">
         <template v-if="tip.kind === 'job'">
           <header class="job-pop-head">
             <div>
@@ -175,7 +176,8 @@
           <p class="job-pop-note"><i class="pi pi-moon"></i> La fase se para y sigue en el siguiente turno.</p>
         </template>
       </div>
-    </Popover>
+    </div>
+    </Teleport>
 
     <article v-if="picked" class="picked">
       <header>
@@ -226,7 +228,6 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import Button from "primevue/button";
 import SelectButton from "primevue/selectbutton";
-import Popover from "primevue/popover";
 import Slider from "primevue/slider";
 import Tag from "primevue/tag";
 import AsignarCentro from "./Dlg_AsignarCentro.vue";
@@ -509,7 +510,9 @@ const durationLabel = (j: MonitorJob) => {
 };
 // Ficha flotante al pasar el ratón por una barra (sustituye al tooltip nativo, que no cabe en trabajos cortos).
 type TipKind = "job" | "ghost" | "gap";
-const tipPopover = ref<InstanceType<typeof Popover>>();
+const tipOpen = ref(false);
+const tipBox = ref<HTMLElement | null>(null);
+const tipStyle = ref<Record<string, string>>({ left: "0px", top: "0px", visibility: "hidden" });
 const tip = ref<{ kind: TipKind; job: MonitorJob } | null>(null);
 const tipBefore = computed(() => (tip.value?.kind === "job" && isMoved(tip.value.job) ? baseIndex.value.get(tip.value.job.pkid) ?? null : null));
 const jobsByOrder = computed(() => {
@@ -541,21 +544,39 @@ let tipTimer: ReturnType<typeof setTimeout> | null = null;
 function clearTipTimer() {
   if (tipTimer) { clearTimeout(tipTimer); tipTimer = null; }
 }
+/** Coloca la ficha junto a la barra, siempre dentro de la ventana (debajo si cabe; si no, encima) y sin salirse por los lados. */
+function placeTip(target: HTMLElement) {
+  const box = tipBox.value;
+  if (!box) return;
+  const margin = 8;
+  const rect = target.getBoundingClientRect();
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const bw = box.offsetWidth;
+  const bh = box.offsetHeight;
+  const left = Math.min(Math.max(margin, rect.left + rect.width / 2 - bw / 2), Math.max(margin, vw - bw - margin));
+  let top = rect.bottom + margin;
+  if (top + bh > vh - margin) top = rect.top - bh - margin;
+  if (top < margin) top = Math.max(margin, vh - bh - margin);
+  tipStyle.value = { left: `${Math.round(left)}px`, top: `${Math.round(top)}px`, maxHeight: `${vh - 2 * margin}px`, visibility: "visible" };
+}
 function showTip(event: Event, kind: TipKind, job: MonitorJob) {
   clearTipTimer();
   const target = event.currentTarget as HTMLElement;
   tipTimer = setTimeout(() => {
     tip.value = { kind, job };
-    void nextTick(() => tipPopover.value?.show(event, target));
+    tipStyle.value = { ...tipStyle.value, visibility: "hidden" };
+    tipOpen.value = true;
+    void nextTick(() => placeTip(target));
   }, 120);
 }
 function hideTip() {
   clearTipTimer();
-  tipTimer = setTimeout(() => tipPopover.value?.hide(), 60);
+  tipTimer = setTimeout(() => { tipOpen.value = false; }, 60);
 }
 function hideTipNow() {
   clearTipTimer();
-  tipPopover.value?.hide();
+  tipOpen.value = false;
 }
 onBeforeUnmount(clearTipTimer);
 const statusSeverity = (status: string) => (status === "IN_PROGRESS" ? "success" : status === "PAUSED" ? "warn" : status === "READY" ? "info" : "secondary");
@@ -860,7 +881,7 @@ onBeforeUnmount(() => {
 @media (max-width: 760px) { .labels { flex-basis: 150px; } .label-text .crew { display: none; } }
 .final-wait { display: block; font-style: normal; font-size: 0.75rem; color: var(--p-text-muted-color); }
 /* Ficha flotante de cada trabajo (mismo estilo que el desglose de existencias de Almacén) */
-.job-popover { pointer-events: none; }
+.job-popover { position: fixed; z-index: 3000; overflow: hidden; padding: 12px 14px; border: 1px solid #dfe6c8; border-radius: 10px; background: #fff; box-shadow: 0 12px 28px rgba(31, 41, 55, 0.22); pointer-events: none; }
 .job-pop { min-width: 300px; max-width: 380px; }
 .job-pop-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .job-pop-head strong { display: block; font-size: 1rem; }
