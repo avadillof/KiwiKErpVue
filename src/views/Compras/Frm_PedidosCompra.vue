@@ -14,7 +14,7 @@
         <template #end><div class="toolbar-actions"><Button v-if="canEdit" label="Nuevo pedido" icon="pi pi-plus" size="small" @click="openNew" /></div></template>
       </Toolbar>
       <Message v-if="tableLoadError" severity="error" :closable="false" class="table-error">No se pudo cargar el listado de pedidos. Comprueba que el backend esté reiniciado y la migración aplicada.</Message>
-      <GenericDataTable ref="tableRef" class="delivery-table" dataKey="pkid" selectionMode="single" v-model:selection="selected" endpoint="WebGetPurchasesOrders" :params="{ state: selectedState || undefined }" :showPaginator="true" :filterable="true" :showActions="true" @data-loaded="tableLoadError=false" @load-error="tableLoadError=true">
+      <GenericDataTable ref="tableRef" class="delivery-table" dataKey="pkid" selectionMode="single" v-model:selection="selected" endpoint="WebGetPurchasesOrders" :params="{ state: selectedState || undefined }" :showPaginator="true" :filterable="true" :showActions="true" :requestConfig="portalConfig" @data-loaded="tableLoadError=false" @load-error="tableLoadError=true">
         <template #panelOptions><div class="delivery-filters"><Select v-model="selectedState" :options="states" optionLabel="label" optionValue="value" showClear placeholder="Estado: Todos" class="state-filter" /></div></template>
         <template #headerActions><Button icon="pi pi-refresh" text rounded title="Refrescar" @click="refresh" /></template>
         <Column field="code" sortField="code" header="Código" sortable style="width:15%"><template #body="{ data }"><span :class="{'draft-code':isDraft(data.state)}">{{ data.code }}</span></template></Column>
@@ -104,6 +104,8 @@ const access = computed(() => orderAccess(code => securityStore.hasPermission(co
 const canEdit = computed(() => access.value.write);
 const canChangeState = computed(() => access.value.state);
 
+// El servidor identifica al usuario por la sesión del portal: todas las llamadas de pedidos la envían.
+const portalConfig = () => authStore.portalRequestConfig();
 const tableRef = ref<any>(null);
 const rowMenu = ref<any>(null);
 const selected = ref<any>(null);
@@ -188,7 +190,7 @@ const openOrder = async (item: any) => {
   if (!item?.pkid) return;
   dialogVisible.value = true; dialogLoading.value = true; selectedSupplier.value = null; attempted.value = false;
   try {
-    const { data } = await axios.get(backendUrl(`/WebGetPurchasesOrder/${item.pkid}`));
+    const { data } = await axios.get(backendUrl(`/WebGetPurchasesOrder/${item.pkid}`), portalConfig());
     const day = parseServerDate(data.deliveryDate);
     form.value = {
       ...emptyForm(), pkid: data.pkid, code: data.code, state: data.state, entityId: data.entityId, entityName: data.entityName, salesTarifaId: data.salesTarifaId,
@@ -224,8 +226,8 @@ const persist = async (): Promise<number | null> => {
     lines: f.lines.map((l: any) => ({ productId: l.productId, uomId: l.uomId, description: l.description, quantity: l.quantity, priceUnit: l.priceUnit, tax: l.tax })),
   };
   try {
-    if (f.pkid) { await axios.put(backendUrl(`/WebUpdatePurchasesOrder/${f.pkid}`), payload); return f.pkid; }
-    const { data } = await axios.post(backendUrl('/WebCreatePurchasesOrder'), payload);
+    if (f.pkid) { await axios.put(backendUrl(`/WebUpdatePurchasesOrder/${f.pkid}`), payload, portalConfig()); return f.pkid; }
+    const { data } = await axios.post(backendUrl('/WebCreatePurchasesOrder'), payload, portalConfig());
     f.pkid = data.pkid; f.code = data.code;
     return data.pkid;
   } catch (e: any) {
@@ -246,7 +248,7 @@ const saveOrder = async (_confirm: boolean) => {
 const confirmMessage = 'El pedido quedará confirmado y no podrá editarse. La confirmación no genera movimientos de almacén.';
 const confirmById = async (id: number) => {
   try {
-    const { data } = await axios.post(backendUrl(`/WebConfirmPurchasesOrder/${id}`));
+    const { data } = await axios.post(backendUrl(`/WebConfirmPurchasesOrder/${id}`), {}, portalConfig());
     toast.add({ severity: 'success', summary: 'Pedido confirmado', detail: `${data.code} está confirmado.`, life: 3500 });
     dialogVisible.value = false; refresh();
   } catch (e: any) {
@@ -271,7 +273,7 @@ const cancelRow = (item: any) => askLocalConfirm({
   header: 'Anular pedido', message: 'El pedido quedará anulado y no podrá recuperarse. Solo es posible si no tiene recepciones registradas.', acceptLabel: 'Anular pedido', acceptIcon: 'pi pi-ban', danger: true,
   action: async () => {
     try {
-      await axios.post(backendUrl(`/WebCancelPurchasesOrder/${item.pkid}`));
+      await axios.post(backendUrl(`/WebCancelPurchasesOrder/${item.pkid}`), {}, portalConfig());
       toast.add({ severity: 'success', summary: 'Pedido anulado', detail: `${item.code} ha quedado anulado.`, life: 3500 });
       refresh();
     } catch (e: any) {
