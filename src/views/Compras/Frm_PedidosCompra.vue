@@ -17,7 +17,7 @@
       <GenericDataTable ref="tableRef" class="delivery-table" dataKey="pkid" selectionMode="single" v-model:selection="selected" endpoint="WebGetPurchasesOrders" :params="{ state: selectedState || undefined }" :showPaginator="true" :filterable="true" :showActions="true" :requestConfig="portalConfig" @data-loaded="tableLoadError=false" @load-error="tableLoadError=true">
         <template #panelOptions><div class="delivery-filters"><Select v-model="selectedState" :options="states" optionLabel="label" optionValue="value" showClear placeholder="Estado: Todos" class="state-filter" /></div></template>
         <template #headerActions><Button icon="pi pi-refresh" text rounded title="Refrescar" @click="refresh" /></template>
-        <Column field="code" sortField="code" header="Código" sortable style="width:15%"><template #body="{ data }"><span :class="{'draft-code':isDraft(data.state)}">{{ data.code }}</span></template></Column>
+        <Column field="code" sortField="code" header="Código" sortable style="width:15%"><template #body="{ data }"><span class="delivery-code"><span :class="{'draft-code':isDraft(data.state)}">{{ data.code }}</span><span v-if="data.attachmentCount" class="attachment-count" :title="`${data.attachmentCount} documento(s)`"><i class="pi pi-paperclip"></i>{{ data.attachmentCount }}</span></span></template></Column>
         <Column field="createDate" sortField="createDate" header="Fecha" sortable style="width:13%"><template #body="{ data }">{{ formatDate(data.createDate) }}</template></Column>
         <Column field="entityName" sortField="entityName" header="Proveedor" sortable style="width:22%" />
         <Column field="reference" sortField="reference" header="Referencia" sortable style="width:14%"><template #body="{ data }">{{ data.reference || '-' }}</template></Column>
@@ -29,37 +29,71 @@
       <Menu ref="rowMenu" :model="menuItems" popup />
     </section>
 
-    <Dialog v-model:visible="dialogVisible" modal maximizable :header="dialogTitle" :style="{ width: 'min(1400px,98vw)', height: '90vh' }" :contentStyle="{ height: 'calc(90vh - 130px)', overflowY: 'auto' }" class="kiwik-dialog" :closable="!saving">
-      <div v-if="dialogLoading" class="loading"><i class="pi pi-spin pi-spinner"></i> Cargando pedido...</div>
-      <div v-else class="delivery-form">
-        <div class="document-summary">
-          <div><small>Proveedor *</small><SupplierLookup v-if="editable" v-model="form.entityId" :label="supplierLabel" @selected="selectSupplier" @cleared="form.entityId = null" /><strong v-else>{{ form.entityName || '-' }}</strong></div>
-          <div><small>Fecha</small><DatePicker v-if="editable" v-model="form.date" dateFormat="dd/mm/yy" showIcon iconDisplay="input" fluid /><strong v-else>{{ formatDate(form.createDate) }}</strong></div>
-          <div><small>Entrega prevista</small><DatePicker v-if="editable" v-model="form.deliveryDate" dateFormat="dd/mm/yy" showIcon iconDisplay="input" showButtonBar fluid /><strong v-else>{{ formatDay(form.deliveryDateRaw) }}</strong></div>
-          <div><small>Estado</small><Tag :value="stateLabel(form.state)" :severity="stateSeverity(form.state)" rounded /></div>
-        </div>
-        <Message v-if="editable" severity="info" :closable="false">Pedido en borrador. Al confirmarlo se bloquea y no se generan movimientos de almacén: la mercancía entra cuando se recibe el albarán.</Message>
-        <div v-if="editable" class="lines-toolbar"><Button label="Añadir línea" icon="pi pi-plus" size="small" @click="addLine" /></div>
-        <DataTable :value="form.lines" size="small" stripedRows scrollable scrollHeight="flex" class="detail-lines">
-          <Column header="Producto" style="width:22%"><template #body="{ data }"><ProductLookup v-if="editable" mode="purchase" v-model="data.productId" :label="data.productLabel" @selected="selectProduct(data, $event)" @cleared="clearProduct(data)" /><span v-else>{{ data.productLabel }}</span></template></Column>
-          <Column header="Descripción"><template #body="{ data }"><InputText v-if="editable" v-model="data.description" maxlength="165" fluid /><span v-else>{{ data.description }}</span></template></Column>
-          <Column header="Cantidad" style="width:14%;text-align:right" bodyStyle="text-align:right" headerStyle="text-align:right" headerClass="text-right"><template #body="{ data }"><template v-if="editable"><InputNumber v-model="data.quantity" :maxFractionDigits="3" locale="de-DE" fluid inputClass="text-right" :invalid="!!lineErrorOf(data)" /><small v-if="lineErrorOf(data)" class="line-error">{{ lineErrorOf(data) }}</small></template><span v-else>{{ quantity(data.quantity) }}</span></template></Column>
-          <Column v-if="!editable" header="Recibido" style="width:10%;text-align:right" bodyStyle="text-align:right" headerStyle="text-align:right" headerClass="text-right"><template #body="{ data }">{{ quantity(data.received) }}</template></Column>
-          <Column header="Coste" style="width:12%;text-align:right" bodyStyle="text-align:right" headerStyle="text-align:right" headerClass="text-right"><template #body="{ data }"><InputNumber v-if="editable" v-model="data.priceUnit" :min="0" :minFractionDigits="2" :maxFractionDigits="4" mode="currency" currency="EUR" locale="de-DE" fluid inputClass="text-right" /><span v-else>{{ currency(data.priceUnit) }}</span></template></Column>
-          <Column header="IVA %" style="width:10%;text-align:right" bodyStyle="text-align:right" headerStyle="text-align:right" headerClass="text-right"><template #body="{ data }"><InputNumber v-if="editable" v-model="data.tax" :min="0" :max="100" :maxFractionDigits="2" suffix=" %" fluid inputClass="text-right" /><span v-else>{{ data.tax }} %</span></template></Column>
-          <Column header="Importe" style="width:11%;text-align:right" bodyStyle="text-align:right" headerStyle="text-align:right" headerClass="text-right"><template #body="{ data }"><b>{{ currency(lineNet(data)) }}</b></template></Column>
-          <Column v-if="editable" header="" style="width:3.2rem"><template #body="{ index }"><Button icon="pi pi-trash" severity="danger" text rounded title="Eliminar línea" @click="removeLine(index)" /></template></Column>
-          <template #empty><div class="loading">Añade al menos una línea al pedido.</div></template>
-        </DataTable>
-        <div class="manual-detail">
-          <div><small>Referencia</small><InputText v-if="editable" v-model="form.reference" maxlength="145" fluid /><strong v-else>{{ form.reference || '-' }}</strong></div>
-          <div><small>Creado por</small><strong>{{ form.creatorName || '-' }}</strong></div>
-          <div class="manual-observations"><small>Observaciones</small><Textarea v-if="editable" v-model="form.notes" rows="3" maxlength="500" class="w-full fixed-observations" /><p v-else>{{ form.notes || 'Sin observaciones' }}</p></div>
-        </div>
-        <div class="totals"><span>Neto <b>{{ currency(totals.net) }}</b></span><span>Impuestos <b>{{ currency(totals.tax) }}</b></span><span class="grand-total">Total <b>{{ currency(totals.total) }}</b></span></div>
+    <Dialog v-model:visible="dialogVisible" modal maximizable :header="dialogTitle" :style="{ width: '95vw', maxWidth: '95vw', height: '95dvh' }" class="kiwik-dialog" :closable="!saving && !dialogLoading" :dismissableMask="!saving && !dialogLoading" :pt="{ content: { class: 'overflow-y-auto overflow-x-hidden' } }">
+      <div class="quote-content flex flex-column gap-4">
+        <div v-if="dialogLoading" class="loading"><i class="pi pi-spin pi-spinner"></i> Cargando pedido...</div>
+        <template v-else>
+          <Message severity="info" variant="simple" icon="pi pi-info-circle">{{ stateLine }}</Message>
+          <div v-if="form.pkid && !isDraft(form.state)" class="order-progress" aria-label="Seguimiento de la recepción del pedido">
+            <div class="order-progress-title"><i class="pi pi-chart-bar"></i><div><b>Seguimiento de la recepción</b><small>Estado real según las líneas del pedido</small></div></div>
+            <div class="order-progress-items">
+              <div class="order-progress-item delivery"><i class="pi pi-truck"></i><div><b>{{ progress.pendingLines }}</b><span>Pendientes de recibir</span><small>{{ quantity(progress.pendingUnits) }} uds. por recibir</small></div></div>
+              <div class="order-progress-item invoice"><i class="pi pi-inbox"></i><div><b>{{ quantity(progress.receivedUnits) }}</b><span>Unidades recibidas</span><small>de {{ quantity(progress.orderedUnits) }} pedidas</small></div></div>
+              <div class="order-progress-item complete"><i class="pi pi-check-circle"></i><div><b>{{ progress.completedLines }}</b><span>Líneas completadas</span><small>Recepción resuelta</small></div></div>
+            </div>
+          </div>
+          <div v-else-if="form.pkid" class="order-progress"><i class="pi pi-file-edit"></i><span><b>Pedido en borrador.</b> Confírmalo cuando las líneas estén revisadas. Confirmar no genera movimientos de almacén.</span></div>
+
+          <Panel class="general-data-panel">
+            <template #header><div class="flex align-items-center gap-2"><div class="flex align-items-center justify-content-center bg-primary-100 border-circle panel-icon"><i class="pi pi-info text-primary"></i></div><span class="font-bold">Datos Generales.</span></div></template>
+            <div class="grid p-fluid mb-2">
+              <div class="col-12 md:col-2"><FloatLabel variant="on"><InputText id="po-code" :modelValue="form.code" disabled class="w-full" /><label for="po-code">Código</label></FloatLabel></div>
+              <div class="col-12 md:col-2"><FloatLabel variant="on"><DatePicker id="po-date" v-model="form.date" dateFormat="dd/mm/yy" showIcon :disabled="!editable" class="w-full" /><label for="po-date">Fecha</label></FloatLabel></div>
+              <div class="col-12 md:col-2"><FloatLabel variant="on"><DatePicker id="po-delivery" v-model="form.deliveryDate" :minDate="form.date ?? undefined" dateFormat="dd/mm/yy" showIcon showButtonBar :disabled="!editable" class="w-full" /><label for="po-delivery">Fecha prevista de entrega</label></FloatLabel></div>
+              <div class="col-12 md:col-6"><FloatLabel variant="on"><SupplierLookup v-if="editable" id="po-supplier" v-model="form.entityId" :label="supplierLabel" @selected="selectSupplier" @cleared="form.entityId = null" /><InputText v-else id="po-supplier" :modelValue="supplierLabel" disabled class="w-full" /><label for="po-supplier">Proveedor</label></FloatLabel></div>
+              <div class="col-12 md:col-3"><FloatLabel variant="on"><Select id="po-rate" v-model="form.salesTarifaId" :options="rates" optionLabel="description" optionValue="pkid" filter :disabled="!editable" class="w-full" /><label for="po-rate">Tarifa</label></FloatLabel></div>
+              <div class="col-12 md:col-3"><FloatLabel variant="on"><Select id="po-term" v-model="form.termId" :options="terms" optionLabel="description" optionValue="pkid" filter showClear :disabled="!editable" class="w-full" /><label for="po-term">Forma de pago</label></FloatLabel></div>
+              <div class="col-12 md:col-6"><FloatLabel variant="on"><InputText id="po-reference" v-model="form.reference" maxlength="145" :disabled="!editable" class="w-full" /><label for="po-reference">Referencia</label></FloatLabel></div>
+            </div>
+          </Panel>
+
+          <Panel class="lines-panel">
+            <template #header><div class="flex align-items-center gap-2"><div class="flex align-items-center justify-content-center bg-primary-100 border-circle panel-icon"><i class="pi pi-list text-primary"></i></div><span class="font-bold">Líneas del pedido.</span></div></template>
+            <template #icons><Button label="Añadir línea" icon="pi pi-plus" size="small" :disabled="!editable" @click="addLine" /></template>
+            <DataTable :value="form.lines" size="small" scrollable scrollHeight="300px" stripedRows class="quote-lines" :tableStyle="{ minWidth: showReceived ? '1100px' : '960px' }">
+              <Column header="Producto" style="min-width: 200px"><template #body="{ data }"><ProductLookup v-if="editable" mode="purchase" v-model="data.productId" :label="data.productLabel" @selected="selectProduct(data, $event)" @cleared="clearProduct(data)" /><InputText v-else :modelValue="data.productLabel" disabled class="w-full" /></template></Column>
+              <Column header="Descripción" style="min-width: 210px"><template #body="{ data }"><InputText v-model="data.description" maxlength="165" :disabled="!editable" class="w-full" /></template></Column>
+              <Column header="Cant." style="width: 110px; min-width: 110px"><template #body="{ data }"><InputNumber v-model="data.quantity" :maxFractionDigits="3" locale="de-DE" :disabled="!editable" class="w-full" :invalid="!!quantityIssue(data)" /><small v-if="quantityIssue(data)" class="line-error">{{ quantityIssue(data) }}</small></template></Column>
+              <Column v-if="showReceived" header="Recibida" style="min-width: 90px"><template #body="{ data }"><span class="line-progress-value">{{ quantity(data.received) }}</span></template></Column>
+              <Column header="Coste" style="min-width: 130px"><template #body="{ data }"><InputNumber v-model="data.priceUnit" :min="0" :minFractionDigits="2" :maxFractionDigits="4" mode="currency" currency="EUR" locale="de-DE" :disabled="!editable" class="w-full" /></template></Column>
+              <Column header="Dto. %" style="width: 100px; min-width: 100px"><template #body="{ data }"><InputNumber v-model="data.discount" suffix=" %" :maxFractionDigits="2" locale="de-DE" :disabled="!editable" class="w-full" :invalid="!!discountIssue(data)" /><small v-if="discountIssue(data)" class="line-error">{{ discountIssue(data) }}</small></template></Column>
+              <Column header="IVA %" style="width: 100px; min-width: 100px"><template #body="{ data }"><InputNumber v-model="data.tax" suffix=" %" :min="0" :max="100" :maxFractionDigits="2" locale="de-DE" :disabled="!editable" class="w-full" /></template></Column>
+              <Column header="Importe" headerClass="amount-column-header" bodyClass="amount-column-cell" style="min-width: 115px"><template #body="{ data }"><span class="line-amount font-semibold">{{ currency(lineNet(data)) }}</span></template></Column>
+              <Column style="width: 50px"><template #body="{ index }"><Button icon="pi pi-trash" severity="danger" text rounded :disabled="!editable" title="Eliminar línea" @click="removeLine(index)" /></template></Column>
+              <template #empty><div class="loading">Añade al menos una línea al pedido.</div></template>
+            </DataTable>
+            <small v-if="lineProblem" class="line-error summary-error">{{ lineProblem }}</small>
+            <div class="quote-summary mt-4">
+              <div class="conditions-stack">
+                <div class="conditions-card"><label for="po-terms">Condiciones del pedido</label><Textarea id="po-terms" v-model="form.terms" rows="5" maxlength="400" :disabled="!editable" style="width: 95%" /></div>
+                <div class="conditions-card"><label for="po-notes">Observaciones</label><Textarea id="po-notes" v-model="form.notes" rows="5" maxlength="500" :disabled="!editable" style="width: 95%" /></div>
+              </div>
+              <div class="totals-card">
+                <div v-if="totals.discount" class="total-row discount-row"><span><i class="pi pi-tag"></i> Descuento</span><b>- {{ currency(totals.discount) }}</b></div>
+                <div class="total-row"><span><i class="pi pi-wallet"></i> Base imponible</span><b>{{ currency(totals.net) }}</b></div>
+                <div class="total-row"><span><i class="pi pi-percentage"></i> IVA</span><b>{{ currency(totals.tax) }}</b></div>
+                <div class="total-divider" style="height: 2px; background: #b1d70e; opacity: 0.65"></div>
+                <div class="total-row grand-total"><span><i class="pi pi-euro"></i> Total</span><b>{{ currency(totals.total) }}</b></div>
+              </div>
+            </div>
+          </Panel>
+        </template>
       </div>
-      <template #footer><div class="dialog-footer"><div class="kiwik-separator dialog-footer-separator"></div><div class="dialog-actions"><Button label="Cerrar" severity="secondary" text :disabled="saving" @click="dialogVisible = false" /><Button v-if="editable && canEdit" label="Guardar borrador" icon="pi pi-save" :loading="saving" @click="saveOrder(false)" /><Button v-if="editable && canEdit && canChangeState" label="Guardar y confirmar" icon="pi pi-check-circle" severity="success" :loading="saving" @click="confirmFromDialog" /></div></div></template>
+      <template #footer><div class="quote-footer"><div class="kiwik-separator quote-footer-separator"></div><div class="quote-footer-actions"><Button :label="editable ? 'Cancelar' : 'Cerrar'" severity="secondary" text :disabled="saving" @click="dialogVisible = false" /><Button v-if="editable" label="Guardar borrador" icon="pi pi-save" :loading="saving" @click="saveOrder(false)" /><Button v-if="editable && canChangeState" label="Guardar y confirmar" icon="pi pi-check-circle" severity="success" :loading="saving" @click="confirmFromDialog" /></div></div></template>
     </Dialog>
+
+    <AttachmentsDialog v-model:visible="showAttachments" moduleFolder="ATTACHEMENTS_PURCHASESORDERS_DOCUMENTS" :title="`Documentos del pedido ${selected?.code ?? ''}`" :entityId="selected?.pkid || 0" accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx,.xls,.xlsx" :maxFileSize="15728640" @update:visible="onAttachmentsVisible" />
+    <DialogNotes v-model:visible="showNotes" :request="noteRequest" :readonly="notesReadonly" @saved="refresh" />
 
     <Dialog v-model:visible="localConfirmVisible" modal :header="localConfirm.header || 'Confirmación'" :style="{ width: 'min(480px,94vw)' }" class="kiwik-dialog">
       <div class="local-confirm-body"><i :class="localConfirm.acceptIcon" /><p>{{ localConfirm.message }}</p></div>
@@ -80,27 +114,31 @@ import DatePicker from "primevue/datepicker";
 import Dialog from "primevue/dialog";
 import InputNumber from "primevue/inputnumber";
 import InputText from "primevue/inputtext";
+import FloatLabel from "primevue/floatlabel";
 import Menu from "primevue/menu";
 import Message from "primevue/message";
+import Panel from "primevue/panel";
 import Select from "primevue/select";
 import Tag from "primevue/tag";
 import Textarea from "primevue/textarea";
 import Toolbar from "primevue/toolbar";
 import { useToast } from "primevue/usetoast";
 import GenericDataTable from "@/components/shared/GenericDataTable.vue";
+import AttachmentsDialog from "@/components/attachments/AttachmentsDialog.vue";
+import DialogNotes from "@/components/dialogs/DialogNotes.vue";
 import ProductLookup from "@/components/shared/ProductLookup.vue";
 import SupplierLookup from "@/components/shared/SupplierLookup.vue";
 import { useSecurityStore } from "@/stores/securityStore";
 import { useAuthStore } from "@/stores/authStore";
 import { PERM } from "@/services/Frm_Main/permissions";
-import { isDraftOrder, orderLineError, orderLineErrors, orderAccess, orderEditable, orderMenuActions, orderStateLabel, orderStateSeverity, orderTotals, orderLineNet, ORDER_STATES } from "@/services/Compras/purchaseOrders";
+import { discountError, isDraftOrder, orderDiscountTotal, orderLineErrors, orderAccess, orderEditable, orderMenuActions, orderProgress, orderStateLabel, orderStateSeverity, orderTotals, orderLineNet, quantityError, ORDER_STATES } from "@/services/Compras/purchaseOrders";
 
 const router = useRouter();
 const toast = useToast();
 const securityStore = useSecurityStore();
 const authStore = useAuthStore();
 // Mismas reglas que el servidor: leer = acceso a Pedidos; escribir y confirmar/anular exigen además su permiso.
-const access = computed(() => orderAccess(code => securityStore.hasPermission(code), { nav: PERM.PURCHASE_NAV_ORDERS, edit: PERM.PURCHASE_ORDER_EDIT, state: PERM.PURCHASE_ORDER_STATE }));
+const access = computed(() => orderAccess(code => securityStore.hasPermission(code), { nav: PERM.PURCHASE_NAV_ORDERS, edit: PERM.PURCHASE_ORDER_EDIT, state: PERM.PURCHASE_ORDER_STATE, notes: PERM.PURCHASE_ORDER_NOTES, docs: PERM.PURCHASE_ORDER_DOCS }));
 const canEdit = computed(() => access.value.write);
 const canChangeState = computed(() => access.value.state);
 
@@ -154,21 +192,42 @@ const refresh = () => { selected.value = null; tableLoadError.value = false; tab
 const dialogVisible = ref(false);
 const dialogLoading = ref(false);
 const saving = ref(false);
-const newLine = () => ({ productId: null as number | null, productLabel: '', description: '', quantity: 1, priceUnit: 0, tax: 0, uomId: null as number | null, received: 0 });
+const newLine = () => ({ productId: null as number | null, productLabel: '', description: '', quantity: 1, priceUnit: 0, discount: 0, tax: 0, uomId: null as number | null, received: 0 });
 const emptyForm = () => ({
   pkid: null as number | null, code: '', state: 'Borrador / Draft', entityId: null as number | null, entityName: '', salesTarifaId: null as number | null,
   date: new Date() as Date | null, createDate: null as any, deliveryDate: null as Date | null, deliveryDateRaw: null as any,
-  reference: '', notes: '', creatorName: '', lines: [newLine()] as any[],
+  reference: '', notes: '', terms: '', termId: null as number | null, creatorName: '', lines: [newLine()] as any[],
 });
 const form = ref<any>(emptyForm());
 const selectedSupplier = ref<any>(null);
 const editable = computed(() => orderEditable(!!form.value.pkid, form.value.state, access.value));
 const dialogTitle = computed(() => form.value.pkid ? `Pedido ${form.value.code}` : 'Nuevo pedido a proveedor');
 const supplierLabel = computed(() => selectedSupplier.value ? `${selectedSupplier.value.code ? `${selectedSupplier.value.code} — ` : ''}${selectedSupplier.value.name}` : form.value.entityName || '');
-const totals = computed(() => orderTotals(form.value.lines));
+const rates = ref<any[]>([]);
+const terms = ref<any[]>([]);
+const loadOptions = async () => {
+  try { const { data } = await axios.get(backendUrl('/WebGetPurchasesOrderOptions'), portalConfig()); rates.value = data?.rates || []; terms.value = data?.terms || []; } catch { rates.value = []; terms.value = []; }
+};
+const totals = computed(() => ({ ...orderTotals(form.value.lines), discount: orderDiscountTotal(form.value.lines) }));
+const progress = computed(() => orderProgress(form.value.lines));
+const showReceived = computed(() => !!form.value.pkid && !isDraft(form.value.state));
+const stateLine = computed(() => {
+  if (!form.value.pkid) return 'Se creará como borrador.';
+  const base = `Estado: ${stateLabel(form.value.state)}`;
+  if (editable.value) return base;
+  if (isDraft(form.value.state)) return `${base} · No tienes permiso para editar, solo consulta.`;
+  return `${base} · Pedido bloqueado, solo consulta.`;
+});
+// Avisos por línea; la cantidad o el descuento escritos mal se ven al momento y nunca se corrigen solos.
+const quantityIssue = (line: any) => (attempted.value || (line.quantity !== null && line.quantity !== undefined)) ? quantityError(line.quantity) : '';
+const discountIssue = (line: any) => discountError(line.discount);
+const lineProblem = computed(() => {
+  if (!attempted.value) return '';
+  const errors = orderLineErrors(form.value.lines, true); const first = errors.findIndex(e => e);
+  return first >= 0 ? `Línea ${first + 1}: ${errors[first]}` : '';
+});
 // Errores junto a cada línea: la cantidad escrita mal se ve al momento; el resto (producto, vacío) tras intentar guardar.
 const attempted = ref(false);
-const lineErrorOf = (line: any) => orderLineError(line, attempted.value);
 
 const selectSupplier = (supplier: any) => { selectedSupplier.value = supplier; };
 const addLine = () => form.value.lines.push(newLine());
@@ -184,19 +243,20 @@ const loadDefaultTarifa = async () => {
 };
 const openNew = async () => {
   form.value = emptyForm(); attempted.value = false; selectedSupplier.value = null; dialogLoading.value = false; dialogVisible.value = true;
-  await loadDefaultTarifa();
+  await Promise.all([loadOptions(), loadDefaultTarifa()]);
 };
 const openOrder = async (item: any) => {
   if (!item?.pkid) return;
   dialogVisible.value = true; dialogLoading.value = true; selectedSupplier.value = null; attempted.value = false;
   try {
+    await loadOptions();
     const { data } = await axios.get(backendUrl(`/WebGetPurchasesOrder/${item.pkid}`), portalConfig());
     const day = parseServerDate(data.deliveryDate);
     form.value = {
       ...emptyForm(), pkid: data.pkid, code: data.code, state: data.state, entityId: data.entityId, entityName: data.entityName, salesTarifaId: data.salesTarifaId,
       date: parseServerDate(data.createDate), createDate: data.createDate, deliveryDate: day, deliveryDateRaw: data.deliveryDate,
-      reference: data.reference || '', notes: data.notes || '', creatorName: data.creatorName || '',
-      lines: (data.lines || []).map((l: any) => ({ productId: l.productId, productLabel: l.productCode ? `${l.productCode} — ${l.description}` : l.description, description: l.description, quantity: Number(l.quantity), priceUnit: Number(l.priceUnit), tax: Number(l.tax), uomId: l.uomId, received: Number(l.received || 0) })),
+      reference: data.reference || '', notes: data.notes || '', terms: data.terms || '', termId: data.termId ?? null, creatorName: data.creatorName || '',
+      lines: (data.lines || []).map((l: any) => ({ productId: l.productId, productLabel: l.productCode ? `${l.productCode} — ${l.description}` : l.description, description: l.description, quantity: Number(l.quantity), priceUnit: Number(l.priceUnit), discount: Number(l.discount || 0), tax: Number(l.tax), uomId: l.uomId, received: Number(l.received || 0) })),
     };
   } catch (e: any) {
     dialogVisible.value = false;
@@ -222,8 +282,8 @@ const persist = async (): Promise<number | null> => {
   const f = form.value;
   const payload = {
     userId: authStore.user?.pkid ?? null, entityId: f.entityId, salesTarifaId: f.salesTarifaId, dateCreate: (f.date || new Date()).toISOString(),
-    deliveryDate: isoDay(f.deliveryDate), reference: f.reference, notes: f.notes,
-    lines: f.lines.map((l: any) => ({ productId: l.productId, uomId: l.uomId, description: l.description, quantity: l.quantity, priceUnit: l.priceUnit, tax: l.tax })),
+    deliveryDate: isoDay(f.deliveryDate), reference: f.reference, notes: f.notes, terms: f.terms, termId: f.termId,
+    lines: f.lines.map((l: any) => ({ productId: l.productId, uomId: l.uomId, description: l.description, quantity: l.quantity, priceUnit: l.priceUnit, discount: l.discount ?? 0, tax: l.tax })),
   };
   try {
     if (f.pkid) { await axios.put(backendUrl(`/WebUpdatePurchasesOrder/${f.pkid}`), payload, portalConfig()); return f.pkid; }
@@ -283,6 +343,14 @@ const cancelRow = (item: any) => askLocalConfirm({
 });
 
 // ---- menú "..." de la fila ----
+// ---- notas y documentos (mismos diálogos que Ventas) ----
+const showAttachments = ref(false);
+const showNotes = ref(false);
+const notesReadonly = ref(true);
+const noteRequest = { table: 'PURCHASES_ORDERS', pkField: 'PURCHASES_ORDERS_PK_ID', field: 'PURCHASES_ORDERS_DS_NOTES', id: -1 };
+const openNotes = (item: any) => { noteRequest.id = item.pkid; notesReadonly.value = !(isDraft(item.state) && canEdit.value); showNotes.value = true; };
+const onAttachmentsVisible = (value: boolean) => { if (!value) refresh(); };
+
 const menuItems = computed(() => {
   const item = selected.value;
   if (!item) return [];
@@ -290,11 +358,16 @@ const menuItems = computed(() => {
     open: { label: 'Abrir pedido', icon: 'pi pi-eye', command: () => openOrder(item) },
     edit: { label: 'Editar pedido', icon: 'pi pi-pencil', command: () => openOrder(item) },
     confirm: { label: 'Confirmar pedido', icon: 'pi pi-check-circle', command: () => confirmRow(item) },
+    notes: { label: 'Notas', icon: 'pi pi-comments', command: () => openNotes(item) },
+    documents: { label: `Documentos${item.attachmentCount ? ` (${item.attachmentCount})` : ''}`, icon: 'pi pi-paperclip', command: () => { showAttachments.value = true; } },
     cancel: { label: 'Anular pedido', icon: 'pi pi-ban', command: () => cancelRow(item) },
   };
+  // Grupos separados como en Ventas: abrir/editar | confirmar | notas y documentos | anular
   const actions = orderMenuActions(item.state, access.value);
-  const groups: any[][] = [[definitions[actions[0]]], ...actions.slice(1).map(action => [definitions[action]])].filter(group => group[0]);
-  return groups.flatMap((group, index) => index ? [{ separator: true }, ...group] : group);
+  const groupOf = (a: string) => (a === 'open' || a === 'edit') ? 0 : a === 'confirm' ? 1 : (a === 'notes' || a === 'documents') ? 2 : 3;
+  const groups: any[][] = [[], [], [], []];
+  for (const action of actions) groups[groupOf(action)].push(definitions[action]);
+  return groups.filter(g => g.length).flatMap((group, index) => index ? [{ separator: true }, ...group] : group);
 });
 const openMenu = (event: Event, item: any) => { selected.value = item; rowMenu.value?.toggle(event); };
 </script>
@@ -352,7 +425,406 @@ const openMenu = (event: Event, item: any) => { selected.value = item; rowMenu.v
 .local-confirm-body { display: flex; align-items: flex-start; gap: 0.8rem; }
 .local-confirm-body i { font-size: 1.6rem; color: #c96a1e; margin-top: 0.15rem; }
 .local-confirm-body p { margin: 0; line-height: 1.5; }
+.attachment-count { display:inline-flex; align-items:center; gap:.15rem; color:#7b8f22; font-size:.78rem; }
+.summary-error { margin-top:.5rem; text-align:left; }
+.line-progress-value { font-weight:600; }
 .line-error { display:block; margin-top:.2rem; color:#c0392b; font-size:.76rem; text-align:right; }
 .order-hint { color:#7d8797; font-size:.84rem; }
 :deep(.p-datatable-mask){background:rgba(255,255,255,.92);backdrop-filter:blur(2px)}
+
+/* --- Formulario al estilo del de Ventas (Frm_PresupuestoForm) --- */
+.quote-lines :deep(.p-inputnumber),
+.quote-lines :deep(.p-select) {
+  min-width: 100%;
+}
+.quote-lines :deep(.p-datatable-thead > tr > th),
+.quote-lines :deep(.p-datatable-tbody > tr > td) {
+  padding-inline: 0.55rem;
+}
+.quote-lines :deep(.p-datatable-tbody > tr > td) {
+  vertical-align: top;
+}
+.quote-lines :deep(.p-inputtext),
+.quote-lines :deep(.p-select-label) {
+  padding-inline: 0.55rem;
+}
+.quote-lines :deep(.compact-number-header),
+.quote-lines :deep(.compact-number-cell) {
+  padding-inline: 0.25rem;
+  text-align: center;
+}
+.quote-lines :deep(.compact-number-header .p-datatable-column-header-content) {
+  justify-content: center;
+}
+.quote-lines :deep(.compact-number-cell .p-inputnumber) {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+.quote-lines :deep(.compact-number-cell .p-inputnumber-input) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  padding-inline: 0.3rem;
+  text-align: right;
+}
+.quote-lines :deep(.amount-column-header .p-datatable-column-header-content) {
+  justify-content: flex-end;
+}
+.quote-lines :deep(.amount-column-cell) {
+  text-align: right;
+}
+.quote-content {
+  position: relative;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  height: calc(95dvh - 155px);
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+.quote-content > * {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+}
+.quote-content :deep(.p-panel),
+.quote-content :deep(.p-panel-header),
+.quote-content :deep(.p-panel-content) {
+  box-sizing: border-box;
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+}
+.quote-content :deep(.p-panel-content) {
+  overflow: hidden;
+}
+.general-data-panel :deep(.p-panel-content) {
+  overflow: visible;
+}
+.general-data-panel :deep(.p-floatlabel) {
+  display: block;
+  padding-top: 0.35rem;
+  overflow: visible;
+}
+.general-data-panel :deep(.p-datepicker) {
+  width: 100%;
+}
+.general-data-panel :deep(.p-floatlabel > label) {
+  z-index: 2;
+  max-width: calc(100% - 1rem);
+  padding: 0 0.3rem;
+  line-height: 1.25;
+  white-space: nowrap;
+  background: var(--surface-0);
+}
+.quote-loading-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  background: rgba(255, 255, 255, 0.88);
+  color: var(--primary-color);
+  font-weight: 600;
+}
+.order-progress {
+  display: flex;
+  align-items: stretch;
+  gap: 1rem;
+  padding: 1rem 1.1rem;
+  background: linear-gradient(135deg, #f8fbf2, #fff);
+  border: 1px solid #dceab9;
+  border-left: 5px solid #84a800;
+  border-radius: 10px;
+  color: #58664c;
+}
+.order-progress > i {
+  color: #78a514;
+  font-size: 1.15rem;
+}
+.order-progress-title {
+  width: 150px;
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  color: #40582a;
+}
+.order-progress-title i {
+  color: #78a514;
+  font-size: 1.3rem;
+}
+.order-progress-title b,
+.order-progress-title small {
+  display: block;
+}
+.order-progress-title b {
+  font-size: 0.96rem;
+}
+.order-progress-title small {
+  margin-top: 0.18rem;
+  color: #79846f;
+  font-size: 0.72rem;
+  line-height: 1.2;
+}
+.order-progress-items {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.65rem;
+}
+.order-progress-item {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.65rem 0.75rem;
+  border-radius: 8px;
+  background: #fff;
+  border: 1px solid #e1e8d5;
+}
+.order-progress-item > i {
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  font-size: 1rem;
+}
+.order-progress-item div {
+  min-width: 0;
+}
+.order-progress-item b,
+.order-progress-item span,
+.order-progress-item small {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.order-progress-item b {
+  color: #374431;
+  font-size: 1.25rem;
+  line-height: 1.05;
+}
+.order-progress-item span {
+  margin-top: 0.12rem;
+  color: #4d5947;
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+.order-progress-item small {
+  margin-top: 0.1rem;
+  color: #84907a;
+  font-size: 0.68rem;
+}
+.order-progress-item.delivery > i {
+  background: #e8f3ff;
+  color: #3b82c4;
+}
+.order-progress-item.invoice > i {
+  background: #f5ebfb;
+  color: #a16cc0;
+}
+.order-progress-item.complete > i {
+  background: #ebf8e5;
+  color: #63a513;
+}
+.panel-icon {
+  width: 32px;
+  height: 32px;
+}
+.totals-card {
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--primary-200);
+  border-radius: 12px;
+  background: linear-gradient(135deg, var(--surface-0), var(--primary-50));
+  box-shadow: 0 5px 14px rgba(0, 0, 0, 0.06);
+}
+.quote-summary {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: minmax(180px, calc(17% - 0.5rem)) minmax(
+      0,
+      calc(83% - 0.5rem)
+    );
+  align-items: start;
+  gap: 1rem;
+}
+.conditions-stack {
+  order: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  width: 100%;
+  min-width: 0;
+}
+.conditions-card,
+.totals-card {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+.totals-card {
+  order: 1;
+}
+.conditions-card {
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--surface-200);
+  border-radius: 12px;
+  background: var(--surface-0);
+  box-shadow: 0 5px 14px rgba(0, 0, 0, 0.05);
+}
+.conditions-card label {
+  display: block;
+  margin-bottom: 0.55rem;
+  color: var(--text-color-secondary);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+.quote-footer {
+  box-sizing: border-box;
+  width: 100%;
+}
+.quote-footer-separator {
+  width: 100%;
+  min-height: 1px;
+  margin: 0 0 0.75rem;
+  border-top: 1px solid var(--surface-300);
+}
+.quote-footer-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+.quote-lines {
+  width: 100% !important;
+  min-width: 0;
+  min-height: 300px;
+  max-height: 300px;
+  overflow: hidden;
+}
+.quote-lines :deep(.p-datatable-table-container),
+.quote-lines :deep(.p-datatable-wrapper),
+.quote-lines :deep(.p-datatable-scrollable-body) {
+  width: 100% !important;
+  max-width: 100% !important;
+  height: 300px !important;
+  min-height: 300px;
+  max-height: 300px;
+  overflow: auto !important;
+}
+.total-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  font-size: 1rem;
+  line-height: 1.75;
+}
+.total-row span {
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+.total-row i {
+  color: var(--primary-color);
+  font-size: 0.9rem;
+}
+.total-row span {
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-color-secondary);
+}
+.total-row b {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.total-divider {
+  height: 0;
+  margin: 0.6rem 0;
+  border-top: 2px solid var(--primary-color);
+  opacity: 0.45;
+}
+.grand-total {
+  color: var(--primary-color);
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+.grand-total span {
+  color: var(--primary-color);
+  font-weight: 700;
+}
+.grand-total b {
+  font-size: 1.45rem;
+}
+.quote-content :deep(.p-inputtext:disabled),
+.quote-content :deep(.p-inputnumber-input:disabled),
+.quote-content :deep(textarea:disabled) {
+  opacity: 1 !important;
+  color: #4b5563 !important;
+  background: #f8fafc !important;
+  border-color: #e5e7eb !important;
+  -webkit-text-fill-color: #4b5563;
+}
+.quote-content :deep(.p-select.p-disabled),
+.quote-content :deep(.p-datepicker.p-disabled) {
+  opacity: 1 !important;
+  background: #f8fafc !important;
+  border-color: #e5e7eb !important;
+}
+.quote-content :deep(.p-select.p-disabled .p-select-label),
+.quote-content :deep(.p-select.p-disabled .p-select-dropdown),
+.quote-content :deep(.p-datepicker.p-disabled input) {
+  opacity: 1 !important;
+  color: #4b5563 !important;
+}
+.currency-hint {
+  display: block;
+  margin-top: 0.35rem;
+  color: var(--primary-color);
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+.line-header {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  white-space: nowrap;
+}
+.line-header.delivery i {
+  color: #2875b6;
+}
+.line-header.invoiced i {
+  color: #9253b5;
+}
+.line-header.cancelled i {
+  color: #d13d3d;
+}
+.line-header.pending i {
+  color: #65920e;
+}
+.currency-hint i {
+  margin-right: 0.25rem;
+}
 </style>
