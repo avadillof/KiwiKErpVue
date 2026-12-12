@@ -181,7 +181,8 @@
       <header>
         <Tag :severity="statusSeverity(picked.status)" :value="WORK_ORDER_STATUS_LABELS[picked.status] ?? picked.status" />
         <strong>{{ picked.code }}</strong>
-        <span class="muted">{{ picked.orderCode }} · {{ picked.productCode }} · {{ picked.operation }}</span>
+        <Tag v-if="picked.operation" class="phase-tag" icon="pi pi-cog" :value="picked.operation" />
+        <span class="muted">{{ picked.orderCode }} · {{ picked.productCode }}</span>
         <Button icon="pi pi-times" text rounded size="small" severity="secondary" title="Cerrar" @click="picked = null" />
       </header>
       <div class="picked-grid">
@@ -900,4 +901,5 @@ onBeforeUnmount(() => {
 .route-end i { flex: 0 0 12px; color: #9cc10a; font-size: 0.8rem; margin-top: 0; }
 .route-end.is-bad, .route-end.is-bad i { color: #c13838; }
 .job-pop-foot { margin-top: 10px; padding-top: 8px; border-top: 1px solid #c9dc7a; color: #8a93a2; font-size: 0.72rem; text-align: right; }
+.phase-tag { background: #eef5d9; color: #3f5208; border: 1px solid #c9dc7a; font-size: 0.9rem; font-weight: 800; padding: 4px 12px; }
 </style>
