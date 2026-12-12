@@ -95,7 +95,7 @@
                   @mouseenter="showTip($event, 'gap', j)" @mouseleave="hideTip"></i>
               </template>
               <button v-for="j in l.jobs" :key="j.pkid" class="bar" :class="barClass(j)" :style="barStyleIn(j, l)" type="button"
-                @mouseenter="showTip($event, 'job', j)" @mouseleave="hideTip" @focus="showTip($event, 'job', j)" @blur="hideTip" @click="hideTip(true); pick(j)">
+                @mouseenter="showTip($event, 'job', j)" @mouseleave="hideTip" @focus="showTip($event, 'job', j)" @blur="hideTip" @click="hideTipNow(); pick(j)">
                 <span v-if="barWidth(j) > 22" class="bar-text"><strong>{{ barWidth(j) > 118 ? j.code : shortCode(j) }}</strong><small v-if="j.operation && barWidth(j) > 56" class="bar-op">{{ j.operation }}</small><small v-if="mode === 'machines' && barWidth(j) > 150" class="bar-time bar-who"><i class="pi pi-user"></i>{{ barWho(j) }}<template v-if="barWidth(j) > 330"> · {{ barTimes(j) }}</template></small><small v-else-if="mode === 'machines' && barWidth(j) > 118">{{ j.productCode }}</small><small v-else-if="mode === 'operators' && barWidth(j) > 118" class="bar-time">{{ j.resource ?? j.productCode }}<template v-if="barWidth(j) > 190"> · {{ barTimes(j) }}</template></small></span>
                 <i v-if="late(j)" class="pi pi-flag-fill flag"></i>
               </button>
@@ -549,10 +549,13 @@ function showTip(event: Event, kind: TipKind, job: MonitorJob) {
     void nextTick(() => tipPopover.value?.show(event, target));
   }, 120);
 }
-function hideTip(now = false) {
+function hideTip() {
   clearTipTimer();
-  if (now === true) { tipPopover.value?.hide(); return; }
   tipTimer = setTimeout(() => tipPopover.value?.hide(), 60);
+}
+function hideTipNow() {
+  clearTipTimer();
+  tipPopover.value?.hide();
 }
 onBeforeUnmount(clearTipTimer);
 const statusSeverity = (status: string) => (status === "IN_PROGRESS" ? "success" : status === "PAUSED" ? "warn" : status === "READY" ? "info" : "secondary");
