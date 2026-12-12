@@ -49,7 +49,7 @@
             <div class="grid p-fluid mb-2">
               <div class="col-12 md:col-2"><FloatLabel variant="on"><InputText id="po-code" :modelValue="form.code" disabled class="w-full" /><label for="po-code">Código</label></FloatLabel></div>
               <div class="col-12 md:col-2"><FloatLabel variant="on"><DatePicker id="po-date" v-model="form.date" dateFormat="dd/mm/yy" showIcon :disabled="!editable" class="w-full" /><label for="po-date">Fecha</label></FloatLabel></div>
-              <div class="col-12 md:col-2"><FloatLabel variant="on"><DatePicker id="po-delivery" v-model="form.deliveryDate" :minDate="form.date ?? undefined" dateFormat="dd/mm/yy" showIcon showButtonBar :disabled="!editable" class="w-full" /><label for="po-delivery">Fecha prevista de entrega</label></FloatLabel></div>
+              <div class="col-12 md:col-2"><FloatLabel variant="on"><DatePicker id="po-delivery" :modelValue="form.deliveryDate" @update:modelValue="onDeliveryDateChange" :minDate="form.date ?? undefined" dateFormat="dd/mm/yy" showIcon showButtonBar :disabled="!editable" class="w-full" /><label for="po-delivery">Fecha prevista de entrega</label></FloatLabel><small v-if="leadHint && editable" class="currency-hint"><i class="pi pi-clock"></i> {{ leadHint }}</small></div>
               <div class="col-12 md:col-6"><FloatLabel variant="on"><SupplierLookup v-if="editable" id="po-supplier" v-model="form.entityId" :label="supplierLabel" @selected="selectSupplier" @cleared="form.entityId = null" /><InputText v-else id="po-supplier" :modelValue="supplierLabel" disabled class="w-full" /><label for="po-supplier">Proveedor</label></FloatLabel></div>
               <div class="col-12 md:col-3"><FloatLabel variant="on"><Select id="po-rate" v-model="form.salesTarifaId" :options="rates" optionLabel="description" optionValue="pkid" filter :disabled="!editable" class="w-full" /><label for="po-rate">Tarifa</label></FloatLabel></div>
               <div class="col-12 md:col-3"><FloatLabel variant="on"><Select id="po-term" v-model="form.termId" :options="terms" optionLabel="description" optionValue="pkid" filter showClear :disabled="!editable" class="w-full" /><label for="po-term">Forma de pago</label></FloatLabel></div>
@@ -60,8 +60,9 @@
           <Panel class="lines-panel">
             <template #header><div class="flex align-items-center gap-2"><div class="flex align-items-center justify-content-center bg-primary-100 border-circle panel-icon"><i class="pi pi-list text-primary"></i></div><span class="font-bold">Líneas del pedido.</span></div></template>
             <template #icons><Button label="Añadir línea" icon="pi pi-plus" size="small" :disabled="!editable" @click="addLine" /></template>
-            <DataTable :value="form.lines" size="small" scrollable scrollHeight="300px" stripedRows class="quote-lines" :tableStyle="{ minWidth: showReceived ? '1100px' : '960px' }">
-              <Column header="Producto" style="min-width: 200px"><template #body="{ data }"><ProductLookup v-if="editable" mode="purchase" v-model="data.productId" :label="data.productLabel" @selected="selectProduct(data, $event)" @cleared="clearProduct(data)" /><InputText v-else :modelValue="data.productLabel" disabled class="w-full" /></template></Column>
+            <DataTable :value="form.lines" size="small" scrollable scrollHeight="300px" stripedRows class="quote-lines" :tableStyle="{ minWidth: showReceived ? '1230px' : '1090px' }">
+              <Column header="Producto" style="min-width: 230px"><template #body="{ data }"><PurchaseOrderProductLookup v-if="editable" v-model="data.productId" :label="data.productLabel" :supplierId="form.entityId" @selected="selectProduct(data, $event)" @cleared="clearProduct(data)" /><InputText v-else :modelValue="data.productLabel" disabled class="w-full" /><small v-if="supplierIssueOf(data)" class="line-error issue-left">{{ supplierIssueOf(data) }}</small><small v-for="warning in warningsOf(data)" :key="warning" class="line-warning"><i class="pi pi-exclamation-triangle"></i> {{ warning }}</small></template></Column>
+              <Column header="Ref. proveedor" style="min-width: 120px"><template #body="{ data }"><span class="line-progress-value">{{ data.supplierInfo?.supplierReference || '-' }}</span></template></Column>
               <Column header="Descripción" style="min-width: 210px"><template #body="{ data }"><InputText v-model="data.description" maxlength="165" :disabled="!editable" class="w-full" /></template></Column>
               <Column header="Cant." style="width: 110px; min-width: 110px"><template #body="{ data }"><InputNumber v-model="data.quantity" :maxFractionDigits="3" locale="de-DE" :disabled="!editable" class="w-full" :invalid="!!quantityIssue(data)" /><small v-if="quantityIssue(data)" class="line-error">{{ quantityIssue(data) }}</small></template></Column>
               <Column v-if="showReceived" header="Recibida" style="min-width: 90px"><template #body="{ data }"><span class="line-progress-value">{{ quantity(data.received) }}</span></template></Column>
@@ -103,7 +104,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import axios from "axios";
 import { backendUrl } from "@/services/backendUrl";
@@ -126,12 +127,12 @@ import { useToast } from "primevue/usetoast";
 import GenericDataTable from "@/components/shared/GenericDataTable.vue";
 import AttachmentsDialog from "@/components/attachments/AttachmentsDialog.vue";
 import DialogNotes from "@/components/dialogs/DialogNotes.vue";
-import ProductLookup from "@/components/shared/ProductLookup.vue";
+import PurchaseOrderProductLookup from "./PurchaseOrderProductLookup.vue";
 import SupplierLookup from "@/components/shared/SupplierLookup.vue";
 import { useSecurityStore } from "@/stores/securityStore";
 import { useAuthStore } from "@/stores/authStore";
 import { PERM } from "@/services/Frm_Main/permissions";
-import { discountError, isDraftOrder, orderDiscountTotal, orderLineErrors, orderAccess, orderEditable, orderMenuActions, orderProgress, orderStateLabel, orderStateSeverity, orderTotals, orderLineNet, quantityError, ORDER_STATES } from "@/services/Compras/purchaseOrders";
+import { suggestedDeliveryDate, maxLeadTimeDays, supplierLineIssue, supplierLineWarnings, type SupplierInfo, discountError, isDraftOrder, orderDiscountTotal, orderLineErrors, orderAccess, orderEditable, orderMenuActions, orderProgress, orderStateLabel, orderStateSeverity, orderTotals, orderLineNet, quantityError, ORDER_STATES } from "@/services/Compras/purchaseOrders";
 
 const router = useRouter();
 const toast = useToast();
@@ -192,11 +193,11 @@ const refresh = () => { selected.value = null; tableLoadError.value = false; tab
 const dialogVisible = ref(false);
 const dialogLoading = ref(false);
 const saving = ref(false);
-const newLine = () => ({ productId: null as number | null, productLabel: '', description: '', quantity: 1, priceUnit: 0, discount: 0, tax: 0, uomId: null as number | null, received: 0 });
+const newLine = () => ({ productId: null as number | null, productLabel: '', description: '', quantity: 1, priceUnit: 0, discount: 0, tax: 0, uomId: null as number | null, received: 0, supplierInfo: null as SupplierInfo | null });
 const emptyForm = () => ({
   pkid: null as number | null, code: '', state: 'Borrador / Draft', entityId: null as number | null, entityName: '', salesTarifaId: null as number | null,
   date: new Date() as Date | null, createDate: null as any, deliveryDate: null as Date | null, deliveryDateRaw: null as any,
-  reference: '', notes: '', terms: '', termId: null as number | null, creatorName: '', lines: [newLine()] as any[],
+  reference: '', notes: '', terms: '', termId: null as number | null, creatorName: '', deliveryAuto: true, lines: [newLine()] as any[],
 });
 const form = ref<any>(emptyForm());
 const selectedSupplier = ref<any>(null);
@@ -219,6 +220,30 @@ const stateLine = computed(() => {
   return `${base} · Pedido bloqueado, solo consulta.`;
 });
 // Avisos por línea; la cantidad o el descuento escritos mal se ven al momento y nunca se corrigen solos.
+const supplierIssueOf = (line: any) => supplierLineIssue(line.supplierInfo);
+const warningsOf = (line: any) => supplierLineWarnings(line.supplierInfo, line.quantity);
+const leadDays = computed(() => maxLeadTimeDays(form.value.lines.map((l: any) => l.supplierInfo)));
+const leadHint = computed(() => leadDays.value === null ? '' : `Plazo del proveedor: ${leadDays.value} día${leadDays.value === 1 ? '' : 's'}.`);
+// La fecha de entrega se propone con el plazo del proveedor hasta que el usuario la cambia a mano.
+const applyLeadTime = () => {
+  if (!editable.value || !(form.value.deliveryAuto || !form.value.deliveryDate)) return;
+  const suggestion = suggestedDeliveryDate(form.value.date || new Date(), form.value.lines.map((l: any) => l.supplierInfo));
+  if (suggestion) { form.value.deliveryDate = suggestion; form.value.deliveryAuto = true; }
+};
+const onDeliveryDateChange = (value: any) => { form.value.deliveryDate = value; form.value.deliveryAuto = false; };
+/** Vuelve a leer de la ficha de cada producto cómo se relaciona con el proveedor del pedido (al abrir y al cambiar de proveedor). */
+const refreshSupplierInfo = async () => {
+  const supplierId = form.value.entityId;
+  const ids = Array.from(new Set(form.value.lines.map((l: any) => l.productId).filter(Boolean)));
+  if (!supplierId || !ids.length) { for (const l of form.value.lines) l.supplierInfo = null; return; }
+  try {
+    const { data } = await axios.get(backendUrl('/WebGetPurchasesOrderSupplierInfo'), { ...portalConfig(), params: { supplierId, productIds: ids.join(',') } });
+    const byProduct = new Map<number, SupplierInfo>((data?.items || []).map((i: any) => [i.productId, i]));
+    for (const l of form.value.lines) l.supplierInfo = l.productId ? (byProduct.get(l.productId) ?? null) : null;
+    applyLeadTime();
+  } catch { for (const l of form.value.lines) l.supplierInfo = null; }
+};
+watch(() => form.value.entityId, () => { if (dialogVisible.value && !dialogLoading.value) void refreshSupplierInfo(); });
 const quantityIssue = (line: any) => (attempted.value || (line.quantity !== null && line.quantity !== undefined)) ? quantityError(line.quantity) : '';
 const discountIssue = (line: any) => discountError(line.discount);
 const lineProblem = computed(() => {
@@ -232,9 +257,16 @@ const attempted = ref(false);
 const selectSupplier = (supplier: any) => { selectedSupplier.value = supplier; };
 const addLine = () => form.value.lines.push(newLine());
 const removeLine = (index: number) => form.value.lines.splice(index, 1);
-const selectProduct = (line: any, product: any) => {
-  line.productId = product.pkid; line.productLabel = `${product.code} — ${product.description}`; line.description = product.description || '';
-  line.uomId = product.uomId ?? null; line.priceUnit = Number(product.costPrice ?? 0); line.tax = Number(product.purchaseTaxValue ?? product.taxValue ?? 0);
+const selectProduct = (line: any, selection: { product: any; info: SupplierInfo }) => {
+  const { product, info } = selection;
+  line.productId = product.pkid; line.productLabel = `${product.code} — ${product.description}`;
+  // Se parte de lo que el proveedor tiene acordado en la ficha del producto; si no hay precio acordado, el coste del producto.
+  line.description = (info.linked && info.supplierDescription) ? info.supplierDescription : (product.description || '');
+  line.uomId = product.uomId ?? null;
+  line.priceUnit = info.linked && Number(info.price) > 0 ? Number(info.price) : Number(product.costPrice ?? 0);
+  line.tax = Number(product.purchaseTaxValue ?? product.taxValue ?? 0);
+  line.supplierInfo = info;
+  applyLeadTime();
 };
 const clearProduct = (line: any) => Object.assign(line, newLine());
 
@@ -254,7 +286,7 @@ const openOrder = async (item: any) => {
     const day = parseServerDate(data.deliveryDate);
     form.value = {
       ...emptyForm(), pkid: data.pkid, code: data.code, state: data.state, entityId: data.entityId, entityName: data.entityName, salesTarifaId: data.salesTarifaId,
-      date: parseServerDate(data.createDate), createDate: data.createDate, deliveryDate: day, deliveryDateRaw: data.deliveryDate,
+      date: parseServerDate(data.createDate), createDate: data.createDate, deliveryDate: day, deliveryDateRaw: data.deliveryDate, deliveryAuto: false,
       reference: data.reference || '', notes: data.notes || '', terms: data.terms || '', termId: data.termId ?? null, creatorName: data.creatorName || '',
       lines: (data.lines || []).map((l: any) => ({ productId: l.productId, productLabel: l.productCode ? `${l.productCode} — ${l.description}` : l.description, description: l.description, quantity: Number(l.quantity), priceUnit: Number(l.priceUnit), discount: Number(l.discount || 0), tax: Number(l.tax), uomId: l.uomId, received: Number(l.received || 0) })),
     };
@@ -262,6 +294,7 @@ const openOrder = async (item: any) => {
     dialogVisible.value = false;
     toast.add({ severity: 'error', summary: 'No se pudo abrir el pedido', detail: e.response?.data || 'Inténtalo de nuevo.', life: 5000 });
   } finally { dialogLoading.value = false; }
+  await refreshSupplierInfo();
 };
 
 const validate = (): string | null => {
@@ -429,6 +462,8 @@ const openMenu = (event: Event, item: any) => { selected.value = item; rowMenu.v
 .attachment-count { display:inline-flex; align-items:center; gap:.15rem; color:#7b8f22; font-size:.78rem; }
 .summary-error { margin-top:.5rem; text-align:left; }
 .line-progress-value { font-weight:600; }
+.line-warning { display:block; margin-top:.2rem; color:#a8741a; font-size:.76rem; }
+.issue-left { text-align:left; }
 .line-error { display:block; margin-top:.2rem; color:#c0392b; font-size:.76rem; text-align:right; }
 .order-hint { color:#7d8797; font-size:.84rem; }
 :deep(.p-datatable-mask){background:rgba(255,255,255,.92);backdrop-filter:blur(2px)}
