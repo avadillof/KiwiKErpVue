@@ -93,14 +93,16 @@ import SupplierLookup from "@/components/shared/SupplierLookup.vue";
 import { useSecurityStore } from "@/stores/securityStore";
 import { useAuthStore } from "@/stores/authStore";
 import { PERM } from "@/services/Frm_Main/permissions";
-import { isDraftOrder, orderLineError, orderLineErrors, orderStateLabel, orderStateSeverity, orderTotals, orderLineNet, ORDER_STATES } from "@/services/Compras/purchaseOrders";
+import { isDraftOrder, orderLineError, orderLineErrors, orderAccess, orderEditable, orderMenuActions, orderStateLabel, orderStateSeverity, orderTotals, orderLineNet, ORDER_STATES } from "@/services/Compras/purchaseOrders";
 
 const router = useRouter();
 const toast = useToast();
 const securityStore = useSecurityStore();
 const authStore = useAuthStore();
-const canEdit = computed(() => securityStore.hasPermission(PERM.PURCHASE_ORDER_EDIT));
-const canChangeState = computed(() => securityStore.hasPermission(PERM.PURCHASE_ORDER_STATE));
+// Mismas reglas que el servidor: leer = acceso a Pedidos; escribir y confirmar/anular exigen además su permiso.
+const access = computed(() => orderAccess(code => securityStore.hasPermission(code), { nav: PERM.PURCHASE_NAV_ORDERS, edit: PERM.PURCHASE_ORDER_EDIT, state: PERM.PURCHASE_ORDER_STATE }));
+const canEdit = computed(() => access.value.write);
+const canChangeState = computed(() => access.value.state);
 
 const tableRef = ref<any>(null);
 const rowMenu = ref<any>(null);
@@ -158,7 +160,7 @@ const emptyForm = () => ({
 });
 const form = ref<any>(emptyForm());
 const selectedSupplier = ref<any>(null);
-const editable = computed(() => !form.value.pkid || isDraft(form.value.state));
+const editable = computed(() => orderEditable(!!form.value.pkid, form.value.state, access.value));
 const dialogTitle = computed(() => form.value.pkid ? `Pedido ${form.value.code}` : 'Nuevo pedido a proveedor');
 const supplierLabel = computed(() => selectedSupplier.value ? `${selectedSupplier.value.code ? `${selectedSupplier.value.code} — ` : ''}${selectedSupplier.value.name}` : form.value.entityName || '');
 const totals = computed(() => orderTotals(form.value.lines));
@@ -280,11 +282,16 @@ const cancelRow = (item: any) => askLocalConfirm({
 
 // ---- menú "..." de la fila ----
 const menuItems = computed(() => {
-  const item = selected.value; const groups: any[][] = [];
+  const item = selected.value;
   if (!item) return [];
-  groups.push([{ label: isDraft(item.state) && canEdit.value ? 'Editar pedido' : 'Abrir pedido', icon: isDraft(item.state) && canEdit.value ? 'pi pi-pencil' : 'pi pi-eye', command: () => openOrder(item) }]);
-  if (isDraft(item.state) && canChangeState.value) groups.push([{ label: 'Confirmar pedido', icon: 'pi pi-check-circle', command: () => confirmRow(item) }]);
-  if (item.state !== 'Anulado / Cancelled' && canChangeState.value) groups.push([{ label: 'Anular pedido', icon: 'pi pi-ban', command: () => cancelRow(item) }]);
+  const definitions: Record<string, any> = {
+    open: { label: 'Abrir pedido', icon: 'pi pi-eye', command: () => openOrder(item) },
+    edit: { label: 'Editar pedido', icon: 'pi pi-pencil', command: () => openOrder(item) },
+    confirm: { label: 'Confirmar pedido', icon: 'pi pi-check-circle', command: () => confirmRow(item) },
+    cancel: { label: 'Anular pedido', icon: 'pi pi-ban', command: () => cancelRow(item) },
+  };
+  const actions = orderMenuActions(item.state, access.value);
+  const groups: any[][] = [[definitions[actions[0]]], ...actions.slice(1).map(action => [definitions[action]])].filter(group => group[0]);
   return groups.flatMap((group, index) => index ? [{ separator: true }, ...group] : group);
 });
 const openMenu = (event: Event, item: any) => { selected.value = item; rowMenu.value?.toggle(event); };

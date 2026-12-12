@@ -53,3 +53,28 @@ export const orderLineError = (line: { productId?: any; quantity?: any }, strict
 
 /** Errores de todas las líneas, en el mismo orden; sirve para impedir el envío si alguna falla. */
 export const orderLineErrors = (lines: Array<{ productId?: any; quantity?: any }>, strict: boolean): string[] => (lines || []).map(line => orderLineError(line, strict));
+
+/** Códigos de permiso de los pedidos a proveedor; son los mismos que aplica el servidor (PurchaseOrderAccessRules). */
+export interface OrderPermissionCodes { nav: string; edit: string; state: string }
+
+export interface OrderAccess { read: boolean; write: boolean; state: boolean }
+
+/** Lectura = acceso a Pedidos; escribir y confirmar/anular exigen además su permiso, igual que el servidor. */
+export const orderAccess = (has: (code: string) => boolean, codes: OrderPermissionCodes): OrderAccess => {
+  const read = has(codes.nav);
+  return { read, write: read && has(codes.edit), state: read && has(codes.state) };
+};
+
+export type OrderMenuAction = 'open' | 'edit' | 'confirm' | 'cancel';
+
+/** Acciones de la fila según el estado y los permisos. En esta fase no hay acciones de albarán ni de recepción. */
+export const orderMenuActions = (state: string, access: OrderAccess): OrderMenuAction[] => {
+  if (!access.read) return [];
+  const actions: OrderMenuAction[] = [isDraftOrder(state) && access.write ? 'edit' : 'open'];
+  if (isDraftOrder(state) && access.state) actions.push('confirm');
+  if (state !== ORDER_CANCELLED && access.state) actions.push('cancel');
+  return actions;
+};
+
+/** El formulario solo es editable para un pedido nuevo o en borrador y si el usuario puede escribir. */
+export const orderEditable = (hasPkid: boolean, state: string, access: OrderAccess): boolean => access.write && (!hasPkid || isDraftOrder(state));
