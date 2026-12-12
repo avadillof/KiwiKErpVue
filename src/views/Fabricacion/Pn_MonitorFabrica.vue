@@ -97,7 +97,7 @@
               <button v-for="j in l.jobs" :key="j.pkid" class="bar" :class="barClass(j)" :style="barStyleIn(j, l)" type="button"
                 @mouseenter="showTip($event, 'job', j)" @mouseleave="hideTip" @focus="showTip($event, 'job', j)" @blur="hideTip" @click="hideTipNow(); pick(j)">
                 <span v-if="barWidth(j) > 22" class="bar-text"><strong>{{ barWidth(j) > 118 ? j.code : shortCode(j) }}</strong><small v-if="j.operation && barWidth(j) > 56" class="bar-op">{{ j.operation }}</small><small v-if="mode === 'machines' && barWidth(j) > 150" class="bar-time bar-who"><i class="pi pi-user"></i>{{ barWho(j) }}<template v-if="barWidth(j) > 330"> · {{ barTimes(j) }}</template></small><small v-else-if="mode === 'machines' && barWidth(j) > 118">{{ j.productCode }}</small><small v-else-if="mode === 'operators' && barWidth(j) > 118" class="bar-time">{{ j.resource ?? j.productCode }}<template v-if="barWidth(j) > 190"> · {{ barTimes(j) }}</template></small></span>
-                <i v-if="late(j)" class="pi pi-flag-fill flag"></i>
+                <i v-if="isBlocked(j)" class="pi pi-lock bar-lock"></i><i v-else-if="late(j)" class="pi pi-flag-fill flag"></i>
               </button>
               <template v-for="j in l.jobs" :key="'s' + j.pkid">
                 <span v-for="(x, n) in tailsOf(j, l)" :key="'t' + n" class="seg-label" :style="{ left: `${x}px`, top: `${11 + (packing.get(l.id)?.rows.get(j.pkid) ?? 0) * laneHeight}px`, color: tailColor(j) }">
@@ -154,6 +154,13 @@
               <li class="route-end" :class="{ 'is-bad': late(tip.job) }"><i class="pi pi-flag-fill"></i> Fin de la OF · {{ fmt(tip.job.orderFinish) }}</li>
             </ol>
           </div>
+          <div v-if="isBlocked(tip.job)" class="job-block">
+            <p class="job-block-title"><i class="pi pi-lock"></i> Bloqueada: no puede empezar todavía</p>
+            <ul>
+              <li v-for="(reason, n) in blockInfo(tip.job)?.reasons ?? []" :key="n">{{ reason }}</li>
+            </ul>
+            <p v-if="blockInfo(tip.job)?.canStartAt" class="job-block-when"><i class="pi pi-clock"></i> Podrá iniciar el {{ fmt(blockInfo(tip.job)?.canStartAt) }}</p>
+          </div>
           <p v-if="late(tip.job)" class="job-pop-note is-bad"><i class="pi pi-flag-fill"></i> La OF acabaría {{ tip.job.lateDays }} d después del objetivo.</p>
           <p v-if="(tip.job.finalWaitMinutes ?? 0) > 0" class="job-pop-note"><i class="pi pi-clock"></i> Espera final de la OF: {{ Math.round(tip.job.finalWaitMinutes ?? 0) }} min.</p>
           <p v-if="tip.job.segments && tip.job.segments.length > 1" class="job-pop-note"><i class="pi pi-moon"></i> Se para fuera de turno y sigue en el siguiente.</p>
@@ -196,6 +203,10 @@
         <div><small>Objetivo</small><span>{{ picked.targetDate ? picked.targetDate.split("-").reverse().join("/") : "—" }}</span></div>
       </div>
       <p v-if="pickedBefore" class="picked-before"><i class="pi pi-history"></i> Plan actual: {{ pickedBefore.resource ?? "sin máquina" }}, {{ fmt(pickedBefore.start) }} → {{ fmt(pickedBefore.end) }}{{ pickedBefore.operators?.length ? ` · ${pickedBefore.operators.join(", ")}` : "" }}</p>
+      <div v-if="isBlocked(picked)" class="job-block">
+        <p class="job-block-title"><i class="pi pi-lock"></i> Bloqueada: no puede empezar todavía</p>
+        <ul><li v-for="(reason, n) in blockInfo(picked)?.reasons ?? []" :key="n">{{ reason }}</li></ul>
+      </div>
       <p v-if="late(picked)" class="picked-late"><i class="pi pi-flag-fill"></i> La OF acabaría {{ picked.lateDays }} día(s) después del objetivo.</p>
       <div class="picked-actions">
         <Button v-for="action in pickedActions" :key="action" :label="WORK_ORDER_ACTIONS[action].label" :icon="WORK_ORDER_ACTIONS[action].icon" size="small"
@@ -331,6 +342,29 @@ async function loadPickedActions() {
   }
 }
 watch(() => [picked.value?.pkid, picked.value?.status], () => void loadPickedActions());
+// Fases bloqueadas (no se pueden iniciar todavía): se reutiliza el mismo cálculo de «Bloqueadas» del Tablero de taller.
+interface BlockInfo { reasons: string[]; canStartAt: string | null }
+const blockedMap = ref<Map<number, BlockInfo>>(new Map());
+async function loadBlocked() {
+  try {
+    const next = new Map<number, BlockInfo>();
+    for (let page = 0; page < 10; page++) {
+      const res = await ordGet<{ content: { pkid: number; blockReasons?: string[]; canStartAt?: string | null }[]; totalPages: number }>("/WebGetManufacturingWorkOrders", { kpi: "BLOCKED", size: 200, page });
+      for (const row of res.content ?? []) next.set(row.pkid, { reasons: row.blockReasons ?? [], canStartAt: row.canStartAt ?? null });
+      if (page + 1 >= (res.totalPages ?? 1)) break;
+    }
+    blockedMap.value = next;
+  } catch {
+    blockedMap.value = new Map(); // sin permiso de tablero o sin datos: el monitor sigue sin marcar bloqueos
+  }
+}
+const isBlocked = (j: MonitorJob) => (j.status === "PENDING" || j.status === "READY") && blockedMap.value.has(j.pkid);
+const blockInfo = (j: MonitorJob) => blockedMap.value.get(j.pkid) ?? null;
+/** Bloqueada y ya debería haber empezado (o empieza en las próximas 2 h): es la que merece llamar la atención. */
+const isUrgent = (j: MonitorJob) => {
+  const start = barStart(j);
+  return !!start && !!data.value && t(start) <= t(data.value.now) + 2 * 3_600_000;
+};
 const scroller = ref<HTMLElement>();
 const hoverX = ref<number | null>(null);
 let timer: number | undefined;
@@ -456,7 +490,7 @@ const tailsOf = (j: MonitorJob, l: Lane) => {
   const right = barLeft(j) + barWidth(j);
   return gapsOf(j, l).map((g) => g.abs + g.width + 8).filter((x) => right - x > 70);
 };
-const tailColor = (j: MonitorJob) => (j.status === "PAUSED" ? "#3b2a07" : j.status === "PENDING" ? "#2d3b57" : "#fff");
+const tailColor = (j: MonitorJob) => (isBlocked(j) ? "#6b3a00" : j.status === "PAUSED" ? "#3b2a07" : j.status === "PENDING" ? "#2d3b57" : "#fff");
 /** Estilo de la barra: en su fila y recortada en los tramos fuera de turno (acaba al terminar el turno y sigue en el siguiente). */
 const barStyleIn = (j: MonitorJob, l: Lane) => {
   const style: Record<string, string> = { ...barStyle(j), top: `${11 + (packing.value.get(l.id)?.rows.get(j.pkid) ?? 0) * laneHeight}px` };
@@ -494,6 +528,7 @@ const pickedBefore = computed(() => (picked.value && isMoved(picked.value) ? bas
 const barClass = (j: MonitorJob) => ({
   moved: isMoved(j), better: isMoved(j) && effectByOrder.value.get(j.orderId) === "IMPROVED", worse: isMoved(j) && effectByOrder.value.get(j.orderId) === "WORSE",
   run: j.status === "IN_PROGRESS", pause: j.status === "PAUSED", ready: j.status === "READY", wait: isWaiting(j), late: late(j), selected: picked.value?.pkid === j.pkid,
+  blocked: isBlocked(j), urgent: isBlocked(j) && isUrgent(j),
   hidden: !barStart(j) || barLeft(j) > width.value,
 });
 
@@ -641,6 +676,7 @@ async function load(manual = false) {
   try {
     live.value = await ordGet<MonitorData>("/WebGetManufacturingMonitor", { days: days.value });
     void loadIncidents();
+    void loadBlocked();
     error.value = "";
     if (picked.value) {
       const all = [...(data.value?.machines.flatMap((m) => m.jobs) ?? []), ...(data.value?.unassigned ?? [])];
@@ -839,6 +875,21 @@ onBeforeUnmount(() => {
 .bar.moved.better { box-shadow: 0 0 0 3px #16a34a, 0 3px 8px rgba(22, 163, 74, 0.35); }
 .bar.moved.worse { box-shadow: 0 0 0 3px #dc2626, 0 3px 8px rgba(220, 38, 38, 0.35); }
 .bar.late { box-shadow: 0 0 0 2px #d64545, 0 3px 8px rgba(214, 69, 69, 0.3); }
+.bar.blocked { color: #6b3a00; background: repeating-linear-gradient(45deg, #f6c98a 0 6px, #fde7c3 6px 12px); box-shadow: 0 0 0 2px #e08a00, 0 2px 5px rgba(224, 138, 0, 0.25); }
+.bar.blocked.urgent { color: #7a1f14; background: repeating-linear-gradient(45deg, #f4a79d 0 6px, #fcd9d3 6px 12px); box-shadow: 0 0 0 2px #dc3c28, 0 2px 6px rgba(220, 60, 40, 0.35); animation: blockedPulse 1.3s ease-in-out infinite; }
+.bar-lock { position: absolute; top: 4px; right: 6px; font-size: 0.72rem; color: #b86e00; }
+.bar.blocked.urgent .bar-lock { color: #c13838; }
+@keyframes blockedPulse {
+  0%, 100% { box-shadow: 0 0 0 2px #dc3c28, 0 2px 6px rgba(220, 60, 40, 0.35); }
+  50% { box-shadow: 0 0 0 5px rgba(220, 60, 40, 0.45), 0 2px 14px rgba(220, 60, 40, 0.55); }
+}
+@media (prefers-reduced-motion: reduce) { .bar.blocked.urgent { animation: none; } }
+.job-block { margin-top: 8px; padding: 8px 10px; border: 1px solid #f1c98a; border-radius: 8px; background: #fff7e8; color: #7a4a00; font-size: 0.78rem; }
+.job-block-title { margin: 0 0 4px; font-weight: 800; }
+.job-block-title i, .job-block-when i { margin-right: 6px; }
+.job-block ul { margin: 0; padding-left: 18px; }
+.job-block li { margin: 2px 0; }
+.job-block-when { margin: 6px 0 0; font-weight: 700; }
 .seg-label { position: absolute; z-index: 2; height: 54px; display: grid; align-content: center; line-height: 1.2; pointer-events: none; max-width: 260px; overflow: hidden; white-space: nowrap; }
 .seg-label strong { font-size: 0.8rem; }
 .seg-label .seg-op { font-weight: 600; opacity: 1; }
