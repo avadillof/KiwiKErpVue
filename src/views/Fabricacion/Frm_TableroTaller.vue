@@ -235,6 +235,7 @@
         <small v-if="showReportError" class="report-error"><i class="pi pi-exclamation-circle"></i> {{ reportCheck.error }}</small>
         <small v-else-if="reportCheck.ok" class="report-after">Quedarían {{ formatQuantity(pendingAfterReport) }} pendientes.</small>
         <SeriesParte :workOrderId="reportTarget.pkid" :quantity="reportCheck.ok ? reportCheck.value : null" @update="onSeriesChosen" />
+        <LotesConsumo :workOrderId="reportTarget.pkid" :quantity="reportCheck.ok ? reportCheck.value : null" mode="report" :disabled="acting" @update="onLotsChosen" />
         <div class="dialog-intro report-hint"><i class="pi pi-info-circle"></i><p>
           Se descuentan del almacén los materiales de esta operación proporcionales a la cantidad registrada.
           <template v-if="reportTarget.deliversOutput"> Esta operación entrega el producto terminado: se darán de alta en almacén las unidades registradas, con una serie nueva por unidad si el artículo las controla.</template>
@@ -246,11 +247,12 @@
           <div class="kiwik-separator"></div>
           <div>
             <Button label="Cancelar" text severity="secondary" :disabled="acting" @click="reportVisible = false" />
-            <Button label="Registrar parte" icon="pi pi-check" :loading="acting" :disabled="acting || !reportCheck.ok || !seriesValid" @click="confirmReport" />
+            <Button label="Registrar parte" icon="pi pi-check" :loading="acting" :disabled="acting || !reportCheck.ok || !seriesValid || !lotsValid" @click="confirmReport" />
           </div>
         </div>
       </template>
     </Dialog>
+    <LotesCierre v-model="finishLotsVisible" :row="finishLotsRow" :acting="acting" @confirm="onFinishLotsConfirm" />
     <Dialog v-model:visible="pauseVisible" modal header="Pausar orden de trabajo" :style="{ width: 'min(520px, 96vw)' }" :draggable="false" class="kiwik-dialog">
       <FloatLabel variant="on" class="pause-field"><InputText id="pauseReason" v-model="pauseReason" maxlength="200" autofocus class="w-full" @keyup.enter="confirmPause" /><label for="pauseReason">Motivo de la pausa *</label></FloatLabel>
       <template #footer>
@@ -299,6 +301,9 @@ import GenealogiaSerie from "./Dlg_GenealogiaSerie.vue";
 import FechaRealista from "./Dlg_FechaRealista.vue";
 import ResumenTaller from "./Pn_ResumenTaller.vue";
 import SeriesParte from "./Pn_SeriesParte.vue";
+import LotesConsumo from "./Pn_LotesConsumo.vue";
+import LotesCierre from "./Dlg_LotesCierre.vue";
+import type { LotPickPayload } from "@/services/Fabricacion/lotPicks";
 import ResumenTablero, { type SummaryKpi } from "./Dlg_ResumenTablero.vue";
 import { boardPrefs, type BoardPrefs } from "@/services/Fabricacion/boardPrefs";
 import Popover from "primevue/popover";
@@ -426,6 +431,25 @@ let reportKey = "";
 let chosenSerials: Record<number, string[]> | undefined;
 const seriesValid = ref(true);
 const onSeriesChosen = (v: { chosen: Record<number, string[]> | undefined; valid: boolean }) => { chosenSerials = v.chosen; seriesValid.value = v.valid; };
+/** Lote y ubicación elegidos para el material con lote de este parte (el servidor lo vuelve a validar al confirmar). */
+let chosenLots: Record<number, LotPickPayload[]> | undefined;
+const lotsValid = ref(true);
+const onLotsChosen = (v: { chosen: Record<number, LotPickPayload[]> | undefined; valid: boolean }) => { chosenLots = v.chosen; lotsValid.value = v.valid; };
+// Terminar una OT cuyo material pendiente lleva lote: se pide de qué lote y ubicación sale antes de cerrarla.
+const finishLotsVisible = ref(false);
+const finishLotsRow = ref<WorkOrderRow | null>(null);
+async function needsLotChoice(row: WorkOrderRow) {
+  try {
+    const choices = await ordGet<unknown[]>(`/WebGetManufacturingWorkOrderLotChoices/${row.pkid}`);
+    return choices.length > 0;
+  } catch {
+    return false; // si no se puede consultar, el servidor valida igualmente al terminar y explica el motivo
+  }
+}
+const onFinishLotsConfirm = (chosen: Record<number, LotPickPayload[]> | undefined) => {
+  const row = finishLotsRow.value;
+  if (row) void runAction(row, "FINISH", { confirmed: true, lots: chosen ?? {} });
+};
 const newReportKey = () =>
   typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
 const progressPercent = (row: WorkOrderRow) => {
@@ -439,6 +463,8 @@ async function openReport(row: WorkOrderRow) {
   reportKey = newReportKey();
   chosenSerials = undefined;
   seriesValid.value = true;
+  chosenLots = undefined;
+  lotsValid.value = true;
   const pending = Number(row.pendingQuantity ?? 0);
   reportQuantity.value = pending > 0 ? String(pending) : "";
   reportVisible.value = true;
@@ -462,10 +488,10 @@ async function confirmReport() {
   reportTouched.value = true;
   if (!row || acting.value) return;
   const check = reportCheck.value;
-  if (!check.ok || !seriesValid.value) return; // el motivo ya está bajo el campo: no se envía nada
+  if (!check.ok || !seriesValid.value || !lotsValid.value) return; // el motivo ya está bajo el campo: no se envía nada
   acting.value = true;
   try {
-    const updated = await ordPost<WorkOrderRow & { newSerials?: string[]; serialLabelMode?: string }>(`/${WORK_ORDER_ACTIONS.REPORT.path}/${row.pkid}`, { quantity: check.value, reportKey, ...(chosenSerials ? { chosenSerials } : {}) });
+    const updated = await ordPost<WorkOrderRow & { newSerials?: string[]; serialLabelMode?: string }>(`/${WORK_ORDER_ACTIONS.REPORT.path}/${row.pkid}`, { quantity: check.value, reportKey, ...(chosenSerials ? { chosenSerials } : {}), ...(chosenLots ? { chosenLots } : {}) });
     notify("success", "Parte registrado", `${row.code}: ${formatQuantity(updated.reportedQuantity)} registradas, ${formatQuantity(updated.pendingQuantity)} pendientes.`);
     reportVisible.value = false;
     offerSerialLabels(updated);
@@ -508,6 +534,11 @@ async function runAction(row: WorkOrderRow, action: WorkOrderAction, body: Recor
     return;
   }
   if (action === "FINISH" && !body.confirmed && Number(row.reportedQuantity ?? 0) > 0 && Number(row.pendingQuantity ?? 0) > 0) return askFinish(row);
+  if (action === "FINISH" && !body.lots && (await needsLotChoice(row))) {
+    finishLotsRow.value = row;
+    finishLotsVisible.value = true;
+    return;
+  }
   if (action === "PAUSE" && !body.reason) {
     pauseTarget = row;
     pauseReason.value = "";
@@ -517,9 +548,10 @@ async function runAction(row: WorkOrderRow, action: WorkOrderAction, body: Recor
   if (acting.value) return;
   acting.value = true;
   try {
-    const done = await ordPost<{ newSerials?: string[]; serialLabelMode?: string }>(`/${WORK_ORDER_ACTIONS[action].path}/${row.pkid}`, action === "PAUSE" ? body : {});
+    const done = await ordPost<{ newSerials?: string[]; serialLabelMode?: string }>(`/${WORK_ORDER_ACTIONS[action].path}/${row.pkid}`, action === "PAUSE" ? body : action === "FINISH" && body.lots && Object.keys(body.lots as object).length ? { chosenLots: body.lots } : {});
     notify("success", `Orden de trabajo ${WORK_ORDER_ACTIONS[action].done}`, row.code);
     pauseVisible.value = false;
+    finishLotsVisible.value = false;
     offerSerialLabels(done);
     await selectRow(row);
   } catch (error) {
