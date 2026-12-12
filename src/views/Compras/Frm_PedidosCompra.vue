@@ -23,6 +23,7 @@
         <Column field="reference" sortField="reference" header="Referencia" sortable style="width:14%"><template #body="{ data }">{{ data.reference || '-' }}</template></Column>
         <Column field="deliveryDate" sortField="deliveryDate" header="Entrega prevista" sortable style="width:12%"><template #body="{ data }">{{ formatDay(data.deliveryDate) }}</template></Column>
         <Column field="state" sortField="state" header="Estado" sortable style="width:10%"><template #body="{ data }"><Tag :value="stateLabel(data.state)" :severity="stateSeverity(data.state)" rounded /></template></Column>
+        <Column header="Recepción" style="width:9%"><template #body="{ data }"><Tag v-if="data.state === ORDER_CONFIRMED" :value="receiptStateLabel(data.receiptProgress)" :severity="receiptStateSeverity(data.receiptProgress)" rounded /><span v-else>-</span></template></Column>
         <Column field="totalTotal" sortField="totalTotal" header="Total" sortable style="width:10%;text-align:right" bodyStyle="text-align:right"><template #body="{ data }">{{ currency(data.totalTotal) }}</template></Column>
         <Column header="" style="width:4rem"><template #body="{ data }"><Button icon="pi pi-ellipsis-v" text rounded @click="openMenu($event, data)" /></template></Column>
       </GenericDataTable>
@@ -30,6 +31,8 @@
     </section>
 
     <PurchaseOrderStatistics v-if="access.read" ref="statsRef" />
+    <PurchaseOrderReceiptDialog ref="receiptRef" @generated="onDeliveryGenerated" />
+    <SalesTraceabilityDialog ref="traceabilityRef" mode="purchases" />
 
     <Dialog v-model:visible="dialogVisible" modal maximizable :header="dialogTitle" :style="{ width: '95vw', maxWidth: '95vw', height: '95dvh' }" class="kiwik-dialog" :closable="!saving && !dialogLoading" :dismissableMask="!saving && !dialogLoading" :pt="{ content: { class: 'overflow-y-auto overflow-x-hidden' } }">
       <div class="quote-content flex flex-column gap-4">
@@ -76,6 +79,16 @@
               <template #empty><div class="loading">Añade al menos una línea al pedido.</div></template>
             </DataTable>
             <small v-if="lineProblem" class="line-error summary-error">{{ lineProblem }}</small>
+            <div v-if="form.deliveries?.length" class="order-deliveries">
+              <h6><i class="pi pi-truck"></i> Albaranes del pedido</h6>
+              <DataTable :value="form.deliveries" size="small" dataKey="pkid">
+                <Column field="code" header="Albarán" style="min-width: 150px" />
+                <Column field="supplierCode" header="Nº proveedor" style="min-width: 130px" />
+                <Column header="Fecha" style="min-width: 120px"><template #body="{ data }">{{ formatDate(data.date) }}</template></Column>
+                <Column header="Estado" style="min-width: 120px"><template #body="{ data }"><Tag :value="String(data.state).split(' / ')[0]" :severity="data.state === ORDER_CONFIRMED ? 'success' : String(data.state).startsWith('Anulado') ? 'danger' : 'secondary'" rounded /></template></Column>
+                <Column header="Total" style="min-width: 110px;text-align:right" bodyStyle="text-align:right"><template #body="{ data }">{{ currency(data.total) }}</template></Column>
+              </DataTable>
+            </div>
             <div class="quote-summary mt-4">
               <div class="conditions-stack">
                 <div class="conditions-card"><label for="po-terms">Condiciones del pedido</label><Textarea id="po-terms" v-model="form.terms" rows="5" maxlength="400" :disabled="!editable" style="width: 95%" /></div>
@@ -131,18 +144,20 @@ import AttachmentsDialog from "@/components/attachments/AttachmentsDialog.vue";
 import DialogNotes from "@/components/dialogs/DialogNotes.vue";
 import PurchaseOrderProductLookup from "./PurchaseOrderProductLookup.vue";
 import PurchaseOrderStatistics from "./PurchaseOrderStatistics.vue";
+import PurchaseOrderReceiptDialog from "./PurchaseOrderReceiptDialog.vue";
+import SalesTraceabilityDialog from "../Ventas/SalesTraceabilityDialog.vue";
 import SupplierLookup from "@/components/shared/SupplierLookup.vue";
 import { useSecurityStore } from "@/stores/securityStore";
 import { useAuthStore } from "@/stores/authStore";
 import { PERM } from "@/services/Frm_Main/permissions";
-import { suggestedDeliveryDate, maxLeadTimeDays, supplierLineIssue, supplierLineWarnings, type SupplierInfo, discountError, isDraftOrder, orderDiscountTotal, orderLineErrors, orderAccess, orderEditable, orderMenuActions, orderProgress, orderStateLabel, orderStateSeverity, orderTotals, orderLineNet, quantityError, ORDER_STATES } from "@/services/Compras/purchaseOrders";
+import { receiptStateLabel, receiptStateSeverity, ORDER_CONFIRMED, suggestedDeliveryDate, maxLeadTimeDays, supplierLineIssue, supplierLineWarnings, type SupplierInfo, discountError, isDraftOrder, orderDiscountTotal, orderLineErrors, orderAccess, orderEditable, orderMenuActions, orderProgress, orderStateLabel, orderStateSeverity, orderTotals, orderLineNet, quantityError, ORDER_STATES } from "@/services/Compras/purchaseOrders";
 
 const router = useRouter();
 const toast = useToast();
 const securityStore = useSecurityStore();
 const authStore = useAuthStore();
 // Mismas reglas que el servidor: leer = acceso a Pedidos; escribir y confirmar/anular exigen además su permiso.
-const access = computed(() => orderAccess(code => securityStore.hasPermission(code), { nav: PERM.PURCHASE_NAV_ORDERS, edit: PERM.PURCHASE_ORDER_EDIT, state: PERM.PURCHASE_ORDER_STATE, notes: PERM.PURCHASE_ORDER_NOTES, docs: PERM.PURCHASE_ORDER_DOCS }));
+const access = computed(() => orderAccess(code => securityStore.hasPermission(code), { nav: PERM.PURCHASE_NAV_ORDERS, edit: PERM.PURCHASE_ORDER_EDIT, state: PERM.PURCHASE_ORDER_STATE, notes: PERM.PURCHASE_ORDER_NOTES, docs: PERM.PURCHASE_ORDER_DOCS, deliveryNav: PERM.PURCHASE_NAV_DELIVERY, deliveryEdit: PERM.PURCHASE_DELIV_EDIT }));
 const canEdit = computed(() => access.value.write);
 const canChangeState = computed(() => access.value.state);
 
@@ -201,7 +216,7 @@ const newLine = () => ({ productId: null as number | null, productLabel: '', des
 const emptyForm = () => ({
   pkid: null as number | null, code: '', state: 'Borrador / Draft', entityId: null as number | null, entityName: '', salesTarifaId: null as number | null,
   date: new Date() as Date | null, createDate: null as any, deliveryDate: null as Date | null, deliveryDateRaw: null as any,
-  reference: '', notes: '', terms: '', termId: null as number | null, creatorName: '', deliveryAuto: true, lines: [newLine()] as any[],
+  reference: '', notes: '', terms: '', termId: null as number | null, creatorName: '', deliveries: [] as any[], deliveryAuto: true, lines: [newLine()] as any[],
 });
 const form = ref<any>(emptyForm());
 const selectedSupplier = ref<any>(null);
@@ -291,7 +306,7 @@ const openOrder = async (item: any) => {
     form.value = {
       ...emptyForm(), pkid: data.pkid, code: data.code, state: data.state, entityId: data.entityId, entityName: data.entityName, salesTarifaId: data.salesTarifaId,
       date: parseServerDate(data.createDate), createDate: data.createDate, deliveryDate: day, deliveryDateRaw: data.deliveryDate, deliveryAuto: false,
-      reference: data.reference || '', notes: data.notes || '', terms: data.terms || '', termId: data.termId ?? null, creatorName: data.creatorName || '',
+      reference: data.reference || '', notes: data.notes || '', terms: data.terms || '', termId: data.termId ?? null, creatorName: data.creatorName || '', deliveries: data.deliveries || [],
       lines: (data.lines || []).map((l: any) => ({ productId: l.productId, productLabel: l.productCode ? `${l.productCode} — ${l.description}` : l.description, description: l.description, quantity: Number(l.quantity), priceUnit: Number(l.priceUnit), discount: Number(l.discount || 0), tax: Number(l.tax), uomId: l.uomId, received: Number(l.received || 0) })),
     };
   } catch (e: any) {
@@ -381,6 +396,9 @@ const cancelRow = (item: any) => askLocalConfirm({
 
 // ---- menú "..." de la fila ----
 // ---- notas y documentos (mismos diálogos que Ventas) ----
+const receiptRef = ref<any>(null);
+const traceabilityRef = ref<any>(null);
+const onDeliveryGenerated = () => refresh();
 const showAttachments = ref(false);
 const showNotes = ref(false);
 const notesReadonly = ref(true);
@@ -397,11 +415,13 @@ const menuItems = computed(() => {
     confirm: { label: 'Confirmar pedido', icon: 'pi pi-check-circle', command: () => confirmRow(item) },
     notes: { label: 'Notas', icon: 'pi pi-comments', command: () => openNotes(item) },
     documents: { label: `Documentos${item.attachmentCount ? ` (${item.attachmentCount})` : ''}`, icon: 'pi pi-paperclip', command: () => { showAttachments.value = true; } },
+    receive: { label: 'Generar albarán', icon: 'pi pi-truck', command: () => receiptRef.value?.open(item.pkid) },
+    trace: { label: 'Trazabilidad comercial', icon: 'pi pi-sitemap', command: () => traceabilityRef.value?.open('PURCHASE_ORDER', item.pkid) },
     cancel: { label: 'Anular pedido', icon: 'pi pi-ban', command: () => cancelRow(item) },
   };
   // Grupos separados como en Ventas: abrir/editar | confirmar | notas y documentos | anular
-  const actions = orderMenuActions(item.state, access.value);
-  const groupOf = (a: string) => (a === 'open' || a === 'edit') ? 0 : a === 'confirm' ? 1 : (a === 'notes' || a === 'documents') ? 2 : 3;
+  const actions = orderMenuActions(item.state, access.value, item.receiptProgress);
+  const groupOf = (a: string) => (a === 'open' || a === 'edit') ? 0 : (a === 'confirm' || a === 'receive') ? 1 : (a === 'trace' || a === 'notes' || a === 'documents') ? 2 : 3;
   const groups: any[][] = [[], [], [], []];
   for (const action of actions) groups[groupOf(action)].push(definitions[action]);
   return groups.filter(g => g.length).flatMap((group, index) => index ? [{ separator: true }, ...group] : group);
@@ -466,6 +486,9 @@ const openMenu = (event: Event, item: any) => { selected.value = item; rowMenu.v
 .attachment-count { display:inline-flex; align-items:center; gap:.15rem; color:#7b8f22; font-size:.78rem; }
 .summary-error { margin-top:.5rem; text-align:left; }
 .line-progress-value { font-weight:600; }
+.order-deliveries { margin-top: 1rem; border: 1px solid #e5e7eb; border-radius: 10px; padding: .75rem 1rem; background: #fff; }
+.order-deliveries h6 { margin: 0 0 .5rem; color: #455238; font-size: .95rem; }
+.order-deliveries h6 i { color: #76ad16; margin-right: .4rem; }
 .line-warning { display:block; margin-top:.2rem; color:#a8741a; font-size:.76rem; }
 .issue-left { text-align:left; }
 .line-error { display:block; margin-top:.2rem; color:#c0392b; font-size:.76rem; text-align:right; }

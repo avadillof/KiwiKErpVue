@@ -166,6 +166,7 @@ import Message from "primevue/message";
 import Tag from "primevue/tag";
 import Timeline from "primevue/timeline";
 import { parseLocalizedServerDate } from "@/libs/HelperDates";
+import { useAuthStore } from "@/stores/authStore";
 import TrazabilidadOF from "../Fabricacion/Dlg_TrazabilidadOF.vue";
 
 interface TraceNode {
@@ -190,6 +191,7 @@ interface TraceStage {
 }
 
 const router = useRouter();
+const auth = useAuthStore();
 const props = withDefaults(defineProps<{ mode?: 'sales' | 'purchases' }>(), { mode: 'sales' });
 const endpoint = () => (props.mode === 'purchases' ? '/WebGetPurchasesTraceability' : '/WebGetSalesTraceability');
 // Color del marcador de cada etapa (también en línea, para que ninguna etapa se quede con el círculo en blanco).
@@ -233,6 +235,8 @@ const open = async (documentType: string, documentId: number) => {
     const { data } = await axios.get(
       backendUrl(endpoint()),
       {
+        // Compras: la trazabilidad del pedido exige sesión del portal (permiso de Pedidos).
+        ...(props.mode === 'purchases' ? auth.portalRequestConfig() : {}),
         params: { documentType, documentId },
         signal: request.signal,
         timeout: 15000,
@@ -242,7 +246,7 @@ const open = async (documentType: string, documentId: number) => {
     selectedKey.value = data.selectedKey;
     if (props.mode === 'purchases') {
       // El back marca PURCHASE_DELIVERY/PURCHASE_INVOICE; los nodos usan DELIVERY/INVOICE.
-      selectedKey.value = documentType === 'PURCHASE_INVOICE' ? `INVOICE-${documentId}` : `DELIVERY-${documentId}`;
+      selectedKey.value = documentType === 'PURCHASE_INVOICE' ? `INVOICE-${documentId}` : documentType === 'PURCHASE_ORDER' ? `ORDER-${documentId}` : `DELIVERY-${documentId}`;
     }
     stages.value = data.stages ?? [];
   } catch (requestError: any) {
@@ -318,6 +322,7 @@ const stageDescription = (stage: TraceStage) =>
 
 const emptyText = (type: TraceNode["type"]): string => {
   const purchaseTexts: Record<string, string> = {
+    ORDER: 'Este documento no procede de un pedido a proveedor.',
     DELIVERY: 'No se han generado albaranes.',
     INVOICE: 'Todavía no se han generado facturas.',
     PAYMENT: 'Todavía no hay pagos registrados.',

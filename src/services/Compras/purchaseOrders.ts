@@ -120,23 +120,30 @@ export const orderLineError = (line: { productId?: any; quantity?: any; discount
 export const orderLineErrors = (lines: Array<{ productId?: any; quantity?: any; discount?: any; supplierInfo?: SupplierInfo | null }>, strict: boolean): string[] => (lines || []).map(line => orderLineError(line, strict));
 
 /** Códigos de permiso de los pedidos a proveedor; son los mismos que aplica el servidor (PurchaseOrderAccessRules). */
-export interface OrderPermissionCodes { nav: string; edit: string; state: string; notes: string; docs: string }
+export interface OrderPermissionCodes { nav: string; edit: string; state: string; notes: string; docs: string; deliveryNav?: string; deliveryEdit?: string }
 
-export interface OrderAccess { read: boolean; write: boolean; state: boolean; notes: boolean; docs: boolean }
+export interface OrderAccess { read: boolean; write: boolean; state: boolean; notes: boolean; docs: boolean; deliveries: boolean; receive: boolean }
 
 /** Lectura = acceso a Pedidos; escribir y confirmar/anular exigen además su permiso, igual que el servidor. */
 export const orderAccess = (has: (code: string) => boolean, codes: OrderPermissionCodes): OrderAccess => {
   const read = has(codes.nav);
-  return { read, write: read && has(codes.edit), state: read && has(codes.state), notes: read && has(codes.notes), docs: read && has(codes.docs) };
+  const deliveries = read && !!codes.deliveryNav && has(codes.deliveryNav);
+  // Recibir (generar un albarán desde el pedido) = acceso a Pedidos + acceso a Albaranes + crear albarán; como en el servidor.
+  return { read, write: read && has(codes.edit), state: read && has(codes.state), notes: read && has(codes.notes), docs: read && has(codes.docs), deliveries, receive: deliveries && !!codes.deliveryEdit && has(codes.deliveryEdit) };
 };
 
-export type OrderMenuAction = 'open' | 'edit' | 'confirm' | 'notes' | 'documents' | 'cancel';
+export type OrderMenuAction = 'open' | 'edit' | 'confirm' | 'receive' | 'trace' | 'notes' | 'documents' | 'cancel';
 
-/** Acciones de la fila según el estado y los permisos. Sin acciones de albarán ni de recepción hasta la fase 3. */
-export const orderMenuActions = (state: string, access: OrderAccess): OrderMenuAction[] => {
+/** Recepción global de un pedido: SIN_RECEPCION, PARCIAL o COMPLETA (la calcula el servidor). */
+export const RECEIPT_COMPLETE = 'COMPLETA';
+
+/** Acciones de la fila según el estado, la recepción y los permisos. «Generar albarán» solo en pedidos confirmados con algo pendiente. */
+export const orderMenuActions = (state: string, access: OrderAccess, receiptProgress?: string | null): OrderMenuAction[] => {
   if (!access.read) return [];
   const actions: OrderMenuAction[] = [isDraftOrder(state) && access.write ? 'edit' : 'open'];
   if (isDraftOrder(state) && access.state) actions.push('confirm');
+  if (state === ORDER_CONFIRMED && access.receive && receiptProgress !== RECEIPT_COMPLETE) actions.push('receive');
+  if (state !== ORDER_DRAFT) actions.push('trace');
   if (access.notes) actions.push('notes');
   if (access.docs) actions.push('documents');
   if (state !== ORDER_CANCELLED && access.state) actions.push('cancel');
@@ -158,3 +165,29 @@ export const orderProgress = (lines: Array<{ quantity?: any; received?: any }>):
   const r3 = (v: number) => Math.round((v + Number.EPSILON) * 1000) / 1000;
   return { pendingLines, pendingUnits: r3(pendingUnits), receivedUnits: r3(receivedUnits), orderedUnits: r3(orderedUnits), completedLines };
 };
+
+// ---- Fase 3: recepción (albarán generado desde el pedido) ----
+
+/** Error de la cantidad a recibir de una línea ('' si es válida). 0 es válido y significa «no recibo esta línea». */
+export const receiptQuantityError = (value: any, receivable: any): string => {
+  if (value === null || value === undefined || value === '') return 'Indica una cantidad (0 si no la recibes).';
+  const n = Number(value);
+  if (!Number.isFinite(n) || n < 0) return 'La cantidad no puede ser negativa.';
+  const max = Number(receivable || 0);
+  if (Math.round(n * 1000) / 1000 > max + 0.0001) return `Solo quedan ${max} por recibir.`;
+  return '';
+};
+
+/** Líneas que se envían al generar el albarán: las de cantidad mayor que cero. Nunca corrige una cantidad. */
+export const receiptPayload = (lines: Array<{ pkid?: any; receiveQuantity?: any }>): Array<{ orderLineId: number; quantity: number }> =>
+  (lines || []).filter(l => Number(l.receiveQuantity) > 0).map(l => ({ orderLineId: Number(l.pkid), quantity: Math.round(Number(l.receiveQuantity) * 1000) / 1000 }));
+
+/** Primer problema de todo el formulario de recepción ('' si se puede generar el albarán). */
+export const receiptFormError = (supplierCode: string, lines: Array<{ pkid?: any; receiveQuantity?: any; receivable?: any }>): string => {
+  if (!String(supplierCode || '').trim()) return 'Indica el nº de albarán del proveedor.';
+  for (const line of lines || []) { const error = receiptQuantityError(line.receiveQuantity, line.receivable); if (error) return error; }
+  return receiptPayload(lines).length ? '' : 'Indica la cantidad que recibes de al menos una línea.';
+};
+
+export const receiptStateLabel = (progress?: string | null): string => progress === RECEIPT_COMPLETE ? 'Recibido' : progress === 'PARCIAL' ? 'Parcial' : 'Sin recibir';
+export const receiptStateSeverity = (progress?: string | null): string => progress === RECEIPT_COMPLETE ? 'success' : progress === 'PARCIAL' ? 'warn' : 'secondary';
