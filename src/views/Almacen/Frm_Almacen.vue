@@ -1653,16 +1653,19 @@
             >Ubicación de destino *</label
           ></FloatLabel
         ><FloatLabel variant="on"
-          ><InputNumber
+          ><InputText
             id="movementQuantity"
             v-model="movementForm.quantity"
-            :maxFractionDigits="6"
-            :useGrouping="false"
+            inputmode="decimal"
+            autocomplete="off"
             :invalid="!!movementQuantityError"
             class="w-full"
           /><label for="movementQuantity">Cantidad *</label
           ><small v-if="movementQuantityError" class="serial-entry-error">{{
             movementQuantityError
+          }}</small
+          ><small v-else-if="movementQuantityHint" class="quantity-hint">{{
+            movementQuantityHint
           }}</small></FloatLabel
         ><FloatLabel v-if="movementUsesLot" variant="on"
           ><InputText
@@ -1779,6 +1782,7 @@
         ><DialogFooter
           :saving="saving"
           save-label="Registrar movimiento"
+          :save-disabled="!!movementQuantityError"
           @cancel="movementDialog = false"
           @save="saveMovement"
       /></template>
@@ -1904,9 +1908,10 @@ import { backendUrl } from "@/services/backendUrl";
 import { useAuthStore } from "@/stores/authStore";
 import { useSecurityStore } from "@/stores/securityStore";
 import { PERM } from "@/services/Frm_Main/permissions";
+import { checkMovementQuantity, ruleOfProduct } from "@/services/Almacen/movementQuantity";
 
 const DialogFooter = defineComponent({
-  props: { saving: Boolean, saveLabel: { type: String, default: "Guardar" } },
+  props: { saving: Boolean, saveDisabled: Boolean, saveLabel: { type: String, default: "Guardar" } },
   emits: ["cancel", "save"],
   setup(props, { emit }) {
     return () =>
@@ -1922,6 +1927,7 @@ const DialogFooter = defineComponent({
             label: props.saveLabel,
             icon: "pi pi-check",
             loading: props.saving,
+            disabled: props.saveDisabled,
             onClick: () => emit("save"),
           }),
         ]),
@@ -2095,20 +2101,29 @@ const movementUsesSerial = computed(
   () => !!movementForm.product?.serialTracking,
 );
 const movementUsesLot = computed(() => !!movementForm.product?.lotTracking);
-/** Error de la cantidad: nunca se corrige en silencio, se muestra y se bloquea el registro. */
+/**
+ * La cantidad se valida tal y como se ha escrito, con la regla de la unidad del producto elegido (Unidad: entera; kg, m…: hasta 6 decimales).
+ * Se revalida al cambiar de producto sin tocar el texto: nunca se corrige en silencio, se muestra el error y se bloquea el registro.
+ */
+const movementQuantityCheck = computed(() =>
+  checkMovementQuantity(movementForm.quantity, ruleOfProduct(movementForm.product)),
+);
 const movementQuantityError = computed(() => {
-  const raw = movementForm.quantity;
-  if (raw === null || raw === undefined || raw === "") return "Indica la cantidad.";
-  const quantity = Number(raw);
-  if (!Number.isFinite(quantity) || quantity <= 0)
-    return "La cantidad debe ser mayor que cero.";
-  if (movementUsesSerial.value && !Number.isInteger(quantity))
+  const check = movementQuantityCheck.value;
+  if (!check.ok) return check.error;
+  if (movementUsesSerial.value && !/^\d+$/.test(check.value))
     return "Un artículo con serie sólo admite cantidades enteras.";
   return "";
 });
+/** Cómo se leerá lo escrito cuando no coincide con el texto (p. ej. «0.5» → «0,5»): así no hay lecturas ocultas. */
+const movementQuantityHint = computed(() => {
+  const check = movementQuantityCheck.value;
+  if (!check.ok) return "";
+  return check.display !== String(movementForm.quantity ?? "").trim() ? `Se registrará ${check.display}.` : "";
+});
 const movementSerialCount = computed(() => {
-  const quantity = Number(movementForm.quantity);
-  return Number.isInteger(quantity) && quantity > 0 ? quantity : 0;
+  const check = movementQuantityCheck.value;
+  return check.ok && /^\d+$/.test(check.value) ? Number(check.value) : 0;
 });
 const movementAutoGeneratesSerials = computed(
   () =>
@@ -2684,7 +2699,7 @@ function openMovement() {
     product: null,
     sourceLocationId: null,
     destinationLocationId: null,
-    quantity: 1,
+    quantity: "1",
     lotCode: "",
     serialMode: "AUTO",
     serialCodes: [],
@@ -2881,12 +2896,16 @@ const saveMovement = () => {
       return;
     }
   }
+  const checked = movementQuantityCheck.value;
+  if (!checked.ok) return;
   perform(
     () =>
       axios.post(
         backendUrl("/WebSaveWarehouseMovement"),
         {
           ...movementForm,
+          // El número exacto que se ha validado (punto decimal); el servidor lo vuelve a validar con la unidad guardada del producto.
+          quantity: checked.value,
           productId: movementForm.product?.id,
           referenceType: "MANUAL",
           autoGenerateSerials: movementAutoGeneratesSerials.value,
@@ -3728,6 +3747,12 @@ onMounted(async () => {
   flex-direction: column;
 }
 .serial-entry-heading small,
+.quantity-hint {
+  display: block;
+  margin-top: 2px;
+  color: #778192;
+  font-size: 0.74rem;
+}
 .serial-entry-error {
   color: #768292;
   font-size: 0.72rem;
