@@ -3,11 +3,12 @@
     <Toast />
     <header class="page-toolbar">
       <div class="toolbar-title">
-        <span class="toolbar-icon"><i class="pi pi-th-large"></i></span>
+        <span class="toolbar-icon"><i :class="view === 'monitor' ? 'pi pi-chart-bar' : 'pi pi-th-large'"></i></span>
         <div>
           <span class="breadcrumb">KiwiKERP / Fabricación</span>
-          <h1>Tablero de taller</h1>
-          <p>Cola de órdenes de trabajo: qué puede empezar, qué no y por qué.</p>
+          <h1>{{ view === "monitor" ? "Secuenciador" : "Tablero de taller" }}</h1>
+          <p v-if="view === 'monitor'">Qué se fabrica en cada máquina y con qué operarios, hora a hora, y qué fases están bloqueadas.</p>
+          <p v-else>Cola de órdenes de trabajo: qué puede empezar, qué no y por qué.</p>
         </div>
       </div>
       <div class="toolbar-actions">
