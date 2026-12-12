@@ -96,7 +96,7 @@
               </template>
               <button v-for="j in l.jobs" :key="j.pkid" class="bar" :class="barClass(j)" :style="barStyleIn(j, l)" type="button"
                 @mouseenter="showTip($event, 'job', j)" @mouseleave="hideTip" @focus="showTip($event, 'job', j)" @blur="hideTip" @click="hideTip(true); pick(j)">
-                <span v-if="barWidth(j) > 46" class="bar-text"><strong>{{ j.code }}</strong><small v-if="barWidth(j) > 120">{{ mode === "operators" ? (j.resource ?? j.productCode) : j.productCode }}</small><small v-if="mode === 'machines' && barWidth(j) > 150" class="bar-time bar-who"><i class="pi pi-user"></i>{{ barWho(j) }}<template v-if="barWidth(j) > 330"> · {{ barTimes(j) }}</template></small><small v-else-if="mode === 'operators' && barWidth(j) > 190" class="bar-time">{{ barTimes(j) }}</small></span>
+                <span v-if="barWidth(j) > 22" class="bar-text"><strong>{{ barWidth(j) > 118 ? j.code : shortCode(j) }}</strong><small v-if="j.operation && barWidth(j) > 56" class="bar-op">{{ j.operation }}</small><small v-if="mode === 'machines' && barWidth(j) > 150" class="bar-time bar-who"><i class="pi pi-user"></i>{{ barWho(j) }}<template v-if="barWidth(j) > 330"> · {{ barTimes(j) }}</template></small><small v-else-if="mode === 'machines' && barWidth(j) > 118">{{ j.productCode }}</small><small v-else-if="mode === 'operators' && barWidth(j) > 118" class="bar-time">{{ j.resource ?? j.productCode }}<template v-if="barWidth(j) > 190"> · {{ barTimes(j) }}</template></small></span>
                 <i v-if="late(j)" class="pi pi-flag-fill flag"></i>
               </button>
               <template v-for="j in l.jobs" :key="'s' + j.pkid">
@@ -256,11 +256,13 @@ const mode = ref<Mode>("machines");
 const modeOptions = [{ label: "Máquinas", value: "machines", icon: "pi pi-cog" }, { label: "Operarios", value: "operators", icon: "pi pi-users" }];
 const dayOptions = [{ label: "1 día", value: 1 }, { label: "3 días", value: 3 }, { label: "7 días", value: 7 }];
 const MIN_PPH = 4;
-const MAX_PPH = 400;
-/** Por defecto, la escala más cercana: así se leen las horas (y los cuartos de hora) sin acercar. */
-const pph = ref(MAX_PPH);
+/** Máximo acercamiento: a esta escala una fase de 30 min mide ~800 px y se leen el código, la descripción y el resto de datos. */
+const MAX_PPH = 1600;
+/** Escala por defecto: se leen las horas (y los cuartos de hora) sin acercar. */
+const DEFAULT_PPH = 400;
+const pph = ref(DEFAULT_PPH);
 /** Paso de la rejilla en horas: el más pequeño que deja al menos 56 px entre marcas. */
-const STEPS = [0.25, 0.5, 1, 2, 3, 4, 6, 12, 24];
+const STEPS = [1 / 12, 1 / 6, 0.25, 0.5, 1, 2, 3, 4, 6, 12, 24];
 const gridHours = computed(() => STEPS.find((step) => step * pph.value >= 56) ?? 24);
 // El deslizador es logarítmico: 0 = más alejado, 100 = más cerca.
 const zoomValue = computed({
@@ -358,7 +360,8 @@ const dayCells = computed(() => {
 const ticks = computed(() => {
   const step = gridHours.value;
   const out: { x: number; label: string }[] = [];
-  for (let h = 0; h < days.value * 24; h += step) {
+  for (let n = 0; n * step < days.value * 24 - 1e-9; n++) {
+    const h = n * step;
     const hour = h % 24;
     const whole = Math.floor(hour);
     const minutes = Math.round((hour - whole) * 60);
@@ -474,6 +477,8 @@ const barStyleIn = (j: MonitorJob, l: Lane) => {
   }
   return style;
 };
+/** Código corto para barras estrechas: el sufijo de la fase («OT-000034-030» → «030»). */
+const shortCode = (j: MonitorJob) => j.code.substring(j.code.lastIndexOf("-") + 1);
 const late = (j: MonitorJob) => (j.lateDays ?? 0) > 0;
 const isWaiting = (j: MonitorJob) => j.status === "PENDING";
 // Comparación con el plan actual: qué fases cambian de sitio y si su OF termina antes o después.
@@ -815,6 +820,7 @@ onBeforeUnmount(() => {
 .off-shift { position: absolute; height: 0; border-top: 2px dotted #8a9bb0; pointer-events: none; }
 .bar-text { display: grid; min-width: 0; line-height: 1.2; }
 .bar-text strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.8rem; }
+.bar-text .bar-op { font-weight: 600; opacity: 1; }
 .bar-text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.7rem; opacity: 0.9; }
 .bar-text .bar-who i { font-size: 0.62rem; margin-right: 4px; }
 .bar-text .bar-time { font-variant-numeric: tabular-nums; font-weight: 650; opacity: 0.95; }
