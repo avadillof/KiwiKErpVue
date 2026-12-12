@@ -373,7 +373,7 @@ const openMenu = (event: Event, item: any) => { selected.value = item; rowMenu.v
 </script>
 
 <style scoped>
-.delivery-page { width: 100%; padding: 18px 16px 94px; color: #243044; background: linear-gradient(180deg,#fdf8f4 0%,#fff 32%); }
+.delivery-page { width: 100%; box-sizing: border-box; min-height: calc(100dvh - 66px); display: flex; flex-direction: column; padding: 18px 16px 72px; color: #243044; background: linear-gradient(180deg,#fdf8f4 0%,#fff 32%); }
 .page-header { position: relative; isolation: isolate; overflow: hidden; display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 15px 20px; border: 1px solid #f0ddc8; border-radius: 15px; background: #fff; box-shadow: 0 6px 18px rgba(31, 41, 55, 0.055); margin-bottom: 14px; }
 .page-header::after { content: ""; position: absolute; z-index: 0; width: 300px; height: 300px; right: 20px; top: 50%; transform: translateY(-50%); background: url("/logos/logo512.png") center/contain no-repeat; filter: grayscale(1); opacity: 0.075; pointer-events: none; }
 .page-header > * { position: relative; z-index: 1; }
@@ -384,13 +384,14 @@ const openMenu = (event: Event, item: any) => { selected.value = item; rowMenu.v
 .page-heading h1 { margin: 3px 0 0; color: #202939; font-size: 1.45rem; }
 .page-heading p { margin: 2px 0 0; color: #778192; font-size: 0.85rem; }
 .header-actions { display: flex; gap: 4px; }
-.list-card { border: 1px solid #dfe4ea; border-radius: 14px; background: #fff; box-shadow: 0 5px 18px rgba(30, 41, 59, 0.055); overflow: hidden; }
+.list-card { flex: 0 0 auto; height: clamp(500px, calc(100dvh - 270px), 720px); min-height: 0; display: flex; flex-direction: column; border: 1px solid #dfe4ea; border-radius: 14px; background: #fff; box-shadow: 0 5px 18px rgba(30, 41, 59, 0.055); overflow: hidden; }
+@media (max-width: 900px) { .delivery-page { padding: 12px; } .list-card { height: 560px; } }
 .list-toolbar { padding: 12px 16px; border: 0; border-bottom: 1px solid #e8ecf0; border-radius: 0; }
 .workspace-heading { display: flex; flex-direction: column; gap: 3px; }
 .workspace-heading span { color: #344054; font-size: 1rem; font-weight: 800; }
 .workspace-heading small { color: #7d8797; font-size: 0.84rem; }
 .toolbar-actions { display: flex; align-items: center; gap: 0.8rem; }
-.delivery-table { min-height: 480px; }
+.delivery-table { flex: 1 1 auto; min-height: 0; }
 .delivery-filters { display: flex; align-items: center; gap: 0.55rem; }
 .state-filter { width: 220px; }
 .invoice-filter { width: 230px; }
