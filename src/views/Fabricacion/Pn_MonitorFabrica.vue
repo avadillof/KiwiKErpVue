@@ -89,13 +89,13 @@
             <div v-for="(l, i) in lanes" :key="l.id" class="lane" :data-lane="l.id" :class="{ odd: i % 2 === 1 }" :style="{ height: `${laneHeightOf(l)}px` }">
               <i v-for="(w, n) in l.windows" :key="n" class="shift" :style="winStyle(w)"></i>
               <i v-for="(w, n) in l.downs ?? []" :key="'d' + n" class="down" :style="winStyle(w)" title="Máquina parada en el escenario"></i>
-              <i v-for="g in ghostsOf(l)" :key="'g' + g.pkid" class="ghost" :style="barStyle(g)" @mouseenter="showTip($event, 'ghost', g)" @mouseleave="hideTip"></i>
+              <i v-for="g in ghostsOf(l)" :key="'g' + g.pkid" class="ghost" :style="barStyle(g)" @mouseenter="showTip($event, 'ghost', g)" @mousemove="moveTip($event, 'ghost', g)" @mouseleave="hideTip"></i>
               <template v-for="j in l.jobs" :key="'c' + j.pkid">
                 <i v-for="(g, n) in gapsOf(j, l)" :key="'o' + n" class="off-shift" :style="{ left: `${g.abs}px`, width: `${g.width}px`, top: `${11 + 27 + (packing.get(l.id)?.rows.get(j.pkid) ?? 0) * laneHeight}px` }"
-                  @mouseenter="showTip($event, 'gap', j)" @mouseleave="hideTip"></i>
+                  @mouseenter="showTip($event, 'gap', j)" @mousemove="moveTip($event, 'gap', j)" @mouseleave="hideTip"></i>
               </template>
               <button v-for="j in l.jobs" :key="j.pkid" class="bar" :class="barClass(j)" :style="barStyleIn(j, l)" type="button"
-                @mouseenter="showTip($event, 'job', j)" @mouseleave="hideTip" @focus="showTip($event, 'job', j)" @blur="hideTip" @click="hideTipNow(); pick(j)">
+                @mouseenter="showTip($event, 'job', j)" @mousemove="moveTip($event, 'job', j)" @mouseleave="hideTip" @focus="showTip($event, 'job', j, 0)" @blur="hideTip" @click="hideTipNow(); pick(j)">
                 <span v-if="barWidth(j) > 22" class="bar-text"><strong>{{ barWidth(j) > 118 ? j.code : shortCode(j) }}</strong><small v-if="j.operation && barWidth(j) > 56" class="bar-op">{{ j.operation }}</small><small v-if="mode === 'machines' && barWidth(j) > 150" class="bar-time bar-who"><i class="pi pi-user"></i>{{ barWho(j) }}<template v-if="barWidth(j) > 330"> · {{ barTimes(j) }}</template></small><small v-else-if="mode === 'machines' && barWidth(j) > 118">{{ j.productCode }}</small><small v-else-if="mode === 'operators' && barWidth(j) > 118" class="bar-time">{{ j.resource ?? j.productCode }}<template v-if="barWidth(j) > 190"> · {{ barTimes(j) }}</template></small></span>
                 <i v-if="isBlocked(j)" class="pi pi-lock bar-lock"></i><i v-else-if="late(j)" class="pi pi-flag-fill flag"></i>
               </button>
@@ -596,7 +596,9 @@ function placeTip(target: HTMLElement) {
   if (top < margin) top = Math.max(margin, vh - bh - margin);
   tipStyle.value = { left: `${Math.round(left)}px`, top: `${Math.round(top)}px`, maxHeight: `${vh - 2 * margin}px`, visibility: "visible" };
 }
-function showTip(event: Event, kind: TipKind, job: MonitorJob) {
+/** La ficha sale cuando el ratón se queda quieto sobre la barra este tiempo; si ya hay una abierta, la de la barra vecina sale casi al instante. */
+const TIP_DWELL_MS = 2000;
+function showTip(event: Event, kind: TipKind, job: MonitorJob, delay?: number) {
   clearTipTimer();
   const target = event.currentTarget as HTMLElement;
   tipTimer = setTimeout(() => {
@@ -604,7 +606,11 @@ function showTip(event: Event, kind: TipKind, job: MonitorJob) {
     tipStyle.value = { ...tipStyle.value, visibility: "hidden" };
     tipOpen.value = true;
     void nextTick(() => placeTip(target));
-  }, 120);
+  }, delay ?? (tipOpen.value ? 150 : TIP_DWELL_MS));
+}
+/** Cada movimiento del ratón sobre la barra reinicia la espera: solo sale si se deja quieto. */
+function moveTip(event: Event, kind: TipKind, job: MonitorJob) {
+  if (!tipOpen.value) showTip(event, kind, job);
 }
 function hideTip() {
   clearTipTimer();
