@@ -35,10 +35,37 @@
           </tbody>
         </table>
         <p v-else class="muted"><i class="pi pi-check"></i> No cambia la fecha prevista de ninguna OF.</p>
+        <p class="grp-label">Preparación efectiva de las OT implicadas: <strong>{{ p.setupBefore }} → {{ p.setupAfter }} min</strong> (solo ahorro previsto de la simulación; no incluye lo confirmado en taller).</p>
+        <table class="grp-table">
+          <thead><tr><th>OT</th><th>Máquina</th><th>OT anterior (ahora → propuesta)</th><th>Preparación</th><th>Motivo</th></tr></thead>
+          <tbody>
+            <tr v-for="c in p.setupChanges" :key="c.job.pkid">
+              <td>{{ c.job.code }}</td><td>{{ machineName(c.machineId) }}</td>
+              <td>{{ c.prevBefore?.code ?? "—" }} → {{ c.prevAfter?.code ?? "—" }}</td>
+              <td :class="c.setupAfter > c.setupBefore ? 'late' : c.setupAfter < c.setupBefore ? 'early' : ''">{{ c.setupBefore }} → {{ c.setupAfter }} min</td>
+              <td>{{ c.reason }}</td>
+            </tr>
+          </tbody>
+        </table>
       </article>
       <details v-if="result.rejections.length" class="grp-rej" :open="!result.proposals.length">
         <summary>{{ result.rejections.length }} oportunidad(es) descartada(s) y por qué</summary>
-        <ul><li v-for="(r, i) in result.rejections" :key="i"><strong>{{ r.first.code }} / {{ r.second.code }}</strong> · {{ r.message }}</li></ul>
+        <ul>
+          <li v-for="(r, i) in result.rejections" :key="i">
+            <strong>{{ r.first.code }} / {{ r.second.code }}</strong> · {{ r.message }}
+            <table v-if="r.setupChanges?.length" class="grp-table">
+              <thead><tr><th>OT</th><th>Máquina</th><th>OT anterior (ahora → simulada)</th><th>Preparación</th><th>Motivo</th></tr></thead>
+              <tbody>
+                <tr v-for="c in r.setupChanges" :key="c.job.pkid">
+                  <td>{{ c.job.code }}</td><td>{{ machineName(c.machineId) }}</td>
+                  <td>{{ c.prevBefore?.code ?? "—" }} → {{ c.prevAfter?.code ?? "—" }}</td>
+                  <td :class="c.setupAfter > c.setupBefore ? 'late' : c.setupAfter < c.setupBefore ? 'early' : ''">{{ c.setupBefore }} → {{ c.setupAfter }} min</td>
+                  <td>{{ c.reason }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </li>
+        </ul>
       </details>
     </template>
     <template #footer>

@@ -1,10 +1,15 @@
 export interface GroupingJobRef { pkid: number; code: string | null; startBefore?: string | null }
+export interface GroupingSetupChange {
+  job: GroupingJobRef; machineId: number; prevBefore: GroupingJobRef | null; prevAfter: GroupingJobRef | null;
+  setupBefore: number; setupAfter: number; reason: string;
+}
 export interface GroupingImpact { orderId: number; orderCode: string | null; customer: boolean; before: string; after: string; deltaMinutes: number; targetDate: string | null }
 export interface GroupingProposal {
   machineId: number; first: GroupingJobRef; second: GroupingJobRef; variant: "SECOND_UP" | "FIRST_DOWN"; savedMinutes: number;
   between: GroupingJobRef[]; before: GroupingJobRef[]; after: GroupingJobRef[]; moved: GroupingJobRef[]; impacts: GroupingImpact[];
+  setupBefore: number; setupAfter: number; setupChanges: GroupingSetupChange[];
 }
-export interface GroupingRejection { machineId: number; first: GroupingJobRef; second: GroupingJobRef; code: string; message: string }
+export interface GroupingRejection { machineId: number; first: GroupingJobRef; second: GroupingJobRef; code: string; message: string; setupChanges?: GroupingSetupChange[] }
 export interface GroupingResult {
   proposals: GroupingProposal[]; rejections: GroupingRejection[]; pairs: number; alreadySavedMinutes: number; possibleSavedMinutes: number;
   toleranceMinutes: number; message: string | null;
