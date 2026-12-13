@@ -54,6 +54,7 @@
       <template #footer>
         <div class="dialog-footer">
           <div class="kiwik-separator"></div>
+          <Button label="Cancelar" severity="secondary" text @click="cancelSetupReuse" />
           <Button label="No, preparar de nuevo" icon="pi pi-times" severity="secondary" outlined @click="answerSetupReuse(false)" />
           <Button label="Sí, sigue preparada" icon="pi pi-check" @click="answerSetupReuse(true)" />
         </div>
@@ -554,11 +555,17 @@ async function askSetupReuse(row: WorkOrderRow) {
       reuseVisible.value = true;
       return;
     }
-  } catch {
-    // Si no se puede consultar, se inicia con la preparación completa (no se da por hecho ningún ahorro).
+  } catch (error) {
+    // Si no se puede consultar, se inicia con la preparación completa (no se da por hecho ningún ahorro), pero se avisa.
+    notify("warn", "No se pudo comprobar la preparación de la máquina", `${ordMessage(error)} Se inicia con la preparación completa.`);
   }
   void runAction(row, "START", { pinned: true });
 }
+// Cancelar: no se inicia la OT ni se guarda ninguna elección (la máquina elegida en el paso anterior sí queda fijada).
+const cancelSetupReuse = () => {
+  reuseVisible.value = false;
+  reuseRow = null;
+};
 const answerSetupReuse = (reused: boolean) => {
   const row = reuseRow;
   const candidate = reuseCandidate.value;
