@@ -38,6 +38,9 @@
       <span class="stat late" :class="{ none: !stats.late }"><i class="dot late"></i><b>{{ stats.late }}</b> con la OF tarde</span>
       <span class="stat unassigned" :class="{ none: !stats.unassigned }"><i class="pi pi-exclamation-circle"></i><b>{{ stats.unassigned }}</b> sin máquina</span>
       <span class="legend-shift"><i class="dot shift"></i>Hay operarios (turno)</span>
+      <span v-if="shareStats.pairs" class="stat share" title="Aviso, el plan no cambia: OT de la misma máquina, artículo, operación y ruta que pueden ir seguidas y reutilizar la preparación.">
+        <i class="pi pi-link"></i><b>{{ shareStats.pairs }}</b> OT pueden compartir preparación · ahorro estimado {{ shareStats.minutes }} min<template v-if="shareStats.already"> ({{ shareStats.alreadyMinutes }} min en OT que ya van seguidas)</template>
+      </span>
     </div>
 
     <article v-if="incidents.length" class="incidents">
@@ -162,6 +165,7 @@
             <p v-if="blockInfo(tip.job)?.canStartAt" class="job-block-when"><i class="pi pi-clock"></i> Podrá iniciar el {{ fmt(blockInfo(tip.job)?.canStartAt) }}</p>
           </div>
           <p v-if="late(tip.job)" class="job-pop-note is-bad"><i class="pi pi-flag-fill"></i> La OF acabaría {{ tip.job.lateDays }} d después del objetivo.</p>
+          <p v-if="shareNote(tip.job)" class="job-pop-note is-share"><i class="pi pi-link"></i> {{ shareNote(tip.job) }}</p>
           <p v-if="(tip.job.finalWaitMinutes ?? 0) > 0" class="job-pop-note"><i class="pi pi-clock"></i> Espera final de la OF: {{ Math.round(tip.job.finalWaitMinutes ?? 0) }} min.</p>
           <p v-if="tip.job.segments && tip.job.segments.length > 1" class="job-pop-note"><i class="pi pi-moon"></i> Se para fuera de turno y sigue en el siguiente.</p>
           <p v-if="tipBefore" class="job-pop-note is-moved"><i class="pi pi-history"></i> Plan actual: {{ tipBefore.resource ?? "sin máquina" }}, {{ fmt(tipBefore.start) }} → {{ fmt(tipBefore.end) }}</p>
@@ -207,6 +211,7 @@
         <p class="job-block-title"><i class="pi pi-lock"></i> Bloqueada: no puede empezar todavía</p>
         <ul><li v-for="(reason, n) in blockInfo(picked)?.reasons ?? []" :key="n">{{ reason }}</li></ul>
       </div>
+      <p v-if="shareNote(picked)" class="picked-share"><i class="pi pi-link"></i> {{ shareNote(picked) }}</p>
       <p v-if="late(picked)" class="picked-late"><i class="pi pi-flag-fill"></i> La OF acabaría {{ picked.lateDays }} día(s) después del objetivo.</p>
       <div class="picked-actions">
         <Button v-for="action in pickedActions" :key="action" :label="WORK_ORDER_ACTIONS[action].label" :icon="WORK_ORDER_ACTIONS[action].icon" size="small"
@@ -252,11 +257,14 @@ import { monitorPrefs } from "@/services/Fabricacion/boardPrefs";
 
 const emit = defineEmits<{ (e: "open-order", orderId: number): void; (e: "assigned", workOrderId: number): void; (e: "act", workOrderId: number, action: WorkOrderAction): void }>();
 
+interface SetupShare { afterId: number; afterCode: string; savingMinutes: number; between: number; consecutive: boolean }
+interface SetupShareNext { nextId: number; nextCode: string; savingMinutes: number; between: number; consecutive: boolean }
 interface MonitorJob {
   pkid: number; code: string; orderId: number; orderCode: string; productCode: string; operation: string | null;
   resource: string | null; machineId: number | null; start: string | null; end: string | null; startedAt: string | null; status: string;
   operators: string[]; operatorsNeeded: number; orderFinish: string | null; lastPhaseEnd?: string | null; finalWaitMinutes?: number; targetDate: string | null; lateDays: number | null; issue: string | null;
   canPin?: boolean; noTimes?: boolean; pinnedMachineId?: number | null; crewFixed?: boolean; segments?: [string, string][];
+  setupShare?: SetupShare; setupShareNext?: SetupShareNext;
 }
 interface MonitorMachine { id: number; label: string; maxOperators: number; operators: string[]; windows: [string, string][]; downtimes?: [string, string][]; jobs: MonitorJob[] }
 interface Lane { id: string; label: string; sub: string; crew: string; jobs: MonitorJob[]; windows: [string, string][]; downs?: [string, string][] }
@@ -628,6 +636,30 @@ function hideTipNow() {
 }
 onBeforeUnmount(clearTipTimer);
 const statusSeverity = (status: string) => (status === "IN_PROGRESS" ? "success" : status === "PAUSED" ? "warn" : status === "READY" ? "info" : "secondary");
+// Aviso «misma preparación» (sólo informa; el plan no cambia): mismo artículo, operación, ruta y máquina.
+const shareNote = (j: MonitorJob): string | null => {
+  const after = j.setupShare;
+  if (after) {
+    const gap = after.consecutive ? "Ya van seguidas en el plan." : `Hay ${after.between} trabajo(s) entre medias: solo se aprovecharía si quedan seguidas; si no, se cuenta la preparación completa.`;
+    return `Puede ir seguida de ${after.afterCode} en la misma máquina y reutilizar su preparación. Ahorro estimado: ${after.savingMinutes} min. ${gap}`;
+  }
+  const next = j.setupShareNext;
+  if (next) return `${next.nextCode} puede ir justo después en la misma máquina y reutilizar esta preparación. Ahorro estimado: ${next.savingMinutes} min. ${next.consecutive ? "Ya van seguidas en el plan." : `Hay ${next.between} trabajo(s) entre medias.`}`;
+  return null;
+};
+const shareStats = computed(() => {
+  const stats = { pairs: 0, minutes: 0, already: 0, alreadyMinutes: 0 };
+  for (const j of (data.value?.machines ?? []).flatMap((m) => m.jobs)) {
+    if (!j.setupShare) continue;
+    stats.pairs += 1;
+    stats.minutes += j.setupShare.savingMinutes;
+    if (j.setupShare.consecutive) {
+      stats.already += 1;
+      stats.alreadyMinutes += j.setupShare.savingMinutes;
+    }
+  }
+  return stats;
+});
 // Mismo resultado que la Cola de trabajo y que «Iniciar»: con un bloqueo real la OT está «Pendiente», no «Lista».
 const shownStatus = (j: MonitorJob) => (isBlocked(j) ? "PENDING" : j.status);
 
@@ -931,6 +963,10 @@ onBeforeUnmount(() => {
 .picked header .muted { flex: 1; }
 .picked-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px 16px; margin-top: 10px; }
 .picked-grid small { display: block; color: #778192; font-size: 0.72rem; }
+.picked-share { margin: 10px 0 0; padding: 7px 10px; border-radius: 8px; background: #eef8e6; color: #3f5a12; font-size: 0.84rem; }
+.picked-share i { margin-right: 6px; color: #6c9a0e; }
+.stat.share { color: #3f5a12; }
+.stat.share i { color: #6c9a0e; margin-right: 4px; }
 .picked-late { margin: 10px 0 0; color: #b23131; font-size: 0.84rem; }
 .picked-actions { margin-top: 6px; }
 .muted { color: #778192; }
@@ -967,6 +1003,8 @@ onBeforeUnmount(() => {
 .job-pop-note i { margin-right: 6px; color: #9cc10a; }
 .job-pop-note.is-bad { background: #fdecec; color: #a12d2d; }
 .job-pop-note.is-bad i { color: #c13838; }
+.job-pop-note.is-share { background: #eef8e6; color: #3f5a12; }
+.job-pop-note.is-share i { color: #6c9a0e; }
 .job-pop-note.is-moved { background: #fff7e8; color: #9a5b00; }
 .job-pop-note.is-moved i { color: #b86e00; }
 .job-route { margin-top: 10px; padding-top: 8px; border-top: 1px solid #edf1e1; }
