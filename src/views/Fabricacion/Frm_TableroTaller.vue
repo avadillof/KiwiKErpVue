@@ -43,6 +43,22 @@
       </TabList>
     </Tabs>
 
+    <Dialog v-model:visible="reuseVisible" modal header="Preparación de la máquina" :style="{ width: '34rem' }" :closable="false">
+      <p v-if="reuseCandidate" class="reuse-ask">
+        ¿La máquina sigue preparada desde la OT <b>{{ reuseCandidate.fromCode }}</b>?
+      </p>
+      <p v-if="reuseCandidate" class="reuse-hint">
+        {{ reuseCandidate.machine }} · misma pieza, operación y revisión de ruta<span v-if="reuseCandidate.fromFinishedAt"> · terminó {{ reuseCandidate.fromFinishedAt.replace("T", " ") }}</span>.
+        Si responde Sí se registra la reutilización y se descuentan {{ reuseCandidate.savingMinutes }} min de preparación en la previsión. Si responde No, cuenta la preparación completa.
+      </p>
+      <template #footer>
+        <div class="dialog-footer">
+          <div class="kiwik-separator"></div>
+          <Button label="No, preparar de nuevo" icon="pi pi-times" severity="secondary" outlined @click="answerSetupReuse(false)" />
+          <Button label="Sí, sigue preparada" icon="pi pi-check" @click="answerSetupReuse(true)" />
+        </div>
+      </template>
+    </Dialog>
     <FijarMaquina v-model="startPinVisible" :workOrderId="startPinId" startMode @pinned="onStartPinned" />
     <MonitorFabrica v-if="view === 'monitor'" ref="monitorRef" @open-order="openTrace" @assigned="onAssigned" @act="onMonitorAct" />
 
@@ -522,7 +538,33 @@ let startPinRow: WorkOrderRow | null = null;
 const onStartPinned = () => {
   const row = startPinRow;
   startPinRow = null;
-  if (row) void runAction(row, "START", { pinned: true });
+  if (row) void askSetupReuse(row);
+};
+// «Misma preparación»: si la última OT de esa máquina terminó y era de la misma preparación, se pregunta antes de iniciar. Sin respuesta no se da nada por hecho.
+interface SetupReuseCandidate { fromId: number; fromCode: string; fromFinishedAt: string | null; machine: string | null; savingMinutes: number }
+const reuseVisible = ref(false);
+const reuseCandidate = ref<SetupReuseCandidate | null>(null);
+let reuseRow: WorkOrderRow | null = null;
+async function askSetupReuse(row: WorkOrderRow) {
+  try {
+    const found = await ordGet<{ candidate: SetupReuseCandidate | null }>(`/WebGetManufacturingWorkOrderSetupReuse/${row.pkid}`);
+    if (found.candidate) {
+      reuseRow = row;
+      reuseCandidate.value = found.candidate;
+      reuseVisible.value = true;
+      return;
+    }
+  } catch {
+    // Si no se puede consultar, se inicia con la preparación completa (no se da por hecho ningún ahorro).
+  }
+  void runAction(row, "START", { pinned: true });
+}
+const answerSetupReuse = (reused: boolean) => {
+  const row = reuseRow;
+  const candidate = reuseCandidate.value;
+  reuseVisible.value = false;
+  reuseRow = null;
+  if (row && candidate) void runAction(row, "START", { pinned: true, setupReuse: { fromId: candidate.fromId, reused } });
 };
 async function runAction(row: WorkOrderRow, action: WorkOrderAction, body: Record<string, unknown> = {}) {
   if (action === "REPORT") return openReport(row);
@@ -548,7 +590,7 @@ async function runAction(row: WorkOrderRow, action: WorkOrderAction, body: Recor
   if (acting.value) return;
   acting.value = true;
   try {
-    const done = await ordPost<{ newSerials?: string[]; serialLabelMode?: string }>(`/${WORK_ORDER_ACTIONS[action].path}/${row.pkid}`, action === "PAUSE" ? body : action === "FINISH" && body.lots && Object.keys(body.lots as object).length ? { chosenLots: body.lots } : {});
+    const done = await ordPost<{ newSerials?: string[]; serialLabelMode?: string }>(`/${WORK_ORDER_ACTIONS[action].path}/${row.pkid}`, action === "PAUSE" ? body : action === "FINISH" && body.lots && Object.keys(body.lots as object).length ? { chosenLots: body.lots } : action === "START" && body.setupReuse ? { setupReuse: body.setupReuse } : {});
     notify("success", `Orden de trabajo ${WORK_ORDER_ACTIONS[action].done}`, row.code);
     pauseVisible.value = false;
     finishLotsVisible.value = false;
@@ -691,6 +733,8 @@ onMounted(async () => {
 </script>
 
 <style scoped>
+.reuse-ask { font-size: 1.05rem; margin: 0 0 .5rem; }
+.reuse-hint { color: var(--p-text-muted-color, #64748b); margin: 0 0 .5rem; font-size: .9rem; }
 .board-page { width: 100%; padding: 18px 16px 94px; color: #243044; background: linear-gradient(180deg, #f7faf1 0%, #fff 32%); }
 .page-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 18px 20px; border: 1px solid #dfe8c8; border-radius: 15px; background: #fff; box-shadow: 0 6px 18px rgba(31, 41, 55, 0.055); }
 .toolbar-title { display: flex; align-items: center; gap: 15px; }

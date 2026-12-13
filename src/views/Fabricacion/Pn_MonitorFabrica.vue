@@ -45,12 +45,14 @@
       </button>
       <button v-if="filtering" class="clear-filters" type="button" @click="clearFilters"><i class="pi pi-times"></i> Limpiar</button>
     </div>
-    <div v-if="shareStats.pairs || filtering || mode === 'machines'" class="plan-key">
+    <div v-if="shareStats.pairs || reuseStats.planned || reuseStats.confirmed || filtering || mode === 'machines'" class="plan-key">
       <span v-if="filtering" aria-live="polite"><strong>{{ matches.size }} {{ matches.size === 1 ? 'OT coincidente' : 'OT coincidentes' }}</strong> · Los huecos pueden contener OT ocultas por el filtro.</span>
       <span v-if="shareStats.pairs && !filtering" class="share" tabindex="0" role="button" aria-haspopup="dialog"
         @mouseenter="showShare" @mouseleave="hideShareSoon" @focus="showShare" @click="toggleShare" @keydown.enter.prevent="toggleShare" @keydown.esc="shareOp?.hide()">
         <i class="pi pi-link"></i> {{ shareStats.pairs }} {{ shareStats.pairs === 1 ? 'pareja' : 'parejas' }} que pueden compartir preparación · ahorro estimado {{ shareStats.minutes }} min<template v-if="shareStats.already"> ({{ shareStats.alreadyMinutes }} min en OT ya consecutivas)</template>
       </span>
+      <span v-if="reuseStats.planned && !filtering" class="reuse-chip planned"><i class="pi pi-replay"></i> {{ reuseStats.planned }} {{ reuseStats.planned === 1 ? 'OT reutiliza' : 'OT reutilizan' }} preparación (prevista) · −{{ reuseStats.plannedMinutes }} min en el plan</span>
+      <span v-if="reuseStats.confirmed && !filtering" class="reuse-chip confirmed"><i class="pi pi-check-circle"></i> {{ reuseStats.confirmed }} confirmada{{ reuseStats.confirmed === 1 ? '' : 's' }} en taller · −{{ reuseStats.confirmedMinutes }} min</span>
       <Popover ref="shareOp" class="share-pop" :style="{ width: 'min(460px, 94vw)' }">
         <div class="share-sum" @mouseenter="cancelShareClose" @mouseleave="hideShareSoon">
           <header>
@@ -224,6 +226,7 @@
             <p v-if="blockInfo(tip.job)?.canStartAt" class="job-block-when"><i class="pi pi-clock"></i> Podrá iniciar el {{ fmt(blockInfo(tip.job)?.canStartAt) }}</p>
           </div>
           <p v-if="late(tip.job)" class="job-pop-note is-bad"><i class="pi pi-flag-fill"></i> La OF acabaría {{ tip.job.lateDays }} d después del objetivo.</p>
+          <p v-if="reuseNote(tip.job)" class="job-pop-note is-reuse" :class="{ 'is-confirmed': tip.job.setupReuse?.state === 'CONFIRMED' }"><i class="pi pi-replay"></i> {{ reuseNote(tip.job) }}</p>
           <p v-if="shareNote(tip.job)" class="job-pop-note is-share"><i class="pi pi-link"></i> {{ shareNote(tip.job) }}</p>
           <p v-if="(tip.job.finalWaitMinutes ?? 0) > 0" class="job-pop-note"><i class="pi pi-clock"></i> Espera final de la OF: {{ Math.round(tip.job.finalWaitMinutes ?? 0) }} min.</p>
           <p v-if="tip.job.segments && tip.job.segments.length > 1" class="job-pop-note"><i class="pi pi-moon"></i> Se para fuera de turno y sigue en el siguiente.</p>
@@ -250,7 +253,7 @@
     </Teleport>
 
     <DetalleOT :job="picked" :before="pickedBefore" :actions="pickedActions"
-      :blocked="picked && isBlocked(picked) ? blockInfo(picked) : null" :share="picked && shareNote(picked)"
+      :blocked="picked && isBlocked(picked) ? blockInfo(picked) : null" :share="picked && (reuseNote(picked) ?? shareNote(picked))"
       :duration="picked ? durationLabel(picked) : ''" :phases="picked ? jobsByOrder.get(picked.orderId) : undefined"
       :can-assign="!!picked && canAssign(picked)" :fmt="fmt" :bar-start="barStart" :bar-end="barEnd" :status-severity="statusSeverity"
       @close="picked = null" @act="onDrawerAction" @pin="openPin" @assign="openAssign" @open-order="openOrder" />
@@ -722,6 +725,28 @@ const shareNote = (j: MonitorJob): string | null => {
   if (next) return `${next.nextCode} puede ir justo después en la misma máquina y reutilizar esta preparación. Ahorro estimado: ${next.savingMinutes} min. ${next.consecutive ? "Ya van seguidas en el plan." : `Hay ${next.between} trabajo(s) entre medias.`}`;
   return null;
 };
+// Preparación reutilizada: «prevista» = el plan la descuenta porque ya van seguidas; «confirmada» = el operario respondió Sí al iniciar; «declinada» = respondió No.
+const reuseNote = (j: MonitorJob): string | null => {
+  const r = j.setupReuse;
+  if (!r) return null;
+  const from = r.fromCode ?? "la OT anterior";
+  if (r.state === "PLANNED") return `Preparación reutilizada (prevista): sale justo después de ${from} en la misma máquina, con la misma pieza, operación y ruta. Se descuentan ${r.minutes} min en el plan. Se confirma en taller al iniciar.`;
+  if (r.state === "CONFIRMED") return `Preparación reutilizada (confirmada en taller): el operario indicó que la máquina seguía preparada desde ${from}. Se descontaron ${r.minutes} min.`;
+  return `Preparación completa: en taller se indicó que la máquina no seguía preparada${r.fromCode ? ` desde ${r.fromCode}` : ""}.`;
+};
+const reuseStats = computed(() => {
+  const stats = { planned: 0, plannedMinutes: 0, confirmed: 0, confirmedMinutes: 0 };
+  for (const j of (data.value?.machines ?? []).flatMap((m) => m.jobs)) {
+    if (j.setupReuse?.state === "PLANNED") {
+      stats.planned += 1;
+      stats.plannedMinutes += j.setupReuse.minutes;
+    } else if (j.setupReuse?.state === "CONFIRMED") {
+      stats.confirmed += 1;
+      stats.confirmedMinutes += j.setupReuse.minutes;
+    }
+  }
+  return stats;
+});
 const shareStats = computed(() => {
   const stats = { pairs: 0, minutes: 0, already: 0, alreadyMinutes: 0 };
   for (const j of (data.value?.machines ?? []).flatMap((m) => m.jobs)) {
@@ -1195,6 +1220,13 @@ article.unassigned { padding: 12px 16px; border: 1px solid #f0d6d6; border-radiu
 .job-pop-note.is-bad i { color: #c13838; }
 .job-pop-note.is-share { background: #eef8e6; color: #3f5a12; }
 .job-pop-note.is-share i { color: #6c9a0e; }
+.job-pop-note.is-reuse { background: #eaf3ff; color: #1f4f8f; }
+.job-pop-note.is-reuse i { color: #2f6fc0; }
+.job-pop-note.is-reuse.is-confirmed { background: #e3f6e8; color: #1d5c32; }
+.job-pop-note.is-reuse.is-confirmed i { color: #23924b; }
+.reuse-chip { margin-left: 10px; padding: 2px 8px; border-radius: 10px; font-size: 0.78rem; }
+.reuse-chip.planned { background: #eaf3ff; color: #1f4f8f; }
+.reuse-chip.confirmed { background: #e3f6e8; color: #1d5c32; }
 .job-pop-note.is-moved { background: #fff7e8; color: #9a5b00; }
 .job-pop-note.is-moved i { color: #b86e00; }
 .job-route { margin-top: 10px; padding-top: 8px; border-top: 1px solid #edf1e1; }

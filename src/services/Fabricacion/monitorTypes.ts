@@ -1,9 +1,10 @@
 interface SetupShare { afterId: number; afterCode: string; savingMinutes: number; between: number; consecutive: boolean }
 interface SetupShareNext { nextId: number; nextCode: string; savingMinutes: number; between: number; consecutive: boolean }
+interface SetupReuse { state: "PLANNED" | "CONFIRMED" | "DECLINED"; fromId: number | null; fromCode: string | null; minutes: number; fullWorkMinutes?: number }
 export interface MonitorJob {
   pkid: number; code: string; orderId: number; orderCode: string; productCode: string; operation: string | null;
   resource: string | null; machineId: number | null; start: string | null; end: string | null; startedAt: string | null; status: string;
   operators: string[]; operatorsNeeded: number; orderFinish: string | null; lastPhaseEnd?: string | null; finalWaitMinutes?: number; targetDate: string | null; lateDays: number | null; issue: string | null;
   canPin?: boolean; noTimes?: boolean; pinnedMachineId?: number | null; crewFixed?: boolean; segments?: [string, string][];
-  setupShare?: SetupShare; setupShareNext?: SetupShareNext;
+  setupShare?: SetupShare; setupShareNext?: SetupShareNext; setupReuse?: SetupReuse;
 }
