@@ -92,6 +92,7 @@
               <Column header="Origen"><template #body="{ data }">
                 <Tag v-if="data.supply === 'CHILD'" severity="info" :value="`OF hija ${data.childCode ?? ''}`" />
                 <Tag v-else-if="data.supply === 'SHORT'" severity="danger" value="Falta" />
+                <Tag v-else-if="data.supply === 'NONE'" value="Sin stock propio" severity="secondary" />
                 <Tag v-else value="Stock" severity="secondary" />
               </template></Column>
               <Column header="Se consume en"><template #body="{ data }">{{ data.consumeSequence ? `Fase ${data.consumeSequence}` : "—" }}</template></Column>

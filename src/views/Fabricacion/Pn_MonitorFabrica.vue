@@ -125,7 +125,7 @@
               <strong>{{ tip.job.code }}</strong>
               <small>{{ tip.job.operation ?? "Fase sin nombre" }}</small>
             </div>
-            <Tag :severity="statusSeverity(tip.job.status)" :value="WORK_ORDER_STATUS_LABELS[tip.job.status] ?? tip.job.status" />
+            <Tag :severity="statusSeverity(shownStatus(tip.job))" :value="WORK_ORDER_STATUS_LABELS[shownStatus(tip.job)] ?? shownStatus(tip.job)" />
           </header>
           <p class="job-pop-where">{{ tip.job.orderCode }} · <span class="code-pill">{{ tip.job.productCode }}</span></p>
           <table class="job-pop-table">
@@ -188,7 +188,7 @@
 
     <article v-if="picked" class="picked">
       <header>
-        <Tag :severity="statusSeverity(picked.status)" :value="WORK_ORDER_STATUS_LABELS[picked.status] ?? picked.status" />
+        <Tag :severity="statusSeverity(shownStatus(picked))" :value="WORK_ORDER_STATUS_LABELS[shownStatus(picked)] ?? shownStatus(picked)" />
         <strong>{{ picked.code }}</strong>
         <Tag v-if="picked.operation" class="phase-tag" icon="pi pi-cog" :value="picked.operation" />
         <span class="muted">{{ picked.orderCode }} · {{ picked.productCode }}</span>
@@ -628,6 +628,8 @@ function hideTipNow() {
 }
 onBeforeUnmount(clearTipTimer);
 const statusSeverity = (status: string) => (status === "IN_PROGRESS" ? "success" : status === "PAUSED" ? "warn" : status === "READY" ? "info" : "secondary");
+// Mismo resultado que la Cola de trabajo y que «Iniciar»: con un bloqueo real la OT está «Pendiente», no «Lista».
+const shownStatus = (j: MonitorJob) => (isBlocked(j) ? "PENDING" : j.status);
 
 const runningOf = (m: { jobs: MonitorJob[] }) => m.jobs.find((j) => j.status === "IN_PROGRESS") ?? null;
 const nextOf = (m: { jobs: MonitorJob[] }) => [...m.jobs].filter((j) => j.start).sort((a, b) => t(a.start!) - t(b.start!))[0] ?? null;

@@ -101,6 +101,7 @@
                 <span v-if="data.childCode" v-tooltip.top="data.supplyNote" class="code-pill">OF hija {{ data.childCode }}</span>
                 <Tag v-else-if="data.supply === 'SHORT'" v-tooltip.top="data.supplyNote" severity="danger" value="Falta · no fabricable" />
                 <Tag v-else-if="data.supply === 'STOCK'" v-tooltip.top="data.supplyNote" severity="success" value="Stock" />
+                <Tag v-else-if="data.supply === 'NONE'" v-tooltip.top="data.supplyNote" severity="secondary" value="Sin stock propio" />
                 <small v-else class="muted">—</small></template></Column>
               <Column header="Disponible en op." style="width: 130px"><template #body="{ data }">{{ data.availableSequence ?? "—" }}</template></Column>
               <Column header="Consumo en op." style="width: 130px"><template #body="{ data }">{{ data.consumeSequence ?? "—" }}</template></Column>
