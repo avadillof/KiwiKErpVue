@@ -1,0 +1,103 @@
+<template>
+  <Dialog v-model:visible="visible" modal header="Proponer agrupaciones" :style="{ width: 'min(860px, 96vw)' }" :draggable="false" @show="load">
+    <div class="dialog-intro"><i class="pi pi-info-circle"></i><p>
+      Simulación: acerca OT compatibles (misma máquina, artículo, operación y revisión de ruta) para ahorrar preparación. <strong>No cambia el plan vigente ni guarda nada.</strong>
+      Solo reordena OT sin iniciar y sin fijar; no cambia máquinas. Se descarta cualquier propuesta que retrase el fin previsto de un pedido de cliente
+      (tolerancia {{ result?.toleranceMinutes ?? 0 }} min) o que haga incumplir la fecha objetivo de una OF interna. Cada propuesta se evalúa por separado
+      contra el plan vigente. El ahorro es previsto hasta que el operario lo confirme al iniciar.
+    </p></div>
+    <div v-if="loading" class="grp-state"><i class="pi pi-spin pi-spinner"></i> Simulando…</div>
+    <div v-else-if="error" class="grp-state grp-error"><i class="pi pi-exclamation-triangle"></i> {{ error }}</div>
+    <template v-else-if="result">
+      <p v-if="result.alreadySavedMinutes" class="muted"><i class="pi pi-replay"></i> El plan vigente ya descuenta {{ result.alreadySavedMinutes }} min de preparación en OT consecutivas.</p>
+      <div v-if="!result.proposals.length" class="grp-none"><i class="pi pi-ban"></i><span>{{ result.message }}</span></div>
+      <article v-for="p in result.proposals" :key="`${p.first.pkid}-${p.second.pkid}`" class="grp-card">
+        <header>
+          <Tag severity="success" :value="`−${p.savedMinutes} min de preparación`" />
+          <strong>{{ p.first.code }} + {{ p.second.code }}</strong>
+          <small class="muted">{{ machineName(p.machineId) }}</small>
+        </header>
+        <p class="grp-sum">{{ proposalSummary(p) }}</p>
+        <div class="grp-orders">
+          <div><span class="grp-label">Orden ahora</span><ol><li v-for="j in p.before" :key="j.pkid" :class="{ hit: isPair(p, j) }">{{ j.code }}</li></ol></div>
+          <i class="pi pi-arrow-right"></i>
+          <div><span class="grp-label">Orden propuesto</span><ol><li v-for="j in p.after" :key="j.pkid" :class="{ hit: isPair(p, j) }">{{ j.code }}</li></ol></div>
+        </div>
+        <p class="grp-label">OT afectadas: {{ p.moved.map((j) => j.code).join(", ") || "ninguna más" }}</p>
+        <table v-if="p.impacts.length" class="grp-table">
+          <thead><tr><th>Pedido / OF</th><th>Fin previsto ahora</th><th>Fin previsto propuesto</th><th>Impacto</th></tr></thead>
+          <tbody>
+            <tr v-for="i in p.impacts" :key="i.orderId">
+              <td>{{ i.orderCode }} <Tag v-if="i.customer" severity="info" value="cliente" /></td>
+              <td>{{ fmt(i.before) }}</td><td>{{ fmt(i.after) }}</td>
+              <td :class="i.deltaMinutes > 0 ? 'late' : 'early'">{{ deliveryText(i) }}</td>
+            </tr>
+          </tbody>
+        </table>
+        <p v-else class="muted"><i class="pi pi-check"></i> No cambia la fecha prevista de ninguna OF.</p>
+      </article>
+      <details v-if="result.rejections.length" class="grp-rej" :open="!result.proposals.length">
+        <summary>{{ result.rejections.length }} oportunidad(es) descartada(s) y por qué</summary>
+        <ul><li v-for="(r, i) in result.rejections" :key="i"><strong>{{ r.first.code }} / {{ r.second.code }}</strong> · {{ r.message }}</li></ul>
+      </details>
+    </template>
+    <template #footer>
+      <div class="dialog-footer">
+        <div class="kiwik-separator"></div>
+        <Button label="Volver a calcular" icon="pi pi-refresh" severity="secondary" text :loading="loading" @click="load" />
+        <Button label="Cerrar" icon="pi pi-times" @click="visible = false" />
+      </div>
+    </template>
+  </Dialog>
+</template>
+
+<script setup lang="ts">
+import { ref } from "vue";
+import Dialog from "primevue/dialog";
+import Button from "primevue/button";
+import Tag from "primevue/tag";
+import { ordGet, ordMessage } from "@/services/Fabricacion/ordersApi";
+import { deliveryText, proposalSummary, type GroupingJobRef, type GroupingProposal, type GroupingResult } from "@/services/Fabricacion/groupingTypes";
+
+const props = defineProps<{ machineNames?: Record<number, string> }>();
+const visible = defineModel<boolean>({ default: false });
+const result = ref<GroupingResult | null>(null);
+const loading = ref(false);
+const error = ref("");
+
+// Siempre se vuelve a calcular con los datos de ese momento; cerrar el diálogo no deja nada guardado.
+async function load() {
+  loading.value = true;
+  error.value = "";
+  try {
+    result.value = await ordGet<GroupingResult>("/WebGetManufacturingGroupingProposals");
+  } catch (e) {
+    result.value = null;
+    error.value = ordMessage(e);
+  } finally {
+    loading.value = false;
+  }
+}
+const machineName = (id: number) => props.machineNames?.[id] ?? `Máquina ${id}`;
+const isPair = (p: GroupingProposal, j: GroupingJobRef) => j.pkid === p.first.pkid || j.pkid === p.second.pkid;
+const fmt = (iso: string) => iso.replace("T", " ").slice(0, 16);
+</script>
+
+<style scoped>
+.grp-state { padding: 1rem; color: #64748b; }
+.grp-error { color: #a12d2d; }
+.grp-none { display: flex; gap: .6rem; align-items: flex-start; padding: .8rem; border-radius: 8px; background: #fff7e8; color: #7a4b00; margin: .5rem 0; }
+.grp-card { border: 1px solid #dfe6cc; border-radius: 10px; padding: .8rem 1rem; margin: .7rem 0; background: #fbfdf6; }
+.grp-card header { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
+.grp-sum { margin: .5rem 0; }
+.grp-orders { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; margin: .4rem 0; }
+.grp-orders ol { margin: .2rem 0 0; padding-left: 1.2rem; }
+.grp-orders li.hit { font-weight: 700; color: #3f5a12; }
+.grp-label { font-size: .78rem; color: #64748b; display: block; }
+.grp-table { width: 100%; border-collapse: collapse; margin-top: .5rem; font-size: .85rem; }
+.grp-table th, .grp-table td { text-align: left; padding: .25rem .4rem; border-bottom: 1px solid #e8edd9; }
+.late { color: #a12d2d; font-weight: 600; }
+.early { color: #1d5c32; font-weight: 600; }
+.grp-rej { margin-top: .8rem; }
+.grp-rej li { margin: .3rem 0; }
+</style>

@@ -1,0 +1,24 @@
+export interface GroupingJobRef { pkid: number; code: string | null; startBefore?: string | null }
+export interface GroupingImpact { orderId: number; orderCode: string | null; customer: boolean; before: string; after: string; deltaMinutes: number; targetDate: string | null }
+export interface GroupingProposal {
+  machineId: number; first: GroupingJobRef; second: GroupingJobRef; variant: "SECOND_UP" | "FIRST_DOWN"; savedMinutes: number;
+  between: GroupingJobRef[]; before: GroupingJobRef[]; after: GroupingJobRef[]; moved: GroupingJobRef[]; impacts: GroupingImpact[];
+}
+export interface GroupingRejection { machineId: number; first: GroupingJobRef; second: GroupingJobRef; code: string; message: string }
+export interface GroupingResult {
+  proposals: GroupingProposal[]; rejections: GroupingRejection[]; pairs: number; alreadySavedMinutes: number; possibleSavedMinutes: number;
+  toleranceMinutes: number; message: string | null;
+}
+
+/** Resumen de una propuesta en una frase (sin IA: sale de los datos). */
+export function proposalSummary(p: GroupingProposal): string {
+  const mover = p.variant === "SECOND_UP" ? p.second.code : p.first.code;
+  const place = p.variant === "SECOND_UP" ? `justo después de ${p.first.code}` : `justo antes de ${p.second.code}, detrás de ${p.between.map((j) => j.code).join(", ")}`;
+  return `Mover ${mover} ${place}: ${p.second.code} reutiliza la preparación de ${p.first.code} y ahorra ${p.savedMinutes} min (previsto, hasta que el operario lo confirme al iniciar).`;
+}
+
+export function deliveryText(i: GroupingImpact): string {
+  if (i.deltaMinutes === 0) return "Sin cambio";
+  const abs = Math.abs(i.deltaMinutes);
+  return i.deltaMinutes < 0 ? `Acaba ${abs} min antes` : `Acaba ${abs} min después`;
+}
