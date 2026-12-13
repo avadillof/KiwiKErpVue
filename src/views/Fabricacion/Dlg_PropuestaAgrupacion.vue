@@ -13,8 +13,9 @@
       <div v-if="!result.proposals.length" class="grp-none"><i class="pi pi-ban"></i><span>{{ result.message }}</span></div>
       <article v-for="p in result.proposals" :key="`${p.first.pkid}-${p.second.pkid}`" class="grp-card">
         <header>
-          <Tag severity="success" :value="`−${p.savedMinutes} min de preparación`" />
+          <Tag severity="success" :value="`Neto del candidato: −${p.savedMinutes} min`" />
           <strong>{{ p.first.code }} + {{ p.second.code }}</strong>
+          <small class="muted">Pareja: −{{ p.pairSavedMinutes }} min de preparación</small>
           <small class="muted">{{ machineName(p.machineId) }}</small>
         </header>
         <p class="grp-sum">{{ proposalSummary(p) }}</p>
@@ -37,12 +38,13 @@
         <p v-else class="muted"><i class="pi pi-check"></i> No cambia la fecha prevista de ninguna OF.</p>
         <p class="grp-label">Preparación efectiva de las OT implicadas: <strong>{{ p.setupBefore }} → {{ p.setupAfter }} min</strong> (solo ahorro previsto de la simulación; no incluye lo confirmado en taller).</p>
         <table class="grp-table">
-          <thead><tr><th>OT</th><th>Máquina</th><th>OT anterior (ahora → propuesta)</th><th>Preparación</th><th>Motivo</th></tr></thead>
+          <thead><tr><th>OT</th><th>Máquina</th><th>OT anterior (ahora → propuesta)</th><th>Preparación</th><th>Duración</th><th>Motivo</th></tr></thead>
           <tbody>
             <tr v-for="c in p.setupChanges" :key="c.job.pkid">
               <td>{{ c.job.code }}</td><td>{{ machineName(c.machineId) }}</td>
               <td>{{ c.prevBefore?.code ?? "—" }} → {{ c.prevAfter?.code ?? "—" }}</td>
               <td :class="c.setupAfter > c.setupBefore ? 'late' : c.setupAfter < c.setupBefore ? 'early' : ''">{{ c.setupBefore }} → {{ c.setupAfter }} min</td>
+              <td>{{ c.workBefore }} → {{ c.workAfter }} min</td>
               <td>{{ c.reason }}</td>
             </tr>
           </tbody>
@@ -54,12 +56,13 @@
           <li v-for="(r, i) in result.rejections" :key="i">
             <strong>{{ r.first.code }} / {{ r.second.code }}</strong> · {{ r.message }}
             <table v-if="r.setupChanges?.length" class="grp-table">
-              <thead><tr><th>OT</th><th>Máquina</th><th>OT anterior (ahora → simulada)</th><th>Preparación</th><th>Motivo</th></tr></thead>
+              <thead><tr><th>OT</th><th>Máquina</th><th>OT anterior (ahora → simulada)</th><th>Preparación</th><th>Duración</th><th>Motivo</th></tr></thead>
               <tbody>
                 <tr v-for="c in r.setupChanges" :key="c.job.pkid">
                   <td>{{ c.job.code }}</td><td>{{ machineName(c.machineId) }}</td>
                   <td>{{ c.prevBefore?.code ?? "—" }} → {{ c.prevAfter?.code ?? "—" }}</td>
                   <td :class="c.setupAfter > c.setupBefore ? 'late' : c.setupAfter < c.setupBefore ? 'early' : ''">{{ c.setupBefore }} → {{ c.setupAfter }} min</td>
+                  <td>{{ c.workBefore }} → {{ c.workAfter }} min</td>
                   <td>{{ c.reason }}</td>
                 </tr>
               </tbody>

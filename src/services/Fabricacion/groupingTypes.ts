@@ -1,13 +1,13 @@
 export interface GroupingJobRef { pkid: number; code: string | null; startBefore?: string | null }
 export interface GroupingSetupChange {
   job: GroupingJobRef; machineId: number; prevBefore: GroupingJobRef | null; prevAfter: GroupingJobRef | null;
-  setupBefore: number; setupAfter: number; reason: string;
+  setupBefore: number; setupAfter: number; workBefore: number; workAfter: number; reason: string;
 }
 export interface GroupingImpact { orderId: number; orderCode: string | null; customer: boolean; before: string; after: string; deltaMinutes: number; targetDate: string | null }
 export interface GroupingProposal {
   machineId: number; first: GroupingJobRef; second: GroupingJobRef; variant: "SECOND_UP" | "FIRST_DOWN"; savedMinutes: number;
   between: GroupingJobRef[]; before: GroupingJobRef[]; after: GroupingJobRef[]; moved: GroupingJobRef[]; impacts: GroupingImpact[];
-  setupBefore: number; setupAfter: number; setupChanges: GroupingSetupChange[];
+  pairSavedMinutes: number; setupBefore: number; setupAfter: number; setupChanges: GroupingSetupChange[];
 }
 export interface GroupingRejection { machineId: number; first: GroupingJobRef; second: GroupingJobRef; code: string; message: string; setupChanges?: GroupingSetupChange[] }
 export interface GroupingResult {
@@ -19,7 +19,7 @@ export interface GroupingResult {
 export function proposalSummary(p: GroupingProposal): string {
   const mover = p.variant === "SECOND_UP" ? p.second.code : p.first.code;
   const place = p.variant === "SECOND_UP" ? `justo después de ${p.first.code}` : `justo antes de ${p.second.code}, detrás de ${p.between.map((j) => j.code).join(", ")}`;
-  return `Mover ${mover} ${place}: ${p.second.code} reutiliza la preparación de ${p.first.code} y ahorra ${p.savedMinutes} min (previsto, hasta que el operario lo confirme al iniciar).`;
+  return `Mover ${mover} ${place}: ${p.second.code} reutiliza la preparación de ${p.first.code} y ahorra ${p.pairSavedMinutes} min de preparación (neto del candidato completo: ${p.savedMinutes} min; previsto, hasta que el operario lo confirme al iniciar).`;
 }
 
 export function deliveryText(i: GroupingImpact): string {
