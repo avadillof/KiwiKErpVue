@@ -1,0 +1,173 @@
+<template>
+  <Drawer
+    :visible="!!job"
+    position="right"
+    :aria-label="job ? 'Orden de trabajo ' + job.code : 'Orden de trabajo'"
+    :style="{ width: 'min(32rem, 100vw)' }"
+    :pt="{ mask: { style: { '--p-mask-background': 'rgba(24, 36, 44, .12)' } } }"
+    :closeButtonProps="{ 'aria-label': 'Cerrar detalle', text: true, rounded: true, severity: 'secondary' }"
+    @update:visible="emit('close')"
+    @after-hide="restoreFocus"
+  >
+    <template #header>
+      <div v-if="job" class="ot-title">
+        <h2>{{ job.code }}</h2>
+        <Tag :severity="statusSeverity(status)" :value="WORK_ORDER_STATUS_LABELS[status] ?? status" />
+      </div>
+    </template>
+
+    <article v-if="job" class="ot-detail">
+      <header>
+        <strong>{{ job.operation ?? "Fase sin nombre" }}</strong>
+        <p>{{ job.orderCode }} · {{ job.productCode }}</p>
+      </header>
+
+      <dl>
+        <div class="full"><dt>Máquina</dt><dd>{{ job.resource ?? "Sin máquina" }}</dd></div>
+        <div class="full">
+          <dt>Operarios · necesarios {{ job.operatorsNeeded ?? 1 }}</dt>
+          <dd>{{ job.operators?.length ? job.operators.join(", ") : "Sin asignar" }}</dd>
+        </div>
+        <div>
+          <dt>{{ job.status === "IN_PROGRESS" && job.startedAt ? "Inicio real" : "Inicio" }}</dt>
+          <dd>{{ fmt(barStart(job)) }}</dd>
+        </div>
+        <div><dt>Fin previsto</dt><dd>{{ fmt(job.end) }}</dd></div>
+        <div class="full"><dt>Duración entre inicio y fin</dt><dd>{{ duration }}</dd></div>
+        <div><dt>Fin de la OF</dt><dd :class="{ late }">{{ fmt(job.orderFinish) }}</dd></div>
+        <div><dt>Objetivo</dt><dd>{{ job.targetDate?.split("-").reverse().join("/") ?? "—" }}</dd></div>
+        <div v-if="(job.finalWaitMinutes ?? 0) > 0" class="full">
+          <dt>Espera final de la OF</dt>
+          <dd>{{ Math.round(job.finalWaitMinutes ?? 0) }} min · última fase hasta {{ fmt(job.lastPhaseEnd) }}</dd>
+        </div>
+      </dl>
+
+      <p v-if="before" class="note">
+        <i class="pi pi-history" aria-hidden="true"></i>
+        <span>Plan actual · {{ before.resource ?? "Sin máquina" }} · {{ fmt(before.start) }} → {{ fmt(before.end) }}
+          <template v-if="before.operators?.length"> · {{ before.operators.join(", ") }}</template>
+        </span>
+      </p>
+      <div v-if="blocked" class="note warning">
+        <i class="pi pi-lock" aria-hidden="true"></i>
+        <div>
+          <strong>Bloqueada · no puede empezar todavía</strong>
+          <ul v-if="blocked.reasons.length">
+            <li v-for="(reason, index) in blocked.reasons" :key="index">{{ reason }}</li>
+          </ul>
+          <p v-if="blocked.canStartAt">Podrá iniciar el {{ fmt(blocked.canStartAt) }}</p>
+        </div>
+      </div>
+      <p v-if="job.issue" class="note warning"><i class="pi pi-exclamation-triangle" aria-hidden="true"></i>{{ job.issue }}</p>
+      <p v-if="late" class="note late">
+        <i class="pi pi-flag-fill" aria-hidden="true"></i>
+        La OF acabaría {{ job.lateDays }} {{ job.lateDays === 1 ? "día" : "días" }} después del objetivo.
+      </p>
+      <p v-if="share" class="note share"><i class="pi pi-link" aria-hidden="true"></i>{{ share }}</p>
+
+      <div class="actions" role="group" aria-label="Acciones de la orden de trabajo">
+        <Button
+          v-for="action in actions" :key="action"
+          :label="WORK_ORDER_ACTIONS[action].label" :icon="WORK_ORDER_ACTIONS[action].icon" size="small"
+          :severity="action === 'FINISH' ? 'success' : action === 'PAUSE' ? 'warn' : 'primary'"
+          outlined @click="emit('act', job.pkid, action)"
+        />
+        <Button v-if="job.canPin" class="action-link" icon="pi pi-wrench" text size="small"
+          :label="job.pinnedMachineId || job.crewFixed ? 'Cambiar máquina y operarios' : 'Fijar máquina y operarios'"
+          :severity="job.machineId ? 'secondary' : 'warn'" @click="emit('pin', job)" />
+        <Button v-if="canAssign" class="action-link" icon="pi pi-cog" text size="small"
+          :label="job.machineId ? 'Cambiar centro de trabajo' : 'Asignar centro de trabajo'"
+          :severity="job.machineId ? 'secondary' : 'warn'" @click="emit('assign', job)" />
+        <Button class="action-link" label="Ver OF y trazabilidad" icon="pi pi-sitemap" text size="small"
+          @click="emit('open-order', job.orderId)" />
+      </div>
+
+      <section v-if="nearby.length > 1" class="route">
+        <h3>Fases de la OF</h3>
+        <ol>
+          <li v-for="phase in nearby" :key="phase.pkid" :aria-current="phase.pkid === job.pkid ? 'step' : undefined">
+            <small>{{ phase.pkid === job.pkid ? "Fase seleccionada" : phase === nearby[0] ? "Anterior" : "Siguiente" }} · {{ phase.code }}</small>
+            <strong>{{ phase.operation ?? "Fase sin nombre" }}</strong>
+            <span>{{ phase.resource ?? "Sin máquina" }} · {{ fmt(barStart(phase)) }} → {{ fmt(barEnd(phase)) }}</span>
+          </li>
+        </ol>
+      </section>
+    </article>
+  </Drawer>
+</template>
+
+<script setup lang="ts">
+import { computed, watch } from "vue";
+import Button from "primevue/button";
+import Drawer from "primevue/drawer";
+import Tag from "primevue/tag";
+import type { MonitorJob } from "@/services/Fabricacion/monitorTypes";
+import { WORK_ORDER_ACTIONS, WORK_ORDER_STATUS_LABELS, type WorkOrderAction } from "@/services/Fabricacion/ordersApi";
+
+const props = defineProps<{
+  job: MonitorJob | null;
+  before: MonitorJob | null;
+  actions: WorkOrderAction[];
+  blocked: { reasons: string[]; canStartAt: string | null } | null;
+  share: string | null;
+  duration: string;
+  phases?: MonitorJob[];
+  canAssign: boolean;
+  fmt: (value?: string | null) => string;
+  barStart: (job: MonitorJob) => string | null;
+  barEnd: (job: MonitorJob) => string | null;
+  statusSeverity: (status: string) => string;
+}>();
+const emit = defineEmits<{
+  close: [];
+  act: [id: number, action: WorkOrderAction];
+  pin: [job: MonitorJob];
+  assign: [job: MonitorJob];
+  "open-order": [id: number];
+}>();
+
+const status = computed(() => props.blocked ? "PENDING" : props.job?.status ?? "");
+const late = computed(() => (props.job?.lateDays ?? 0) > 0);
+const nearby = computed(() => {
+  const phases = props.phases ?? [];
+  const index = phases.findIndex((phase) => phase.pkid === props.job?.pkid);
+  return index < 0 ? [] : phases.slice(Math.max(0, index - 1), index + 2);
+});
+
+// Al abrir otro diálogo desde una acción se respeta el foco de ese diálogo.
+let trigger: HTMLElement | null = null;
+watch(() => !!props.job, (visible) => {
+  if (visible && document.activeElement instanceof HTMLElement) trigger = document.activeElement;
+});
+function restoreFocus() {
+  if (document.activeElement === document.body && trigger?.isConnected) trigger.focus({ preventScroll: true });
+  trigger = null;
+}
+</script>
+
+<style scoped>
+.ot-title, .actions { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem; }
+.ot-title, .ot-detail { min-width: 0; color: #233346; overflow-wrap: anywhere; }
+.ot-title h2, .ot-detail :is(h3, p, dl, dd, ol) { margin: 0; }
+.ot-title h2 { font-size: 1.25rem; }
+.ot-detail { display: grid; grid-template-columns: minmax(0, 1fr); gap: .85rem; line-height: 1.4; }
+.ot-detail header { padding-left: .85rem; border-left: 4px solid #9cc10a; }
+.ot-detail header strong, .route h3 { font-size: 1.08rem; }
+.ot-detail header p, dt, .route span { color: #526174; font-size: .92rem; }
+dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: .75rem; background: #f6f8f2; border-radius: .75rem; padding: 1rem; }
+.full { grid-column: 1 / -1; }
+dd, .route span { font-variant-numeric: tabular-nums; }
+dd { font-weight: 650; }
+.note { display: flex; align-items: baseline; gap: .65rem; padding: .8rem; border-radius: .65rem; color: #244b74; background: #eef5fc; }
+.warning { color: #764300; background: #fff3da; }
+.warning ul { margin: .25rem 0 0; padding-left: 1.2rem; }
+.share { color: #41571a; background: #eff6df; }
+.late { color: #9c2c2c; }
+.note.late { background: #fff0ef; }
+.action-link { justify-content: flex-start; flex-basis: 100%; text-align: left; white-space: normal; }
+.route { padding-top: 1rem; border-top: 1px solid #dfe5dc; }
+.route ol { padding: .5rem 0 0; list-style: none; }
+.route li { display: grid; gap: .1rem; padding: .55rem .8rem; border-left: 3px solid #dce2e7; }
+.route li[aria-current] { border-color: #85a510; background: #f5f9e9; }
+.route small { color: #526174; font-size: .87rem; font-weight: 600; }
+</style>

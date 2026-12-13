@@ -1,5 +1,5 @@
 <template>
-  <main class="board-page">
+  <main class="board-page" :class="{ 'board-monitor': view === 'monitor' }">
     <Toast />
     <header class="page-toolbar">
       <div class="toolbar-title">
@@ -719,6 +719,27 @@ onMounted(async () => {
 .kpi-blocked { color: #8a5a14; background: #fdf0d9; }
 .kpi-risk { color: #8a2f2a; background: #fbe6e4; }
 .board-tabs { margin-top: 10px; }
+/* En el Secuenciador se reserva más alto útil para las filas del Gantt. */
+.board-monitor { min-width: 0; padding-top: 10px; }
+.board-monitor .page-toolbar { padding: 9px 14px; gap: 8px; flex-wrap: wrap; }
+.board-monitor .toolbar-icon { width: 40px; height: 40px; }
+.board-monitor .toolbar-title p { color: #536276; }
+.board-monitor .action-toolbar { margin-top: 6px; padding: 6px 10px; gap: 6px; }
+.board-monitor .action-toolbar :deep(.p-toolbar-start) { flex-wrap: wrap; }
+.board-monitor .kpi-row { margin-top: 8px; gap: 8px; }
+.board-monitor .kpi { padding: 8px 12px; gap: 9px; }
+.board-monitor .kpi-icon { width: 32px; height: 32px; border-radius: 9px; }
+.board-monitor .kpi-text { grid-template-columns: auto 1fr; align-items: center; column-gap: 9px; }
+.board-monitor .kpi-text strong { grid-row: 1 / 3; font-size: 1.5rem; }
+.board-monitor .kpi-text small { font-size: .83rem; opacity: 1; }
+.board-monitor .board-tabs { margin-top: 6px; }
+.board-monitor .board-tabs :deep(.p-tab) { padding-block: 10px; }
+@media (max-width: 600px) {
+  .board-monitor { padding-inline: 8px; }
+  .board-monitor .kpi { padding: 8px; }
+  .board-monitor .kpi-icon, .board-monitor .kpi-go { display: none; }
+  .board-monitor .board-tabs :deep(.p-tab) { padding-inline: 6px; font-size: .87rem; }
+}
 .board-grid { margin-top: 8px; }
 .data-panel { overflow: hidden; border: 1px solid #dde4d1; border-radius: 14px; background: #fff; box-shadow: 0 5px 18px rgba(31, 41, 55, 0.055); }
 .table-shell { height: 620px; }

@@ -1,46 +1,56 @@
 <template>
-  <section class="monitor">
+  <Teleport to="body" :disabled="!expanded">
+  <section class="monitor" :class="{ 'monitor-expanded': expanded }" aria-label="Secuenciador" @keydown.esc="onEscape">
     <div class="monitor-bar">
-      <div class="monitor-title">
-        <i class="pi pi-sliders-h"></i>
-        <div>
-          <strong>Monitor de fábrica</strong>
-          <small>Qué hace cada máquina ahora y qué le toca después, según el plan calculado.</small>
-        </div>
-      </div>
       <div class="monitor-controls">
         <SelectButton v-if="sim" v-model="viewMode" :options="viewOptions" optionLabel="label" optionValue="value" :allowEmpty="false" class="view-switch" aria-label="Plan que se muestra" />
-        <Button label="Incidencia" icon="pi pi-exclamation-triangle" size="small" severity="danger" outlined @click="incidentVisible = true" />
-        <Button :label="simOpen ? 'Ocultar simulador' : 'Simulador'" icon="pi pi-compass" size="small" :outlined="!simOpen" severity="warn" @click="simOpen = !simOpen" />
         <SelectButton v-model="mode" :options="modeOptions" optionLabel="label" optionValue="value" :allowEmpty="false" class="mode-switch" aria-label="Ver por">
           <template #option="{ option }"><i :class="option.icon"></i><span>{{ option.label }}</span></template>
         </SelectButton>
-        <SelectButton v-model="days" :options="dayOptions" optionLabel="label" optionValue="value" :allowEmpty="false" />
+        <SelectButton v-model="days" aria-label="Periodo" :options="dayOptions" optionLabel="label" optionValue="value" :allowEmpty="false" />
         <div class="zoom" title="Escala del tiempo (también Ctrl + rueda del ratón)">
-          <Button icon="pi pi-search-minus" text rounded size="small" title="Alejar" :disabled="pph <= MIN_PPH" @click="zoomBy(1 / 1.35)" />
-          <Slider v-model="zoomValue" :min="0" :max="100" class="zoom-slider" />
-          <Button icon="pi pi-search-plus" text rounded size="small" title="Acercar" :disabled="pph >= MAX_PPH" @click="zoomBy(1.35)" />
-          <Button icon="pi pi-arrows-h" text rounded size="small" title="Ajustar todo el periodo al ancho" @click="fit" />
+          <Button icon="pi pi-search-minus" text rounded size="small" title="Alejar" aria-label="Alejar" :disabled="pph <= MIN_PPH" @click="zoomBy(1 / 1.35)" />
+          <Slider v-model="zoomValue" :min="0" :max="100" class="zoom-slider" aria-label="Escala de tiempo" />
+          <Button icon="pi pi-search-plus" text rounded size="small" title="Acercar" aria-label="Acercar" :disabled="pph >= MAX_PPH" @click="zoomBy(1.35)" />
+          <Button icon="pi pi-arrows-h" text rounded size="small" title="Ajustar todo el periodo al ancho" aria-label="Ajustar todo el periodo al ancho" @click="fit" />
         </div>
-        <span class="auto" :class="{ on: auto }" title="Actualizar cada 30 segundos" @click="auto = !auto">
-          <i class="pi" :class="auto ? 'pi-sync pi-spin' : 'pi-pause'"></i>{{ auto ? "En vivo" : "Pausado" }}
-        </span>
-        <Button icon="pi pi-refresh" text rounded title="Actualizar" :loading="loading" @click="load(true)" />
-        <Button icon="pi pi-bullseye" text rounded title="Ir a ahora" @click="scrollToNow(true)" />
+        <div class="live-tools">
+          <Button icon="pi pi-bullseye" text rounded title="Ir a ahora" aria-label="Ir a ahora" @click="scrollToNow(true)" />
+          <button v-if="viewMode === 'actual'" type="button" class="auto" :class="{ on: auto }" title="Actualizar cada 30 segundos" :aria-pressed="auto" @click="auto = !auto">
+            <i class="pi" :class="auto ? 'pi-sync' : 'pi-pause'"></i>{{ auto ? "En vivo" : "Pausado" }}
+          </button>
+          <Button v-if="viewMode === 'actual'" icon="pi pi-refresh" text rounded title="Actualizar" aria-label="Actualizar" :loading="loading" @click="load(true)" />
+        </div>
+      </div>
+      <div class="monitor-controls">
+        <Button label="Incidencia" icon="pi pi-exclamation-triangle" size="small" severity="danger" outlined @click="incidentVisible = true" />
+        <Button :label="simOpen ? 'Ocultar simulador' : 'Simulador'" icon="pi pi-compass" size="small" :outlined="!simOpen" severity="warn" @click="simOpen = !simOpen" />
+        <button ref="expandButton" type="button" class="expand-button" :title="expandLabel" :aria-label="expandLabel" :aria-pressed="expanded" @click="toggleExpanded">
+          <i class="pi" :class="expanded ? 'pi-window-minimize' : 'pi-window-maximize'"></i>
+        </button>
       </div>
     </div>
 
-    <div class="legend">
-      <span class="stat run"><i class="dot run"></i><b>{{ stats.run }}</b> en curso</span>
-      <span class="stat pause"><i class="dot pause"></i><b>{{ stats.pause }}</b> pausadas</span>
-      <span class="stat ready"><i class="dot ready"></i><b>{{ stats.ready }}</b> listas</span>
-      <span class="stat wait"><i class="dot wait"></i><b>{{ stats.wait }}</b> esperan a otras fases</span>
-      <span class="stat late" :class="{ none: !stats.late }"><i class="dot late"></i><b>{{ stats.late }}</b> con la OF tarde</span>
-      <span class="stat unassigned" :class="{ none: !stats.unassigned }"><i class="pi pi-exclamation-circle"></i><b>{{ stats.unassigned }}</b> sin máquina</span>
-      <span class="legend-shift"><i class="dot shift"></i>Hay operarios (turno)</span>
-      <span v-if="shareStats.pairs" class="stat share" title="Aviso, el plan no cambia: OT de la misma máquina, artículo, operación y ruta que pueden ir seguidas y reutilizar la preparación.">
-        <i class="pi pi-link"></i><b>{{ shareStats.pairs }}</b> OT pueden compartir preparación · ahorro estimado {{ shareStats.minutes }} min<template v-if="shareStats.already"> ({{ shareStats.alreadyMinutes }} min en OT que ya van seguidas)</template>
+    <div class="legend" role="group" aria-label="Filtrar órdenes de trabajo">
+      <IconField class="job-search">
+        <InputIcon class="pi pi-search" />
+        <InputText v-model="query" type="search" placeholder="OT, OF, producto, máquina u operario" aria-label="Buscar por OT, OF, producto, máquina u operario" />
+      </IconField>
+      <button v-for="item in filters" :key="item.id" type="button" class="stat"
+        :class="[item.id, { none: !item.count }]" :aria-pressed="filter === item.id"
+        :title="item.title" @click="filter = filter === item.id ? 'all' : item.id">
+        <i v-if="item.icon" :class="item.icon" aria-hidden="true"></i>
+        <i v-else-if="item.id !== 'all'" class="dot" :class="item.id"></i>
+        {{ item.label }} <b>{{ item.count }}</b>
+      </button>
+      <button v-if="filtering" class="clear-filters" type="button" @click="clearFilters"><i class="pi pi-times"></i> Limpiar</button>
+    </div>
+    <div v-if="shareStats.pairs || filtering || mode === 'machines'" class="plan-key">
+      <span v-if="filtering" aria-live="polite"><strong>{{ matches.size }} {{ matches.size === 1 ? 'OT coincidente' : 'OT coincidentes' }}</strong> · Los huecos pueden contener OT ocultas por el filtro.</span>
+      <span v-if="shareStats.pairs && !filtering" class="share" title="Aviso del plan completo. Solo se aprovecha la preparación si las OT van seguidas.">
+        <i class="pi pi-link"></i> {{ shareStats.pairs }} {{ shareStats.pairs === 1 ? 'pareja' : 'parejas' }} que pueden compartir preparación · ahorro estimado {{ shareStats.minutes }} min<template v-if="shareStats.already"> ({{ shareStats.alreadyMinutes }} min en OT ya consecutivas)</template>
       </span>
+      <span v-if="mode === 'machines'" class="legend-shift"><i class="dot shift-key"></i> Turno con operarios <i class="dot off-key"></i> Fuera de turno</span>
     </div>
 
     <article v-if="incidents.length" class="incidents">
@@ -67,57 +77,79 @@
 
     <div v-if="error" class="monitor-error"><i class="pi pi-exclamation-triangle"></i><span>{{ error }}</span></div>
 
-    <div v-if="data" class="sequencer">
-      <div class="labels" :style="{ paddingTop: `${axisHeight}px` }">
-        <div v-for="(l, i) in lanes" :key="l.id" class="label-row" :class="{ busy: runningOf(l), odd: i % 2 === 1 }" :style="{ height: `${laneHeightOf(l)}px` }">
-          <span class="led" :class="ledClass(l)"></span>
-          <div class="label-text">
-            <strong :title="l.label">{{ l.label }}</strong>
-            <span class="state-pill" :class="ledClass(l)">{{ laneState(l) }}</span>
-            <small>{{ l.sub }}</small>
-            <small class="crew"><i :class="mode === 'machines' ? 'pi pi-users' : 'pi pi-cog'"></i>{{ l.crew }}</small>
+    <div v-if="data && filtering && !matches.size" class="monitor-empty" role="status">No hay OT que coincidan. <button class="clear-filters" type="button" @click="clearFilters">Limpiar filtros</button></div>
+    <div v-else-if="data && (lanes.length || !filtering)" ref="scroller" class="sequencer" tabindex="0" role="region" aria-label="Cronograma de órdenes de trabajo"
+      @scroll.passive="onScroll" @mousemove="onMove" @mouseleave="hoverX = null; hoverLane = null" @wheel="onWheel">
+      <div ref="labels" class="labels">
+        <div class="resource-head" :style="{ height: `${axisHeight}px` }">
+          <div class="resource-caption">
+            <span><i :class="mode === 'machines' ? 'pi pi-cog' : 'pi pi-users'"></i> {{ mode === 'machines' ? 'Máquinas' : 'Operarios' }} · {{ lanes.length }}</span>
+            <button type="button" class="now-time" title="Ir a ahora" @click="scrollToNow(true)"><i class="pi pi-clock"></i> Ahora {{ nowLabel }}</button>
+          </div>
+          <small v-if="mode === 'machines'" title="Ocupación del periodo completo, sin aplicar filtros">Ocupación</small>
+        </div>
+        <div v-for="(l, i) in lanes" :key="l.id" class="label-row"
+          :class="{ odd: i % 2, highlighted: activeLane === l.id }" :style="{ height: `${laneHeightOf(l)}px` }"
+          @mouseenter="hoverLane = l.id" @mouseleave="hoverLane = null">
+          <strong :title="l.label">{{ l.label }}</strong>
+          <div class="label-status">
+            <span class="state-pill" :class="l.state.tone">{{ l.state.label }}</span>
+            <small v-if="l.jobs.length" :title="l.sub">{{ l.sub }}</small>
+          </div>
+          <div class="label-foot">
+            <small class="crew" :title="l.crew"><i :class="mode === 'machines' ? 'pi pi-users' : 'pi pi-cog'"></i> {{ l.crew }}</small>
+            <span v-if="l.load != null" class="load-meter" :title="`Ocupación del periodo: ${l.load} %`">
+              <span><i :style="{ width: l.load + '%' }"></i></span>{{ l.load }} %
+            </span>
+            <span v-else-if="mode === 'machines'" title="Sin turno disponible">—</span>
           </div>
         </div>
-        <div v-if="!lanes.length" class="label-row"><div class="label-text"><strong>{{ mode === "machines" ? "Sin máquinas activas" : "Sin operarios autorizados" }}</strong></div></div>
+        <div v-if="!lanes.length" class="label-row empty-resource"><strong>{{ mode === "machines" ? "Sin máquinas activas" : "Sin operarios autorizados" }}</strong></div>
       </div>
-
-      <div ref="scroller" class="scroller" @scroll.passive="hideTipNow" @mousemove="onMove" @mouseleave="hoverX = null" @wheel="onWheel">
-        <div class="canvas" :style="{ width: `${width}px` }">
+      <div ref="canvas" class="canvas" :style="{ width: `${width}px` }">
           <div class="axis" :style="{ height: `${axisHeight}px` }">
-            <div v-for="d in dayCells" :key="d.key" class="day-cell" :style="{ left: `${d.x}px`, width: `${24 * pph}px` }" :class="{ today: d.today, weekend: d.weekend }">{{ d.label }}</div>
-            <span v-for="t in ticks" :key="t.x" class="tick" :style="{ left: `${t.x}px` }">{{ t.label }}</span>
+            <div v-for="d in dayCells" :key="d.key" class="day-cell" :style="{ left: `${d.x}px`, width: `${24 * pph}px` }" :class="{ today: d.today, weekend: d.weekend }"><span>{{ d.label }}</span></div>
+            <span v-for="t in ticks" :key="t.x" class="tick" :class="{ first: !t.x }" :style="{ left: `${t.x}px` }">{{ t.label }}</span>
+            <i v-if="nowX >= 0 && nowX <= width" class="now-pointer" :style="{ left: `${nowX}px` }"></i>
+            <span v-if="hoverX !== null" class="hover-time" :style="{ left: `${Math.min(width - 45, Math.max(45, hoverX))}px` }">{{ hoverLabel }}</span>
           </div>
 
-          <div class="time-grid" :style="{ backgroundSize: `${pph * gridHours}px 100%` }">
-            <div v-for="(l, i) in lanes" :key="l.id" class="lane" :data-lane="l.id" :class="{ odd: i % 2 === 1 }" :style="{ height: `${laneHeightOf(l)}px` }">
+          <div class="time-grid" :style="{ '--step': `${pph * gridHours}px` }">
+            <div v-for="(l, i) in lanes" :key="l.id" class="lane" :data-lane="l.id" :class="{ odd: i % 2, highlighted: activeLane === l.id }" :style="{ height: `${laneHeightOf(l)}px` }"
+              @mouseenter="hoverLane = l.id" @mouseleave="hoverLane = null" @focusin="focusLane = l.id" @focusout="focusLane = null">
               <i v-for="(w, n) in l.windows" :key="n" class="shift" :style="winStyle(w)"></i>
               <i v-for="(w, n) in l.downs ?? []" :key="'d' + n" class="down" :style="winStyle(w)" title="Máquina parada en el escenario"></i>
               <i v-for="g in ghostsOf(l)" :key="'g' + g.pkid" class="ghost" :style="barStyle(g)" @mouseenter="showTip($event, 'ghost', g)" @mousemove="moveTip($event, 'ghost', g)" @mouseleave="hideTip"></i>
-              <template v-for="j in l.jobs" :key="'c' + j.pkid">
+              <template v-for="j in l.visibleJobs" :key="'c' + j.pkid">
                 <i v-for="(g, n) in gapsOf(j, l)" :key="'o' + n" class="off-shift" :style="{ left: `${g.abs}px`, width: `${g.width}px`, top: `${11 + 27 + (packing.get(l.id)?.rows.get(j.pkid) ?? 0) * laneHeight}px` }"
                   @mouseenter="showTip($event, 'gap', j)" @mousemove="moveTip($event, 'gap', j)" @mouseleave="hideTip"></i>
               </template>
-              <button v-for="j in l.jobs" :key="j.pkid" class="bar" :class="barClass(j)" :style="barStyleIn(j, l)" type="button"
+              <button v-for="j in l.visibleJobs" :key="j.pkid" class="bar" :class="barClass(j)" :style="barStyleIn(j, l)" type="button"
+                :aria-label="jobLabel(j)" aria-haspopup="dialog"
                 @mouseenter="showTip($event, 'job', j)" @mousemove="moveTip($event, 'job', j)" @mouseleave="hideTip" @focus="showTip($event, 'job', j, 0)" @blur="hideTip" @click="hideTipNow(); pick(j)">
-                <span v-if="barWidth(j) > 22" class="bar-text"><strong>{{ barWidth(j) > 118 ? j.code : shortCode(j) }}</strong><small v-if="j.operation && barWidth(j) > 56" class="bar-op">{{ j.operation }}</small><small v-if="mode === 'machines' && barWidth(j) > 150" class="bar-time bar-who"><i class="pi pi-user"></i>{{ barWho(j) }}<template v-if="barWidth(j) > 330"> · {{ barTimes(j) }}</template></small><small v-else-if="mode === 'machines' && barWidth(j) > 118">{{ j.productCode }}</small><small v-else-if="mode === 'operators' && barWidth(j) > 118" class="bar-time">{{ j.resource ?? j.productCode }}<template v-if="barWidth(j) > 190"> · {{ barTimes(j) }}</template></small></span>
-                <i v-if="isBlocked(j)" class="pi pi-lock bar-lock"></i><i v-else-if="late(j)" class="pi pi-flag-fill flag"></i>
-              </button>
-              <template v-for="j in l.jobs" :key="'s' + j.pkid">
-                <span v-for="(x, n) in tailsOf(j, l)" :key="'t' + n" class="seg-label" :style="{ left: `${x}px`, top: `${11 + (packing.get(l.id)?.rows.get(j.pkid) ?? 0) * laneHeight}px`, color: tailColor(j) }">
-                  <strong>{{ j.code }}</strong><small v-if="j.operation" class="seg-op">{{ j.operation }}</small><small>{{ j.productCode }}</small>
+                <span v-for="segment in barSegments(j, l)" :key="segment.x" class="bar-segment" :style="{ left: segment.x + 'px', width: segment.width + 'px' }">
+                  <span v-if="segment.width > 28" class="bar-text">
+                    <strong>{{ segment.width > 118 ? j.code : shortCode(j) }}</strong>
+                    <small v-if="segment.width > 60 && j.operation">{{ j.operation }}</small>
+                    <small v-if="segment.width > 114" class="bar-time">{{ barTimes(j) }}<template v-if="segment.width > 200"> · {{ mode === 'machines' ? barWho(j) : j.resource ?? j.productCode }}</template></small>
+                  </span>
+                  <span v-if="segment.width > 18 && (isBlocked(j) || late(j) || j.setupShare || j.setupShareNext)" class="bar-marks">
+                    <i v-if="isBlocked(j)" class="pi pi-lock"></i>
+                    <i v-if="late(j)" class="pi pi-flag-fill flag"></i>
+                    <i v-if="j.setupShare || j.setupShareNext" class="pi pi-link"></i>
+                  </span>
                 </span>
-              </template>
+              </button>
             </div>
           </div>
 
           <div v-if="nowX > 0" class="past" :style="{ width: `${Math.min(nowX, width)}px`, top: `${axisHeight}px` }"></div>
-          <div v-if="nowX >= 0 && nowX <= width" class="now" :style="{ left: `${nowX}px` }"><span>{{ nowLabel }}</span></div>
-          <div v-if="hoverX !== null" class="hover" :style="{ left: `${hoverX}px` }"><span>{{ hoverLabel }}</span></div>
-        </div>
+          <div v-if="nowX >= 0 && nowX <= width" class="now" :style="{ left: `${nowX}px` }"></div>
+          <div v-if="hoverX !== null" class="hover" :style="{ left: `${hoverX}px` }"></div>
       </div>
     </div>
 
-    <div v-else-if="loading" class="monitor-empty"><i class="pi pi-spin pi-spinner"></i> Cargando el monitor…</div>
+    <div v-else-if="!data && loading" class="monitor-empty"><i class="pi pi-spin pi-spinner"></i> Cargando el monitor…</div>
 
     <Teleport to="body">
     <div v-if="tip && tipOpen" ref="tipBox" class="job-popover" :class="{ clickable: tip.kind === 'job' }" :style="tipStyle" @mouseenter="clearTipTimer" @mouseleave="hideTip" @click="onTipClick">
@@ -190,44 +222,18 @@
     </div>
     </Teleport>
 
-    <article v-if="picked" class="picked">
-      <header>
-        <Tag :severity="statusSeverity(shownStatus(picked))" :value="WORK_ORDER_STATUS_LABELS[shownStatus(picked)] ?? shownStatus(picked)" />
-        <strong>{{ picked.code }}</strong>
-        <Tag v-if="picked.operation" class="phase-tag" icon="pi pi-cog" :value="picked.operation" />
-        <span class="muted">{{ picked.orderCode }} · {{ picked.productCode }}</span>
-        <Button icon="pi pi-times" text rounded size="small" severity="secondary" title="Cerrar" @click="picked = null" />
-      </header>
-      <div class="picked-grid">
-        <div><small>Máquina</small><span>{{ picked.resource ?? "—" }}</span></div>
-        <div><small>Inicio</small><span>{{ fmt(picked.status === "IN_PROGRESS" && picked.startedAt ? picked.startedAt : picked.start) }}</span></div>
-        <div><small>Fin previsto</small><span>{{ fmt(picked.end) }}</span></div>
-        <div><small>Operarios</small><span>{{ picked.operators?.length ? picked.operators.join(", ") : "—" }} (necesarios: {{ picked.operatorsNeeded ?? 1 }})</span></div>
-        <div><small>Fin de la OF</small><span>{{ fmt(picked.orderFinish) }}</span><em v-if="(picked.finalWaitMinutes ?? 0) > 0" class="final-wait" title="La OF acaba cuando termina la última fase más su espera.">Espera final: {{ Math.round(picked.finalWaitMinutes ?? 0) }} min · última fase hasta {{ fmt(picked.lastPhaseEnd ?? null) }}</em></div>
-        <div><small>Objetivo</small><span>{{ picked.targetDate ? picked.targetDate.split("-").reverse().join("/") : "—" }}</span></div>
-      </div>
-      <p v-if="pickedBefore" class="picked-before"><i class="pi pi-history"></i> Plan actual: {{ pickedBefore.resource ?? "sin máquina" }}, {{ fmt(pickedBefore.start) }} → {{ fmt(pickedBefore.end) }}{{ pickedBefore.operators?.length ? ` · ${pickedBefore.operators.join(", ")}` : "" }}</p>
-      <div v-if="isBlocked(picked)" class="job-block">
-        <p class="job-block-title"><i class="pi pi-lock"></i> Bloqueada: no puede empezar todavía</p>
-        <ul><li v-for="(reason, n) in blockInfo(picked)?.reasons ?? []" :key="n">{{ reason }}</li></ul>
-      </div>
-      <p v-if="shareNote(picked)" class="picked-share"><i class="pi pi-link"></i> {{ shareNote(picked) }}</p>
-      <p v-if="late(picked)" class="picked-late"><i class="pi pi-flag-fill"></i> La OF acabaría {{ picked.lateDays }} día(s) después del objetivo.</p>
-      <div class="picked-actions">
-        <Button v-for="action in pickedActions" :key="action" :label="WORK_ORDER_ACTIONS[action].label" :icon="WORK_ORDER_ACTIONS[action].icon" size="small"
-          :severity="action === 'FINISH' ? 'success' : action === 'PAUSE' ? 'warn' : 'primary'" outlined @click="emit('act', picked.pkid, action)" />
-        <Button v-if="picked.canPin" :label="picked.pinnedMachineId || picked.crewFixed ? 'Cambiar máquina y operarios' : 'Fijar máquina y operarios'" icon="pi pi-wrench" size="small" text :severity="picked.machineId ? 'secondary' : 'warn'" @click="openPin(picked)" />
-        <Button label="Ver OF y trazabilidad" icon="pi pi-sitemap" size="small" text @click="emit('open-order', picked.orderId)" />
-        <Button v-if="canAssign(picked)" :label="picked.machineId ? 'Cambiar centro de trabajo' : 'Asignar centro de trabajo'" icon="pi pi-cog" size="small" text :severity="picked.machineId ? 'secondary' : 'warn'" @click="openAssign(picked)" />
-      </div>
-    </article>
+    <DetalleOT :job="picked" :before="pickedBefore" :actions="pickedActions"
+      :blocked="picked && isBlocked(picked) ? blockInfo(picked) : null" :share="picked && shareNote(picked)"
+      :duration="picked ? durationLabel(picked) : ''" :phases="picked ? jobsByOrder.get(picked.orderId) : undefined"
+      :can-assign="!!picked && canAssign(picked)" :fmt="fmt" :bar-start="barStart" :bar-end="barEnd" :status-severity="statusSeverity"
+      @close="picked = null" @act="onDrawerAction" @pin="openPin" @assign="openAssign" @open-order="openOrder" />
 
-    <article v-if="data && data.unassigned.length" class="unassigned">
-      <header><i class="pi pi-exclamation-circle"></i><strong>Sin máquina asignada ({{ data.unassigned.length }})</strong></header>
+    <article v-if="unassigned.length" class="unassigned">
+      <header><i class="pi pi-exclamation-circle"></i><strong>Sin máquina asignada ({{ unassigned.length }})</strong></header>
       <ul>
-        <li v-for="j in data.unassigned" :key="j.pkid" @click="pick(j)">
-          <strong>{{ j.code }}</strong> <span class="muted">{{ j.orderCode }} · {{ j.productCode }}</span>
-          <small>{{ j.issue ?? (j.noTimes ? "Sin tiempos (preparación y tiempo por unidad): el plan no puede darle duración." : "Sin máquina.") }}</small>
+        <li v-for="j in unassigned" :key="j.pkid">
+          <button type="button" class="unassigned-detail" aria-haspopup="dialog" @click="pick(j)"><strong>{{ j.code }}</strong> <span class="muted">{{ j.orderCode }} · {{ j.productCode }}</span>
+          <small>{{ j.issue ?? (j.noTimes ? "Sin tiempos (preparación y tiempo por unidad): el plan no puede darle duración." : "Sin máquina.") }}</small></button>
           <Button v-if="j.canPin" label="Fijar máquina y operarios" icon="pi pi-wrench" size="small" severity="warn" outlined class="assign-btn" @click.stop="openPin(j)" />
           <Button v-if="canAssign(j)" label="Asignar centro de trabajo" icon="pi pi-cog" size="small" severity="warn" outlined class="assign-btn" @click.stop="openAssign(j)" />
         </li>
@@ -238,6 +244,7 @@
     <AsignarCentro v-model="assignVisible" :workOrderId="assignId" @assigned="onAssigned" />
     <FijarMaquina v-model="pinVisible" :workOrderId="pinId" @pinned="onAssigned" />
   </section>
+  </Teleport>
 </template>
 
 <script setup lang="ts">
@@ -246,28 +253,26 @@ import Button from "primevue/button";
 import SelectButton from "primevue/selectbutton";
 import Slider from "primevue/slider";
 import Tag from "primevue/tag";
+import IconField from "primevue/iconfield";
+import InputIcon from "primevue/inputicon";
+import InputText from "primevue/inputtext";
+import DetalleOT from "./Drawer_DetalleOT.vue";
+import { matchingJobIds, type SequencerFilter } from "@/services/Fabricacion/sequencerFilters";
+import { sequencerSummary } from "@/services/Fabricacion/sequencerSummary";
+import type { MonitorJob } from "@/services/Fabricacion/monitorTypes";
 import AsignarCentro from "./Dlg_AsignarCentro.vue";
 import FijarMaquina from "./Dlg_FijarMaquina.vue";
 import Simulador from "./Pn_Simulador.vue";
 import Incidencia from "./Dlg_Incidencia.vue";
 import ResumenSecuenciador from "./Pn_ResumenSecuenciador.vue";
 import { closeIncident, listIncidents, type Incident, type SimResult } from "@/services/Fabricacion/simulatorApi";
-import { WORK_ORDER_ACTIONS, WORK_ORDER_STATUS_LABELS, ordGet, ordMessage, type WorkOrderAction, type WorkOrderRow } from "@/services/Fabricacion/ordersApi";
+import { WORK_ORDER_STATUS_LABELS, ordGet, ordMessage, type WorkOrderAction, type WorkOrderRow } from "@/services/Fabricacion/ordersApi";
 import { monitorPrefs } from "@/services/Fabricacion/boardPrefs";
 
 const emit = defineEmits<{ (e: "open-order", orderId: number): void; (e: "assigned", workOrderId: number): void; (e: "act", workOrderId: number, action: WorkOrderAction): void }>();
 
-interface SetupShare { afterId: number; afterCode: string; savingMinutes: number; between: number; consecutive: boolean }
-interface SetupShareNext { nextId: number; nextCode: string; savingMinutes: number; between: number; consecutive: boolean }
-interface MonitorJob {
-  pkid: number; code: string; orderId: number; orderCode: string; productCode: string; operation: string | null;
-  resource: string | null; machineId: number | null; start: string | null; end: string | null; startedAt: string | null; status: string;
-  operators: string[]; operatorsNeeded: number; orderFinish: string | null; lastPhaseEnd?: string | null; finalWaitMinutes?: number; targetDate: string | null; lateDays: number | null; issue: string | null;
-  canPin?: boolean; noTimes?: boolean; pinnedMachineId?: number | null; crewFixed?: boolean; segments?: [string, string][];
-  setupShare?: SetupShare; setupShareNext?: SetupShareNext;
-}
 interface MonitorMachine { id: number; label: string; maxOperators: number; operators: string[]; windows: [string, string][]; downtimes?: [string, string][]; jobs: MonitorJob[] }
-interface Lane { id: string; label: string; sub: string; crew: string; jobs: MonitorJob[]; windows: [string, string][]; downs?: [string, string][] }
+interface Lane { id: string; load?: number | null; label: string; sub: string; crew: string; jobs: MonitorJob[]; windows: [string, string][]; downs?: [string, string][] }
 interface MonitorData { from: string; to: string; now: string; machines: MonitorMachine[]; unassigned: MonitorJob[] }
 
 const days = ref(1);
@@ -374,6 +379,38 @@ const isUrgent = (j: MonitorJob) => {
   return !!start && !!data.value && t(start) <= t(data.value.now) + 2 * 3_600_000;
 };
 const scroller = ref<HTMLElement>();
+const labels = ref<HTMLElement>();
+const canvas = ref<HTMLElement>();
+const hoverLane = ref<string | null>(null);
+const focusLane = ref<string | null>(null);
+const activeLane = computed(() => hoverLane.value ?? focusLane.value);
+const expanded = ref(false);
+const expandButton = ref<HTMLButtonElement>();
+const expandLabel = computed(() => expanded.value ? "Salir de pantalla completa" : "Pantalla completa");
+
+// La vista se amplía dentro de la ventana para que los diálogos de PrimeVue sigan disponibles.
+watch(expanded, (isExpanded, _, onCleanup) => {
+  const app = document.getElementById("app");
+  if (!app || !isExpanded) return;
+  const previous = app.inert;
+  app.inert = true;
+  onCleanup(() => { app.inert = previous; });
+}, { flush: "post" });
+
+async function toggleExpanded() {
+  hideTipNow();
+  const left = scroller.value?.scrollLeft ?? 0;
+  const top = scroller.value?.scrollTop ?? 0;
+  expanded.value = !expanded.value;
+  await nextTick();
+  scroller.value?.scrollTo({ left, top });
+  expandButton.value?.focus({ preventScroll: true });
+}
+function onEscape(event: KeyboardEvent) {
+  if (tipOpen.value) hideTipNow();
+  else if (expanded.value && !(event.target instanceof HTMLInputElement && query.value)) void toggleExpanded();
+}
+
 const hoverX = ref<number | null>(null);
 let timer: number | undefined;
 
@@ -472,11 +509,11 @@ const gapsOf = (j: MonitorJob, lane: Lane) => {
   return gaps;
 };
 /** Fila (0, 1, …) de cada barra dentro de su línea: las que coinciden en el tiempo (máquina con varios operarios) se apilan en vez de taparse. */
-const rowsOf = (l: Lane) => {
+const rowsOf = (jobs: MonitorJob[]) => {
   const rows = new Map<number, number>();
   const ends: number[] = [];
   // Se empaqueta en píxeles (lo que se ve), no en minutos: una fase muy corta ocupa un ancho mínimo y no debe taparse con la siguiente.
-  const placed = l.jobs
+  const placed = jobs
     .filter((j) => barStart(j) && barEnd(j))
     .map((j) => ({ j, a: barLeft(j), b: barLeft(j) + barWidth(j) }))
     .sort((x, y) => x.a - y.a || x.b - y.b);
@@ -492,14 +529,22 @@ const rowsOf = (l: Lane) => {
   }
   return { rows, count: Math.max(1, ends.length) };
 };
-const packing = computed(() => new Map(lanes.value.map((l) => [l.id, rowsOf(l)] as const)));
+const packing = computed(() => new Map(lanes.value.map((l) => [l.id, rowsOf(l.visibleJobs)] as const)));
 const laneHeightOf = (l: Lane) => laneHeight * (packing.value.get(l.id)?.count ?? 1);
-/** Inicio (px) de cada tramo posterior al primero que tenga sitio para escribir el código de la OT. */
-const tailsOf = (j: MonitorJob, l: Lane) => {
-  const right = barLeft(j) + barWidth(j);
-  return gapsOf(j, l).map((g) => g.abs + g.width + 8).filter((x) => right - x > 70);
+/** Los textos caben dentro de cada tramo trabajado, sin invadir el hueco entre turnos. */
+const barSegments = (job: MonitorJob, lane: Lane) => {
+  const segments: { x: number; width: number }[] = [];
+  const left = barLeft(job);
+  const end = Math.max(8, barWidth(job) - 2);
+  let x = 0;
+  for (const gap of gapsOf(job, lane)) {
+    const stop = Math.min(end, gap.abs - left);
+    if (stop > x) segments.push({ x, width: stop - x });
+    x = Math.max(x, gap.abs + gap.width - left);
+  }
+  if (x < end) segments.push({ x, width: end - x });
+  return segments;
 };
-const tailColor = (j: MonitorJob) => (isBlocked(j) ? "#6b3a00" : j.status === "PAUSED" ? "#3b2a07" : j.status === "PENDING" ? "#2d3b57" : "#fff");
 /** Estilo de la barra: en su fila y recortada en los tramos fuera de turno (acaba al terminar el turno y sigue en el siguiente). */
 const barStyleIn = (j: MonitorJob, l: Lane) => {
   const style: Record<string, string> = { left: `${barLeft(j) + 1}px`, width: `${Math.max(8, barWidth(j) - 2)}px`, top: `${11 + (packing.value.get(l.id)?.rows.get(j.pkid) ?? 0) * laneHeight}px` };
@@ -538,7 +583,7 @@ const barClass = (j: MonitorJob) => ({
   moved: isMoved(j), better: isMoved(j) && effectByOrder.value.get(j.orderId) === "IMPROVED", worse: isMoved(j) && effectByOrder.value.get(j.orderId) === "WORSE",
   run: j.status === "IN_PROGRESS", pause: j.status === "PAUSED", ready: j.status === "READY", wait: isWaiting(j), late: late(j), selected: picked.value?.pkid === j.pkid,
   blocked: isBlocked(j), urgent: isBlocked(j) && isUrgent(j),
-  hidden: !barStart(j) || barLeft(j) > width.value,
+  matched: !!query.value.trim(), hidden: !barStart(j) || barLeft(j) > width.value,
 });
 
 const fmt = (value?: string | null) => (value ? `${value.substring(8, 10)}/${value.substring(5, 7)} ${value.substring(11, 16)}` : "—");
@@ -607,6 +652,7 @@ function placeTip(target: HTMLElement) {
 /** La ficha sale cuando el ratón se queda quieto sobre la barra este tiempo; si ya hay una abierta, la de la barra vecina sale casi al instante. */
 const TIP_DWELL_MS = 2000;
 function showTip(event: Event, kind: TipKind, job: MonitorJob, delay?: number) {
+  if (picked.value || pinVisible.value || assignVisible.value) return;
   clearTipTimer();
   const target = event.currentTarget as HTMLElement;
   tipTimer = setTimeout(() => {
@@ -665,9 +711,26 @@ const shownStatus = (j: MonitorJob) => (isBlocked(j) ? "PENDING" : j.status);
 
 const runningOf = (m: { jobs: MonitorJob[] }) => m.jobs.find((j) => j.status === "IN_PROGRESS") ?? null;
 const nextOf = (m: { jobs: MonitorJob[] }) => [...m.jobs].filter((j) => j.start).sort((a, b) => t(a.start!) - t(b.start!))[0] ?? null;
-const ledClass = (m: { jobs: MonitorJob[] }) => (runningOf(m) ? "run" : m.jobs.some((j) => j.status === "PAUSED") ? "pause" : m.jobs.length ? "ready" : "idle");
+function laneStatus(l: Lane) {
+  if (l.id === NO_OPERATOR) return { tone: "idle", label: "Sin dotar" };
+  if (runningOf(l)) return { tone: "run", label: mode.value === "operators" ? "Trabajando" : "En curso" };
+  if (l.jobs.some((j) => j.status === "PAUSED")) return { tone: "pause", label: "Pausada" };
+  if (!l.jobs.length) return { tone: "idle", label: "Libre" };
+  if (l.jobs.every(isBlocked)) return { tone: "blocked", label: "Con bloqueo" };
+  return { tone: "ready", label: "Con trabajo" };
+}
 
 const pick = (job: MonitorJob) => { picked.value = job; };
+function onDrawerAction(id: number, action: WorkOrderAction) {
+  picked.value = null;
+  emit("act", id, action);
+}
+function openOrder(id: number) {
+  picked.value = null;
+  emit("open-order", id);
+}
+watch(viewMode, () => { picked.value = null; hideTipNow(); });
+
 
 // Asignar el centro de trabajo de una fase que todavía no ha empezado.
 const assignVisible = ref(false);
@@ -675,23 +738,29 @@ const assignId = ref<number | null>(null);
 const canAssign = (job: MonitorJob) => job.status === "PENDING" || job.status === "READY";
 const pinVisible = ref(false);
 const pinId = ref<number | null>(null);
-const openPin = (job: MonitorJob) => { pinId.value = job.pkid; pinVisible.value = true; };
-const openAssign = (job: MonitorJob) => { assignId.value = job.pkid; assignVisible.value = true; };
+const openPin = (job: MonitorJob) => { picked.value = null; pinId.value = job.pkid; pinVisible.value = true; };
+const openAssign = (job: MonitorJob) => { picked.value = null; assignId.value = job.pkid; assignVisible.value = true; };
 const onAssigned = async (workOrderId: number) => { await load(true); emit("assigned", workOrderId); };
 
-function onMove(event: MouseEvent) {
-  const el = scroller.value;
-  if (!el) return;
-  const box = el.getBoundingClientRect();
-  hoverX.value = event.clientX - box.left + el.scrollLeft;
+function onScroll() {
+  hideTipNow();
+  hoverX.value = null;
 }
+function onMove(event: MouseEvent) {
+  if (!canvas.value || !labels.value) return;
+  const x = event.clientX - canvas.value.getBoundingClientRect().left;
+  hoverX.value = event.clientX > labels.value.getBoundingClientRect().right && x <= width.value ? x : null;
+}
+
+// La columna fija no forma parte del eje temporal.
+const timelineWidth = () => (scroller.value?.clientWidth ?? 0) - (labels.value?.offsetWidth ?? 0);
 
 /** Cambia la escala y mantiene en su sitio la hora que está bajo {@code anchorPx} (por defecto, el centro visible). */
 function setZoom(next: number, anchorPx?: number) {
   const el = scroller.value;
   const clamped = Math.min(MAX_PPH, Math.max(MIN_PPH, next));
   if (!el || Math.abs(clamped - pph.value) < 0.01) return;
-  const anchor = anchorPx ?? el.clientWidth / 2;
+  const anchor = anchorPx ?? timelineWidth() / 2;
   const hours = (el.scrollLeft + anchor) / pph.value;
   pph.value = clamped;
   void nextTick(() => { el.scrollLeft = Math.max(0, hours * clamped - anchor); });
@@ -699,14 +768,14 @@ function setZoom(next: number, anchorPx?: number) {
 const zoomBy = (factor: number) => setZoom(pph.value * factor);
 function fit() {
   const el = scroller.value;
-  if (el) setZoom((el.clientWidth - 2) / (days.value * 24));
+  if (el) setZoom((timelineWidth() - 2) / (days.value * 24));
   void nextTick(() => { if (scroller.value) scroller.value.scrollLeft = 0; });
 }
 function onWheel(event: WheelEvent) {
   if (!event.ctrlKey && !event.metaKey) return;
   event.preventDefault();
-  const box = scroller.value?.getBoundingClientRect();
-  setZoom(pph.value * (event.deltaY < 0 ? 1.15 : 1 / 1.15), box ? event.clientX - box.left : undefined);
+  const box = labels.value?.getBoundingClientRect();
+  setZoom(pph.value * (event.deltaY < 0 ? 1.15 : 1 / 1.15), box && event.clientX > box.right ? event.clientX - box.right : undefined);
 }
 
 function scrollToNow(smooth = false) {
@@ -760,13 +829,18 @@ const NO_OPERATOR = "__none__";
  * que el plan le asigna (a una OT con varios operarios le salen barras en cada uno); las OT planificadas sin ningún operario
  * van a una fila aparte para que se vea que faltan personas.
  */
+const machineLoads = computed(() => new Map(data.value
+  ? sequencerSummary(data.value).loads.map((item) => [item.id, item.percent] as const) : []));
 const buildLanes = (d: MonitorData): Lane[] => {
   if (mode.value === "machines") {
-    return d.machines.map((m) => ({
-      id: `m${m.id}`, label: m.label, jobs: m.jobs, windows: m.windows, downs: m.downtimes,
-      sub: runningOf(m) ? `${runningOf(m)!.code} · ${runningOf(m)!.productCode}` : m.jobs.length ? `Siguiente: ${nextOf(m)?.code ?? "—"}` : "Libre",
-      crew: `${m.operators.length} autorizados · máx. ${m.maxOperators}`,
-    }));
+    return d.machines.map((m) => {
+      const current = runningOf(m);
+      return {
+        id: `m${m.id}`, label: m.label, load: machineLoads.value.get(m.id), jobs: m.jobs, windows: m.windows, downs: m.downtimes,
+        sub: current ? `${current.code} · ${current.productCode}` : m.jobs.length ? `Siguiente: ${nextOf(m)?.code ?? "—"}` : "Libre",
+        crew: current ? barWho(current) : `${m.operators.length} autorizados · máx. ${m.maxOperators}`,
+      };
+    });
   }
   const allJobs = d.machines.flatMap((m) => m.jobs);
   const names = new Set<string>();
@@ -793,25 +867,63 @@ const buildLanes = (d: MonitorData): Lane[] => {
   if (unstaffed.length) result.push({ id: NO_OPERATOR, label: "Sin operario asignado", jobs: unstaffed, windows: [], sub: `${unstaffed.length} OT sin personal en el plan`, crew: "Faltan operarios autorizados o de turno" });
   return result;
 };
-const lanes = computed<Lane[]>(() => (data.value ? buildLanes(data.value) : []));
-const baseLanes = computed<Lane[]>(() => (viewMode.value === "compare" && sim.value ? buildLanes(sim.value.base) : []));
-/** Dónde estaban, en el plan actual, las fases de esta fila que el escenario ha movido o cambiado. */
-const ghostsOf = (l: Lane) => (viewMode.value !== "compare" ? [] : (baseLanes.value.find((b) => b.id === l.id)?.jobs ?? []).filter((j) => j.start && differs(j, scenIndex.value.get(j.pkid)) && barWidth(j) > 0 && barLeft(j) < width.value));
-
-// Resumen por estado de lo que hay en el periodo.
-const stats = computed(() => {
-  const jobs = data.value?.machines.flatMap((m) => m.jobs) ?? [];
-  const count = (status: string) => jobs.filter((j) => j.status === status).length;
-  return { run: count("IN_PROGRESS"), pause: count("PAUSED"), ready: count("READY"), wait: count("PENDING"), unassigned: data.value?.unassigned.length ?? 0, late: jobs.filter(late).length };
+// Los filtros solo cambian la vista. Carga, rutas y alertas se calculan con el plan completo.
+const query = ref("");
+const filter = ref<SequencerFilter>("all");
+const filtering = computed(() => !!query.value.trim() || filter.value !== "all");
+const clearFilters = () => { query.value = ""; filter.value = "all"; };
+const filterOptions: { id: SequencerFilter; label: string; icon?: string; title?: string }[] = [
+  { id: "all", label: "Todas" }, { id: "run", label: "En curso" }, { id: "pause", label: "Pausadas" },
+  { id: "ready", label: "Listas" }, { id: "wait", label: "En espera", title: "Esperan a otras fases" },
+  { id: "blocked", label: "Bloqueadas", icon: "pi pi-lock" },
+  { id: "late", label: "Con retraso", icon: "pi pi-flag-fill", title: "OT cuya OF terminaría fuera de plazo" },
+  { id: "unassigned", label: "Sin máquina", icon: "pi pi-exclamation-circle" },
+];
+const filters = computed(() => {
+  const plan = data.value;
+  const jobs = [...indexJobs(plan).values()];
+  const context = {
+    isBlocked, isWaiting, late,
+    unassignedIds: new Set(plan?.unassigned.map((j) => j.pkid)),
+    machineLabels: new Map(plan?.machines.map((m) => [m.id, m.label] as const)),
+  };
+  const found = matchingJobIds(jobs, query.value, "all", context);
+  const results = jobs.filter((job) => found.has(job.pkid));
+  return filterOptions.map((option) => {
+    const ids = option.id === "all" ? found : matchingJobIds(results, "", option.id, context);
+    return { ...option, ids, count: ids.size };
+  });
 });
-const laneState = (l: Lane) => {
-  if (l.id === NO_OPERATOR) return "Sin dotar";
-  const working = mode.value === "operators";
-  return runningOf(l) ? (working ? "Trabajando" : "En curso") : l.jobs.some((j) => j.status === "PAUSED") ? "Pausada" : l.jobs.length ? "Con trabajo" : "Libre";
-};
-/** Franja horaria de la barra, sólo cuando cabe. */
+const matches = computed(() => filters.value.find((option) => option.id === filter.value)!.ids);
+const visibleJob = (job: MonitorJob) => !filtering.value || matches.value.has(job.pkid);
+const unassigned = computed(() => data.value?.unassigned.filter(visibleJob) ?? []);
+const allLanes = computed(() => data.value ? buildLanes(data.value) : []);
+const baseLanes = computed(() => viewMode.value === "compare" && sim.value ? buildLanes(sim.value.base) : []);
+/** En comparación permanece visible la fila de origen de cada OT desplazada. */
+const ghostsOf = (l: Lane) => (viewMode.value !== "compare" ? [] : (baseLanes.value.find((b) => b.id === l.id)?.jobs ?? [])
+  .filter((j) => visibleJob(j) && j.start && differs(j, scenIndex.value.get(j.pkid)) && barWidth(j) > 0 && barLeft(j) < width.value));
+// La actividad y la dotación reales de una fila no dependen de la OT buscada.
+const lanes = computed(() => allLanes.value
+  .map((l) => ({ ...l, state: laneStatus(l), visibleJobs: filtering.value ? l.jobs.filter(visibleJob) : l.jobs }))
+  .filter((l) => !filtering.value || l.visibleJobs.length || ghostsOf(l).length));
+watch([query, filter, mode], async () => {
+  hideTipNow();
+  await nextTick();
+  const el = scroller.value;
+  if (!el) return;
+  el.scrollTop = 0;
+  if (!filtering.value) return scrollToNow();
+  const starts = lanes.value.flatMap((lane) => lane.visibleJobs.map(barLeft));
+  if (starts.length) el.scrollLeft = Math.max(0, Math.min(...starts) - 40);
+});
 /** Operarios que el plan asigna a la fase (todos los de la operación). */
 const barWho = (j: MonitorJob) => ((j.operators ?? []).length ? j.operators.join(", ") : "Sin operario");
+const jobLabel = (j: MonitorJob) => [
+  j.code, j.operation, j.orderCode, j.productCode, j.resource, barWho(j),
+  isBlocked(j) ? "Bloqueada" : WORK_ORDER_STATUS_LABELS[j.status] ?? j.status,
+  fmt(barStart(j)) + " – " + fmt(barEnd(j)), late(j) && "OF con retraso",
+  (j.setupShare || j.setupShareNext) && "Puede compartir preparación",
+].filter(Boolean).join(" · ");
 const barTimes = (j: MonitorJob) => `${(barStart(j) ?? "").substring(11, 16)} – ${(barEnd(j) ?? "").substring(11, 16)}`;
 
 onMounted(async () => {
@@ -837,61 +949,94 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-.monitor { margin-top: 14px; display: grid; gap: 12px; }
-.monitor-bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 12px 16px; border: 1px solid #dfe8c8; border-radius: 14px; background: #fff; }
-.monitor-title { display: flex; align-items: center; gap: 12px; }
-.monitor-title > i { display: grid; width: 38px; height: 38px; place-items: center; border-radius: 10px; color: #fff; background: linear-gradient(135deg, #42b99b, #16846e); }
-.monitor-title strong { display: block; }
-.monitor-title small { color: #778192; }
-.monitor-controls { display: flex; align-items: center; gap: 8px; }
+.monitor { display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; align-content: start; gap: 9px; margin-top: 9px; color: #243044; }
+.monitor-expanded { position: fixed; inset: 0; z-index: 1000; margin: 0; padding: 12px; overflow: auto; overscroll-behavior: contain; background: #f7faf1; }
+:global(body:has(.monitor-expanded)) { overflow: hidden; }
+.monitor-bar, .monitor-controls, .legend, .plan-key, .live-tools {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+}
+.monitor-bar { justify-content: space-between; padding: 7px 10px; border: 1px solid #dfe8c8; border-radius: 12px; background: #fff; }
+.monitor-controls { min-width: 0; }
 .mode-switch :deep(.p-togglebutton-content) { display: inline-flex; align-items: center; gap: 6px; }
+.monitor-controls :deep(.p-togglebutton) { font-size: .92rem; }
+.monitor-controls :deep(.p-togglebutton:not(.p-togglebutton-checked)) { color: #536174; }
+.monitor-controls :deep(.p-togglebutton-checked) { color: #405600; }
 .zoom { display: inline-flex; align-items: center; gap: 2px; padding: 0 4px; border: 1px solid #e3e8d4; border-radius: 999px; background: #fbfdf6; }
-.zoom-slider { width: 110px; margin: 0 6px; }
-.auto { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 999px; background: #eef0f3; color: #6b7585; font-size: 0.8rem; font-weight: 700; cursor: pointer; user-select: none; }
-.auto.on { background: #e6f5ee; color: #16846e; }
-.legend { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 2px; color: #566176; font-size: 0.78rem; }
-.stat { display: inline-flex; align-items: center; gap: 7px; padding: 5px 12px; border: 1px solid #e3e8d4; border-radius: 999px; background: #fff; box-shadow: 0 1px 3px rgba(31, 41, 55, 0.05); }
-.stat b { font-size: 0.95rem; color: #243044; }
-.stat.none { opacity: 0.5; box-shadow: none; }
-.stat.unassigned { color: #b23131; border-color: #f0d6d6; background: #fff8f8; }
-.stat.unassigned b { color: #b23131; }
-.legend-shift { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; color: #778192; }
-.legend span { display: inline-flex; align-items: center; gap: 6px; }
-.dot { display: inline-block; width: 12px; height: 12px; border-radius: 4px; }
-.dot.run { background: #2f9e6b; } .dot.pause { background: #e9a23b; } .dot.ready { background: #3f7fd6; }
-.dot.wait { background: repeating-linear-gradient(45deg, #b9c6dd 0 4px, #dfe6f3 4px 8px); }
-.dot.late { background: #fff; border: 2px solid #d64545; } .dot.shift { background: #e9f4d2; }
+.zoom-slider { width: clamp(68px, 7vw, 110px); margin: 0 6px; }
+.live-tools { gap: 2px; }
+.auto, .expand-button, .stat, .clear-filters, .unassigned-detail {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 32px; border: 0; color: inherit; background: none; font: inherit; cursor: pointer;
+}
+.auto, .expand-button { padding: 6px 10px; border-radius: 8px; background: #eef0f3; color: #495569; font-size: .88rem; font-weight: 650; }
+.auto.on { background: #e6f5ee; color: #106451; }
+.expand-button { color: #42590a; background: #eff5dd; }
+.monitor button:focus-visible, .sequencer:focus-visible { outline: 2px solid #526c10; outline-offset: 2px; }
+.job-search { flex: 1 1 265px; min-width: 0; max-width: 380px; }
+.job-search :deep(input) { width: 100%; font-size: .92rem; }
+.job-search :deep(input::placeholder) { color: #626e7f; }
+.legend, .plan-key { gap: 6px; font-size: .88rem; color: #455369; }
+.stat { padding: 4px 9px; border: 1px solid #dfe5dc; border-radius: 8px; background: #fff; font-weight: 600; }
+.stat b { font-size: .95rem; color: #243044; font-variant-numeric: tabular-nums; }
+.stat.none { color: #677182; background: #f7f8f9; }
+.stat:hover, .expand-button:hover, .auto:hover { box-shadow: inset 0 0 0 1px #98ae57; }
+.stat[aria-pressed="true"] { border-color: #839f22; color: #354a08; background: #eef5d9; box-shadow: inset 0 -2px #8eac20; }
+.stat:is(.blocked, .late, .unassigned) i { color: #b52e31; font-size: .88rem; }
+.clear-filters { color: #4a6012; font-weight: 650; text-decoration: underline; }
+.plan-key { padding-inline: 3px; gap: 5px 16px; }
+.share { color: #465e16; }
+.legend-shift { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
+.dot { display: inline-block; width: 11px; height: 11px; border-radius: 3px; }
+.dot.run { background: #147452; }
+.dot.pause { background: #f6bd51; }
+.dot.ready { background: #2863ab; }
+.dot.wait { background: #c9d4e4; }
+.dot.shift-key { background: #fff; border: 1px solid #b2c18f; border-top: 3px solid #94b955; }
+.dot.off-key { margin-left: 6px; background: #e3e8ec; border: 1px solid #b6c0cd; }
 
-.sequencer { display: flex; border: 1px solid #dfe8c8; border-radius: 14px; background: #fff; overflow: hidden; box-shadow: 0 6px 18px rgba(31, 41, 55, 0.055); }
-.labels { flex: 0 0 340px; border-right: 1px solid #e3e8d4; background: #fbfdf6; z-index: 3; }
-.label-row { display: flex; align-items: center; gap: 10px; height: 76px; padding: 0 12px; border-bottom: 1px solid #edf1e1; }
-.label-row.odd { background: #f7faef; }
-.state-pill { justify-self: start; margin: 1px 0; padding: 0 8px; border-radius: 999px; background: #eef0f3; color: #6b7585; font-size: 0.66rem; font-weight: 750; letter-spacing: 0.02em; text-transform: uppercase; }
-.state-pill.run { background: #d9f0e4; color: #16784f; }
-.state-pill.pause { background: #fbeccd; color: #9a6a1a; }
-.state-pill.ready { background: #dce8f9; color: #2c5fae; }
-.label-row.busy { background: #f0f9f3; }
-.label-text { display: grid; min-width: 0; line-height: 1.25; }
-.label-text strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.86rem; }
-.label-text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #6b7585; font-size: 0.74rem; }
-.label-text .crew { color: #93a0b3; }
-.led { flex: 0 0 auto; width: 11px; height: 11px; border-radius: 50%; background: #c9d0db; box-shadow: 0 0 0 3px #eef0f3; }
-.led.run { background: #2f9e6b; box-shadow: 0 0 0 3px #d4eee0, 0 0 10px #2f9e6b; animation: pulse 1.6s ease-in-out infinite; }
-.led.pause { background: #e9a23b; box-shadow: 0 0 0 3px #fbeccd; }
-.led.ready { background: #3f7fd6; box-shadow: 0 0 0 3px #dce8f9; }
-
-.scroller { position: relative; flex: 1 1 auto; overflow-x: auto; overflow-y: hidden; }
-.canvas { position: relative; }
-.axis { position: relative; border-bottom: 1px solid #dfe5cf; background: #f6f9ee; }
-.day-cell { position: absolute; top: 0; height: 26px; padding: 5px 8px; border-right: 1px solid #dfe5cf; font-size: 0.78rem; font-weight: 750; color: #3d4a5e; box-sizing: border-box; }
-.day-cell.today { color: #16846e; background: #e9f6ef; }
-.day-cell.weekend { color: #9a6a1a; background: #fbf3e2; }
-.tick { position: absolute; bottom: 4px; transform: translateX(-50%); color: #93a0b3; font-size: 0.68rem; }
-/* Ojo: «grid» es una clase global de PrimeFlex (display:flex + wrap), que colocaba las filas una al lado de otra con ancho cero y apilaba
-   todas las barras en la primera. Por eso la rejilla del tiempo tiene nombre propio y fuerza display:block. */
-.time-grid { display: block; position: relative; background-image: linear-gradient(90deg, #edf1e1 1px, transparent 1px); }
-.lane { display: block; position: relative; width: 100%; border-bottom: 1px solid #edf1e1; background: #f3f5f0; }
-.lane.odd { background: #eef1ea; }
+/* Un único desplazamiento en ambos ejes mantiene sincronizadas las filas y las cabeceras. */
+.sequencer {
+  --resource-width: clamp(260px, 23vw, 335px);
+  display: flex; align-items: flex-start; position: relative; isolation: isolate; overflow: auto; max-height: 70dvh;
+  scroll-padding: 58px 8px 8px var(--resource-width); background: #fff;
+  border: 1px solid #d6dfc7; border-radius: 12px; box-shadow: 0 5px 14px #1f293709;
+}
+.monitor-expanded .sequencer { max-height: max(280px, calc(100dvh - 165px)); }
+.labels { position: sticky; left: 0; z-index: 5; flex: 0 0 var(--resource-width); min-width: 0; background: #fff; border-right: 1px solid #ccd7c0; box-shadow: 3px 0 7px #283f1910; }
+.resource-head, .axis { position: sticky; top: 0; z-index: 4; background: #f5f8ed; border-bottom: 1px solid #cdd9bb; }
+.resource-head, .label-foot, .label-status { display: flex; justify-content: space-between; align-items: center; gap: 7px; }
+.resource-head { padding: 0 12px; font-size: .96rem; font-weight: 750; color: #3e501d; }
+.resource-head i { margin-right: 4px; }
+.resource-head small { font-size: .82rem; font-weight: 600; }
+.label-row { display: grid; align-content: center; gap: 3px; grid-template-columns: minmax(0, 1fr); padding: 0 12px; border-bottom: 1px solid #dee5dd; }
+.label-row.empty-resource { min-height: 76px; }
+.label-row.empty-resource strong { white-space: normal; }
+.label-row.odd { background: #f8faf6; }
+.label-row.highlighted { background: #eef5d9; box-shadow: inset 4px 0 #91b020; }
+.label-row strong, .label-row small, .bar-text > * { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.label-row strong { font-size: .96rem; }
+.label-status { justify-content: start; }
+.label-row small { font-size: .85rem; color: #526074; }
+.crew i { font-size: .82rem; margin-right: 3px; }
+.load-meter { display: flex; align-items: center; justify-content: flex-end; gap: 6px; flex: none; font-size: .85rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.load-meter span { width: 46px; height: 6px; border-radius: 6px; overflow: hidden; background: #e2e8d9; }
+.load-meter i { display: block; height: 100%; background: #789817; }
+.state-pill { flex: none; padding: 2px 6px; border-radius: 5px; background: #e9edf0; color: #505b6b; font-size: .8rem; font-weight: 700; }
+.state-pill.blocked { background: #ffe2dc; color: #822821; }
+.state-pill.run { background: #d9f0e4; color: #126142; }
+.state-pill.pause { background: #ffedc5; color: #764905; }
+.state-pill.ready { background: #e1ecfd; color: #254f90; }
+.canvas { position: relative; flex: none; }
+.day-cell { position: absolute; top: 0; height: 26px; padding: 5px 8px; border-right: 1px solid #ced8bf; font-size: .9rem; font-weight: 750; color: #3d4a5e; white-space: nowrap; }
+.day-cell span { position: sticky; left: calc(var(--resource-width) + 10px); }
+.day-cell.today { color: #135c47; background: #e5f3e8; }
+.day-cell.weekend { color: #7a4e0c; background: #fbf3e2; }
+.tick { position: absolute; bottom: 5px; transform: translateX(-50%); color: #445369; font-size: .85rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.tick.first { transform: translateX(4px); }
+.time-grid { position: relative; }
+.lane { position: relative; width: 100%; border-bottom: 1px solid #dce3db; background: #edf0f3; }
+.lane.odd { background: #e7ebef; }
+.lane::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(90deg, #64748b26 1px, transparent 1px) 0 0 / var(--step) 100%; }
+.lane.highlighted::after { background-color: #a4c61917; box-shadow: inset 0 1px #a5bb5d, inset 0 -1px #a5bb5d; }
 .incidents { border: 1px solid #f3b4b4; border-radius: 14px; background: #fff6f6; padding: 10px 14px; display: grid; gap: 8px; }
 .incidents header { display: flex; align-items: center; gap: 10px; color: #a12626; }
 .incidents header small { color: var(--p-text-muted-color); }
@@ -905,87 +1050,77 @@ onBeforeUnmount(() => {
 .key.better { background: #16a34a; } .key.worse { background: #dc2626; } .key.moved { background: #f59e0b; }
 .down { position: absolute; top: 0; bottom: 0; background: repeating-linear-gradient(-45deg, rgba(220, 38, 38, 0.18) 0 8px, rgba(220, 38, 38, 0.06) 8px 16px); box-shadow: inset 0 3px 0 #ef4444; pointer-events: none; z-index: 0; }
 .ghost { position: absolute; top: 11px; height: 54px; border: 2px dashed #64748b; border-radius: 9px; background: rgba(148, 163, 184, 0.12); pointer-events: none; z-index: 0; }
-.picked-before { margin: 10px 0 0; color: #7c4a03; font-size: 0.86rem; display: flex; gap: 6px; align-items: center; }
-.shift { position: absolute; top: 0; bottom: 0; background: #fcfef7; box-shadow: inset 0 3px 0 #cfe3a0; pointer-events: none; }
-.lane.odd .shift { background: #f9fcf1; }
-.past { position: absolute; bottom: 0; background: rgba(36, 48, 68, 0.06); pointer-events: none; z-index: 0; }
-
-.bar { position: absolute; top: 11px; height: 54px; display: flex; align-items: center; gap: 4px; padding: 0 8px; border: 0; border-radius: 9px; color: #fff; text-align: left; cursor: pointer; overflow: hidden; background: #3f7fd6; box-shadow: 0 3px 8px rgba(31, 41, 55, 0.18); transition: transform 0.12s, box-shadow 0.12s; z-index: 1; }
-.bar:hover { transform: translateY(-2px); box-shadow: 0 7px 14px rgba(31, 41, 55, 0.25); }
-.bar.selected { outline: 3px solid #1f2937; outline-offset: 1px; }
-.bar.hidden { display: none; }
-.bar.run { background: repeating-linear-gradient(-45deg, #2f9e6b 0 12px, #3bb07a 12px 24px); background-size: 34px 34px; animation: slide 1.4s linear infinite; }
-.bar.pause { background: #e9a23b; color: #3b2a07; }
-.bar.ready { background: linear-gradient(135deg, #4a8be0, #3470c4); }
-.bar.wait { color: #2d3b57; background: repeating-linear-gradient(45deg, #b9c6dd 0 6px, #d5deee 6px 12px); box-shadow: 0 2px 5px rgba(31, 41, 55, 0.1); }
-.bar.moved { box-shadow: 0 0 0 3px #f59e0b, 0 3px 8px rgba(245, 158, 11, 0.35); }
-.bar.moved.better { box-shadow: 0 0 0 3px #16a34a, 0 3px 8px rgba(22, 163, 74, 0.35); }
-.bar.moved.worse { box-shadow: 0 0 0 3px #dc2626, 0 3px 8px rgba(220, 38, 38, 0.35); }
-.bar.late { box-shadow: 0 0 0 2px #d64545, 0 3px 8px rgba(214, 69, 69, 0.3); }
-.bar.blocked { color: #6b3a00; background: repeating-linear-gradient(45deg, #f6c98a 0 6px, #fde7c3 6px 12px); box-shadow: 0 0 0 2px #e08a00, 0 2px 5px rgba(224, 138, 0, 0.25); }
-.bar.blocked.urgent { color: #7a1f14; background: repeating-linear-gradient(45deg, #f4a79d 0 6px, #fcd9d3 6px 12px); box-shadow: 0 0 0 2px #dc3c28, 0 2px 6px rgba(220, 60, 40, 0.35); animation: blockedPulse 1.3s ease-in-out infinite; }
-.bar-lock { position: absolute; top: 4px; right: 6px; font-size: 0.72rem; color: #b86e00; }
-.bar.blocked.urgent .bar-lock { color: #c13838; }
-@keyframes blockedPulse {
-  0%, 100% { box-shadow: 0 0 0 2px #dc3c28, 0 2px 6px rgba(220, 60, 40, 0.35); }
-  50% { box-shadow: 0 0 0 5px rgba(220, 60, 40, 0.45), 0 2px 14px rgba(220, 60, 40, 0.55); }
+.shift { position: absolute; inset-block: 0; background: #fff; box-shadow: inset 0 3px #bed792; pointer-events: none; }
+.lane.odd .shift { background: #fbfcf9; }
+.past { position: absolute; bottom: 0; background: #27364d12; pointer-events: none; }
+.bar {
+  position: absolute; height: 54px; padding: 0; border: 0; border-radius: 7px; color: #fff; font: inherit;
+  text-align: left; cursor: pointer; overflow: clip; background: #2863ab; box-shadow: 0 2px 4px #1f29371c; z-index: 1;
 }
-@media (prefers-reduced-motion: reduce) { .bar.blocked.urgent { animation: none; } }
+.bar:hover, .bar.selected, .monitor .bar:focus-visible { outline: 2px solid #253549; outline-offset: 1px; z-index: 2; }
+.bar.hidden { display: none; }
+.bar.run { background: #147452; }
+.bar.pause { background: #ffcb68; color: #503407; }
+.bar.wait { color: #263a57; background: #d7e1ef; }
+.bar.blocked { color: #822821; background: #ffe2dc; }
+.bar.blocked.urgent { background: #ffccc4; color: #721f18; }
+.bar.late::after, .bar.blocked.urgent::before { content: ""; position: absolute; inset: auto 0 0; height: 3px; background: #bc2638; }
+.bar.blocked.urgent::before { inset: 0 auto 0 0; height: auto; width: 3px; }
+.bar.matched { outline: 2px solid #739504; outline-offset: 1px; }
+.bar.moved { box-shadow: 0 0 0 3px #f59e0b; }
+.bar.moved.better { box-shadow: 0 0 0 3px #16a34a; }
+.bar.moved.worse { box-shadow: 0 0 0 3px #dc2626; }
+.bar-segment { position: absolute; inset-block: 0; overflow: clip; display: flex; align-items: center; padding-inline: min(7px, 5%); }
+.bar-text { position: sticky; left: calc(var(--resource-width) + 8px); display: grid; min-width: 0; line-height: 1.24; }
+.bar-text strong { font-size: .94rem; font-weight: 750; }
+.bar-text small { font-size: .85rem; }
+.bar-time { font-variant-numeric: tabular-nums; }
+.bar-marks { display: grid; flex: none; gap: 2px; margin-left: auto; padding-left: 3px; }
+.bar-marks i { font-size: .83rem; }
+.bar-marks .flag { color: #b62032; background: #fff; border-radius: 4px; padding: 2px; }
 .job-block { margin-top: 8px; padding: 8px 10px; border: 1px solid #f1c98a; border-radius: 8px; background: #fff7e8; color: #7a4a00; font-size: 0.78rem; }
 .job-block-title { margin: 0 0 4px; font-weight: 800; }
 .job-block-title i, .job-block-when i { margin-right: 6px; }
 .job-block ul { margin: 0; padding-left: 18px; }
 .job-block li { margin: 2px 0; }
 .job-block-when { margin: 6px 0 0; font-weight: 700; }
-.seg-label { position: absolute; z-index: 2; height: 54px; display: grid; align-content: center; line-height: 1.2; pointer-events: none; max-width: 260px; overflow: hidden; white-space: nowrap; }
-.seg-label strong { font-size: 0.8rem; }
-.seg-label .seg-op { font-weight: 600; opacity: 1; }
-.seg-label small { font-size: 0.7rem; opacity: 0.9; }
 .off-shift { position: absolute; height: 0; border-top: 2px dotted #8a9bb0; pointer-events: none; }
-.bar-text { display: grid; min-width: 0; line-height: 1.2; }
-.bar-text strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.8rem; }
-.bar-text .bar-op { font-weight: 600; opacity: 1; }
-.bar-text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.7rem; opacity: 0.9; }
-.bar-text .bar-who i { font-size: 0.62rem; margin-right: 4px; }
-.bar-text .bar-time { font-variant-numeric: tabular-nums; font-weight: 650; opacity: 0.95; }
-.flag { position: absolute; top: 4px; right: 5px; color: #ffe1e1; font-size: 0.7rem; }
-.bar.wait .flag, .bar.pause .flag { color: #d64545; }
-
-.now { position: absolute; top: 0; bottom: 0; width: 2px; background: #d64545; pointer-events: none; z-index: 2; box-shadow: 0 0 8px rgba(214, 69, 69, 0.55); }
-.now span { position: absolute; top: 3px; left: 50%; transform: translateX(-50%); padding: 1px 7px; border-radius: 6px; background: #d64545; color: #fff; font-size: 0.7rem; font-weight: 750; }
-.hover { position: absolute; top: 0; bottom: 0; width: 1px; background: rgba(36, 48, 68, 0.35); pointer-events: none; z-index: 2; }
-.hover span { position: absolute; top: 31px; left: 5px; padding: 1px 6px; border-radius: 5px; background: #243044; color: #fff; font-size: 0.68rem; white-space: nowrap; }
-
+.now, .hover { position: absolute; inset-block: 0; width: 2px; background: #bf2638; pointer-events: none; z-index: 3; }
+.hover { width: 1px; background: #26364f80; }
+.resource-caption { display: grid; justify-items: start; gap: 3px; }
+.now-time { padding: 0; border: 0; cursor: pointer; color: #a71f33; background: none; font-size: .85rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.now-time i { font-size: .8rem; }
+.now-pointer { position: absolute; bottom: 0; transform: translateX(-50%); border: 5px solid transparent; border-bottom: 0; border-top: 6px solid #bf2638; }
+.hover-time { position: absolute; top: 29px; transform: translateX(-50%); padding: 2px 7px; border-radius: 5px; background: #26364f; color: #fff; font-size: .85rem; font-weight: 700; white-space: nowrap; pointer-events: none; }
 .monitor-error { display: flex; align-items: center; gap: 10px; padding: 11px 14px; border: 1px solid #f0d6d6; border-radius: 10px; color: #b23131; background: #fff8f8; }
 .monitor-empty { padding: 30px; text-align: center; color: #778192; }
-.picked { padding: 12px 16px; border: 1px solid #dfe8c8; border-radius: 14px; background: #fff; }
-.picked header { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.picked header .muted { flex: 1; }
-.picked-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px 16px; margin-top: 10px; }
-.picked-grid small { display: block; color: #778192; font-size: 0.72rem; }
-.picked-share { margin: 10px 0 0; padding: 7px 10px; border-radius: 8px; background: #eef8e6; color: #3f5a12; font-size: 0.84rem; }
-.picked-share i { margin-right: 6px; color: #6c9a0e; }
-.stat.share { color: #3f5a12; }
-.stat.share i { color: #6c9a0e; margin-right: 4px; }
-.picked-late { margin: 10px 0 0; color: #b23131; font-size: 0.84rem; }
-.picked-actions { margin-top: 6px; }
-.muted { color: #778192; }
-.unassigned { padding: 12px 16px; border: 1px solid #f0d6d6; border-radius: 14px; background: #fff8f8; }
+.muted { color: #536276; }
+.incidents header, .sim-key { flex-wrap: wrap; }
+article.unassigned { padding: 12px 16px; border: 1px solid #f0d6d6; border-radius: 14px; background: #fff8f8; }
 .unassigned header { display: flex; align-items: center; gap: 8px; color: #b23131; }
 .unassigned ul { display: grid; gap: 6px; margin: 8px 0 0; padding: 0; list-style: none; }
-.unassigned li { display: grid; padding: 7px 10px; border-radius: 9px; background: #fff; border: 1px solid #f3e1e1; cursor: pointer; }
-.unassigned li small { color: #8a6a6a; }
-.unassigned li .assign-btn { justify-self: start; margin-top: 6px; }
-.picked-actions { display: flex; flex-wrap: wrap; gap: 4px; }
+.unassigned li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 7px 10px; border-radius: 9px; background: #fff; border: 1px solid #f3e1e1; }
+.unassigned-detail { flex: 1 1 340px; flex-wrap: wrap; text-align: left; }
+.unassigned-detail small { flex-basis: 100%; color: #735050; }
+.unassigned-detail:hover strong { text-decoration: underline; }
+@media (max-width: 900px) {
+  .sequencer { --resource-width: 220px; }
+  .load-meter span, .resource-head small { display: none; }
+  .monitor-expanded .sequencer { max-height: 65dvh; }
+}
+@media (max-width: 580px) {
+  .sequencer { --resource-width: 144px; }
+  .resource-head, .label-row { padding-inline: 7px; }
+  .label-status small { display: none; }
+  .label-row strong { font-size: .87rem; }
+  .job-search { flex-basis: 100%; max-width: none; }
+  .monitor-controls { gap: 4px; }
+  .legend-shift { margin-left: 0; flex-wrap: wrap; }
+}
 
-@keyframes slide { to { background-position: 34px 0; } }
-@keyframes pulse { 50% { box-shadow: 0 0 0 5px #d4eee0, 0 0 14px #2f9e6b; } }
-@media (max-width: 760px) { .labels { flex-basis: 150px; } .label-text .crew { display: none; } }
-.final-wait { display: block; font-style: normal; font-size: 0.75rem; color: var(--p-text-muted-color); }
-/* Ficha flotante de cada trabajo (mismo estilo que el desglose de existencias de Almacén) */
-.job-popover { position: fixed; z-index: 3000; overflow: hidden; padding: 12px 14px; border: 1px solid #dfe6c8; border-radius: 10px; background: #fff; box-shadow: 0 12px 28px rgba(31, 41, 55, 0.22); }
+.job-popover { position: fixed; z-index: 3000; max-width: calc(100vw - 16px); overflow: auto; padding: 12px 14px; border: 1px solid #dfe6c8; border-radius: 10px; background: #fff; box-shadow: 0 12px 28px rgba(31, 41, 55, 0.22); }
 .job-popover.clickable { cursor: pointer; }
-.job-pop { min-width: 300px; max-width: 380px; }
+.job-pop { width: min(380px, calc(100vw - 48px)); overflow-wrap: anywhere; }
 .job-pop-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .job-pop-head strong { display: block; font-size: 1rem; }
 .job-pop-head small { color: #778192; }
@@ -1031,5 +1166,4 @@ onBeforeUnmount(() => {
 .route-end i { flex: 0 0 12px; color: #9cc10a; font-size: 0.8rem; margin-top: 0; }
 .route-end.is-bad, .route-end.is-bad i { color: #c13838; }
 .job-pop-foot { margin-top: 10px; padding-top: 8px; border-top: 1px solid #c9dc7a; color: #8a93a2; font-size: 0.72rem; text-align: right; }
-.phase-tag { background: #eef5d9; color: #3f5208; border: 1px solid #c9dc7a; font-size: 0.9rem; font-weight: 800; padding: 4px 12px; }
 </style>
