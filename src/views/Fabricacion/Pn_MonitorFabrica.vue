@@ -47,9 +47,36 @@
     </div>
     <div v-if="shareStats.pairs || filtering || mode === 'machines'" class="plan-key">
       <span v-if="filtering" aria-live="polite"><strong>{{ matches.size }} {{ matches.size === 1 ? 'OT coincidente' : 'OT coincidentes' }}</strong> · Los huecos pueden contener OT ocultas por el filtro.</span>
-      <span v-if="shareStats.pairs && !filtering" class="share" title="Aviso del plan completo. Solo se aprovecha la preparación si las OT van seguidas.">
+      <span v-if="shareStats.pairs && !filtering" class="share" tabindex="0" role="button" aria-haspopup="dialog"
+        @mouseenter="showShare" @mouseleave="hideShareSoon" @focus="showShare" @click="toggleShare" @keydown.enter.prevent="toggleShare" @keydown.esc="shareOp?.hide()">
         <i class="pi pi-link"></i> {{ shareStats.pairs }} {{ shareStats.pairs === 1 ? 'pareja' : 'parejas' }} que pueden compartir preparación · ahorro estimado {{ shareStats.minutes }} min<template v-if="shareStats.already"> ({{ shareStats.alreadyMinutes }} min en OT ya consecutivas)</template>
       </span>
+      <Popover ref="shareOp" class="share-pop" :style="{ width: 'min(460px, 94vw)' }">
+        <div class="share-sum" @mouseenter="cancelShareClose" @mouseleave="hideShareSoon">
+          <header>
+            <strong><i class="pi pi-link"></i> Ahorro posible por compartir preparación</strong>
+            <small>Es un aviso: el plan no cambia. Dos OT de la misma máquina, artículo, operación y ruta pueden reutilizar la preparación, pero solo si van seguidas.</small>
+          </header>
+          <ul>
+            <li v-for="p in sharePairList" :key="p.key" class="share-row" tabindex="0" role="button" :aria-label="`Abrir ${p.next.code}`" @click="openSharePair(p)" @keydown.enter="openSharePair(p)">
+              <div class="share-row-top">
+                <span class="share-machine"><i class="pi pi-cog"></i> {{ p.machine }}</span>
+                <Tag :severity="p.consecutive ? 'success' : 'warn'" :value="p.consecutive ? 'Ya van seguidas' : `${p.between} trabajo(s) entre medias`" />
+              </div>
+              <div class="share-row-main">
+                <strong>{{ p.first?.code ?? "—" }}</strong><i class="pi pi-arrow-right"></i><strong>{{ p.next.code }}</strong>
+                <em class="share-save">−{{ p.savingMinutes }} min</em>
+              </div>
+              <small>{{ p.next.productCode }}<template v-if="p.next.operation"> · {{ p.next.operation }}</template> · {{ fmt(p.first?.start) }} → {{ fmt(p.next.start) }}</small>
+            </li>
+          </ul>
+          <footer>
+            <span><b>{{ shareStats.minutes }} min</b> posibles en total</span>
+            <span v-if="shareStats.already">{{ shareStats.alreadyMinutes }} min en OT que ya van seguidas</span>
+            <span v-if="shareStats.minutes - shareStats.alreadyMinutes > 0">{{ shareStats.minutes - shareStats.alreadyMinutes }} min solo si se reordenan</span>
+          </footer>
+        </div>
+      </Popover>
       <span v-if="mode === 'machines'" class="legend-shift"><i class="dot shift-key"></i> Turno con operarios <i class="dot off-key"></i> Fuera de turno</span>
     </div>
 
@@ -251,6 +278,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import Button from "primevue/button";
 import SelectButton from "primevue/selectbutton";
+import Popover from "primevue/popover";
 import Slider from "primevue/slider";
 import Tag from "primevue/tag";
 import IconField from "primevue/iconfield";
@@ -260,6 +288,7 @@ import DetalleOT from "./Drawer_DetalleOT.vue";
 import { matchingJobIds, type SequencerFilter } from "@/services/Fabricacion/sequencerFilters";
 import { sequencerSummary } from "@/services/Fabricacion/sequencerSummary";
 import type { MonitorJob } from "@/services/Fabricacion/monitorTypes";
+import { sharePairs, type SharePair } from "@/services/Fabricacion/setupSharePairs";
 import AsignarCentro from "./Dlg_AsignarCentro.vue";
 import FijarMaquina from "./Dlg_FijarMaquina.vue";
 import Simulador from "./Pn_Simulador.vue";
@@ -706,6 +735,32 @@ const shareStats = computed(() => {
   }
   return stats;
 });
+// Resumen al pasar por encima del aviso: una fila por pareja (máquina, OT, ahorro y si ya van seguidas).
+const shareOp = ref<InstanceType<typeof Popover> | null>(null);
+const sharePairList = computed(() => sharePairs((data.value?.machines ?? []).flatMap((m) => m.jobs)));
+let shareCloseTimer: number | undefined;
+function cancelShareClose() {
+  if (shareCloseTimer !== undefined) window.clearTimeout(shareCloseTimer);
+  shareCloseTimer = undefined;
+}
+function showShare(event: Event) {
+  cancelShareClose();
+  shareOp.value?.show(event);
+}
+function toggleShare(event: Event) {
+  cancelShareClose();
+  shareOp.value?.toggle(event);
+}
+function hideShareSoon() {
+  cancelShareClose();
+  shareCloseTimer = window.setTimeout(() => shareOp.value?.hide(), 250);
+}
+function openSharePair(pair: SharePair) {
+  cancelShareClose();
+  shareOp.value?.hide();
+  pick(pair.next);
+}
+onBeforeUnmount(cancelShareClose);
 // Mismo resultado que la Cola de trabajo y que «Iniciar»: con un bloqueo real la OT está «Pendiente», no «Lista».
 const shownStatus = (j: MonitorJob) => (isBlocked(j) ? "PENDING" : j.status);
 
@@ -1166,4 +1221,20 @@ article.unassigned { padding: 12px 16px; border: 1px solid #f0d6d6; border-radiu
 .route-end i { flex: 0 0 12px; color: #9cc10a; font-size: 0.8rem; margin-top: 0; }
 .route-end.is-bad, .route-end.is-bad i { color: #c13838; }
 .job-pop-foot { margin-top: 10px; padding-top: 8px; border-top: 1px solid #c9dc7a; color: #8a93a2; font-size: 0.72rem; text-align: right; }
+.share-pop .share-sum header { display: flex; flex-direction: column; gap: 3px; margin-bottom: 8px; }
+.share-pop .share-sum header strong { color: #3f5a12; }
+.share-pop .share-sum header strong i { margin-right: 6px; color: #6c9a0e; }
+.share-pop .share-sum header small { color: #5b6472; line-height: 1.35; }
+.share-pop .share-sum ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: min(50vh, 360px); overflow: auto; }
+.share-row { padding: 8px 10px; border: 1px solid #e3e8d4; border-radius: 8px; background: #fbfdf6; cursor: pointer; display: flex; flex-direction: column; gap: 3px; }
+.share-row:hover, .share-row:focus-visible { border-color: #9cc10a; background: #f4f9e6; outline: none; }
+.share-row-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.share-machine { font-size: 0.8rem; color: #4a5568; font-weight: 600; }
+.share-machine i { margin-right: 4px; color: #6c9a0e; }
+.share-row-main { display: flex; align-items: center; gap: 8px; font-size: 0.9rem; }
+.share-row-main i { color: #8a94a6; font-size: 0.75rem; }
+.share-save { margin-left: auto; font-style: normal; font-weight: 700; color: #3f6f00; background: #e6f3cf; border-radius: 999px; padding: 1px 9px; }
+.share-row small { color: #6b7280; }
+.share-pop .share-sum footer { margin-top: 8px; padding-top: 8px; border-top: 1px solid #e3e8d4; display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 0.8rem; color: #4a5568; }
+.plan-key .share { cursor: help; }
 </style>
