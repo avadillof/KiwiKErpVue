@@ -10,7 +10,22 @@ export interface GroupingProposal {
   pairSavedMinutes: number; setupBefore: number; setupAfter: number; setupChanges: GroupingSetupChange[];
 }
 export interface GroupingRejection { machineId: number; first: GroupingJobRef; second: GroupingJobRef; code: string; message: string; setupChanges?: GroupingSetupChange[] }
+export interface GroupingAltPart {
+  machineId: number; machine: string | null; first: GroupingJobRef; second: GroupingJobRef; variant: "SECOND_UP" | "FIRST_DOWN";
+  before: GroupingJobRef[]; after: GroupingJobRef[];
+}
+/** Alternativa ya validada por el Back (una agrupación o varias simuladas juntas). */
+export interface GroupingAlternative {
+  id: string; combined: boolean; savedMinutes: number; pairSavedMinutes: number; movedCount: number; moved: GroupingJobRef[];
+  parts: GroupingAltPart[]; impacts: GroupingImpact[]; setupBefore: number; setupAfter: number;
+}
+export interface GroupingRecommendation {
+  state: "RECOMMEND" | "KEEP"; title: string; text: string; source: "AI" | "CALCULATED"; aiNote?: string | null;
+  alternativeId?: string; alternative?: GroupingAlternative;
+}
+export interface GroupingConflict { seconds: string[]; code: string; message: string }
 export interface GroupingResult {
+  recommendation?: GroupingRecommendation; alternatives?: GroupingAlternative[]; conflicts?: GroupingConflict[];
   proposals: GroupingProposal[]; rejections: GroupingRejection[]; pairs: number; alreadySavedMinutes: number; possibleSavedMinutes: number;
   toleranceMinutes: number; message: string | null;
 }

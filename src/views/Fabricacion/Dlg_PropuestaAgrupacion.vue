@@ -3,13 +3,49 @@
     <div class="dialog-intro"><i class="pi pi-info-circle"></i><p>
       Simulación: acerca OT compatibles (misma máquina, artículo, operación y revisión de ruta) para ahorrar preparación. <strong>No cambia el plan vigente ni guarda nada.</strong>
       Solo reordena OT sin iniciar y sin fijar; no cambia máquinas. Se descarta cualquier propuesta que retrase el fin previsto de un pedido de cliente
-      (tolerancia {{ result?.toleranceMinutes ?? 0 }} min) o que haga incumplir la fecha objetivo de una OF interna. Cada propuesta se evalúa por separado
-      contra el plan vigente. El ahorro es previsto hasta que el operario lo confirme al iniciar.
+      (tolerancia {{ result?.toleranceMinutes ?? 0 }} min) o que haga incumplir la fecha objetivo de una OF interna. La recomendación compara alternativas contra el plan vigente; las que se combinan se simulan juntas, sin sumar ahorros sueltos. El ahorro es previsto hasta que el operario lo confirme al iniciar.
     </p></div>
     <div v-if="loading" class="grp-state"><i class="pi pi-spin pi-spinner"></i> Simulando…</div>
     <div v-else-if="error" class="grp-state grp-error"><i class="pi pi-exclamation-triangle"></i> {{ error }}</div>
     <template v-else-if="result">
       <p v-if="result.alreadySavedMinutes" class="muted"><i class="pi pi-replay"></i> El plan vigente ya descuenta {{ result.alreadySavedMinutes }} min de preparación en OT consecutivas.</p>
+      <article v-if="result.recommendation" class="grp-card grp-reco" :class="{ keep: result.recommendation.state === 'KEEP' }">
+        <header>
+          <i :class="result.recommendation.state === 'KEEP' ? 'pi pi-lock' : 'pi pi-star-fill'"></i>
+          <strong>{{ result.recommendation.state === "KEEP" ? "Mantener el plan vigente" : "Recomendación" }}</strong>
+          <Tag v-if="result.recommendation.alternative" severity="success" :value="`Ahorro neto previsto: −${result.recommendation.alternative.savedMinutes} min`" />
+          <Tag v-if="result.recommendation.alternative?.combined" severity="info" value="Varias agrupaciones simuladas juntas" />
+        </header>
+        <template v-if="result.recommendation.alternative">
+          <div v-for="part in result.recommendation.alternative.parts" :key="`${part.first.pkid}-${part.second.pkid}`" class="grp-orders">
+            <div><span class="grp-label">{{ part.machine || machineName(part.machineId) }} · orden actual</span><ol><li v-for="j in part.before" :key="j.pkid" :class="{ hit: j.pkid === part.first.pkid || j.pkid === part.second.pkid }">{{ j.code }}</li></ol></div>
+            <i class="pi pi-arrow-right"></i>
+            <div><span class="grp-label">Orden propuesto</span><ol><li v-for="j in part.after" :key="j.pkid" :class="{ hit: j.pkid === part.first.pkid || j.pkid === part.second.pkid }">{{ j.code }}</li></ol></div>
+          </div>
+          <p class="grp-label">OT afectadas ({{ result.recommendation.alternative.movedCount }}): {{ result.recommendation.alternative.moved.map((j) => j.code).join(", ") || "ninguna más" }}</p>
+          <p class="grp-label">Ahorro de preparación: <strong>−{{ result.recommendation.alternative.savedMinutes }} min netos</strong>
+            <template v-if="result.recommendation.alternative.pairSavedMinutes !== result.recommendation.alternative.savedMinutes"> ({{ result.recommendation.alternative.pairSavedMinutes }} de las parejas y el resto de otras fases)</template>.</p>
+          <table v-if="result.recommendation.alternative.impacts.length" class="grp-table">
+            <thead><tr><th>Pedido / OF</th><th>Fin previsto ahora</th><th>Fin previsto propuesto</th><th>Impacto</th></tr></thead>
+            <tbody>
+              <tr v-for="i in result.recommendation.alternative.impacts" :key="i.orderId">
+                <td>{{ i.orderCode }} <Tag v-if="i.customer" severity="info" value="cliente" /></td>
+                <td>{{ fmt(i.before) }}</td><td>{{ fmt(i.after) }}</td>
+                <td :class="i.deltaMinutes > 0 ? 'late' : 'early'">{{ deliveryText(i) }}</td>
+              </tr>
+            </tbody>
+          </table>
+          <p v-else class="muted"><i class="pi pi-check"></i> No cambia la fecha prevista de ninguna OF.</p>
+        </template>
+        <p class="grp-sum">{{ result.recommendation.text }}</p>
+        <small class="muted"><i :class="result.recommendation.source === 'AI' ? 'pi pi-sparkles' : 'pi pi-calculator'"></i>
+          {{ result.recommendation.source === "AI" ? "Explicación redactada por la IA a partir de las cifras validadas." : "Explicación calculada por el sistema" + (result.recommendation.aiNote ? ` (${result.recommendation.aiNote}).` : ".") }}
+          La IA solo explica: el Back calcula y valida. Solo simulación, sin aplicar cambios.</small>
+        <details v-if="result.conflicts?.length" class="grp-reject">
+          <summary>{{ result.conflicts.length }} combinación(es) descartada(s)</summary>
+          <p v-for="(c, n) in result.conflicts" :key="n" class="muted">{{ c.seconds.join(" + ") }}: {{ c.message }}</p>
+        </details>
+      </article>
       <div v-if="!result.proposals.length" class="grp-none"><i class="pi pi-ban"></i><span>{{ result.message }}</span></div>
       <article v-for="p in result.proposals" :key="`${p.first.pkid}-${p.second.pkid}`" class="grp-card">
         <header>
@@ -118,6 +154,8 @@ const fmt = (iso: string) => iso.replace("T", " ").slice(0, 16);
 .grp-error { color: #a12d2d; }
 .grp-none { display: flex; gap: .6rem; align-items: flex-start; padding: .8rem; border-radius: 8px; background: #fff7e8; color: #7a4b00; margin: .5rem 0; }
 .grp-card { border: 1px solid #dfe6cc; border-radius: 10px; padding: .8rem 1rem; margin: .7rem 0; background: #fbfdf6; }
+.grp-reco { border-width: 2px; border-color: var(--p-primary-color, #1f9d55); }
+.grp-reco.keep { border-width: 2px; border-color: var(--p-surface-300, #bbb); }
 .grp-card header { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
 .grp-sum { margin: .5rem 0; }
 .grp-orders { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; margin: .4rem 0; }
