@@ -21,7 +21,15 @@ export interface TrackingOf {
   plannedFinish: string | null; forecast: string; forecastNote?: string
 }
 
+export interface TrackingSerial {
+  code: string
+  state: 'READY' | 'DELIVERED'
+  orderId: number | null
+  deliveryCode: string | null
+}
+
 export interface TrackingLine {
+  serials?: TrackingSerial[]
   lineId: number; productCode: string; productName: string
   ordered: number; canceled: number; delivered: number; pending: number
   deliveredStoredInLine: number; deliveredMismatch: boolean
