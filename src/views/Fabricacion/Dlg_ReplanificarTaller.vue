@@ -168,7 +168,7 @@ const fmt = (iso: string) => iso.replace("T", " ").slice(0, 16);
 </script>
 
 <style scoped>
-.dlg-scroll { overflow-y: auto; max-height: calc(100vh - 15rem); padding-right: .4rem; }
+.dlg-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; max-height: calc(100vh - 15rem); padding-right: .4rem; }
 .rp-horizon { display: flex; align-items: center; gap: .6rem; margin: .4rem 0 .6rem; font-size: .85rem; color: #475569; }
 .rp-state { padding: 1rem; color: #64748b; }
 .rp-error { color: #a12d2d; }
