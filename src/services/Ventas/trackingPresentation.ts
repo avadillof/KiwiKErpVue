@@ -218,3 +218,210 @@ export function customerSummary(order: TrackingOrder) {
   }
   return rows.join("\n");
 }
+
+
+// Línea de tiempo de una línea de pedido: del pedido a la entrega, pasando por fabricación. Solo presenta lo que el Back ya calcula;
+// nunca inventa fechas: lo previsto se marca como «previsto» y solo lo ocurrido como «real».
+export type StepState = "done" | "current" | "todo" | "alert";
+export interface TimelineSerial { code: string; note: string }
+export interface TimelineStep {
+  key: string
+  state: StepState
+  icon: string
+  title: string
+  details: string[]
+  warnings: string[]
+  date: string | null
+  dateKind: "real" | "planned" | null
+  tag?: string
+  serials: TimelineSerial[]
+  group?: string
+}
+
+const step = (partial: Partial<TimelineStep> & Pick<TimelineStep, "key" | "state" | "icon" | "title">): TimelineStep => ({
+  details: [],
+  warnings: [],
+  date: null,
+  dateKind: null,
+  serials: [],
+  ...partial,
+});
+
+export function dateLabel(s: TimelineStep) {
+  if (!s.date) return s.dateKind === "planned" ? "Sin fecha prevista" : "Sin fecha registrada";
+  return (s.dateKind === "planned" ? "Previsto " : "") + stamp(s.date);
+}
+
+function phaseStep(of: TrackingOf, p: TrackingPhase): TimelineStep {
+  const base = { key: "ph" + p.pkid, title: p.sequence + " · " + p.operation, group: of.code, details: [] as string[] };
+  if (p.workCenter || p.machine) base.details.push([p.workCenter, p.machine && "Máquina " + p.machine].filter(Boolean).join(" · "));
+  const done = p.state === "DONE";
+  if (p.reportedQuantity != null && !done)
+    base.details.push(qty(p.reportedQuantity) + (p.plannedQuantity == null ? "" : " de " + qty(p.plannedQuantity)) + " registradas");
+  const warnings = p.state === "BLOCKED" || p.state === "PAUSED" ? p.reasons : [];
+  if (p.state === "PENDING" && p.waitsForPreviousPhase) base.details.push("Empieza cuando termine la fase anterior");
+  if (done) return step({ ...base, state: "done", icon: "pi pi-check", date: p.finishedAt, dateKind: p.finishedAt ? "real" : null, tag: "Terminada" });
+  if (p.state === "IN_PROGRESS")
+    return step({ ...base, state: "current", icon: "pi pi-play", date: p.startedAt, dateKind: "real", tag: "En curso", warnings });
+  if (p.state === "PAUSED")
+    return step({ ...base, state: "current", icon: "pi pi-pause", date: p.startedAt, dateKind: p.startedAt ? "real" : null, tag: "Pausada", warnings });
+  if (p.state === "BLOCKED")
+    return step({ ...base, state: "alert", icon: "pi pi-lock", date: p.plannedStart, dateKind: "planned", tag: "Bloqueada", warnings });
+  return step({ ...base, state: "todo", icon: "pi pi-clock", date: p.plannedStart, dateKind: "planned" });
+}
+
+export function buildTimeline(order: TrackingOrder, line: TrackingLine): TimelineStep[] {
+  const steps: TimelineStep[] = [];
+  const ofCodes = new Map((line.manufacturing?.orders ?? []).map((of) => [of.orderId, of.code]));
+  const serialNote = (s: { orderId: number | null }) => (s.orderId && ofCodes.has(s.orderId) ? "Fabricada en " + ofCodes.get(s.orderId) : "");
+  steps.push(
+    step({
+      key: "order",
+      state: "done",
+      icon: "pi pi-shopping-cart",
+      title: "Pedido " + order.code,
+      details: [qty(line.ordered) + (line.ordered === 1 ? " unidad pedida" : " unidades pedidas")].concat(order.reference ? ["Ref. " + order.reference] : []),
+      date: order.createdAt ?? null,
+      dateKind: order.createdAt ? "real" : null,
+    }),
+  );
+
+  if (line.service) {
+    const s = line.service;
+    steps.push(
+      step({
+        key: "service",
+        state: s.registered ? "done" : "todo",
+        icon: "pi pi-wrench",
+        title: s.registered ? "Servicio realizado" : "Servicio pendiente",
+        details: s.note ? [s.note] : [],
+        date: s.performedAt,
+        dateKind: s.performedAt ? "real" : null,
+      }),
+    );
+  } else {
+    const mfg = line.manufacturing;
+    const toLaunch = line.states.find((x) => x.state === "PENDING_LAUNCH");
+    if (toLaunch && toLaunch.quantity > 0)
+      steps.push(
+        step({
+          key: "launch",
+          state: "todo",
+          icon: "pi pi-send",
+          title: "Pendiente de lanzar a fabricación",
+          details: [qty(toLaunch.quantity) + (toLaunch.quantity === 1 ? " unidad" : " unidades")].concat(
+            mfg && mfg.requestedNotLaunched > 0 ? ["Hay solicitudes por " + qty(mfg.requestedNotLaunched) + " sin convertir en orden"] : [],
+          ),
+        }),
+      );
+    for (const of of mfg?.orders ?? []) {
+      const cancelled = ["CANCELLED", "CANCELED"].includes(of.status);
+      const route = routeOf(of);
+      const details = ["Asignadas a esta línea: " + qty(of.assignedQuantity) + " de " + qty(of.orderQuantity)];
+      if (of.sharedWithLines > 0) details.push("OF compartida con " + (of.sharedWithLines === 1 ? "otra línea" : of.sharedWithLines + " líneas más"));
+      steps.push(
+        step({
+          key: "of" + of.orderId,
+          state: cancelled ? "alert" : "done",
+          icon: "pi pi-cog",
+          title: "Lanzada a fabricación · " + of.code,
+          details,
+          tag: cancelled ? "Cancelada" : undefined,
+          group: of.code,
+        }),
+      );
+      if (cancelled) continue;
+      for (const p of [...of.phases].filter((x) => x.state !== "CANCELLED").sort((a, b) => a.sequence - b.sequence)) steps.push(phaseStep(of, p));
+      if (route.finished)
+        steps.push(
+          step({
+            key: "offin" + of.orderId,
+            state: "done",
+            icon: "pi pi-flag",
+            title: "Fabricación terminada · " + of.code,
+            details: of.finishedQuantity != null ? [qty(of.finishedQuantity) + " terminadas"] : [],
+            group: of.code,
+          }),
+        );
+      else if (of.plannedFinish)
+        steps.push(
+          step({
+            key: "offc" + of.orderId,
+            state: of.forecast === "LATE" ? "alert" : "todo",
+            icon: "pi pi-flag",
+            title: "Fin de fabricación · " + of.code,
+            details: of.forecast === "LATE" ? ["Termina después de la fecha comprometida"] : [],
+            date: of.plannedFinish,
+            dateKind: "planned",
+            group: of.code,
+          }),
+        );
+    }
+
+    const ready = (line.serials ?? []).filter((x) => x.state === "READY" && x.code?.trim());
+    const readyQty = line.states.find((x) => x.state === "READY")?.quantity ?? 0;
+    if (ready.length || readyQty > 0) {
+      const dates = ready.map((x) => x.readyAt).filter((x): x is string => !!x).sort();
+      steps.push(
+        step({
+          key: "ready",
+          state: "current",
+          icon: "pi pi-box",
+          title: "Listo para expedir",
+          details: [qty(Math.max(readyQty, ready.length)) + (Math.max(readyQty, ready.length) === 1 ? " unidad" : " unidades")],
+          date: dates[0] ?? null,
+          dateKind: dates[0] ? "real" : null,
+          serials: ready.map((x) => ({ code: x.code, note: serialNote(x) })),
+        }),
+      );
+    }
+  }
+
+  const deliveries = line.deliveries ?? [];
+  const delivered = (line.serials ?? []).filter((x) => x.state === "DELIVERED" && x.code?.trim());
+  for (const d of deliveries) {
+    const mine = delivered.filter((x) => x.deliveryCode === d.code);
+    steps.push(
+      step({
+        key: "dl" + d.code,
+        state: "done",
+        icon: "pi pi-truck",
+        title: "Entregado · Albarán " + d.code,
+        details: [qty(d.quantity) + (d.quantity === 1 ? " unidad" : " unidades")],
+        date: d.date,
+        dateKind: d.date ? "real" : null,
+        serials: mine.map((x) => ({ code: x.code, note: serialNote(x) })),
+      }),
+    );
+  }
+  if (!deliveries.length && line.delivered > 0)
+    steps.push(
+      step({
+        key: "dl",
+        state: "done",
+        icon: "pi pi-truck",
+        title: "Entregado",
+        details: [qty(line.delivered) + " en albaranes confirmados"],
+        serials: delivered.map((x) => ({ code: x.code, note: x.deliveryCode ? "Albarán " + x.deliveryCode : "" })),
+      }),
+    );
+
+  if (line.pending > 0 && !line.service) {
+    const warnings = line.risks.includes("PAST_DUE") ? ["Fecha comprometida vencida"] : [];
+    steps.push(
+      step({
+        key: "pending",
+        state: warnings.length ? "alert" : "todo",
+        icon: "pi pi-calendar",
+        title: "Pendiente de entrega",
+        details: [qty(line.pending) + " por entregar"].concat(line.dispatchScheduled ? [] : ["Sin expedición programada"]),
+        warnings,
+        date: line.committedDate,
+        dateKind: line.committedDate ? "planned" : null,
+        tag: line.committedDate ? "Compromiso " + day(line.committedDate) : undefined,
+      }),
+    );
+  } else if (line.pending > 0 && line.service && !line.service.registered)
+    steps[steps.length - 1].warnings.push("Falta confirmar si se ha realizado el servicio.");
+  return steps;
+}

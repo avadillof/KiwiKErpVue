@@ -184,6 +184,7 @@
             <TrackingOrderLine
               v-for="line in matches"
               :key="line.lineId"
+              :order="order"
               :line="line"
               :can-open="canOpenOrder"
               :search="query"

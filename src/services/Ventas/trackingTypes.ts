@@ -26,10 +26,15 @@ export interface TrackingSerial {
   state: 'READY' | 'DELIVERED'
   orderId: number | null
   deliveryCode: string | null
+  readyAt?: string | null
+  deliveredAt?: string | null
 }
+
+export interface TrackingDelivery { code: string; date: string | null; quantity: number }
 
 export interface TrackingLine {
   serials?: TrackingSerial[]
+  deliveries?: TrackingDelivery[]
   lineId: number; productCode: string; productName: string
   ordered: number; canceled: number; delivered: number; pending: number
   deliveredStoredInLine: number; deliveredMismatch: boolean
@@ -45,7 +50,7 @@ export interface TrackingLine {
 }
 
 export interface TrackingOrder {
-  orderId: number; code: string; state: string; reference: string | null; committedDate: string | null
+  orderId: number; code: string; state: string; reference: string | null; committedDate: string | null; createdAt?: string | null
   lines: TrackingLine[]
   ordered: number; delivered: number; pending: number; ready: number
   risks: TrackingRisk[]; atRisk: boolean; hasReady: boolean; allDelivered: boolean

@@ -79,100 +79,42 @@
       {{ qty(line.delivered) }} de los albaranes confirmados.
     </p>
 
-    <div v-for="group in serialGroups" :key="group.state" class="serials">
-      <h4>{{ group.label }} ({{ group.items.length }})</h4>
-      <ul>
-        <li v-for="serial in group.visible" :key="serial.code">
-          <b><i class="pi pi-tag" aria-hidden="true"></i> {{ serial.code }}</b>
-          <small v-if="serial.orderId && orderCodes.has(serial.orderId)">{{
-            orderCodes.get(serial.orderId)
-          }}</small>
-          <small v-if="serial.deliveryCode">Albarán {{ serial.deliveryCode }}</small>
-        </li>
-      </ul>
-      <Button
-        v-if="group.items.length > limit"
-        size="small"
-        text
-        :aria-expanded="showAll[group.state]"
-        :label="showAll[group.state] ? 'Ver menos series' : 'Ver las ' + group.items.length + ' series'"
-        @click="showAll[group.state] = !showAll[group.state]"
-      />
-    </div>
+    <TrackingTimeline :order="order" :line="line" />
 
-    <div v-if="manufacturing && (manufacturing.orders.length || launch)" class="production">
-      <h4><i class="pi pi-cog" aria-hidden="true"></i> Fabricación</h4>
-      <p v-if="launch" class="notice">
-        {{ qty(launch.quantity) }} {{ launch.quantity === 1 ? "pendiente" : "pendientes" }} de lanzar a
-        fabricación.
-        <template v-if="manufacturing.requestedNotLaunched > 0">
-          Hay solicitudes por {{ qty(manufacturing.requestedNotLaunched) }} sin convertir en orden.
-        </template>
-      </p>
-      <p v-if="manufacturing.orders.length && hasState(line, 'IN_PRODUCTION')" class="muted">
-        {{
-          manufacturing.orders.some((of) => of.orderQuantity > 1)
-            ? "Las fases se registran por lote. Solo se identifica cada pieza cuando tiene una serie vinculada."
-            : "El avance se muestra por orden de fabricación."
-        }}
-      </p>
-      <TrackingManufacturing
-        v-for="of in manufacturing.orders"
-        :key="of.orderId"
-        :of="of"
-        :can-open="canOpen"
-        @open="emit('open', $event)"
-      />
+    <div v-if="manufacturing && manufacturing.orders.length" class="production">
+      <details class="phase-detail">
+        <summary>Detalle de las órdenes de fabricación</summary>
+        <TrackingManufacturing
+          v-for="of in manufacturing.orders"
+          :key="of.orderId"
+          :of="of"
+          :can-open="canOpen"
+          @open="emit('open', $event)"
+        />
+      </details>
     </div>
   </section>
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from "vue";
-import Button from "primevue/button";
+import { computed } from "vue";
 import Tag from "primevue/tag";
 import TrackingManufacturing from "./TrackingManufacturing.vue";
-import { riskLabel, stateMeta, type TrackingLine } from "@/services/Ventas/trackingTypes";
+import TrackingTimeline from "./TrackingTimeline.vue";
+import { riskLabel, stateMeta, type TrackingLine, type TrackingOrder } from "@/services/Ventas/trackingTypes";
 import {
   day,
   deliveredSerials,
-  hasState,
   lineStatus,
   qty,
   stamp,
 } from "@/services/Ventas/trackingPresentation";
 
-const props = defineProps<{ line: TrackingLine; canOpen: boolean; search: string; onlyLine: boolean }>();
+const props = defineProps<{ order: TrackingOrder; line: TrackingLine; canOpen: boolean; search: string; onlyLine: boolean }>();
 const emit = defineEmits<{ open: [orderId: number] }>();
 const manufacturing = computed(() => props.line.manufacturing);
-const launch = computed(() => props.line.states.find((s) => s.state === "PENDING_LAUNCH"));
 const orderCodes = computed(() => new Map(manufacturing.value?.orders.map((of) => [of.orderId, of.code])));
 const delivered = computed(() => deliveredSerials(props.line));
-const limit = 8;
-const showAll = ref({ DELIVERED: false, READY: false });
-const serialGroups = computed(() => {
-  const groups = [
-    {
-      state: "DELIVERED",
-      label: "Series entregadas",
-      items: delivered.value.length > 1 ? delivered.value : [],
-    },
-    {
-      state: "READY",
-      label: "Series listas para expedir",
-      items: props.line.serials?.filter((s) => s.state === "READY") ?? [],
-    },
-  ] as const;
-  const terms = props.search.toLowerCase().split(/\s+/).filter(Boolean);
-  return groups
-    .filter((group) => group.items.length)
-    .map((group) => {
-      const { items, state } = group;
-      if (items.length <= limit || showAll.value[state]) return { ...group, visible: items };
-      const hits = items.filter((s) => terms.some((term) => s.code.toLowerCase().includes(term)));
-      return { ...group, visible: (hits.length ? hits : items).slice(0, limit) };
-    });
-});
 </script>
 
 <style scoped>
@@ -226,8 +168,7 @@ const serialGroups = computed(() => {
   background: #f3f8e9;
   color: var(--trk-green);
 }
-.delivered-id b,
-.serials b {
+.delivered-id b {
   user-select: text;
   overflow-wrap: anywhere;
 }
@@ -280,12 +221,18 @@ h4 {
 .warn {
   color: #b42318;
 }
-.production,
-.serials {
+.production {
+  margin-top: 0.9rem;
+}
+.phase-detail summary {
+  cursor: pointer;
+  color: var(--trk-green);
+  font-weight: 650;
+  margin-bottom: 0.6rem;
+}
+.phase-detail {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 0.55rem;
-  margin-top: 1rem;
+  gap: 0.6rem;
 }
 h4 {
   font-size: 1rem;
@@ -293,27 +240,6 @@ h4 {
 }
 h4 i {
   color: var(--trk-green);
-}
-.serials ul {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
-  gap: 0.55rem;
-  padding: 0;
-  margin: 0;
-}
-.serials li {
-  display: grid;
-  align-content: start;
-  gap: 0.25rem;
-  padding: 0.7rem 0.85rem;
-  border: 1px solid var(--trk-line);
-  border-radius: 0.6rem;
-}
-.serials li b i {
-  color: var(--trk-green);
-}
-.serials .p-button {
-  justify-self: start;
 }
 @media (max-width: 1050px) {
   .line-header {
