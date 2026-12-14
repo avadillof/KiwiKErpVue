@@ -16,11 +16,13 @@
       <template v-else-if="data">
         <p class="po-intro">
           <i class="pi pi-info-circle"></i>
-          El sistema calcula la cantidad: lo que necesitan las OF bloqueadas, menos el stock disponible y menos lo que ya está pedido a proveedores.
-          Se crearán <b>pedidos en borrador</b> (uno por proveedor): nada se envía hasta que Compras los revise y los confirme.
+          <span>
+            El sistema calcula la cantidad: lo que necesitan las OF bloqueadas, menos el stock disponible y menos lo que ya está pedido a proveedores.
+            Se crearán <b>pedidos en borrador</b> (uno por proveedor): nada se envía hasta que Compras los revise y los confirme.
+          </span>
         </p>
 
-        <div v-if="!groups.length && !data.unassigned.length && !data.covered.length" class="po-state">
+        <div v-if="!groups.length && !pending.length && !data.covered.length" class="po-state">
           <i class="pi pi-check-circle"></i> Ninguna fase está bloqueada por falta de material.
         </div>
 
@@ -33,7 +35,10 @@
           </header>
           <DataTable :value="g.lines" dataKey="productId" size="small" class="po-table">
             <Column header="Artículo" style="min-width: 220px">
-              <template #body="{ data: l }"><strong>{{ l.code }}</strong><br /><small class="muted">{{ l.description }}</small></template>
+              <template #body="{ data: l }">
+                <strong>{{ l.code }}</strong> <Tag v-if="l.manual" value="Elegido por ti" severity="info" rounded />
+                <br /><small class="muted">{{ l.description }}</small>
+              </template>
             </Column>
             <Column header="Necesario" style="width: 100px"><template #body="{ data: l }">{{ q(l.needed) }}</template></Column>
             <Column header="En stock" style="width: 100px"><template #body="{ data: l }">{{ q(l.stock) }}</template></Column>
@@ -46,24 +51,35 @@
               </template>
             </Column>
             <Column header="Para" style="min-width: 130px"><template #body="{ data: l }"><small class="muted">{{ l.orders.join(", ") }}</small></template></Column>
+            <Column header="" style="width: 60px">
+              <template #body="{ data: l }"><Button v-if="l.manual" icon="pi pi-undo" text rounded severity="secondary" title="Quitar de este proveedor" :disabled="saving" @click="unassign(g, l)" /></template>
+            </Column>
           </DataTable>
         </section>
 
-        <section v-if="data.unassigned.length" class="po-group po-warn">
+        <section v-if="pending.length" class="po-group po-warn">
           <header>
-            <i class="pi pi-exclamation-triangle"></i> <strong>Sin proveedor claro ({{ data.unassigned.length }})</strong>
-            <small class="muted">No se piden desde aquí: hay que elegir proveedor en Compras o completar la ficha del artículo.</small>
+            <i class="pi pi-exclamation-triangle"></i> <strong>Elige proveedor ({{ pending.length }})</strong>
+            <small class="muted">Estos artículos no tienen un proveedor habitual. Elige uno y pasan a su pedido en borrador.</small>
           </header>
-          <ul class="po-list">
-            <li v-for="l in data.unassigned" :key="l.productId">
-              <strong>{{ l.code }}</strong> <small class="muted">{{ l.description }}</small>
-              <span>faltan <b>{{ q(l.missing) }}</b> · {{ l.reason }}</span>
+          <ul class="po-pick">
+            <li v-for="l in pending" :key="l.productId">
+              <div class="po-pick-info">
+                <strong>{{ l.code }}</strong> <small class="muted">{{ l.description }}</small>
+                <span>faltan <b>{{ q(l.missing) }}</b> · {{ l.reason }}</span>
+              </div>
+              <div class="po-pick-ctl">
+                <template v-if="l.canChoose === false"><small class="muted">No se puede pedir: no es comprable.</small></template>
+                <Select v-else-if="l.candidates?.length" :options="l.candidates" optionLabel="supplierName" placeholder="Proveedor de su ficha" class="po-select"
+                  @update:modelValue="(c: Candidate) => assign(l, c.supplierId, c.supplierName, c.price, c.leadTimeDays)" />
+                <SupplierLookup v-else :modelValue="null" label="" class="po-lookup" @selected="(s: any) => assign(l, s.pkid, s.name ?? s.code, null, null)" />
+              </div>
             </li>
           </ul>
         </section>
 
         <section v-if="data.covered.length" class="po-group po-ok">
-          <header><i class="pi pi-check-circle"></i> <strong>Ya cubierto por pedidos abiertos ({{ data.covered.length }})</strong></header>
+          <header><i class="pi pi-check-circle"></i> <strong>Ya cubierto con stock o pedidos abiertos ({{ data.covered.length }})</strong></header>
           <ul class="po-list">
             <li v-for="l in data.covered" :key="l.productId">
               <strong>{{ l.code }}</strong> <small class="muted">{{ l.description }}</small>
@@ -95,7 +111,9 @@ import Column from "primevue/column";
 import DataTable from "primevue/datatable";
 import Dialog from "primevue/dialog";
 import InputNumber from "primevue/inputnumber";
+import Select from "primevue/select";
 import Tag from "primevue/tag";
+import SupplierLookup from "@/components/shared/SupplierLookup.vue";
 import { useToast } from "primevue/usetoast";
 import { backendUrl } from "@/services/backendUrl";
 import { useAuthStore } from "@/stores/authStore";
@@ -103,8 +121,9 @@ import { formatQuantity, ordGet, ordMessage } from "@/services/Fabricacion/order
 
 interface Line {
   productId: number; code: string; description: string | null; needed: number; stock: number; onOrder: number; missing: number; toOrder: number;
-  adjustedToMinimum?: boolean; uomId: number | null; price: number; tax: number; leadTimeDays: number | null; orders: string[]; reason?: string; qty: number;
+  adjustedToMinimum?: boolean; canChoose?: boolean; candidates?: Candidate[]; manual?: boolean; uomId: number | null; price: number; tax: number; leadTimeDays: number | null; orders: string[]; reason?: string; qty: number;
 }
+interface Candidate { supplierId: number; supplierName: string; price: number; leadTimeDays: number | null }
 interface Group { supplierId: number; supplierName: string; lines: Line[]; include: boolean }
 interface Proposal { groups: Omit<Group, "include">[]; unassigned: Line[]; covered: Line[]; orders: string[] }
 
@@ -119,6 +138,7 @@ const saving = ref(false);
 const error = ref("");
 const data = ref<Proposal | null>(null);
 const groups = ref<Group[]>([]);
+const pending = ref<Line[]>([]);
 
 const q = (value: number | string | null | undefined) => formatQuantity(value ?? 0);
 const leadOf = (g: Group) => g.lines.reduce((max, l) => Math.max(max, l.leadTimeDays ?? 0), 0);
@@ -132,15 +152,34 @@ async function load() {
   error.value = "";
   data.value = null;
   groups.value = [];
+  pending.value = [];
   try {
     const result = await ordGet<Proposal>("/WebGetManufacturingPurchaseProposal");
     data.value = result;
+    pending.value = result.unassigned.map((l) => ({ ...l, qty: Number(l.toOrder) }));
     groups.value = result.groups.map((g) => ({ ...g, include: true, lines: g.lines.map((l) => ({ ...l, qty: Number(l.toOrder) })) }));
   } catch (e) {
     error.value = ordMessage(e, "No se pudo calcular lo que falta. Puede que no tengas permiso en Compras.");
   } finally {
     loading.value = false;
   }
+}
+
+/** Pasa el artículo al pedido del proveedor elegido (si no hay pedido de ese proveedor, se crea uno). El precio es el de su ficha o el coste del artículo. */
+function assign(line: Line, supplierId: number, supplierName: string, price: number | null, leadTimeDays: number | null) {
+  let group = groups.value.find((g) => g.supplierId === supplierId);
+  if (!group) {
+    group = { supplierId, supplierName, include: true, lines: [] };
+    groups.value.push(group);
+  }
+  group.lines.push({ ...line, manual: true, price: price && price > 0 ? price : line.price, leadTimeDays });
+  pending.value = pending.value.filter((l) => l.productId !== line.productId);
+}
+
+function unassign(group: Group, line: Line) {
+  group.lines = group.lines.filter((l) => l.productId !== line.productId);
+  pending.value.push({ ...line, manual: false });
+  if (!group.lines.length) groups.value = groups.value.filter((g) => g !== group);
 }
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -209,6 +248,13 @@ async function create() {
 .po-warn > header i { color: #b86a14; }
 .po-ok { background: #f6fbf3; border-color: #dbe9cd; }
 .po-ok > header i { color: #4f8a2c; }
+.po-pick { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+.po-pick li { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; padding: 6px 0; border-top: 1px solid #f2dcbf; }
+.po-pick li:first-child { border-top: 0; }
+.po-pick-info { display: flex; flex-direction: column; flex: 1 1 340px; }
+.po-pick-info span { color: #5b5b5b; font-size: .88rem; }
+.po-pick-ctl { flex: 0 1 360px; min-width: 260px; }
+.po-select { width: 100%; }
 .po-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
 .po-list li { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: baseline; }
 .po-list li span { color: #5b5b5b; font-size: .88rem; }
