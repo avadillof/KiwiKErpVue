@@ -199,7 +199,14 @@ const progressTooltip = (order: any) => `${order.deliveryPendingLines ?? 0} lín
 const stateSeverity = (state = '') => { if (state.includes('Completado')) return 'success'; if (state.includes('Entregado')) return 'info'; if (state.includes('Parcialmente')) return 'warn'; if (state.includes('Cancelado')) return 'danger'; if (state.includes('Confirmado') || state.includes('Albarán')) return 'info'; return 'secondary'; };
 const pendingFlowSeverity = (value = '') => value === 'delivery' ? 'info' : 'warn';
 const deliveryDeadlineSeverity = (value = '') => value === 'OVERDUE' ? 'danger' : value === 'TODAY' ? 'warn' : value === 'NO_DATE' ? 'secondary' : 'info';
-const canGenerateDelivery = (order: any) => order?.canGenerateDelivery !== false && !order?.locked
+// Si todo lo pendiente de entrega del pedido está en el flujo de fabricación y aún no hay unidades listas, el albarán lo dispara Fabricación (al haber
+// unidades listas), no se genera a mano. Con otras líneas servibles desde stock, o con unidades ya listas, sigue disponible.
+const waitsForManufacturing = (order: any) => {
+    const f = order?.fulfilment;
+    if (!f) return false;
+    return Number(f.lines ?? 0) >= Number(order?.deliveryPendingLines ?? 0) && Number(f.ready ?? 0) <= 0.0001 && Number(f.inProduction ?? 0) > 0.0001;
+};
+const canGenerateDelivery = (order: any) => !waitsForManufacturing(order) && order?.canGenerateDelivery !== false && !order?.locked
     && ['Para Generar Albarán / To Make Delivery Note', 'Confirmado / In Progress', 'Parcialmente completado / Partially completed'].includes(order?.state)
     && Number(order?.deliveryPendingLines ?? 0) > 0 && Number(order?.deliveryPendingQuantity ?? 0) > 0.0001;
 const monthlyChartData = computed(() => ({ labels: statistics.value.months, datasets: [{ label: 'Pedidos creados', data: statistics.value.monthlyTotal, backgroundColor: '#d9ef9c', borderColor: '#b1d70e', borderWidth: 1, borderRadius: 4 }, { label: 'Pedidos completados', data: statistics.value.monthlyCompleted, backgroundColor: '#5aa2de', borderColor: '#2875b6', borderWidth: 1, borderRadius: 4 }] }));
@@ -226,7 +233,7 @@ const orderMenuItems = computed(() => {
     if (selectedOrder.value?.canInvoiceFromOrder && securityStore.hasPermission(PERM.ORDER_TO_INVOICE)) items.push({label:'Facturar desde pedido',icon:'pi pi-receipt',command:()=>orderInvoiceDialogRef.value?.open(selectedOrder.value.pkid)});
     if (securityStore.hasPermission(PERM.ORDER_TO_DELIVERY)) {
         items.push({
-            label: 'Generar albarán',
+            label: waitsForManufacturing(selectedOrder.value) ? 'Generar albarán (lo genera Fabricación)' : 'Generar albarán',
             icon: 'pi pi-truck',
             disabled: !canGenerateDelivery(selectedOrder.value),
             command: () => {
