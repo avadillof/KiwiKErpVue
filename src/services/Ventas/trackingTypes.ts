@@ -27,6 +27,7 @@ export interface TrackingSerial {
   orderId: number | null
   deliveryCode: string | null
   readyAt?: string | null
+  origin?: { kind: 'MANUFACTURING' | 'PURCHASE' | 'STOCK' | 'UNKNOWN'; label: string }
   deliveredAt?: string | null
 }
 

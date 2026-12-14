@@ -77,3 +77,16 @@ test("Pendiente de lanzar y backend antiguo sin albaranes: entrega agrupada sin 
   assert.equal(d.date, null);
   assert.equal(d.serials[0].note, "Albarán ALB-5");
 });
+
+test("Cada serie explica su origen: fabricada en una OF o del stock de Almacén", () => {
+  const l = line({
+    delivered: 2, pending: 0,
+    deliveries: [{ code: "ALB-1", date: "2026-12-10 12:00:00", quantity: 2 }],
+    serials: [
+      { code: "S-1", state: "DELIVERED", orderId: 7, deliveryCode: "ALB-1", origin: { kind: "MANUFACTURING", label: "Fabricada en OF-7" } },
+      { code: "S-2", state: "DELIVERED", orderId: null, deliveryCode: "ALB-1", origin: { kind: "STOCK", label: "Del stock de Almacén · entrada manual" } },
+    ],
+  });
+  const a = buildTimeline(order, l).find((s) => s.key === "dlALB-1");
+  assert.deepEqual(a.serials.map((x) => x.note), ["Fabricada en OF-7", "Del stock de Almacén · entrada manual"]);
+});

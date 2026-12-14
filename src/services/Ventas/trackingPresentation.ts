@@ -273,7 +273,9 @@ function phaseStep(of: TrackingOf, p: TrackingPhase): TimelineStep {
 export function buildTimeline(order: TrackingOrder, line: TrackingLine): TimelineStep[] {
   const steps: TimelineStep[] = [];
   const ofCodes = new Map((line.manufacturing?.orders ?? []).map((of) => [of.orderId, of.code]));
-  const serialNote = (s: { orderId: number | null }) => (s.orderId && ofCodes.has(s.orderId) ? "Fabricada en " + ofCodes.get(s.orderId) : "");
+  // El origen sale del primer movimiento de la serie en Almacén; sin él, solo se conoce la OF si la reserva la nombra.
+  const serialNote = (s: { orderId: number | null; origin?: { label: string } }) =>
+    s.origin?.label ?? (s.orderId && ofCodes.has(s.orderId) ? "Fabricada en " + ofCodes.get(s.orderId) : "");
   steps.push(
     step({
       key: "order",
