@@ -1,5 +1,5 @@
 <template>
-  <Dialog v-model:visible="visible" modal header="Proponer agrupaciones" :style="{ width: 'min(860px, 96vw)' }" :draggable="false" @show="load">
+  <Dialog v-model:visible="visible" modal header="Proponer agrupaciones" :style="{ width: 'min(860px, 96vw)' }" :draggable="false" class="kiwik-dialog" @show="load">
     <div class="dialog-intro"><i class="pi pi-info-circle"></i><p>
       Simulación: acerca OT compatibles (misma máquina, artículo, operación y revisión de ruta) para ahorrar preparación. <strong>No cambia el plan vigente ni guarda nada.</strong>
       Solo reordena OT sin iniciar y sin fijar; no cambia máquinas. Se descarta cualquier propuesta que retrase el fin previsto de un pedido de cliente
@@ -111,8 +111,10 @@
     <template #footer>
       <div class="dialog-footer">
         <div class="kiwik-separator"></div>
-        <Button label="Volver a calcular" icon="pi pi-refresh" severity="secondary" text :loading="loading" @click="load" />
-        <Button label="Cerrar" icon="pi pi-times" @click="visible = false" />
+        <div>
+          <Button label="Volver a calcular" icon="pi pi-refresh" severity="secondary" text :loading="loading" @click="load" />
+          <Button label="Cerrar" icon="pi pi-times" @click="visible = false" />
+        </div>
       </div>
     </template>
   </Dialog>
