@@ -23,10 +23,6 @@
       </button>
     </section>
 
-    <SolicitudesSugerenciaIA ref="aiSummary" />
-
-    <SolicitudesResumen ref="summary" @filter="(status) => (statusFilter = status as RequestStatus)" />
-
     <section class="data-panel">
       <Toolbar class="maintenance-toolbar">
         <template #start>
@@ -102,6 +98,10 @@
         <Menu ref="rowMenu" :model="rowMenuItems" popup />
       </div>
     </section>
+
+    <SolicitudesSugerenciaIA ref="aiSummary" />
+
+    <SolicitudesResumen ref="summary" @filter="(status) => (statusFilter = status as RequestStatus)" />
 
     <Dialog v-model:visible="dialogVisible" modal :header="form.pkid ? `Solicitud ${form.code}` : 'Nueva solicitud de fabricación'" :style="{ width: 'min(820px, 97vw)' }" :draggable="false" class="kiwik-dialog">
       <div v-if="readOnly" class="dialog-intro"><i class="pi pi-lock"></i><p>Esta solicitud está {{ REQUEST_STATUS_LABELS[form.status].toLowerCase() }} y ya no se puede modificar.<template v-if="form.decidedBy"> Decidida por {{ form.decidedBy }} el {{ formatDate(form.decidedAt) }}.</template><template v-if="form.decisionNote"> Nota: {{ form.decisionNote }}</template></p></div>
