@@ -17,8 +17,9 @@
     </header>
 
     <section class="count-row" aria-label="Solicitudes por estado">
-      <button v-for="s in COUNT_ORDER" :key="s" type="button" class="count-card" :class="{ active: statusFilter === s }" @click="statusFilter = statusFilter === s ? '' : s">
-        <strong>{{ counts[s] ?? 0 }}</strong><span>{{ REQUEST_STATUS_LABELS[s] }}</span>
+      <button v-for="s in COUNT_ORDER" :key="s" type="button" class="count-card" :class="[s.toLowerCase(), { active: statusFilter === s }]" :aria-pressed="statusFilter === s" @click="statusFilter = statusFilter === s ? '' : s">
+        <span class="count-icon" aria-hidden="true"><i :class="STATUS_ICON[s]"></i></span>
+        <span class="count-text"><strong>{{ counts[s] ?? 0 }}</strong><span>{{ REQUEST_STATUS_LABELS[s] }}</span></span>
       </button>
     </section>
 
@@ -40,23 +41,41 @@
             <Select v-model="statusFilter" :options="statusOptions" optionLabel="label" optionValue="value" placeholder="Todos los estados" class="req-filter" />
           </template>
           <template #headerActions><Button icon="pi pi-refresh" text rounded title="Refrescar" @click="refresh(false)" /></template>
-          <Column field="code" header="Solicitud" style="width: 130px"><template #body="{ data }"><span class="code-pill">{{ data.code }}</span></template></Column>
-          <Column header="Artículo" style="min-width: 240px">
-            <template #body="{ data }"><strong>{{ data.productCode }}</strong><small v-if="data.productDescription" class="muted"> · {{ data.productDescription }}</small>
-              <div v-if="data.customers?.length" class="sub" :title="data.customers.join(', ')"><i class="pi pi-user" aria-hidden="true"></i> {{ data.customers.join(", ") }}</div>
+          <Column field="code" header="Solicitud" style="width: 120px"><template #body="{ data }"><span class="code-pill">{{ data.code }}</span></template></Column>
+          <Column header="Artículo" style="min-width: 260px">
+            <template #body="{ data }">
+              <div class="cell-stack">
+                <span class="art-line"><strong>{{ data.productCode }}</strong></span>
+                <small v-if="data.productDescription" class="muted desc">{{ data.productDescription }}</small>
+                <span v-if="data.customers?.length" class="chip customer" :title="data.customers.join(', ')"><i class="pi pi-user" aria-hidden="true"></i>{{ data.customers.join(", ") }}</span>
+              </div>
             </template>
           </Column>
-          <Column header="Cantidad" style="width: 120px" bodyClass="text-right"><template #body="{ data }">{{ formatQuantity(data.quantity) }}</template></Column>
-          <Column header="Se necesita para" style="width: 150px"><template #body="{ data }">{{ formatDate(data.neededDate) }}</template></Column>
-          <Column header="Prioridad" style="width: 110px"><template #body="{ data }">{{ data.priorityLabel }}</template></Column>
-          <Column header="Origen" style="width: 150px"><template #body="{ data }"><small class="muted">{{ REQUEST_SOURCE_LABELS[data.source] ?? data.source }}</small>
-              <div v-if="data.salesOrders?.length" class="sub" :title="data.salesOrders.map((o) => o.code).join(', ')"><i class="pi pi-shopping-cart" aria-hidden="true"></i> {{ data.salesOrders.map((o) => o.code).join(", ") }}</div>
-            </template></Column>
-          <Column header="Solicitó" style="width: 150px"><template #body="{ data }"><small class="muted">{{ data.createdBy }} · {{ formatDate(data.createdAt) }}</small></template></Column>
-          <Column header="Estado" style="width: 170px">
+          <Column header="Cantidad" style="width: 90px" bodyClass="text-right"><template #body="{ data }"><strong class="qty">{{ formatQuantity(data.quantity) }}</strong></template></Column>
+          <Column header="Se necesita para" style="width: 150px">
             <template #body="{ data }">
-              <Tag :value="REQUEST_STATUS_LABELS[data.status as RequestStatus]" :severity="REQUEST_STATUS_SEVERITY[data.status as RequestStatus]" />
-              <small v-if="data.orderCode" class="muted"> {{ data.orderCode }}</small>
+              <div class="cell-stack">
+                <span class="date-line"><i class="pi pi-calendar" aria-hidden="true"></i>{{ formatDate(data.neededDate) }}</span>
+                <span v-if="dueBadge(data)" class="chip" :class="dueBadge(data)?.tone">{{ dueBadge(data)?.text }}</span>
+              </div>
+            </template>
+          </Column>
+          <Column header="Prioridad" style="width: 100px"><template #body="{ data }"><Tag :value="data.priorityLabel" :severity="prioritySeverity(data.priority)" rounded /></template></Column>
+          <Column header="Origen" style="width: 170px">
+            <template #body="{ data }">
+              <div class="cell-stack">
+                <span class="origin-line"><i :class="data.source === 'SALES' ? 'pi pi-shopping-cart' : 'pi pi-pencil'" aria-hidden="true"></i>{{ REQUEST_SOURCE_LABELS[data.source] ?? data.source }}</span>
+                <span v-if="data.salesOrders?.length" class="chip order" :title="data.salesOrders.map((o: any) => o.code).join(', ')">{{ data.salesOrders.map((o: any) => o.code).join(", ") }}</span>
+              </div>
+            </template>
+          </Column>
+          <Column header="Solicitó" style="width: 140px"><template #body="{ data }"><div class="cell-stack"><span class="who">{{ data.createdBy }}</span><small class="muted">{{ formatDate(data.createdAt) }}</small></div></template></Column>
+          <Column header="Estado" style="width: 160px">
+            <template #body="{ data }">
+              <div class="cell-stack">
+                <Tag :value="REQUEST_STATUS_LABELS[data.status as RequestStatus]" :severity="REQUEST_STATUS_SEVERITY[data.status as RequestStatus]" />
+                <span v-if="data.orderCode" class="chip of"><i class="pi pi-cog" aria-hidden="true"></i>{{ data.orderCode }}</span>
+              </div>
             </template>
           </Column>
           <Column header="Acciones" style="width: 85px">
@@ -152,6 +171,19 @@ const formatDate = (value?: string | null) => (value ? value.substring(0, 10).sp
 
 // ------------------------------------------------------------------------------------------ listado y contadores
 const COUNT_ORDER: RequestStatus[] = ["PENDING", "APPROVED", "CONVERTED", "REJECTED", "CANCELLED"];
+const STATUS_ICON: Record<string, string> = { PENDING: "pi pi-clock", APPROVED: "pi pi-check-circle", CONVERTED: "pi pi-cog", REJECTED: "pi pi-times-circle", CANCELLED: "pi pi-ban" };
+const prioritySeverity = (p: number) => (p <= 1 ? "danger" : p === 2 ? "warn" : "secondary");
+// Plazo de las solicitudes abiertas: la fecha es de calendario, se compara por día sin pasar por zonas horarias.
+const dueBadge = (r: { status: string; neededDate: string | null }) => {
+  if (!r.neededDate || !["PENDING", "APPROVED"].includes(r.status)) return null;
+  const [y, m, d] = r.neededDate.substring(0, 10).split("-").map(Number);
+  const now = new Date();
+  const days = Math.round((Date.UTC(y, m - 1, d) - Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())) / 86400000);
+  if (days < 0) return { tone: "late", text: days === -1 ? "Vencida ayer" : "Vencida hace " + -days + " días" };
+  if (days === 0) return { tone: "soon", text: "Hoy" };
+  if (days <= 7) return { tone: "soon", text: days === 1 ? "Mañana" : "En " + days + " días" };
+  return null;
+};
 const counts = reactive<Record<string, number>>({});
 const statusFilter = ref<"" | RequestStatus>("");
 const statusOptions = [{ value: "", label: "Todos los estados" }, ...COUNT_ORDER.map((s) => ({ value: s, label: REQUEST_STATUS_LABELS[s] }))];
@@ -352,10 +384,19 @@ const rowMenuItems = computed(() => {
 .toolbar-title p { margin: 3px 0 0; color: #778192; font-size: 0.84rem; }
 .toolbar-actions { display: flex; align-items: center; gap: 7px; }
 .count-row { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-top: 14px; }
-.count-card { display: flex; flex-direction: column; gap: 2px; padding: 10px 14px; border: 1px solid #e3e8d2; border-radius: 11px; color: inherit; background: #fff; text-align: left; font: inherit; cursor: pointer; }
-.count-card strong { font-size: 1.3rem; }
-.count-card span { color: #596475; font-size: 0.82rem; }
-.count-card.active { border-color: #9cc10a; background: #f4f9e4; }
+.count-card { --tone: #94a3b8; --tint: #f1f5f9; display: flex; align-items: center; gap: 12px; padding: 11px 14px; border: 1px solid #e3e8d2; border-left: 4px solid var(--tone); border-radius: 11px; color: inherit; background: #fff; text-align: left; font: inherit; cursor: pointer; transition: box-shadow 0.15s, background 0.15s; }
+.count-card:hover { box-shadow: 0 4px 12px rgba(31, 41, 55, 0.09); }
+.count-card:focus-visible { outline: 2px solid var(--tone); outline-offset: 2px; }
+.count-card.pending { --tone: #f59e0b; --tint: #fef3c7; }
+.count-card.approved { --tone: #2563eb; --tint: #dbeafe; }
+.count-card.converted { --tone: #16a34a; --tint: #dcfce7; }
+.count-card.rejected { --tone: #dc2626; --tint: #fee2e2; }
+.count-card.cancelled { --tone: #94a3b8; --tint: #f1f5f9; }
+.count-icon { display: grid; width: 36px; height: 36px; flex: 0 0 auto; place-items: center; border-radius: 10px; color: var(--tone); background: var(--tint); }
+.count-text { display: flex; flex-direction: column; }
+.count-text strong { font-size: 1.4rem; line-height: 1.1; }
+.count-text span { color: #596475; font-size: 0.82rem; }
+.count-card.active { background: var(--tint); box-shadow: 0 0 0 1px var(--tone) inset; }
 .data-panel { overflow: hidden; margin-top: 16px; border: 1px solid #dde4d1; border-radius: 14px; background: #fff; box-shadow: 0 5px 18px rgba(31, 41, 55, 0.055); }
 .maintenance-toolbar { padding: 13px 17px; border: 0; border-bottom: 1px solid #e8ecf0; border-radius: 0; background: #fff; }
 .workspace-heading { display: flex; flex-direction: column; gap: 3px; }
@@ -367,8 +408,19 @@ const rowMenuItems = computed(() => {
 .code-pill { display: inline-flex; padding: 4px 8px; border-radius: 6px; color: #315f7d; background: #e8f5fb; font-size: 0.78rem; font-weight: 800; }
 .row-actions { display: flex; gap: 2px; }
 .muted { color: #8a93a2; }
-.sub { color: #5b6677; font-size: 0.85rem; margin-top: 0.15rem; overflow-wrap: anywhere; }
-.sub i { color: #7a9a1a; font-size: 0.78rem; margin-right: 0.15rem; }
+.cell-stack { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; min-width: 0; }
+.desc { line-height: 1.3; }
+.qty { font-size: 1rem; }
+.who { font-weight: 600; }
+.date-line, .origin-line { display: inline-flex; align-items: center; gap: 6px; }
+.date-line i, .origin-line i { color: #8a93a2; font-size: 0.82rem; }
+.chip { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 2px 9px; border-radius: 999px; font-size: 0.78rem; font-weight: 650; overflow-wrap: anywhere; }
+.chip i { font-size: 0.72rem; }
+.chip.customer { color: #475569; background: #f1f5f9; }
+.chip.order { color: #3f5a00; background: #ecf6c8; }
+.chip.of { color: #166534; background: #dcfce7; }
+.chip.late { color: #b42318; background: #fee2e2; }
+.chip.soon { color: #92400e; background: #fef3c7; }
 @media (max-width: 900px) { .count-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 680px) { .page-toolbar { align-items: flex-start; flex-direction: column; } .req-filter { width: 100%; } }
 </style>
