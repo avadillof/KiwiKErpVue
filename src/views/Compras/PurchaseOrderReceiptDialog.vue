@@ -5,7 +5,7 @@
       <Message severity="info" variant="simple" icon="pi pi-info-circle">Se creará un albarán de compra en <b>borrador</b> con las cantidades que indiques. Lo recibido se anota en el pedido cuando confirmes el albarán en Albaranes de compra. Puedes recibir el pedido en varios albaranes.</Message>
       <Message v-if="loadError" severity="error" :closable="false">{{ loadError }}</Message>
       <div class="grid">
-        <div class="col-12 md:col-3"><FloatLabel variant="on"><InputText id="rc-supplier-code" v-model="supplierCode" maxlength="100" class="w-full" :disabled="saving" /><label for="rc-supplier-code">Nº albarán proveedor *</label></FloatLabel></div>
+        <div class="col-12 md:col-3"><FloatLabel variant="on"><InputText id="rc-supplier-code" v-model="supplierCode" maxlength="100" class="w-full" :disabled="saving" :invalid="supplierMissing" /><label for="rc-supplier-code">Nº albarán proveedor *</label></FloatLabel><small v-if="supplierMissing" class="receipt-error">Escribe aquí el nº del albarán que trae el proveedor.</small></div>
         <div class="col-12 md:col-3"><FloatLabel variant="on"><DatePicker id="rc-date" v-model="date" dateFormat="dd/mm/yy" showIcon class="w-full" :disabled="saving" /><label for="rc-date">Fecha de recepción</label></FloatLabel></div>
         <div class="col-12 md:col-6"><FloatLabel variant="on"><InputText id="rc-reference" v-model="reference" maxlength="145" class="w-full" :disabled="saving" /><label for="rc-reference">Referencia</label></FloatLabel></div>
       </div>
@@ -65,6 +65,7 @@ const lines = ref<any[]>([]);
 const supplierCode = ref(''); const reference = ref(''); const date = ref<Date | null>(new Date());
 const qty = (value: any) => new Intl.NumberFormat('de-DE', { maximumFractionDigits: 3 }).format(Number(value) || 0);
 const errorOf = (line: any) => (attempted.value || line.receiveQuantity !== line.initialQuantity) ? receiptQuantityError(line.receiveQuantity, line.receivable) : '';
+const supplierMissing = computed(() => attempted.value && !supplierCode.value.trim());
 const formError = computed(() => receiptFormError(supplierCode.value, lines.value));
 let version = 0;
 
@@ -89,7 +90,11 @@ const fillAll = () => { for (const line of lines.value) line.receiveQuantity = N
 const generate = async () => {
   if (saving.value) return;
   attempted.value = true;
-  if (formError.value) return;
+  if (formError.value) {
+    // El primer problema suele ser el nº de albarán: se lleva el cursor allí para que se vea qué falta.
+    if (supplierMissing.value) document.getElementById('rc-supplier-code')?.focus();
+    return;
+  }
   saving.value = true;
   try {
     const { data } = await axios.post(backendUrl(`/WebGeneratePurchasesDeliveryFromOrder/${order.value.pkid}`), {
