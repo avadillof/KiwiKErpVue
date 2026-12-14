@@ -23,6 +23,8 @@
       </button>
     </section>
 
+    <SolicitudesResumen ref="summary" @filter="(status) => (statusFilter = status as RequestStatus)" />
+
     <section class="data-panel">
       <Toolbar class="maintenance-toolbar">
         <template #start>
@@ -143,6 +145,7 @@ import InputNumber from "primevue/inputnumber";
 import Menu from "primevue/menu";
 import Select from "primevue/select";
 import Tag from "primevue/tag";
+import SolicitudesResumen from "./SolicitudesResumen.vue";
 import Textarea from "primevue/textarea";
 import Toast from "primevue/toast";
 import Toolbar from "primevue/toolbar";
@@ -196,8 +199,10 @@ async function loadCounts() {
     // Los contadores son informativos: la tabla sigue funcionando sin ellos.
   }
 }
+const summary = ref<InstanceType<typeof SolicitudesResumen> | null>(null);
 const refresh = (silent = true) => {
   void loadCounts();
+  void summary.value?.load();
   return table.value?.refresh(silent);
 };
 watch(statusFilter, async () => {
