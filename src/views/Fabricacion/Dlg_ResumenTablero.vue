@@ -38,12 +38,16 @@
         </Column>
       </GenericDataTable>
       <Menu ref="menu" :model="menuItems" popup />
+      <PedirMaterial v-model="orderVisible" />
     </div>
 
     <template #footer>
       <div class="dialog-footer">
         <div class="kiwik-separator"></div>
-        <div><Button label="Cerrar" icon="pi pi-times" @click="visible = false" /></div>
+        <div>
+          <Button v-if="kpi === 'BLOCKED'" label="Pedir lo que falta" icon="pi pi-shopping-cart" severity="secondary" outlined title="Calcula el material que falta y crea pedidos a proveedor en borrador" @click="orderVisible = true" />
+          <Button label="Cerrar" icon="pi pi-times" @click="visible = false" />
+        </div>
       </div>
     </template>
   </Dialog>
@@ -57,6 +61,7 @@ import Dialog from "primevue/dialog";
 import Menu from "primevue/menu";
 import Tag from "primevue/tag";
 import GenericDataTable from "@/components/shared/GenericDataTable.vue";
+import PedirMaterial from "./Dlg_PedirMaterial.vue";
 import { useAuthStore } from "@/stores/authStore";
 import { WORK_ORDER_STATUS_LABELS, formatQuantity, workOrderSeverity, type WorkOrderRow } from "@/services/Fabricacion/ordersApi";
 
@@ -79,6 +84,7 @@ const params = computed(() => ({ ...props.filters, kpi: props.kpi ?? undefined }
 
 const formatDate = (value?: string | null) => (value ? value.substring(0, 10).split("-").reverse().join("/") : "");
 
+const orderVisible = ref(false);
 const menu = ref();
 const menuRow = ref<WorkOrderRow | null>(null);
 const openMenu = (event: Event, row: WorkOrderRow) => { menuRow.value = row; menu.value?.toggle(event); };
