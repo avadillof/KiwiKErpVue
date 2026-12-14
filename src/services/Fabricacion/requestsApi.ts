@@ -25,6 +25,7 @@ export interface ManufacturingRequest {
   orderCode?: string | null;
   salesOrders?: { pkid: number; code: string; customer: string }[];
   customers?: string[];
+  launch?: { rank: number; of: number; level: "LATE" | "NOW" | "SOON" | "LATER"; marginDays: number; leadDays: number | null; reasons: string[] };
 }
 
 export const REQUEST_STATUS_LABELS: Record<RequestStatus, string> = {

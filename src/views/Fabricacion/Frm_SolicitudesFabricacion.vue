@@ -40,6 +40,7 @@
           selectionMode="single" v-model:selection="selected" :showPaginator="true" :filterable="true" :showActions="true"
           :pageSize="10" :pageSizeOptions="[10, 25, 50]" @row-select="onRowSelect" @load-error="onLoadError">
           <template #panelOptions>
+            <label class="suggest-toggle" title="Pone arriba lo que conviene lanzar primero: menos margen hasta la fecha que se necesita"><ToggleSwitch v-model="bySuggestion" /> Ordenar por sugerencia</label>
             <Select v-model="statusFilter" :options="statusOptions" optionLabel="label" optionValue="value" placeholder="Todos los estados" class="req-filter" />
           </template>
           <template #headerActions><Button icon="pi pi-refresh" text rounded title="Refrescar" @click="refresh(false)" /></template>
@@ -60,6 +61,18 @@
                 <span class="date-line"><i class="pi pi-calendar" aria-hidden="true"></i>{{ formatDate(data.neededDate) }}</span>
                 <span v-if="dueBadge(data)" class="chip" :class="dueBadge(data)?.tone">{{ dueBadge(data)?.text }}</span>
               </div>
+            </template>
+          </Column>
+          <Column header="Sugerencia" style="width: 190px">
+            <template #body="{ data }">
+              <div v-if="data.launch" class="cell-stack" :title="data.launch.reasons.join('\n')">
+                <span class="advice-top">
+                  <Tag :value="LAUNCH_LABEL[data.launch.level]" :severity="LAUNCH_SEVERITY[data.launch.level]" rounded />
+                  <small class="muted">{{ data.launch.rank }} de {{ data.launch.of }}</small>
+                </span>
+                <small class="advice-reason">{{ data.launch.reasons[0] }}</small>
+              </div>
+              <small v-else class="muted">—</small>
             </template>
           </Column>
           <Column header="Prioridad" style="width: 100px"><template #body="{ data }"><Tag :value="data.priorityLabel" :severity="prioritySeverity(data.priority)" rounded /></template></Column>
@@ -145,6 +158,7 @@ import InputNumber from "primevue/inputnumber";
 import Menu from "primevue/menu";
 import Select from "primevue/select";
 import Tag from "primevue/tag";
+import ToggleSwitch from "primevue/toggleswitch";
 import SolicitudesResumen from "./SolicitudesResumen.vue";
 import Textarea from "primevue/textarea";
 import Toast from "primevue/toast";
@@ -175,6 +189,9 @@ const formatDate = (value?: string | null) => (value ? value.substring(0, 10).sp
 // ------------------------------------------------------------------------------------------ listado y contadores
 const COUNT_ORDER: RequestStatus[] = ["PENDING", "APPROVED", "CONVERTED", "REJECTED", "CANCELLED"];
 const STATUS_ICON: Record<string, string> = { PENDING: "pi pi-clock", APPROVED: "pi pi-check-circle", CONVERTED: "pi pi-cog", REJECTED: "pi pi-times-circle", CANCELLED: "pi pi-ban" };
+const LAUNCH_LABEL: Record<string, string> = { LATE: "Ya no llega", NOW: "Lanzar ya", SOON: "Pronto", LATER: "Sin prisa" };
+const LAUNCH_SEVERITY: Record<string, "danger" | "warn" | "info" | "secondary"> = { LATE: "danger", NOW: "warn", SOON: "info", LATER: "secondary" };
+const bySuggestion = ref(false);
 const prioritySeverity = (p: number) => (p <= 1 ? "danger" : p === 2 ? "warn" : "secondary");
 // Plazo de las solicitudes abiertas: la fecha es de calendario, se compara por día sin pasar por zonas horarias.
 const dueBadge = (r: { status: string; neededDate: string | null }) => {
@@ -190,7 +207,7 @@ const dueBadge = (r: { status: string; neededDate: string | null }) => {
 const counts = reactive<Record<string, number>>({});
 const statusFilter = ref<"" | RequestStatus>("");
 const statusOptions = [{ value: "", label: "Todos los estados" }, ...COUNT_ORDER.map((s) => ({ value: s, label: REQUEST_STATUS_LABELS[s] }))];
-const tableParams = computed(() => ({ status: statusFilter.value || undefined }));
+const tableParams = computed(() => ({ status: statusFilter.value || undefined, sort: bySuggestion.value ? "launch" : undefined }));
 
 async function loadCounts() {
   try {
@@ -205,7 +222,7 @@ const refresh = (silent = true) => {
   void summary.value?.load();
   return table.value?.refresh(silent);
 };
-watch(statusFilter, async () => {
+watch([statusFilter, bySuggestion], async () => {
   await nextTick();
   void table.value?.refreshFromStart(false);
 });
@@ -410,6 +427,9 @@ const rowMenuItems = computed(() => {
 .maintenance-toolbar :deep(.new-document) { border-color: #9cc10a; background: #9cc10a; color: #253000; }
 .table-shell { height: 650px; }
 .req-filter { width: 200px; }
+.suggest-toggle { display: inline-flex; align-items: center; gap: 8px; color: #475569; font-size: 0.88rem; cursor: pointer; }
+.advice-top { display: inline-flex; align-items: center; gap: 8px; }
+.advice-reason { color: #5b6677; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .code-pill { display: inline-flex; padding: 4px 8px; border-radius: 6px; color: #315f7d; background: #e8f5fb; font-size: 0.78rem; font-weight: 800; }
 .row-actions { display: flex; gap: 2px; }
 .muted { color: #8a93a2; }
