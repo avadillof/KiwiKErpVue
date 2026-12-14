@@ -17,6 +17,7 @@
           <Tag v-if="result.recommendation.alternative?.combined" severity="info" value="Varias agrupaciones simuladas juntas" />
         </header>
         <template v-if="result.recommendation.alternative">
+          <p class="grp-origin calc"><i class="pi pi-calculator"></i><span><strong>Calculado por el sistema (reglas, sin IA):</strong> orden, OT, minutos y fechas. Funciona igual aunque la IA no esté configurada.</span></p>
           <div v-for="part in result.recommendation.alternative.parts" :key="`${part.first.pkid}-${part.second.pkid}`" class="grp-orders">
             <div><span class="grp-label">{{ part.machine || machineName(part.machineId) }} · orden actual</span><ol><li v-for="j in part.before" :key="j.pkid" :class="{ hit: j.pkid === part.first.pkid || j.pkid === part.second.pkid }">{{ j.code }}</li></ol></div>
             <i class="pi pi-arrow-right"></i>
@@ -38,10 +39,15 @@
           </table>
           <p v-else class="muted"><i class="pi pi-check"></i> No cambia la fecha prevista de ninguna OF.</p>
         </template>
+        <div class="grp-origin" :class="result.recommendation.source === 'AI' ? 'ai' : 'calc'">
+          <i :class="result.recommendation.source === 'AI' ? 'pi pi-sparkles' : 'pi pi-file'"></i>
+          <span v-if="result.recommendation.source === 'AI'"><strong>Explicación redactada por la IA</strong> a partir de las cifras ya calculadas y validadas. La IA no calcula ni decide: solo explica.</span>
+          <span v-else-if="result.recommendation.state === 'KEEP'"><strong>Texto automático del sistema.</strong> No usa IA.</span>
+          <span v-else-if="!result.recommendation.aiNote || result.recommendation.aiNote === 'IA no configurada'"><strong>Texto automático del sistema (sin IA).</strong> La IA no está activada y no hace falta: la recomendación es la misma.</span>
+          <span v-else><strong>Texto automático del sistema.</strong> La IA no ha podido explicarla ({{ result.recommendation.aiNote }}); la recomendación y las cifras no cambian.</span>
+        </div>
         <p class="grp-sum">{{ result.recommendation.text }}</p>
-        <small class="muted"><i :class="result.recommendation.source === 'AI' ? 'pi pi-sparkles' : 'pi pi-calculator'"></i>
-          {{ result.recommendation.source === "AI" ? "Explicación redactada por la IA a partir de las cifras validadas." : "Explicación calculada por el sistema" + (result.recommendation.aiNote ? ` (${result.recommendation.aiNote}).` : ".") }}
-          La IA solo explica: el Back calcula y valida. Solo simulación, sin aplicar cambios.</small>
+        <small class="muted">Solo simulación: no se aplica ningún cambio ni se guarda nada.</small>
         <details v-if="result.conflicts?.length" class="grp-reject">
           <summary>{{ result.conflicts.length }} combinación(es) descartada(s)</summary>
           <p v-for="(c, n) in result.conflicts" :key="n" class="muted">{{ c.seconds.join(" + ") }}: {{ c.message }}</p>
@@ -159,6 +165,9 @@ const fmt = (iso: string) => iso.replace("T", " ").slice(0, 16);
 .grp-card { border: 1px solid #dfe6cc; border-radius: 10px; padding: .8rem 1rem; margin: .7rem 0; background: #fbfdf6; }
 .grp-reco { border-width: 2px; border-color: var(--p-primary-color, #1f9d55); }
 .grp-reco.keep { border-width: 2px; border-color: var(--p-surface-300, #bbb); }
+.grp-origin { display: flex; gap: .5rem; align-items: flex-start; font-size: .82rem; padding: .35rem .6rem; border-radius: 6px; margin: .5rem 0 .3rem; }
+.grp-origin.calc { background: #eef3e0; color: #3c4a12; }
+.grp-origin.ai { background: #e8eefb; color: #1f3a6e; }
 .grp-card header { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
 .grp-sum { margin: .5rem 0; }
 .grp-orders { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; margin: .4rem 0; }
