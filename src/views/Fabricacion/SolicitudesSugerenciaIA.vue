@@ -4,11 +4,16 @@
     <div class="ai-body">
       <div class="ai-head">
         <strong>Qué conviene lanzar primero</strong>
-        <Tag v-if="summary.source === 'AI'" value="Redactado por la IA" severity="info" rounded />
-        <Tag v-else value="Calculado por el sistema" severity="secondary" rounded />
-        <Button icon="pi pi-refresh" text rounded size="small" :loading="loading" title="Volver a generar el resumen" aria-label="Volver a generar el resumen" @click="load" />
+        <template v-if="summary.text">
+          <Tag v-if="summary.source === 'AI'" value="Redactado por la IA" severity="info" rounded />
+          <Tag v-else value="Calculado por el sistema" severity="secondary" rounded />
+        </template>
       </div>
-      <p>{{ summary.text }}</p>
+      <p v-if="summary.text">{{ summary.text }}</p>
+      <p v-else class="ai-idle">Pídele a la IA un resumen de qué conviene lanzar primero. No se genera hasta que lo pidas.</p>
+      <div class="ai-actions">
+        <Button :label="summary.text ? 'Volver a generar' : 'Generar resumen con IA'" icon="pi pi-sparkles" size="small" :outlined="!!summary.text" :loading="loading" @click="generate" />
+      </div>
       <small class="ai-note">
         El orden y los márgenes los calcula el sistema; la IA solo los explica.
         <template v-if="summary.aiNote"> Aviso: {{ summary.aiNote }}.</template>
@@ -30,11 +35,20 @@ const loading = ref(false);
 
 // Sin IA activa (o sin solicitudes abiertas) el Back responde available=false y el panel no aparece. Un fallo de red tampoco debe mostrar nada.
 async function load() {
-  loading.value = true;
+  // Solo comprueba si hay IA activa: no la llama. Si ya había un resumen generado, se conserva al refrescar la tabla.
   try {
-    summary.value = await ordGet<Summary>("/WebGetManufacturingRequestAiSummary");
+    const found = await ordGet<Summary>("/WebGetManufacturingRequestAiSummary");
+    summary.value = found.available ? { ...found, ...(summary.value?.text ? { text: summary.value.text, source: summary.value.source, aiNote: summary.value.aiNote } : {}) } : null;
   } catch {
     summary.value = null;
+  }
+}
+async function generate() {
+  loading.value = true;
+  try {
+    summary.value = await ordGet<Summary>("/WebGetManufacturingRequestAiSummary", { generate: true });
+  } catch {
+    summary.value = { available: true, text: undefined, aiNote: "No se pudo generar el resumen" };
   } finally {
     loading.value = false;
   }
@@ -50,4 +64,6 @@ onMounted(load);
 .ai-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .ai-body p { margin: 0; color: #344054; line-height: 1.5; }
 .ai-note { color: #8a93a2; }
+.ai-idle { color: #64748b !important; }
+.ai-actions { display: flex; gap: 8px; }
 </style>
