@@ -24,6 +24,7 @@
       </div>
       <div class="monitor-controls">
         <Button v-if="viewMode === 'actual'" label="Proponer agrupaciones" icon="pi pi-link" size="small" severity="success" outlined title="Simula un plan que acerca OT compatibles para ahorrar preparación; no cambia el plan vigente" @click="groupingVisible = true" />
+        <Button v-if="viewMode === 'actual'" label="Replanificar taller" icon="pi pi-sitemap" size="small" severity="help" outlined title="Simula una replanificación de todo el trabajo pendiente y la compara con el plan vigente; no guarda ni aplica nada" @click="replanVisible = true" />
         <Button label="Incidencia" icon="pi pi-exclamation-triangle" size="small" severity="danger" outlined @click="incidentVisible = true" />
         <Button :label="simOpen ? 'Ocultar simulador' : 'Simulador'" icon="pi pi-compass" size="small" :outlined="!simOpen" severity="warn" @click="simOpen = !simOpen" />
         <button ref="expandButton" type="button" class="expand-button" :title="expandLabel" :aria-label="expandLabel" :aria-pressed="expanded" @click="toggleExpanded">
@@ -274,6 +275,7 @@
     <ResumenSecuenciador :data="data" />
     <Incidencia v-model="incidentVisible" @created="onIncidentChanged" />
     <PropuestaAgrupacion v-model="groupingVisible" :machineNames="machineNames" />
+    <ReplanificarTaller v-model="replanVisible" />
     <AsignarCentro v-model="assignVisible" :workOrderId="assignId" @assigned="onAssigned" />
     <FijarMaquina v-model="pinVisible" :workOrderId="pinId" @pinned="onAssigned" />
   </section>
@@ -301,6 +303,7 @@ import FijarMaquina from "./Dlg_FijarMaquina.vue";
 import Simulador from "./Pn_Simulador.vue";
 import Incidencia from "./Dlg_Incidencia.vue";
 import PropuestaAgrupacion from "./Dlg_PropuestaAgrupacion.vue";
+import ReplanificarTaller from "./Dlg_ReplanificarTaller.vue";
 import ResumenSecuenciador from "./Pn_ResumenSecuenciador.vue";
 import { closeIncident, listIncidents, type Incident, type SimResult } from "@/services/Fabricacion/simulatorApi";
 import { WORK_ORDER_STATUS_LABELS, ordGet, ordMessage, type WorkOrderAction, type WorkOrderRow } from "@/services/Fabricacion/ordersApi";
@@ -347,6 +350,7 @@ const data = computed<MonitorData | null>(() => (sim.value && viewMode.value !==
 const incidents = ref<Incident[]>([]);
 const incidentVisible = ref(false);
 const groupingVisible = ref(false);
+const replanVisible = ref(false);
 const machineNames = computed<Record<number, string>>(() => Object.fromEntries((data.value?.machines ?? []).map((m) => [m.id, m.label])));
 const closingId = ref<number | null>(null);
 const closing = ref(false);
