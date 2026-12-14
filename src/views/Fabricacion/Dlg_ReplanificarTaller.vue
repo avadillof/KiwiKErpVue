@@ -1,5 +1,6 @@
 <template>
   <Dialog v-model:visible="visible" modal header="Replanificar taller" :style="{ width: 'min(1180px, 96vw)' }" :draggable="false" class="kiwik-dialog" @show="load">
+    <div class="dlg-scroll">
     <div class="dialog-intro"><i class="pi pi-info-circle"></i><p>
       Simulación de todo el trabajo pendiente del horizonte. <strong>No cambia el plan vigente ni guarda nada.</strong> No mueve OT iniciadas, pausadas ni fijadas a mano,
       respeta dependencias, máquinas activas y compatibles, operarios, turnos y festivos, y descarta cualquier plan que retrase un pedido de cliente respecto al vigente
@@ -120,6 +121,7 @@
         </table>
       </details>
     </template>
+    </div>
     <template #footer>
       <div class="dialog-footer">
         <div class="kiwik-separator"></div>
@@ -166,6 +168,7 @@ const fmt = (iso: string) => iso.replace("T", " ").slice(0, 16);
 </script>
 
 <style scoped>
+.dlg-scroll { overflow-y: auto; max-height: calc(100vh - 15rem); padding-right: .4rem; }
 .rp-horizon { display: flex; align-items: center; gap: .6rem; margin: .4rem 0 .6rem; font-size: .85rem; color: #475569; }
 .rp-state { padding: 1rem; color: #64748b; }
 .rp-error { color: #a12d2d; }
