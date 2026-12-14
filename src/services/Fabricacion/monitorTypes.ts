@@ -8,4 +8,5 @@ export interface MonitorJob {
   canPin?: boolean; noTimes?: boolean; pinnedMachineId?: number | null; crewFixed?: boolean; segments?: [string, string][];
   productName?: string | null; salesOrders?: string[]; customer?: string | null;
   setupShare?: SetupShare; setupShareNext?: SetupShareNext; setupReuse?: SetupReuse;
+  appliedPlan?: { id: number; by: string | null; at: string | null } | null;
 }

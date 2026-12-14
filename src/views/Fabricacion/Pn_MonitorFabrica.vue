@@ -229,6 +229,7 @@
             <p v-if="blockInfo(tip.job)?.canStartAt" class="job-block-when"><i class="pi pi-clock"></i> Podrá iniciar el {{ fmt(blockInfo(tip.job)?.canStartAt) }}</p>
           </div>
           <p v-if="late(tip.job)" class="job-pop-note is-bad"><i class="pi pi-flag-fill"></i> La OF acabaría {{ tip.job.lateDays }} d después del objetivo.</p>
+          <p v-if="appliedNote(tip.job)" class="job-pop-note"><i class="pi pi-verified"></i> {{ appliedNote(tip.job) }}</p>
           <p v-if="reuseNote(tip.job)" class="job-pop-note is-reuse" :class="{ 'is-confirmed': tip.job.setupReuse?.state === 'CONFIRMED' }"><i class="pi pi-replay"></i> {{ reuseNote(tip.job) }}</p>
           <p v-if="shareNote(tip.job)" class="job-pop-note is-share"><i class="pi pi-link"></i> {{ shareNote(tip.job) }}</p>
           <p v-if="(tip.job.finalWaitMinutes ?? 0) > 0" class="job-pop-note"><i class="pi pi-clock"></i> Espera final de la OF: {{ Math.round(tip.job.finalWaitMinutes ?? 0) }} min.</p>
@@ -275,7 +276,7 @@
     <ResumenSecuenciador :data="data" />
     <Incidencia v-model="incidentVisible" @created="onIncidentChanged" />
     <PropuestaAgrupacion v-model="groupingVisible" :machineNames="machineNames" />
-    <ReplanificarTaller v-model="replanVisible" />
+    <ReplanificarTaller v-model="replanVisible" @applied="load(true)" />
     <AsignarCentro v-model="assignVisible" :workOrderId="assignId" @assigned="onAssigned" />
     <FijarMaquina v-model="pinVisible" :workOrderId="pinId" @pinned="onAssigned" />
   </section>
@@ -745,6 +746,8 @@ const reuseNote = (j: MonitorJob): string | null => {
   if (r.state === "CONFIRMED") return `Preparación reutilizada (confirmada en taller): el operario indicó que la máquina seguía preparada desde ${from}. Se descontaron ${r.minutes} min.`;
   return `Preparación completa: en taller se indicó que la máquina no seguía preparada${r.fromCode ? ` desde ${r.fromCode}` : ""}.`;
 };
+// Plan aplicado desde «Replanificar taller»: la secuencia y la máquina de esta OT vienen de un plan aprobado.
+const appliedNote = (j: MonitorJob): string | null => (j.appliedPlan ? `Plan aplicado por ${j.appliedPlan.by ?? "—"}${j.appliedPlan.at ? ` el ${j.appliedPlan.at.replace("T", " ")}` : ""}. Los horarios se recalculan con el reloj del taller; la secuencia y la máquina son las aprobadas.` : null);
 const reuseStats = computed(() => {
   const stats = { planned: 0, plannedMinutes: 0, confirmed: 0, confirmedMinutes: 0 };
   for (const j of (data.value?.machines ?? []).flatMap((m) => m.jobs)) {

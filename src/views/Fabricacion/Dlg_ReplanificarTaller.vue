@@ -4,8 +4,10 @@
     <div class="dialog-intro"><i class="pi pi-info-circle"></i><p>
       Simulación de todo el trabajo pendiente del horizonte. <strong>No cambia el plan vigente ni guarda nada.</strong> No mueve OT iniciadas, pausadas ni fijadas a mano,
       respeta dependencias, máquinas activas y compatibles, operarios, turnos y festivos, y descarta cualquier plan que retrase un pedido de cliente respecto al vigente
-      (salvo que rescate otros y siga cumpliendo su fecha comprometida). No se puede aplicar todavía.
+      (salvo que rescate otros y siga cumpliendo su fecha comprometida). Para guardar la propuesta como plan vigente usa «Aplicar plan propuesto»: te pedirá confirmación y, si
+      el taller ha cambiado, la rechazará completa. Poder aplicarla no depende de la IA.
     </p></div>
+    <p v-if="result?.apply?.lastApplication" class="rp-last"><i class="pi pi-history"></i> Último plan aplicado: <strong>{{ result.apply.lastApplication.label }}</strong> por {{ result.apply.lastApplication.by }}{{ result.apply.lastApplication.at ? " el " + fmt(result.apply.lastApplication.at) : "" }}.</p>
     <div class="rp-horizon">
       <label for="rp-days">Horizonte</label>
       <Select id="rp-days" v-model="days" :options="horizons" optionLabel="label" optionValue="value" :disabled="loading" @change="load" />
@@ -127,24 +129,44 @@
         <div class="kiwik-separator"></div>
         <div>
           <Button label="Volver a calcular" icon="pi pi-refresh" severity="secondary" text :loading="loading" @click="load" />
+          <Button label="Aplicar plan propuesto" icon="pi pi-check" severity="success" :disabled="!canApply" v-tooltip.top="applyHint" @click="confirmVisible = true" />
           <Button label="Cerrar" icon="pi pi-times" @click="visible = false" />
         </div>
       </div>
     </template>
   </Dialog>
+  <ConfirmarAplicarPlan v-model="confirmVisible" :result="result" @applied="onApplied" @recalc="load" />
 </template>
 
 <script setup lang="ts">
-import { ref } from "vue";
+import { computed, ref } from "vue";
 import Dialog from "primevue/dialog";
 import Button from "primevue/button";
 import Tag from "primevue/tag";
 import Select from "primevue/select";
+import { useSecurityStore } from "@/stores/securityStore";
+import { PERM } from "@/services/Frm_Main/permissions";
+import ConfirmarAplicarPlan from "./Dlg_ConfirmarAplicarPlan.vue";
 import { ordGet, ordMessage } from "@/services/Fabricacion/ordersApi";
 import { jobContextText } from "@/services/Fabricacion/groupingTypes";
 import { orderStateText, type ReplanResult } from "@/services/Fabricacion/replanTypes";
 
 const visible = defineModel<boolean>({ default: false });
+const emit = defineEmits<{ (e: "applied"): void }>();
+const securityStore = useSecurityStore();
+const confirmVisible = ref(false);
+// Solo se puede aplicar una propuesta válida y distinta del plan vigente, y solo quien gestiona órdenes de fabricación.
+const canOrders = computed(() => securityStore.hasPermission(PERM.MANUFACTURING_ORDERS));
+const canApply = computed(() => !loading.value && !!result.value && result.value.recommendation.state === "RECOMMEND" && result.value.apply?.applicable === true && canOrders.value);
+const applyHint = computed(() => {
+  if (!canOrders.value) return "No tienes permiso para gestionar órdenes de fabricación.";
+  if (!result.value || result.value.recommendation.state !== "RECOMMEND") return "No hay una propuesta distinta del plan vigente.";
+  return result.value.apply?.applicable ? "Guarda la propuesta como plan vigente (pide confirmación)." : result.value.apply?.reason ?? "La propuesta no se puede aplicar.";
+});
+function onApplied() {
+  visible.value = false;
+  emit("applied");
+}
 const result = ref<ReplanResult | null>(null);
 const loading = ref(false);
 const error = ref("");
@@ -168,6 +190,7 @@ const fmt = (iso: string) => iso.replace("T", " ").slice(0, 16);
 </script>
 
 <style scoped>
+.rp-last { color: #475569; font-size: .88rem; margin: 0 0 .6rem; }
 .dlg-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; max-height: calc(100vh - 15rem); padding-right: .4rem; }
 .rp-horizon { display: flex; align-items: center; gap: .6rem; margin: .4rem 0 .6rem; font-size: .85rem; color: #475569; }
 .rp-state { padding: 1rem; color: #64748b; }
