@@ -70,6 +70,7 @@
                 <strong>{{ p.first?.code ?? "—" }}</strong><i class="pi pi-arrow-right"></i><strong>{{ p.next.code }}</strong>
                 <em class="share-save">−{{ p.savingMinutes }} min</em>
               </div>
+              <small class="share-ctx"><i class="pi pi-briefcase"></i> {{ jobContextText(p.next) }}</small>
               <small>{{ p.next.productCode }}<template v-if="p.next.operation"> · {{ p.next.operation }}</template> · {{ fmt(p.first?.start) }} → {{ fmt(p.next.start) }}</small>
             </li>
           </ul>
@@ -294,6 +295,7 @@ import { matchingJobIds, type SequencerFilter } from "@/services/Fabricacion/seq
 import { sequencerSummary } from "@/services/Fabricacion/sequencerSummary";
 import type { MonitorJob } from "@/services/Fabricacion/monitorTypes";
 import { sharePairs, type SharePair } from "@/services/Fabricacion/setupSharePairs";
+import { jobContextText } from "@/services/Fabricacion/groupingTypes";
 import AsignarCentro from "./Dlg_AsignarCentro.vue";
 import FijarMaquina from "./Dlg_FijarMaquina.vue";
 import Simulador from "./Pn_Simulador.vue";
@@ -1268,6 +1270,8 @@ article.unassigned { padding: 12px 16px; border: 1px solid #f0d6d6; border-radiu
 .share-row-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .share-machine { font-size: 0.8rem; color: #4a5568; font-weight: 600; }
 .share-machine i { margin-right: 4px; color: #6c9a0e; }
+.share-ctx { display: block; color: #3d4b5a; font-size: 0.78rem; margin: 2px 0; }
+.share-ctx i { font-size: 0.7rem; margin-right: 3px; }
 .share-row-main { display: flex; align-items: center; gap: 8px; font-size: 0.9rem; }
 .share-row-main i { color: #8a94a6; font-size: 0.75rem; }
 .share-save { margin-left: auto; font-style: normal; font-weight: 700; color: #3f6f00; background: #e6f3cf; border-radius: 999px; padding: 1px 9px; }

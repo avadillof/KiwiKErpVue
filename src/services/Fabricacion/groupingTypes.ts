@@ -1,4 +1,15 @@
-export interface GroupingJobRef { pkid: number; code: string | null; startBefore?: string | null }
+export interface JobContext { productCode?: string | null; productName?: string | null; salesOrders?: string[]; customer?: string | null }
+export interface GroupingJobRef extends JobContext { pkid: number; code: string | null; startBefore?: string | null }
+
+/** Pedido(s), cliente y pieza de una OT para reconocerla de un vistazo; una OF sin pedido de cliente se indica como stock. */
+export function jobContextText(j: JobContext | null | undefined): string {
+  if (!j) return "";
+  const parts: string[] = [];
+  parts.push(j.salesOrders?.length ? `Pedido ${j.salesOrders.join(", ")}` : "Sin pedido de cliente (stock/interna)");
+  if (j.customer) parts.push(`Cliente ${j.customer}`);
+  if (j.productCode) parts.push(`Pieza ${j.productCode}${j.productName ? ` — ${j.productName}` : ""}`);
+  return parts.join(" · ");
+}
 export interface GroupingSetupChange {
   job: GroupingJobRef; machineId: number; prevBefore: GroupingJobRef | null; prevAfter: GroupingJobRef | null;
   setupBefore: number; setupAfter: number; workBefore: number; workAfter: number; reason: string;

@@ -6,5 +6,6 @@ export interface MonitorJob {
   resource: string | null; machineId: number | null; start: string | null; end: string | null; startedAt: string | null; status: string;
   operators: string[]; operatorsNeeded: number; orderFinish: string | null; lastPhaseEnd?: string | null; finalWaitMinutes?: number; targetDate: string | null; lateDays: number | null; issue: string | null;
   canPin?: boolean; noTimes?: boolean; pinnedMachineId?: number | null; crewFixed?: boolean; segments?: [string, string][];
+  productName?: string | null; salesOrders?: string[]; customer?: string | null;
   setupShare?: SetupShare; setupShareNext?: SetupShareNext; setupReuse?: SetupReuse;
 }

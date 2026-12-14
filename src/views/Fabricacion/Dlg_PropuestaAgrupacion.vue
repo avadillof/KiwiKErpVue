@@ -18,6 +18,12 @@
         </header>
         <template v-if="result.recommendation.alternative">
           <p class="grp-origin calc"><i class="pi pi-calculator"></i><span><strong>Calculado por el sistema (reglas, sin IA):</strong> orden, OT, minutos y fechas. Funciona igual aunque la IA no esté configurada.</span></p>
+          <ul class="grp-involved">
+            <li v-for="part in result.recommendation.alternative.parts" :key="`i${part.first.pkid}-${part.second.pkid}`">
+              <strong>{{ part.first.code }}</strong> <small>{{ jobContextText(part.first) }}</small><br />
+              <strong>{{ part.second.code }}</strong> <small>{{ jobContextText(part.second) }}</small>
+            </li>
+          </ul>
           <div v-for="part in result.recommendation.alternative.parts" :key="`${part.first.pkid}-${part.second.pkid}`" class="grp-orders">
             <div><span class="grp-label">{{ part.machine || machineName(part.machineId) }} · orden actual</span><ol><li v-for="j in part.before" :key="j.pkid" :class="{ hit: j.pkid === part.first.pkid || j.pkid === part.second.pkid }">{{ j.code }}</li></ol></div>
             <i class="pi pi-arrow-right"></i>
@@ -61,6 +67,7 @@
           <small class="muted">Pareja: −{{ p.pairSavedMinutes }} min de preparación</small>
           <small class="muted">{{ machineName(p.machineId) }}</small>
         </header>
+        <p class="grp-ctx-line"><strong>{{ p.first.code }}</strong> {{ jobContextText(p.first) }}<br /><strong>{{ p.second.code }}</strong> {{ jobContextText(p.second) }}</p>
         <p class="grp-sum">{{ proposalSummary(p) }}</p>
         <div class="grp-orders">
           <div><span class="grp-label">Orden ahora</span><ol><li v-for="j in p.before" :key="j.pkid" :class="{ hit: isPair(p, j) }">{{ j.code }}</li></ol></div>
@@ -84,7 +91,7 @@
           <thead><tr><th>OT</th><th>Máquina</th><th>OT anterior (ahora → propuesta)</th><th>Preparación</th><th>Duración</th><th>Motivo</th></tr></thead>
           <tbody>
             <tr v-for="c in p.setupChanges" :key="c.job.pkid">
-              <td>{{ c.job.code }}</td><td>{{ machineName(c.machineId) }}</td>
+              <td>{{ c.job.code }}<small class="grp-ctx">{{ jobContextText(c.job) }}</small></td><td>{{ machineName(c.machineId) }}</td>
               <td>{{ c.prevBefore?.code ?? "—" }} → {{ c.prevAfter?.code ?? "—" }}</td>
               <td :class="c.setupAfter > c.setupBefore ? 'late' : c.setupAfter < c.setupBefore ? 'early' : ''">{{ c.setupBefore }} → {{ c.setupAfter }} min</td>
               <td>{{ c.workBefore }} → {{ c.workAfter }} min</td>
@@ -102,7 +109,7 @@
               <thead><tr><th>OT</th><th>Máquina</th><th>OT anterior (ahora → simulada)</th><th>Preparación</th><th>Duración</th><th>Motivo</th></tr></thead>
               <tbody>
                 <tr v-for="c in r.setupChanges" :key="c.job.pkid">
-                  <td>{{ c.job.code }}</td><td>{{ machineName(c.machineId) }}</td>
+                  <td>{{ c.job.code }}<small class="grp-ctx">{{ jobContextText(c.job) }}</small></td><td>{{ machineName(c.machineId) }}</td>
                   <td>{{ c.prevBefore?.code ?? "—" }} → {{ c.prevAfter?.code ?? "—" }}</td>
                   <td :class="c.setupAfter > c.setupBefore ? 'late' : c.setupAfter < c.setupBefore ? 'early' : ''">{{ c.setupBefore }} → {{ c.setupAfter }} min</td>
                   <td>{{ c.workBefore }} → {{ c.workAfter }} min</td>
@@ -132,7 +139,7 @@ import Dialog from "primevue/dialog";
 import Button from "primevue/button";
 import Tag from "primevue/tag";
 import { ordGet, ordMessage } from "@/services/Fabricacion/ordersApi";
-import { deliveryText, proposalSummary, type GroupingJobRef, type GroupingProposal, type GroupingResult } from "@/services/Fabricacion/groupingTypes";
+import { deliveryText, jobContextText, proposalSummary, type GroupingJobRef, type GroupingProposal, type GroupingResult } from "@/services/Fabricacion/groupingTypes";
 
 const props = defineProps<{ machineNames?: Record<number, string> }>();
 const visible = defineModel<boolean>({ default: false });
@@ -168,6 +175,10 @@ const fmt = (iso: string) => iso.replace("T", " ").slice(0, 16);
 .grp-origin { display: flex; gap: .5rem; align-items: flex-start; font-size: .82rem; padding: .35rem .6rem; border-radius: 6px; margin: .5rem 0 .3rem; }
 .grp-origin.calc { background: #eef3e0; color: #3c4a12; }
 .grp-origin.ai { background: #e8eefb; color: #1f3a6e; }
+.grp-ctx { display: block; font-size: .72rem; color: #5b6b7b; font-weight: normal; }
+.grp-involved { list-style: none; margin: .5rem 0; padding: 0; font-size: .85rem; }
+.grp-involved li { margin-bottom: .35rem; }
+.grp-ctx-line { font-size: .82rem; color: #3d4b5a; margin: .3rem 0; }
 .grp-card header { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
 .grp-sum { margin: .5rem 0; }
 .grp-orders { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; margin: .4rem 0; }
