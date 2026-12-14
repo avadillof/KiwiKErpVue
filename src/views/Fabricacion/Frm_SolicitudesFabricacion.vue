@@ -31,7 +31,7 @@
             <small>Pendiente → Aprobada → Convertida en OF. Rechazar o cancelar cierra la solicitud.</small>
           </div>
         </template>
-        <template #end><Button class="new-document" label="Nueva solicitud" icon="pi pi-plus" size="small" @click="openNew" /></template>
+        <template #end><div class="toolbar-end"><Button label="Convertir las recomendadas en OF" icon="pi pi-bolt" size="small" outlined title="Crea en borrador las OF de las solicitudes aprobadas que el sistema recomienda lanzar ya" @click="openBatch" /><Button class="new-document" label="Nueva solicitud" icon="pi pi-plus" size="small" @click="openNew" /></div></template>
       </Toolbar>
       <div class="table-shell">
         <GenericDataTable ref="table" endpoint="WebGetManufacturingRequests" :requestConfig="auth.portalRequestConfig" :params="tableParams"
@@ -103,6 +103,32 @@
 
     <SolicitudesResumen ref="summary" @filter="(status) => (statusFilter = status as RequestStatus)" />
 
+    <Dialog v-model:visible="batchVisible" modal header="Convertir las recomendadas en OF" :style="{ width: 'min(860px, 97vw)' }" :draggable="false" class="kiwik-dialog">
+      <div class="dialog-intro"><i class="pi pi-info-circle"></i><p>Se crean en borrador las OF de las solicitudes <strong>aprobadas</strong> en nivel «Ya no llega» o «Lanzar ya», en el orden calculado por el sistema (no depende de la IA). No se confirma ninguna OF ni se toca el plan del taller: después puedes revisarlas y usar «Replanificar taller».</p></div>
+      <p v-if="batchLoading" class="muted"><i class="pi pi-spin pi-spinner"></i> Calculando las recomendadas...</p>
+      <div v-else class="dlg-scroll">
+        <p v-if="!batchRows.length" class="muted">No hay solicitudes aprobadas que convenga lanzar ya.</p>
+        <DataTable v-else :value="batchRows" size="small" class="batch-table">
+          <Column header="#" style="width: 60px"><template #body="{ data }">{{ data.launch.rank }}</template></Column>
+          <Column header="Solicitud" style="width: 120px"><template #body="{ data }"><span class="code-pill">{{ data.code }}</span></template></Column>
+          <Column header="Artículo"><template #body="{ data }"><strong>{{ data.productCode }}</strong><small class="muted"> · {{ formatQuantity(data.quantity) }} uds</small></template></Column>
+          <Column header="Nivel" style="width: 130px"><template #body="{ data }"><Tag :value="LAUNCH_LABEL[data.launch.level]" :severity="LAUNCH_SEVERITY[data.launch.level]" rounded /></template></Column>
+          <Column header="Motivo"><template #body="{ data }"><small>{{ data.launch.reasons[0] }}</small></template></Column>
+          <Column header="Resultado" style="width: 150px"><template #body="{ data }"><span v-if="batchResult[data.pkid]" :class="batchResult[data.pkid].ok ? 'ok' : 'bad'">{{ batchResult[data.pkid].text }}</span></template></Column>
+        </DataTable>
+        <p v-if="batchPending" class="muted batch-note"><i class="pi pi-clock"></i> {{ batchPending }} {{ batchPending === 1 ? "solicitud pendiente también conviene" : "solicitudes pendientes también convienen" }} lanzarse, pero primero hay que aprobarlas: no se convierten aquí.</p>
+      </div>
+      <template #footer>
+        <div class="dialog-footer">
+          <div class="kiwik-separator"></div>
+          <div>
+            <Button :label="batchDone ? 'Cerrar' : 'Cancelar'" text severity="secondary" :disabled="batchRunning" @click="batchVisible = false" />
+            <Button v-if="!batchDone" :label="'Crear ' + batchRows.length + (batchRows.length === 1 ? ' OF en borrador' : ' OF en borrador')" icon="pi pi-bolt" :loading="batchRunning" :disabled="batchRunning || batchLoading || !batchRows.length" @click="runBatch" />
+          </div>
+        </div>
+      </template>
+    </Dialog>
+
     <Dialog v-model:visible="dialogVisible" modal :header="form.pkid ? `Solicitud ${form.code}` : 'Nueva solicitud de fabricación'" :style="{ width: 'min(820px, 97vw)' }" :draggable="false" class="kiwik-dialog">
       <div v-if="readOnly" class="dialog-intro"><i class="pi pi-lock"></i><p>Esta solicitud está {{ REQUEST_STATUS_LABELS[form.status].toLowerCase() }} y ya no se puede modificar.<template v-if="form.decidedBy"> Decidida por {{ form.decidedBy }} el {{ formatDate(form.decidedAt) }}.</template><template v-if="form.decisionNote"> Nota: {{ form.decisionNote }}</template></p></div>
       <div class="req-form">
@@ -154,6 +180,7 @@ import { useToast } from "primevue/usetoast";
 import Button from "primevue/button";
 import Column from "primevue/column";
 import DatePicker from "primevue/datepicker";
+import DataTable from "primevue/datatable";
 import Dialog from "primevue/dialog";
 import FloatLabel from "primevue/floatlabel";
 import InputNumber from "primevue/inputnumber";
@@ -382,6 +409,51 @@ async function convert(row: any) {
   }
 }
 
+// ------------------------------------------------------------------------------------------ convertir las recomendadas
+const batchVisible = ref(false);
+const batchLoading = ref(false);
+const batchRunning = ref(false);
+const batchDone = ref(false);
+const batchRows = ref<any[]>([]);
+const batchPending = ref(0);
+const batchResult = reactive<Record<number, { ok: boolean; text: string }>>({});
+async function openBatch() {
+  batchVisible.value = true;
+  batchLoading.value = true;
+  batchDone.value = false;
+  for (const k of Object.keys(batchResult)) delete batchResult[Number(k)];
+  try {
+    // El nivel y el orden salen del motor: no se usa el texto de la IA.
+    const page = await ordGet<{ content: any[] }>("/WebGetManufacturingRequests", { size: 200, page: 0, sort: "launch" });
+    const urgent = (r: any) => r.launch && (r.launch.level === "LATE" || r.launch.level === "NOW");
+    batchRows.value = page.content.filter((r) => r.status === "APPROVED" && urgent(r));
+    batchPending.value = page.content.filter((r) => r.status === "PENDING" && urgent(r)).length;
+  } catch (error) {
+    batchRows.value = [];
+    notify("error", "No se pudieron calcular las recomendadas", ordMessage(error));
+  } finally {
+    batchLoading.value = false;
+  }
+}
+// Una a una y en el orden calculado: la conversión de cada solicitud es idempotente, así que repetir el proceso no duplica OF.
+async function runBatch() {
+  batchRunning.value = true;
+  let created = 0;
+  for (const row of batchRows.value) {
+    try {
+      const done = await ordPost<ManufacturingRequest>(`/WebConvertManufacturingRequest/${row.pkid}`);
+      batchResult[row.pkid] = { ok: true, text: done.orderCode ? `Creada ${done.orderCode}` : "Creada" };
+      created++;
+    } catch (error) {
+      batchResult[row.pkid] = { ok: false, text: ordMessage(error) };
+    }
+  }
+  batchRunning.value = false;
+  batchDone.value = true;
+  notify(created === batchRows.value.length ? "success" : "warn", `${created} de ${batchRows.value.length} OF creadas en borrador`, "Revísalas y confírmalas en Órdenes de fabricación.");
+  void refresh();
+}
+
 // ------------------------------------------------------------------------------------------ menú «…»
 const openRowMenu = (event: Event, row: any) => {
   menuRow.value = row;
@@ -432,6 +504,7 @@ const rowMenuItems = computed(() => {
 .maintenance-toolbar :deep(.new-document) { border-color: #9cc10a; background: #9cc10a; color: #253000; }
 .table-shell { height: 650px; }
 .req-filter { width: 200px; }
+.toolbar-end { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .suggest-toggle { display: inline-flex; align-items: center; gap: 8px; color: #475569; font-size: 0.88rem; cursor: pointer; }
 .advice-top { display: inline-flex; align-items: center; gap: 8px; }
 .advice-reason { color: #5b6677; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
@@ -457,6 +530,12 @@ const rowMenuItems = computed(() => {
 
 <!-- Estilos de los diálogos: van fuera de la tabla (teleport), así que no pueden ser "scoped". -->
 <style>
+.kiwik-dialog .dlg-scroll { max-height: calc(100vh - 17rem); overflow-y: auto; }
+.kiwik-dialog .code-pill { display: inline-flex; padding: 4px 8px; border-radius: 6px; color: #315f7d; background: #e8f5fb; font-size: 0.78rem; font-weight: 800; }
+.kiwik-dialog .muted { color: #8a93a2; }
+.kiwik-dialog .batch-note { margin-top: 0.8rem; }
+.kiwik-dialog .batch-table .ok { color: #15803d; font-weight: 650; }
+.kiwik-dialog .batch-table .bad { color: #b42318; font-weight: 650; }
 .kiwik-dialog .req-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.2rem 1rem; padding-top: 0.4rem; }
 .kiwik-dialog .req-form .wide-field { grid-column: 1 / -1; }
 .kiwik-dialog .decision-title { margin: 0 0 0.8rem; }
