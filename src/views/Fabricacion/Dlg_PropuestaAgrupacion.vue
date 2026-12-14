@@ -1,5 +1,5 @@
 <template>
-  <Dialog v-model:visible="visible" modal header="Proponer agrupaciones" :style="{ width: 'min(860px, 96vw)' }" :draggable="false" class="kiwik-dialog" @show="load">
+  <Dialog v-model:visible="visible" modal header="Proponer agrupaciones" :style="{ width: 'min(1180px, 96vw)' }" :draggable="false" class="kiwik-dialog" @show="load">
     <div class="dialog-intro"><i class="pi pi-info-circle"></i><p>
       Simulación: acerca OT compatibles (misma máquina, artículo, operación y revisión de ruta) para ahorrar preparación. <strong>No cambia el plan vigente ni guarda nada.</strong>
       Solo reordena OT sin iniciar y sin fijar; no cambia máquinas. Se descarta cualquier propuesta que retrase el fin previsto de un pedido de cliente
