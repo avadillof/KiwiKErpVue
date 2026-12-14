@@ -23,6 +23,8 @@
       </button>
     </section>
 
+    <SolicitudesSugerenciaIA ref="aiSummary" />
+
     <SolicitudesResumen ref="summary" @filter="(status) => (statusFilter = status as RequestStatus)" />
 
     <section class="data-panel">
@@ -160,6 +162,7 @@ import Select from "primevue/select";
 import Tag from "primevue/tag";
 import ToggleSwitch from "primevue/toggleswitch";
 import SolicitudesResumen from "./SolicitudesResumen.vue";
+import SolicitudesSugerenciaIA from "./SolicitudesSugerenciaIA.vue";
 import Textarea from "primevue/textarea";
 import Toast from "primevue/toast";
 import Toolbar from "primevue/toolbar";
@@ -217,9 +220,11 @@ async function loadCounts() {
   }
 }
 const summary = ref<InstanceType<typeof SolicitudesResumen> | null>(null);
+const aiSummary = ref<InstanceType<typeof SolicitudesSugerenciaIA> | null>(null);
 const refresh = (silent = true) => {
   void loadCounts();
   void summary.value?.load();
+  void aiSummary.value?.load();
   return table.value?.refresh(silent);
 };
 watch([statusFilter, bySuggestion], async () => {
