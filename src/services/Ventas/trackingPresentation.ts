@@ -155,6 +155,12 @@ export function lineStatus(line: TrackingLine) {
     .join(" · ");
 }
 
+// La cantidad entregada no identifica la pieza. Solo la serie confirmada de esta línea lo hace.
+export function deliveredSerials(line: TrackingLine) {
+  if (line.service || !(line.delivered > 0)) return [];
+  return (line.serials ?? []).filter((serial) => serial.state === "DELIVERED" && serial.code?.trim());
+}
+
 // Resumen para la llamada. Mantiene separadas la entrega, la fabricación y las previsiones.
 // No incluye observaciones internas, máquinas, operarios ni motivos de bloqueo en texto libre.
 export function customerSummary(order: TrackingOrder) {
@@ -168,6 +174,11 @@ export function customerSummary(order: TrackingOrder) {
       continue;
     }
     rows.push("Entregadas " + qty(line.delivered) + " de " + qty(line.ordered) + ".");
+    const serials = deliveredSerials(line);
+    if (serials.length) {
+      const label = serials.length === 1 ? "Serie entregada" : "Series entregadas";
+      rows.push(label + " · " + serials.map((s) => s.code).join(", "));
+    }
     if (!line.pending) continue;
     rows.push("Por entregar " + qty(line.pending) + ". " + lineStatus(line) + ".");
     if (hasState(line, "IN_PRODUCTION")) {

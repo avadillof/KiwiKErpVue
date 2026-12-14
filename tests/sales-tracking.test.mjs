@@ -133,7 +133,8 @@ test("El resumen separa fechas, excluye notas internas y nunca promete expedici�
   assert.match(summary, /Fin previsto de fabricación el 17\/12\/2026/);
   assert.match(summary, /Entrega comprometida para el 19\/12\/2026/);
   assert.match(summary, /expedición aún no está programada/);
-  assert.doesNotMatch(summary, /Máquina interna|VM-S0|OF-130/);
+  assert.match(summary, /Serie entregada · VM-S01/);
+  assert.doesNotMatch(summary, /Máquina interna|VM-S02|OF-130/);
   assert.equal(stamp("fecha inválida"), "—");
 });
 
@@ -165,4 +166,37 @@ test("Servicio sin albarán y fabricación por lanzar se distinguen de las exped
     inSituation({ ...order, lines: [{ states: [{ state: "PENDING_LAUNCH", quantity: 1 }] }] }, "PRODUCTION"),
     true,
   );
+});
+
+test("El resumen incluye todas las series entregadas aun con la línea cerrada y excluye las reservas", () => {
+  const served = {
+    ...valves,
+    ordered: 2,
+    delivered: 2,
+    pending: 0,
+    states: [],
+    serials: [
+      { code: "SN-101", state: "DELIVERED", deliveryCode: "ALB-01" },
+      { code: "SN-102", state: "DELIVERED", deliveryCode: "ALB-02" },
+      { code: "SN-103", state: "READY" },
+    ],
+  };
+  const summary = customerSummary({ ...order, lines: [served] });
+  assert.match(summary, /Series entregadas · SN-101, SN-102/);
+  assert.doesNotMatch(summary, /SN-103|ALB-/);
+});
+
+test("Una entrega parcial sin serie confirmada nunca toma la de otra línea o una reserva", () => {
+  for (const serials of [
+    undefined,
+    [],
+    [{ code: "RESERVADA", state: "READY" }],
+    [{ code: " ", state: "DELIVERED" }],
+  ]) {
+    const summary = customerSummary({ ...order, lines: [{ ...valves, serials }] });
+    assert.match(summary, /Entregadas 1 de 5/);
+    assert.doesNotMatch(summary, /Serie entregada|RESERVADA/);
+  }
+  const summary = customerSummary({ ...order, lines: [{ ...valves, delivered: 0 }] });
+  assert.doesNotMatch(summary, /Serie entregada|VM-S01/);
 });

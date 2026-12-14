@@ -37,6 +37,14 @@
         </div>
         <div v-if="!line.service">
           <small>Entregada</small><strong>{{ qty(line.delivered) }}</strong>
+          <div v-if="delivered.length === 1" class="delivered-id">
+            <small>Serie entregada</small>
+            <b><i class="pi pi-tag" aria-hidden="true"></i> {{ delivered[0].code }}</b>
+            <small v-if="delivered[0].deliveryCode">Albarán {{ delivered[0].deliveryCode }}</small>
+            <small v-if="delivered[0].orderId && orderCodes.has(delivered[0].orderId)">{{
+              orderCodes.get(delivered[0].orderId)
+            }}</small>
+          </div>
         </div>
         <div v-else-if="line.delivered > 0">
           <small>En albaranes</small><strong>{{ qty(line.delivered) }}</strong>
@@ -71,27 +79,24 @@
       {{ qty(line.delivered) }} de los albaranes confirmados.
     </p>
 
-    <div v-if="line.serials?.length" class="serials">
-      <h4>Unidades identificadas por serie</h4>
+    <div v-for="group in serialGroups" :key="group.state" class="serials">
+      <h4>{{ group.label }} ({{ group.items.length }})</h4>
       <ul>
-        <li v-for="serial in shownSerials" :key="serial.code">
+        <li v-for="serial in group.visible" :key="serial.code">
           <b><i class="pi pi-tag" aria-hidden="true"></i> {{ serial.code }}</b>
-          <span :class="serial.state">{{
-            serial.state === "DELIVERED" ? "Entregada" : "Lista para expedir"
-          }}</span>
-          <small v-if="serial.orderId && orderCodes.get(serial.orderId)">{{
+          <small v-if="serial.orderId && orderCodes.has(serial.orderId)">{{
             orderCodes.get(serial.orderId)
           }}</small>
           <small v-if="serial.deliveryCode">Albarán {{ serial.deliveryCode }}</small>
         </li>
       </ul>
       <Button
-        v-if="line.serials.length > limit"
+        v-if="group.items.length > limit"
         size="small"
         text
-        :aria-expanded="showAll"
-        :label="showAll ? 'Ver menos series' : 'Ver las ' + line.serials.length + ' series'"
-        @click="showAll = !showAll"
+        :aria-expanded="showAll[group.state]"
+        :label="showAll[group.state] ? 'Ver menos series' : 'Ver las ' + group.items.length + ' series'"
+        @click="showAll[group.state] = !showAll[group.state]"
       />
     </div>
 
@@ -128,21 +133,45 @@ import Button from "primevue/button";
 import Tag from "primevue/tag";
 import TrackingManufacturing from "./TrackingManufacturing.vue";
 import { riskLabel, stateMeta, type TrackingLine } from "@/services/Ventas/trackingTypes";
-import { day, hasState, lineStatus, qty, stamp } from "@/services/Ventas/trackingPresentation";
+import {
+  day,
+  deliveredSerials,
+  hasState,
+  lineStatus,
+  qty,
+  stamp,
+} from "@/services/Ventas/trackingPresentation";
 
 const props = defineProps<{ line: TrackingLine; canOpen: boolean; search: string; onlyLine: boolean }>();
 const emit = defineEmits<{ open: [orderId: number] }>();
 const manufacturing = computed(() => props.line.manufacturing);
 const launch = computed(() => props.line.states.find((s) => s.state === "PENDING_LAUNCH"));
 const orderCodes = computed(() => new Map(manufacturing.value?.orders.map((of) => [of.orderId, of.code])));
+const delivered = computed(() => deliveredSerials(props.line));
 const limit = 8;
-const showAll = ref(false);
-const shownSerials = computed(() => {
-  const serials = props.line.serials ?? [];
-  if (showAll.value || serials.length <= limit) return serials;
+const showAll = ref({ DELIVERED: false, READY: false });
+const serialGroups = computed(() => {
+  const groups = [
+    {
+      state: "DELIVERED",
+      label: "Series entregadas",
+      items: delivered.value.length > 1 ? delivered.value : [],
+    },
+    {
+      state: "READY",
+      label: "Series listas para expedir",
+      items: props.line.serials?.filter((s) => s.state === "READY") ?? [],
+    },
+  ] as const;
   const terms = props.search.toLowerCase().split(/\s+/).filter(Boolean);
-  const hits = serials.filter((s) => terms.some((term) => s.code.toLowerCase().includes(term)));
-  return hits.length ? hits.slice(0, limit) : serials.slice(0, limit);
+  return groups
+    .filter((group) => group.items.length)
+    .map((group) => {
+      const { items, state } = group;
+      if (items.length <= limit || showAll.value[state]) return { ...group, visible: items };
+      const hits = items.filter((s) => terms.some((term) => s.code.toLowerCase().includes(term)));
+      return { ...group, visible: (hits.length ? hits : items).slice(0, limit) };
+    });
 });
 </script>
 
@@ -185,8 +214,22 @@ const shownSerials = computed(() => {
 }
 .figures {
   display: flex;
+  align-items: flex-start;
   gap: 1.1rem;
   text-align: right;
+}
+.delivered-id {
+  max-width: 15rem;
+  text-align: left;
+  border-radius: 0.5rem;
+  padding: 0.5rem 0.7rem;
+  background: #f3f8e9;
+  color: var(--trk-green);
+}
+.delivered-id b,
+.serials b {
+  user-select: text;
+  overflow-wrap: anywhere;
 }
 .figures strong {
   font-size: 1.15rem;
@@ -230,7 +273,6 @@ h4 {
 .buckets .READY {
   background: #e8f7ed;
 }
-.READY,
 .completed,
 .buckets .READY {
   color: #106338;
