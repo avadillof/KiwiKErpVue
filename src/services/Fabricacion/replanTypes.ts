@@ -7,7 +7,13 @@ export interface ReplanJob extends GroupingJobRef {
 export type ReplanOrderState = "KEEPS_DATE" | "RECOVERS" | "LOSES" | "LATE_BETTER" | "LATE_SAME" | "LATE_WORSE" | "NO_DATE" | "NO_TARGET";
 export interface ReplanOrder {
   orderId: number; orderCode: string | null; customer: boolean; targetDate: string | null; before: string | null; after: string | null;
-  deltaMinutes: number | null; state: ReplanOrderState; delayedWithinCommitment: boolean;
+  deltaMinutes: number | null; state: ReplanOrderState; delayedWithinCommitment: boolean; marginMinutes?: number | null;
+}
+export interface ReplanGroup { machine: string | null; first: GroupingJobRef; second: GroupingJobRef; minutes: number; isNew: boolean }
+export interface ReplanRescue { active: boolean; rescued: ReplanOrder[]; delayed: ReplanOrder[] }
+export interface ReplanApply {
+  applicable: boolean; reason: string | null; planVersion: string; candidateCode: string | null; signature: string | null; days: number;
+  lastApplication?: { id: number; by: string; at: string | null; label: string | null; savedMinutes: number };
 }
 export interface ReplanCandidate {
   id: string | null; code: string; label: string; valid: boolean; rejectCode: string | null; rejectMessage: string | null;
@@ -17,13 +23,13 @@ export interface ReplanCandidate {
 export interface ReplanDetail {
   candidateId: string | null; label: string; keep: boolean; affectedCount: number; reorderedCount: number; resourceChangedCount: number;
   jobs: ReplanJob[]; orders: ReplanOrder[]; unassigned: (GroupingJobRef & { root: boolean; issue: string })[];
-  setupBefore: number; setupAfter: number; setupSavedMinutes: number;
+  setupBefore: number; setupAfter: number; setupSavedMinutes: number; groups?: ReplanGroup[]; rescue?: ReplanRescue;
 }
 export interface ReplanResult {
   horizonDays: number; simulation: boolean; saved: boolean; baseline: ReplanCandidate; candidates: ReplanCandidate[]; detail: ReplanDetail;
   unavoidable: { orderId: number; orderCode: string | null; finish: string | null; due: string | null; lateMinutes: number; blockedJob: GroupingJobRef | null; issue: string | null; reason: string }[];
   decisions: { job: GroupingJobRef; machine: string | null; message: string; dependents: GroupingJobRef[] }[];
-  rescued: string[];
+  rescued: string[]; apply?: ReplanApply;
   recommendation: { state: "RECOMMEND" | "KEEP" | "KEEP_WITH_RISK"; title: string; text: string; source: "AI" | "CALCULATED"; aiNote?: string | null; candidateId?: string };
 }
 
