@@ -5,7 +5,10 @@
             <nav class="header-actions"><Button label="Ventas" icon="pi pi-arrow-left" severity="secondary" text @click="router.push({ name: 'Ventas' })" /><Button label="Inicio" icon="pi pi-home" severity="secondary" text @click="router.push({ name: 'Dashboard' })" /></nav>
         </header>
 
-        <div class="card list-card">
+        <div class="view-switch"><SelectButton v-model="pageView" :options="pageViews" optionLabel="label" optionValue="value" :allowEmpty="false" /></div>
+        <Pn_SeguimientoPedidos v-if="pageView === 'tracking'" />
+
+        <div v-show="pageView === 'list'" class="card list-card">
             <Toolbar class="list-toolbar"><template #start><div class="workspace-heading"><span>Listado de pedidos</span><small>Controla el estado y avance de cada operación de venta.</small></div></template><template #end><div class="module-actions"><SalesAutomationActions module="orders" @executed="refreshTable" /><Button v-if="securityStore.hasPermission(PERM.ORDER_EDIT)" class="new-document" label="Nuevo pedido" icon="pi pi-plus" size="small" @click="orderFormRef?.open(null)" /></div></template></Toolbar>
             <GenericDataTable class="orders-table" ref="tableRef" dataKey="pkid" selectionMode="single" v-model:selection="selectedOrder"
                 endpoint="WebGetSalesOrders" :params="{ state: selectedState || undefined, pendingFlow: selectedPendingFlow || undefined, deliveryDeadline: selectedDeliveryDeadline || undefined }" :showPaginator="true" :filterable="true" :showActions="true"
@@ -70,7 +73,7 @@
             </Popover>
         </div>
 
-        <section class="order-stats-card">
+        <section v-show="pageView === 'list'" class="order-stats-card">
             <div class="stats-header"><div><h6><i class="pi pi-chart-line"></i> Resumen operativo de pedidos</h6><span>Indicadores de ejecución del año seleccionado</span></div><div class="flex align-items-center gap-2"><Select v-model="selectedStatisticsYear" :options="statisticsYears" class="statistics-year" /><Button :icon="statisticsExpanded ? 'pi pi-chevron-up' : 'pi pi-chevron-down'" text rounded @click="statisticsExpanded = !statisticsExpanded" /></div></div>
             <div v-if="statisticsExpanded" class="stats-body">
                 <div v-if="loadingStatistics" class="stats-loading"><i class="pi pi-spin pi-spinner"></i> Cargando indicadores...</div>
@@ -117,6 +120,8 @@ import Message from 'primevue/message';
 import OverlayPanel from 'primevue/overlaypanel';
 import Popover from 'primevue/popover';
 import Select from 'primevue/select';
+import SelectButton from 'primevue/selectbutton';
+import Pn_SeguimientoPedidos from './Pn_SeguimientoPedidos.vue';
 import Tag from 'primevue/tag';
 import Toolbar from 'primevue/toolbar';
 import { useConfirm } from 'primevue/useconfirm';
@@ -134,6 +139,8 @@ import SalesTraceabilityDialog from '../SalesTraceabilityDialog.vue';
 import { useSecurityStore } from '@/stores/securityStore';
 import { PERM } from '@/services/Frm_Main/permissions';
 
+const pageView = ref<'list' | 'tracking'>('list');
+const pageViews = [{ label: 'Listado', value: 'list' }, { label: 'Seguimiento', value: 'tracking' }];
 const orderInvoiceDialogRef = ref<any>();
 const maintenanceDialogRef = ref<any>();
 const traceabilityRef = ref<any>();
@@ -302,6 +309,7 @@ const formatQuantity = (value?: number | null) => new Intl.NumberFormat('de-DE',
 </script>
 
 <style scoped>
+.view-switch { display: flex; justify-content: flex-start; margin: 0 0 1rem; }
 .sales-page { --kiwi:#9cc10a; --kiwi-dark:#648506; width:100%; background:rgba(247,248,250,.58); min-height:calc(100dvh - 66px); box-sizing:border-box; padding:18px 16px 72px; display:flex; flex-direction:column; }
 .page-header { position:relative; isolation:isolate; overflow:hidden; background:#fff; padding:15px 20px; border-radius:15px; border:1px solid #e3e8d2; margin-bottom:18px; display:flex; align-items:center; justify-content:space-between; gap:24px; box-shadow:0 6px 18px rgba(31,41,55,.055); }
 .page-header::after { content:""; position:absolute; z-index:0; width:150px; height:150px; right:42px; top:50%; transform:translateY(-50%); background:url('/logos/logo512.png') center/contain no-repeat; filter:grayscale(1); opacity:.075; pointer-events:none; }
