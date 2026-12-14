@@ -263,7 +263,7 @@
       @close="picked = null" @act="onDrawerAction" @pin="openPin" @assign="openAssign" @open-order="openOrder" />
 
     <article v-if="unassigned.length" class="unassigned">
-      <header><i class="pi pi-exclamation-circle"></i><strong>Sin máquina asignada ({{ unassigned.length }})</strong></header>
+      <header><i class="pi pi-exclamation-circle"></i><strong>No se pueden planificar ({{ unassigned.length }})</strong><span class="unassigned-count">{{ unassignedOwn }} con problema propio · {{ unassigned.length - unassignedOwn }} esperan a otra fase</span></header>
       <ul>
         <li v-for="j in unassigned" :key="j.pkid">
           <button type="button" class="unassigned-detail" aria-haspopup="dialog" @click="pick(j)"><strong>{{ j.code }}</strong> <span class="muted">{{ j.orderCode }} · {{ j.productCode }}</span>
@@ -990,7 +990,9 @@ const filters = computed(() => {
 });
 const matches = computed(() => filters.value.find((option) => option.id === filter.value)!.ids);
 const visibleJob = (job: MonitorJob) => !filtering.value || matches.value.has(job.pkid);
-const unassigned = computed(() => data.value?.unassigned.filter(visibleJob) ?? []);
+// Primero las fases con problema propio (la causa); después las que solo esperan a otra.
+const unassigned = computed(() => [...(data.value?.unassigned.filter(visibleJob) ?? [])].sort((a, b) => Number(!!a.issueInherited) - Number(!!b.issueInherited)));
+const unassignedOwn = computed(() => unassigned.value.filter((j) => !j.issueInherited).length);
 const allLanes = computed(() => data.value ? buildLanes(data.value) : []);
 const baseLanes = computed(() => viewMode.value === "compare" && sim.value ? buildLanes(sim.value.base) : []);
 /** En comparación permanece visible la fila de origen de cada OT desplazada. */
@@ -1191,7 +1193,8 @@ onBeforeUnmount(() => {
 .muted { color: #536276; }
 .incidents header, .sim-key { flex-wrap: wrap; }
 article.unassigned { padding: 12px 16px; border: 1px solid #f0d6d6; border-radius: 14px; background: #fff8f8; }
-.unassigned header { display: flex; align-items: center; gap: 8px; color: #b23131; }
+.unassigned header { display: flex; align-items: center; gap: 8px; color: #b23131; flex-wrap: wrap; }
+.unassigned-count { color: #735050; font-size: .85rem; }
 .unassigned ul { display: grid; gap: 6px; margin: 8px 0 0; padding: 0; list-style: none; }
 .unassigned li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 7px 10px; border-radius: 9px; background: #fff; border: 1px solid #f3e1e1; }
 .unassigned-detail { flex: 1 1 340px; flex-wrap: wrap; text-align: left; }

@@ -156,7 +156,7 @@ export function reportHtml(r: DayReport): string {
     }
   }
   if (r.unassignedJobs.length) {
-    parts.push(`<h2>Sin máquina asignada</h2><table><thead><tr><th>OT</th><th>OF · Producto</th><th>Operación</th><th>Motivo</th></tr></thead><tbody>${r.unassignedJobs.map((j) => `<tr><td><b>${esc(j.code)}</b></td><td>${esc(j.orderCode)}<br>${esc(j.productCode)}</td><td>${esc(j.operation ?? "—")}</td><td>${esc(j.issue ?? "Sin máquina calculada por el plan")}</td></tr>`).join("")}</tbody></table>`);
+    parts.push(`<h2>No se pueden planificar</h2><table><thead><tr><th>OT</th><th>OF · Producto</th><th>Operación</th><th>Motivo</th></tr></thead><tbody>${r.unassignedJobs.map((j) => `<tr><td><b>${esc(j.code)}</b></td><td>${esc(j.orderCode)}<br>${esc(j.productCode)}</td><td>${esc(j.operation ?? "—")}</td><td>${esc(j.issue ?? "Sin máquina calculada por el plan")}</td></tr>`).join("")}</tbody></table>`);
   }
   parts.push(`<p class="foot">KiwiKERP · Fabricación · Plan del día ${esc(r.date)}</p></div>`);
   return parts.join("");
