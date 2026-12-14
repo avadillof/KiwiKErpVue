@@ -503,7 +503,7 @@ import SupplierLookup from "@/components/shared/SupplierLookup.vue";
 import { useSecurityStore } from "@/stores/securityStore";
 import { useAuthStore } from "@/stores/authStore";
 import { PERM } from "@/services/Frm_Main/permissions";
-import { receiptStateLabel, receiptStateSeverity, ORDER_CONFIRMED, suggestedDeliveryDate, maxLeadTimeDays, supplierLineIssue, supplierLineWarnings, type SupplierInfo, discountError, isDraftOrder, orderDiscountTotal, orderLineErrors, orderAccess, orderEditable, orderMenuActions, orderProgress, orderStateLabel, orderStateSeverity, orderTotals, orderLineNet, quantityError, ORDER_STATES } from "@/services/Compras/purchaseOrders";
+import { receiptStateLabel, receiptStateSeverity, ORDER_CONFIRMED, suggestedDeliveryDate, maxLeadTimeDays, supplierLineIssue, supplierLineWarnings, type SupplierInfo, discountError, isDraftOrder, orderDiscountTotal, orderLineErrors, orderAccess, orderEditable, orderMenuActions, canReceiveMore, orderProgress, orderStateLabel, orderStateSeverity, orderTotals, orderLineNet, quantityError, ORDER_STATES } from "@/services/Compras/purchaseOrders";
 
 const router = useRouter();
 const toast = useToast();
@@ -765,12 +765,12 @@ const menuItems = computed(() => {
     confirm: { label: 'Confirmar pedido', icon: 'pi pi-check-circle', command: () => confirmRow(item) },
     notes: { label: 'Notas', icon: 'pi pi-comments', command: () => openNotes(item) },
     documents: { label: `Documentos${item.attachmentCount ? ` (${item.attachmentCount})` : ''}`, icon: 'pi pi-paperclip', command: () => { showAttachments.value = true; } },
-    receive: { label: 'Generar albarán', icon: 'pi pi-truck', command: () => receiptRef.value?.open(item.pkid) },
+    receive: { label: 'Generar albarán', icon: 'pi pi-truck', disabled: !canReceiveMore(item.hasReceivable, item.receiptProgress), title: canReceiveMore(item.hasReceivable, item.receiptProgress) ? undefined : 'Todo lo pedido está recibido o ya está en un albarán', command: () => receiptRef.value?.open(item.pkid) },
     trace: { label: 'Trazabilidad comercial', icon: 'pi pi-sitemap', command: () => traceabilityRef.value?.open('PURCHASE_ORDER', item.pkid) },
     cancel: { label: 'Anular pedido', icon: 'pi pi-ban', command: () => cancelRow(item) },
   };
   // Grupos separados como en Ventas: abrir/editar | confirmar | notas y documentos | anular
-  const actions = orderMenuActions(item.state, access.value, item.receiptProgress);
+  const actions = orderMenuActions(item.state, access.value);
   const groupOf = (a: string) => (a === 'open' || a === 'edit') ? 0 : (a === 'confirm' || a === 'receive') ? 1 : (a === 'trace' || a === 'notes' || a === 'documents') ? 2 : 3;
   const groups: any[][] = [[], [], [], []];
   for (const action of actions) groups[groupOf(action)].push(definitions[action]);

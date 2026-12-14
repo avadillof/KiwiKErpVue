@@ -137,12 +137,16 @@ export type OrderMenuAction = 'open' | 'edit' | 'confirm' | 'receive' | 'trace' 
 /** Recepción global de un pedido: SIN_RECEPCION, PARCIAL o COMPLETA (la calcula el servidor). */
 export const RECEIPT_COMPLETE = 'COMPLETA';
 
-/** Acciones de la fila según el estado, la recepción y los permisos. «Generar albarán» solo en pedidos confirmados con algo pendiente. */
-export const orderMenuActions = (state: string, access: OrderAccess, receiptProgress?: string | null): OrderMenuAction[] => {
+/** Acciones de la fila según el estado y los permisos. «Generar albarán» sale en pedidos confirmados; se deshabilita con {@link canReceiveMore}. */
+/** ¿Queda algo por recibir que no esté ya en un albarán en borrador? Si el servidor no lo dice, se mira solo si está todo recibido. */
+export const canReceiveMore = (hasReceivable?: boolean | null, receiptProgress?: string | null): boolean =>
+  receiptProgress === RECEIPT_COMPLETE ? false : hasReceivable !== false;
+
+export const orderMenuActions = (state: string, access: OrderAccess): OrderMenuAction[] => {
   if (!access.read) return [];
   const actions: OrderMenuAction[] = [isDraftOrder(state) && access.write ? 'edit' : 'open'];
   if (isDraftOrder(state) && access.state) actions.push('confirm');
-  if (state === ORDER_CONFIRMED && access.receive && receiptProgress !== RECEIPT_COMPLETE) actions.push('receive');
+  if (state === ORDER_CONFIRMED && access.receive) actions.push('receive');
   if (state !== ORDER_DRAFT) actions.push('trace');
   if (access.notes) actions.push('notes');
   if (access.docs) actions.push('documents');
