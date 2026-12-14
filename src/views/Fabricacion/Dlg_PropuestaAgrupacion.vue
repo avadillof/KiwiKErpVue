@@ -22,7 +22,8 @@
             <i class="pi pi-arrow-right"></i>
             <div><span class="grp-label">Orden propuesto</span><ol><li v-for="j in part.after" :key="j.pkid" :class="{ hit: j.pkid === part.first.pkid || j.pkid === part.second.pkid }">{{ j.code }}</li></ol></div>
           </div>
-          <p class="grp-label">OT afectadas ({{ result.recommendation.alternative.movedCount }}): {{ result.recommendation.alternative.moved.map((j) => j.code).join(", ") || "ninguna más" }}</p>
+          <p class="grp-label">OT afectadas ({{ result.recommendation.alternative.affectedCount ?? result.recommendation.alternative.movedCount }}, cambian de horario, duración o preparación): {{ result.recommendation.alternative.moved.map((j) => j.code).join(", ") || "ninguna más" }}</p>
+          <p v-if="result.recommendation.alternative.reordered" class="grp-label">OT reordenadas ({{ result.recommendation.alternative.reorderedCount }}, cambian de posición): {{ result.recommendation.alternative.reordered.map((j) => j.code).join(", ") || "ninguna" }}</p>
           <p class="grp-label">Ahorro de preparación: <strong>−{{ result.recommendation.alternative.savedMinutes }} min netos</strong>
             <template v-if="result.recommendation.alternative.pairSavedMinutes !== result.recommendation.alternative.savedMinutes"> ({{ result.recommendation.alternative.pairSavedMinutes }} de las parejas y el resto de otras fases)</template>.</p>
           <table v-if="result.recommendation.alternative.impacts.length" class="grp-table">

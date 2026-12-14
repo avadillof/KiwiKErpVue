@@ -17,6 +17,8 @@ export interface GroupingAltPart {
 /** Alternativa ya validada por el Back (una agrupación o varias simuladas juntas). */
 export interface GroupingAlternative {
   id: string; combined: boolean; savedMinutes: number; pairSavedMinutes: number; movedCount: number; moved: GroupingJobRef[];
+  /** Afectadas = cambian horario, duración o preparación; reordenadas = cambian de posición (dato aparte). */
+  affectedCount?: number; reorderedCount?: number; reordered?: GroupingJobRef[];
   parts: GroupingAltPart[]; impacts: GroupingImpact[]; setupBefore: number; setupAfter: number;
 }
 export interface GroupingRecommendation {
