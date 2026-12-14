@@ -42,12 +42,16 @@
           <template #headerActions><Button icon="pi pi-refresh" text rounded title="Refrescar" @click="refresh(false)" /></template>
           <Column field="code" header="Solicitud" style="width: 130px"><template #body="{ data }"><span class="code-pill">{{ data.code }}</span></template></Column>
           <Column header="Artículo" style="min-width: 240px">
-            <template #body="{ data }"><strong>{{ data.productCode }}</strong><small v-if="data.productDescription" class="muted"> · {{ data.productDescription }}</small></template>
+            <template #body="{ data }"><strong>{{ data.productCode }}</strong><small v-if="data.productDescription" class="muted"> · {{ data.productDescription }}</small>
+              <div v-if="data.customers?.length" class="sub" :title="data.customers.join(', ')"><i class="pi pi-user" aria-hidden="true"></i> {{ data.customers.join(", ") }}</div>
+            </template>
           </Column>
           <Column header="Cantidad" style="width: 120px" bodyClass="text-right"><template #body="{ data }">{{ formatQuantity(data.quantity) }}</template></Column>
           <Column header="Se necesita para" style="width: 150px"><template #body="{ data }">{{ formatDate(data.neededDate) }}</template></Column>
           <Column header="Prioridad" style="width: 110px"><template #body="{ data }">{{ data.priorityLabel }}</template></Column>
-          <Column header="Origen" style="width: 150px"><template #body="{ data }"><small class="muted">{{ REQUEST_SOURCE_LABELS[data.source] ?? data.source }}</small></template></Column>
+          <Column header="Origen" style="width: 150px"><template #body="{ data }"><small class="muted">{{ REQUEST_SOURCE_LABELS[data.source] ?? data.source }}</small>
+              <div v-if="data.salesOrders?.length" class="sub" :title="data.salesOrders.map((o) => o.code).join(', ')"><i class="pi pi-shopping-cart" aria-hidden="true"></i> {{ data.salesOrders.map((o) => o.code).join(", ") }}</div>
+            </template></Column>
           <Column header="Solicitó" style="width: 150px"><template #body="{ data }"><small class="muted">{{ data.createdBy }} · {{ formatDate(data.createdAt) }}</small></template></Column>
           <Column header="Estado" style="width: 170px">
             <template #body="{ data }">
@@ -363,6 +367,8 @@ const rowMenuItems = computed(() => {
 .code-pill { display: inline-flex; padding: 4px 8px; border-radius: 6px; color: #315f7d; background: #e8f5fb; font-size: 0.78rem; font-weight: 800; }
 .row-actions { display: flex; gap: 2px; }
 .muted { color: #8a93a2; }
+.sub { color: #5b6677; font-size: 0.85rem; margin-top: 0.15rem; overflow-wrap: anywhere; }
+.sub i { color: #7a9a1a; font-size: 0.78rem; margin-right: 0.15rem; }
 @media (max-width: 900px) { .count-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 680px) { .page-toolbar { align-items: flex-start; flex-direction: column; } .req-filter { width: 100%; } }
 </style>

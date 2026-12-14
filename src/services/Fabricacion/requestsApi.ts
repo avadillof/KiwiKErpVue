@@ -23,6 +23,8 @@ export interface ManufacturingRequest {
   decisionNote?: string | null;
   orderId?: number | null;
   orderCode?: string | null;
+  salesOrders?: { pkid: number; code: string; customer: string }[];
+  customers?: string[];
 }
 
 export const REQUEST_STATUS_LABELS: Record<RequestStatus, string> = {
