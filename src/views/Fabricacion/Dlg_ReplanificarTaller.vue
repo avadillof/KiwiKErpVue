@@ -127,6 +127,7 @@
     <template #footer>
       <div class="dialog-footer">
         <div class="kiwik-separator"></div>
+        <small v-if="result && !loading && !canApply" class="rp-hint"><i class="pi pi-info-circle"></i> No se puede aplicar: {{ applyHint }}</small>
         <div>
           <Button label="Volver a calcular" icon="pi pi-refresh" severity="secondary" text :loading="loading" @click="load" />
           <Button label="Aplicar plan propuesto" icon="pi pi-check" severity="success" :disabled="!canApply" v-tooltip.top="applyHint" @click="confirmVisible = true" />
@@ -190,6 +191,7 @@ const fmt = (iso: string) => iso.replace("T", " ").slice(0, 16);
 </script>
 
 <style scoped>
+.rp-hint { display: block; text-align: right; color: #92400e; margin: .5rem 0 0; }
 .rp-last { color: #475569; font-size: .88rem; margin: 0 0 .6rem; }
 .dlg-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; max-height: calc(100vh - 15rem); padding-right: .4rem; }
 .rp-horizon { display: flex; align-items: center; gap: .6rem; margin: .4rem 0 .6rem; font-size: .85rem; color: #475569; }
