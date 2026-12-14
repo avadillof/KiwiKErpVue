@@ -1,0 +1,492 @@
+/* El diálogo se monta en body. Solo los pedidos llevan ambas clases. */
+.kiwik-dialog.kiwik-order-form {
+  --order-accent: var(--p-primary-500, #9cc10a);
+  --order-ink: #253000;
+  --order-muted: #526055;
+  --order-border: #dce3da;
+  --order-soft: #f3f7ea;
+  --order-gap: 0.9rem;
+}
+
+.kiwik-dialog.kiwik-order-form > .p-dialog-header {
+  padding-block: 0.75rem !important;
+  min-height: 3.8rem;
+  flex-shrink: 0;
+}
+.kiwik-dialog.kiwik-order-form > .p-dialog-content {
+  min-height: 0;
+  height: auto !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+  background: #f7f9f6;
+}
+.kiwik-dialog.kiwik-order-form > .p-dialog-footer {
+  flex-shrink: 0;
+  padding: 0 1.25rem 0.85rem;
+}
+.kiwik-order-form .order-heading,
+.kiwik-order-form .order-section-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  margin: 0;
+  color: #23302a;
+  font-size: 1.04rem;
+  font-weight: 700;
+}
+.kiwik-order-form .order-title {
+  font-size: 1.24rem;
+  overflow-wrap: anywhere;
+}
+.kiwik-order-form .order-section-title i {
+  color: var(--p-primary-800, #4d6605);
+  font-size: 1.08rem;
+}
+.kiwik-order-form .order-body {
+  position: relative;
+  min-height: 0;
+  overflow: auto;
+  padding: 1rem 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: var(--order-gap);
+}
+.kiwik-order-form .order-body > :not(.quote-loading-overlay) {
+  flex: 0 0 auto;
+  min-width: 0;
+}
+.kiwik-order-form :is(.order-data, .order-products) {
+  border: 1px solid var(--order-border);
+  border-radius: 0.8rem;
+  background: #fff;
+}
+.kiwik-order-form .p-panel-header {
+  background: #fff;
+  padding: 0.8rem 1rem;
+  border-radius: 0.8rem 0.8rem 0 0;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+}
+.kiwik-order-form .p-panel-header-actions {
+  gap: 0.4rem;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  margin-inline-start: auto;
+}
+.kiwik-order-form .p-panel-content {
+  padding: 0 1rem 0.85rem;
+  min-width: 0;
+}
+
+/* Dos filas en escritorio, con cliente o proveedor como primer campo. */
+.kiwik-order-form .order-fields {
+  display: grid;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  gap: 1.25rem 1rem;
+  padding-top: 0.6rem;
+}
+.kiwik-order-form .order-fields > div {
+  min-width: 0;
+  grid-column: span 2;
+}
+.kiwik-order-form .order-fields .order-party {
+  grid-column: span 5;
+}
+.kiwik-order-form .order-fields .order-delivery,
+.kiwik-order-form
+  .order-fields:not(.order-sales-fields)
+  :is(.order-rate, .order-term) {
+  grid-column: span 3;
+}
+.kiwik-order-form .order-fields:not(.order-sales-fields) .order-reference {
+  grid-column: span 4;
+}
+.kiwik-order-form
+  .order-fields
+  :is(.p-floatlabel, .p-datepicker, .p-inputgroup) {
+  width: 100%;
+  min-width: 0;
+}
+.kiwik-order-form .order-fields .p-floatlabel {
+  display: block;
+}
+.kiwik-order-form .order-fields .p-floatlabel > label {
+  z-index: 1;
+  background: white;
+  color: var(--order-muted);
+  font-weight: 600;
+  line-height: 1.2;
+}
+.kiwik-order-form .order-fields :is(.p-inputtext, .p-select-label),
+.kiwik-order-form
+  .order-lines
+  :is(.p-inputgroup, .p-select, .p-inputnumber, .p-inputtext) {
+  min-width: 0;
+}
+.kiwik-order-form
+  .order-body
+  :is(
+    .p-inputtext:disabled,
+    .p-select.p-disabled,
+    .p-datepicker.p-disabled,
+    textarea:disabled
+  ) {
+  opacity: 1;
+  color: #475569;
+  background: #f7f9fb;
+  border-color: #e2e8ee;
+}
+.kiwik-order-form .order-body .p-select.p-disabled .p-select-label {
+  color: #475569;
+}
+.kiwik-order-form .order-fields .currency-hint,
+.kiwik-order-form .order-price-hint {
+  display: block;
+  line-height: 1.4;
+  font-size: 0.9rem;
+  color: var(--order-muted);
+}
+.kiwik-order-form .order-fields .currency-hint {
+  margin-top: 0.35rem;
+}
+.kiwik-order-form .order-price-hint {
+  margin-bottom: 0.6rem;
+}
+
+/* El contenedor de PrimeVue limita la altura y desplaza solo la tabla. */
+.kiwik-order-form .order-products .p-panel-header {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+}
+.kiwik-order-form .order-lines .p-datatable-table-container {
+  overflow: auto;
+  border: 1px solid var(--order-border);
+  border-radius: 0.55rem;
+  scroll-padding-top: 3rem;
+}
+.kiwik-order-form .order-lines .p-datatable-thead > tr > th {
+  color: var(--order-ink);
+  background: var(--order-soft);
+  border-color: var(--order-border);
+  font-size: 0.94rem;
+  padding: 0.75rem 0.5rem;
+}
+.kiwik-order-form .order-lines .p-datatable-tbody > tr > td {
+  padding: 0.55rem 0.5rem;
+  vertical-align: top;
+}
+.kiwik-order-form .order-lines .p-datatable-tbody > tr:focus-within > td {
+  background: #f7fbe9;
+}
+.kiwik-order-form
+  .order-lines
+  .p-datatable-tbody
+  > tr:focus-within
+  > td:first-child {
+  box-shadow: inset 3px 0 var(--order-accent);
+}
+.kiwik-order-form .order-lines :is(.p-inputtext, .p-select-label) {
+  padding-inline: 0.5rem;
+}
+.kiwik-order-form .order-lines :is(.p-inputnumber, .p-inputnumber-input) {
+  box-sizing: border-box;
+  width: 100%;
+}
+.kiwik-order-form
+  .order-lines
+  :is(.order-number, .compact-number-header, .amount-column-header)
+  .p-datatable-column-header-content {
+  justify-content: flex-end;
+  white-space: nowrap;
+}
+.kiwik-order-form
+  .order-lines
+  :is(.p-inputnumber-input, .order-number, .amount-column-cell) {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.kiwik-order-form .order-lines :is(.order-amount, .amount-column-cell) {
+  color: var(--order-ink);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.kiwik-order-form .order-lines .line-amount {
+  display: block;
+  padding-block: 0.55rem;
+}
+.kiwik-order-form .order-lines .line-price-origin {
+  color: var(--order-muted);
+  font-size: 0.86rem;
+}
+.kiwik-order-form .order-lines .line-price-tariff {
+  color: #4d6605;
+}
+.kiwik-order-form .order-empty {
+  color: var(--order-muted);
+  padding: 0.85rem 0.3rem;
+}
+
+/* El seguimiento sigue visible al abrir pedidos existentes. */
+.kiwik-order-form .order-progress,
+.kiwik-order-form .order-progress-title,
+.kiwik-order-form .order-progress-item {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  min-width: 0;
+}
+.kiwik-order-form .order-progress {
+  padding: 0.8rem 1rem;
+  background: #fff;
+  color: #374638;
+  border: 1px solid var(--order-border);
+  border-inline-start: 4px solid var(--order-accent);
+  border-radius: 0.7rem;
+}
+.kiwik-order-form .order-progress-title {
+  flex-basis: 18%;
+}
+.kiwik-order-form .order-progress-items {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--order-gap);
+}
+.kiwik-order-form .order-progress-item {
+  padding-inline-start: 1rem;
+  border-inline-start: 1px solid var(--order-border);
+}
+.kiwik-order-form .order-progress :is(small, b) {
+  display: block;
+}
+.kiwik-order-form .order-progress small {
+  margin-top: 0.15rem;
+  font-size: 0.88rem;
+  color: var(--order-muted);
+}
+.kiwik-order-form .order-progress-item b {
+  font-size: 1.18rem;
+}
+.kiwik-order-form .order-progress i {
+  font-size: 1.2rem;
+  color: #577708;
+}
+.kiwik-order-form .order-progress .delivery i {
+  color: #2875b6;
+}
+.kiwik-order-form .order-progress .invoice i {
+  color: #8140a1;
+}
+
+/* Condiciones y desglose de importes. */
+.kiwik-order-form .order-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(24rem, 32%);
+  align-items: start;
+  gap: var(--order-gap);
+}
+.kiwik-order-form .order-conditions {
+  display: grid;
+  gap: 0.65rem;
+}
+.kiwik-order-form :is(.order-condition, .order-totals) {
+  border-radius: 0.75rem;
+  border: 1px solid var(--order-border);
+  padding-inline: 1rem;
+  background: #fff;
+}
+.kiwik-order-form .order-condition summary {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.95rem 0;
+  color: #30402f;
+  cursor: pointer;
+  font-weight: 600;
+  list-style: none;
+}
+.kiwik-order-form .order-condition summary::-webkit-details-marker {
+  display: none;
+}
+.kiwik-order-form .order-condition summary i {
+  font-size: 0.85rem;
+}
+.kiwik-order-form .order-condition[open] summary i {
+  transform: rotate(90deg);
+}
+.kiwik-order-form .order-condition summary small {
+  margin-left: auto;
+  padding: 0.25rem 0.6rem;
+  color: #405614;
+  background: var(--order-soft);
+  border-radius: 1rem;
+}
+.kiwik-order-form .order-condition textarea {
+  width: 100%;
+  box-sizing: border-box;
+  margin-bottom: 0.8rem;
+  resize: vertical;
+}
+.kiwik-order-form .order-totals {
+  padding-block: 0.95rem;
+}
+.kiwik-order-form .order-totals dl,
+.kiwik-order-form .order-totals dd {
+  margin: 0;
+}
+.kiwik-order-form .order-totals dl > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.3rem;
+  margin-top: 0.55rem;
+}
+.kiwik-order-form .order-totals dt {
+  color: var(--order-muted);
+}
+.kiwik-order-form .order-totals dd {
+  font-weight: 600;
+  margin-left: auto;
+}
+.kiwik-order-form .order-totals .order-total {
+  border-top: 2px solid var(--order-accent);
+  padding-top: 0.65rem;
+}
+.kiwik-order-form .order-total {
+  color: var(--order-ink);
+  font-weight: 600;
+}
+.kiwik-order-form .order-total :is(dd, strong) {
+  font-size: 1.28rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.kiwik-order-form :is(.order-totals, .order-balance) {
+  font-variant-numeric: tabular-nums;
+}
+
+/* El pie queda fuera del área con desplazamiento. */
+.kiwik-order-form .order-footer,
+.kiwik-order-form .order-balance,
+.kiwik-order-form .order-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+}
+.kiwik-order-form .order-footer {
+  width: 100%;
+  min-width: 0;
+}
+.kiwik-order-form .order-footer .kiwik-separator {
+  background: var(--order-accent);
+  margin-bottom: 0.15rem;
+}
+.kiwik-order-form .order-balance {
+  color: var(--order-muted);
+  min-width: 0;
+  gap: 0.5rem 1.4rem;
+}
+.kiwik-order-form .order-balance strong {
+  margin-inline-start: 0.4rem;
+}
+.kiwik-order-form .order-actions {
+  margin-left: auto;
+  justify-content: flex-end;
+}
+.kiwik-order-form .order-actions .p-button-outlined {
+  color: var(--p-primary-800, #4d6605);
+  border-color: var(--order-accent);
+}
+.kiwik-order-form
+  :is(.order-products .p-panel-header, .order-actions)
+  .p-button:not(.p-button-text, .p-button-secondary, .p-button-outlined) {
+  color: var(--order-ink);
+  background: var(--order-accent);
+  border-color: var(--order-accent);
+}
+.kiwik-order-form
+  :is(.order-products .p-panel-header, .order-actions)
+  .p-button:not(
+    .p-button-text,
+    .p-button-secondary,
+    .p-button-outlined
+  ):enabled:hover {
+  background: #afd32b;
+}
+.kiwik-order-form .order-products .p-panel-header .p-button-text {
+  color: var(--p-primary-800, #4d6605);
+}
+
+@media (max-width: 1000px) {
+  .kiwik-order-form .order-body .order-fields {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .kiwik-order-form .order-body .order-fields > [class] {
+    grid-column: span 1;
+  }
+  .kiwik-order-form .order-body .order-fields .order-party,
+  .kiwik-order-form
+    .order-body
+    .order-fields:not(.order-sales-fields)
+    .order-reference {
+    grid-column: span 2;
+  }
+  .kiwik-order-form .order-body .order-sales-fields .order-contact {
+    grid-column: 1 / -1;
+  }
+  .kiwik-order-form .order-progress:has(.order-progress-items) {
+    display: grid;
+  }
+  .kiwik-order-form .order-progress-item:first-child {
+    border: 0;
+    padding-left: 0;
+  }
+}
+@media (max-width: 760px) {
+  .kiwik-dialog.kiwik-order-form > .p-dialog-header {
+    padding-left: 1rem !important;
+  }
+  .kiwik-dialog.kiwik-order-form > .p-dialog-footer {
+    padding-inline: 0.75rem;
+  }
+  .kiwik-order-form .order-body {
+    padding-inline: 0.75rem;
+  }
+  .kiwik-order-form .order-body .order-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .kiwik-order-form .order-body .order-fields .order-party,
+  .kiwik-order-form
+    .order-body
+    .order-fields:not(.order-sales-fields)
+    .order-reference {
+    grid-column: 1 / -1;
+  }
+  .kiwik-order-form .order-summary,
+  .kiwik-order-form .order-progress-items {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .kiwik-order-form .order-progress-item {
+    border: 0;
+    padding: 0;
+  }
+  .kiwik-order-form .order-balance {
+    width: 100%;
+    justify-content: space-between;
+  }
+}
+@media (max-width: 500px) {
+  .kiwik-order-form .order-body .order-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .kiwik-order-form .order-condition summary {
+    flex-wrap: wrap;
+  }
+  .kiwik-order-form .order-actions .p-button {
+    padding: 0.55rem 0.65rem;
+  }
+}

@@ -16,6 +16,7 @@ async function saveDate(day, order = false) {
         saving: { value: false }, pricing: { invalid: { value: false } }, validate: () => true,
         quote: { value: {} }, createDate: { value: new Date(2026, 9, 28, 12) },
         validityDate: { value: helpers.exports.parseCalendarDate(day) }, isOrder: { value: order },
+        nextActionDate: { value: null },
         saveEndpoint: { value: order ? 'WebSaveSalesOrder' : 'WebSaveSalesQuote' },
         backendUrl: value => value, axios: { post: async (url, payload) => posts.push(payload) },
         authStore: { user: { pkid: 1 } }, toast: { add() {} }, companyStore: { companyInfo: {} },

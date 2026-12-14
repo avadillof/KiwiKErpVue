@@ -10,33 +10,65 @@
     "
     :style="{ width: '95vw', maxWidth: '95vw', height: '95dvh' }"
     class="kiwik-dialog"
+    :class="{ 'kiwik-order-form': isOrder }"
+    :aria-label="isOrder ? documentLabel : undefined"
     :closable="!loadingQuote"
     :dismissableMask="!loadingQuote"
     :pt="{ content: { class: 'overflow-y-auto overflow-x-hidden' } }"
   >
-    <div class="quote-content flex flex-column gap-4">
+    <template v-if="isOrder" #header>
+      <OrderHeader
+        :title="
+          quote.pkid
+            ? `${documentLabel} ${quote.code}`
+            : 'Nuevo pedido de venta'
+        "
+        :state="
+          quote.state === 'Para Aprobar / To Approved Sale'
+            ? 'Borrador'
+            : quote.state?.split(' / ')[0]
+        "
+        :locked="!isEditable"
+        :loading="loadingQuote"
+      />
+    </template>
+    <div
+      :class="isOrder ? 'order-body' : 'quote-content flex flex-column gap-4'"
+    >
       <div v-if="loadingQuote" class="quote-loading-overlay">
         <CorporateLoader
           :label="'Cargando ' + documentLabel.toLowerCase() + '…'"
         />
       </div>
-      <Message severity="info" variant="simple" icon="pi pi-info-circle">
+      <Message
+        v-if="!isOrder"
+        severity="info"
+        variant="simple"
+        icon="pi pi-info-circle"
+      >
         {{
           quote.pkid
             ? `Estado: ${quote.state}${quote.state === "Enviado / Sended" ? " · Al guardar cambios volverá a borrador y deberá reenviarse." : isEditable ? "" : ` · ${documentLabel} bloqueado, solo consulta.`}`
             : "Se creará como borrador."
         }}
       </Message>
+      <Message
+        v-else-if="quote.state === 'Enviado / Sended'"
+        severity="info"
+        variant="simple"
+      >
+        Al guardar cambios volverá a borrador y deberá reenviarse.
+      </Message>
       <div
-        v-if="isOrder"
+        v-if="isOrder && quote.pkid"
         class="order-progress"
         aria-label="Seguimiento operativo del pedido"
       >
         <template v-if="quote.state === 'Para Aprobar / To Approved Sale'"
           ><i class="pi pi-file-edit"></i
           ><span
-            ><b>Pedido en borrador.</b> Confírmalo cuando las líneas estén
-            revisadas para iniciar el circuito de entrega o facturación.</span
+            >Confirma el pedido cuando las líneas estén revisadas para iniciar
+            el circuito de entrega o facturación.</span
           ></template
         >
         <template v-else>
@@ -78,9 +110,12 @@
         </template>
       </div>
 
-      <Panel class="general-data-panel">
-        <template #header>
-          <div class="flex align-items-center gap-2">
+      <Panel :class="isOrder ? 'order-data' : 'general-data-panel'">
+        <template #header="{ id }">
+          <span v-if="isOrder" :id="id" class="order-section-title">
+            <i class="pi pi-info-circle" aria-hidden="true"></i> Datos generales
+          </span>
+          <div v-else class="flex align-items-center gap-2">
             <div
               class="flex align-items-center justify-content-center bg-primary-100 border-circle panel-icon"
             >
@@ -89,8 +124,35 @@
             <span class="font-bold">Datos Generales.</span>
           </div>
         </template>
-        <div class="grid p-fluid mb-2">
-          <div class="col-12 md:col-2">
+        <div
+          :class="
+            isOrder ? 'order-fields order-sales-fields' : 'grid p-fluid mb-2'
+          "
+        >
+          <div v-if="isOrder" class="order-party">
+            <FloatLabel variant="on">
+              <CustomerLookup
+                v-if="isEditable"
+                id="quote-customer"
+                v-model="quote.entityId"
+                :label="customerLabel"
+                :disabled="pricing.busy.value"
+                @selected="selectCustomer"
+              />
+              <InputText
+                v-else
+                id="quote-customer"
+                :modelValue="customerLabel"
+                disabled
+                class="w-full"
+              />
+              <label for="quote-customer">Cliente</label>
+            </FloatLabel>
+            <InlineMessage v-if="errors.recipient" severity="error">
+              {{ errors.recipient }}
+            </InlineMessage>
+          </div>
+          <div v-else class="col-12 md:col-2">
             <FloatLabel variant="on"
               ><InputText
                 id="quote-code"
@@ -100,7 +162,7 @@
               /><label for="quote-code">Código</label></FloatLabel
             >
           </div>
-          <div class="col-12 md:col-2">
+          <div :class="isOrder ? 'order-date' : 'col-12 md:col-2'">
             <FloatLabel variant="on"
               ><DatePicker
                 id="quote-date"
@@ -114,7 +176,7 @@
               errors.createDate
             }}</InlineMessage>
           </div>
-          <div class="col-12 md:col-2">
+          <div :class="isOrder ? 'order-delivery' : 'col-12 md:col-2'">
             <FloatLabel variant="on"
               ><DatePicker
                 id="quote-validity"
@@ -125,13 +187,13 @@
                 :disabled="!isEditable || pricing.busy.value"
                 class="w-full"
               /><label for="quote-validity">{{
-                isOrder ? "Fecha prevista de entrega" : "Válido hasta"
+                isOrder ? "Entrega prevista" : "Válido hasta"
               }}</label></FloatLabel
             ><InlineMessage v-if="errors.validityDate" severity="error">{{
               errors.validityDate
             }}</InlineMessage>
           </div>
-          <div class="col-12 md:col-6">
+          <div v-if="!isOrder" class="col-12 md:col-6">
             <FloatLabel variant="on"
               ><CustomerLookup
                 :disabled="pricing.busy.value"
@@ -151,7 +213,7 @@
               errors.recipient
             }}</InlineMessage>
           </div>
-          <div class="col-12 md:col-3">
+          <div :class="isOrder ? 'order-rate' : 'col-12 md:col-3'">
             <FloatLabel variant="on"
               ><Select
                 id="quote-rate"
@@ -170,7 +232,7 @@
               errors.salesTarifaId
             }}</InlineMessage>
           </div>
-          <div class="col-12 md:col-3">
+          <div :class="isOrder ? 'order-term' : 'col-12 md:col-3'">
             <FloatLabel variant="on"
               ><Select
                 id="quote-term"
@@ -187,7 +249,7 @@
               errors.salesTermId
             }}</InlineMessage>
           </div>
-          <div class="col-12 md:col-3">
+          <div :class="isOrder ? 'order-fiscal' : 'col-12 md:col-3'">
             <FloatLabel variant="on"
               ><Select
                 id="quote-fiscal-position"
@@ -206,7 +268,7 @@
               errors.retentionId
             }}</InlineMessage>
           </div>
-          <div class="col-12 md:col-3">
+          <div :class="isOrder ? 'order-reference' : 'col-12 md:col-3'">
             <FloatLabel variant="on"
               ><InputText
                 id="quote-reference"
@@ -216,7 +278,7 @@
               /><label for="quote-reference">Referencia</label></FloatLabel
             >
           </div>
-          <div class="col-12 md:col-12">
+          <div :class="isOrder ? 'order-contact' : 'col-12 md:col-12'">
             <FloatLabel variant="on"
               ><InputText
                 id="quote-contact"
@@ -307,7 +369,7 @@
         </div>
       </Panel>
 
-      <div v-if="isEditable">
+      <div v-if="!isOrder && isEditable">
         <div class="flex gap-2 align-items-center flex-wrap">
           <Button
             label="Aplicar tarifa"
@@ -324,9 +386,12 @@
           pricing.error.value
         }}</Message>
       </div>
-      <Panel class="product-lines-panel">
-        <template #header>
-          <div class="flex align-items-center gap-2">
+      <Panel :class="isOrder ? 'order-products' : 'product-lines-panel'">
+        <template #header="{ id }">
+          <span v-if="isOrder" :id="id" class="order-section-title">
+            <i class="pi pi-list" aria-hidden="true"></i> Líneas del pedido
+          </span>
+          <div v-else class="flex align-items-center gap-2">
             <div
               class="flex align-items-center justify-content-center bg-primary-100 border-circle panel-icon"
             >
@@ -335,24 +400,54 @@
             <span class="font-bold">Líneas del {{ documentLabel }}.</span>
           </div>
         </template>
-        <template #icons
-          ><Button
+        <template #icons>
+          <Button
+            v-if="isOrder && isEditable"
+            label="Aplicar tarifa"
+            icon="pi pi-tags"
+            text
+            size="small"
+            :disabled="pricing.busy.value"
+            @click="pricing.request"
+          />
+          <Button
             label="Añadir línea"
             icon="pi pi-plus"
             size="small"
             :disabled="!canAddLine || !isEditable || pricing.busy.value"
             @click="addLine"
-        /></template>
+          />
+        </template>
+        <template v-if="isOrder && isEditable">
+          <small class="order-price-hint">
+            La tarifa propone el precio neto. El descuento de línea es
+            adicional.
+          </small>
+          <Message v-if="pricing.error.value" severity="error">
+            {{ pricing.error.value }}
+          </Message>
+        </template>
         <DataTable
           ref="quoteLinesTable"
           :value="quote.lines"
           size="small"
           scrollable
-          scrollHeight="300px"
+          :scrollHeight="isOrder ? 'clamp(14rem, 42dvh, 36rem)' : '300px'"
           stripedRows
-          class="quote-lines"
-          :tableStyle="{ minWidth: isOrder ? '1185px' : '955px' }"
+          :class="isOrder ? 'order-lines' : 'quote-lines'"
+          :tableStyle="{
+            minWidth: isOrder ? (quote.pkid ? '1540px' : '1060px') : '955px',
+          }"
         >
+          <template v-if="isOrder" #empty>
+            <div class="order-empty">
+              {{
+                isEditable
+                  ? "Pulsa «Añadir línea» para seleccionar el primer producto."
+                  : "Sin líneas."
+              }}
+            </div>
+          </template>
           <Column header="Producto" style="min-width: 200px"
             ><template #body="{ data }"
               ><ProductLookup
@@ -379,7 +474,11 @@
             header="Cant."
             headerClass="compact-number-header"
             bodyClass="compact-number-cell"
-            style="width: 66px; min-width: 66px; max-width: 66px"
+            :style="
+              isOrder
+                ? { width: '102px', 'min-width': '102px' }
+                : { width: '66px', 'min-width': '66px', 'max-width': '66px' }
+            "
             ><template #body="{ data }"
               ><InputNumber
                 v-model="data.quantity"
@@ -391,7 +490,10 @@
                 :disabled="!isEditable || pricing.busy.value"
                 class="w-full" /></template
           ></Column>
-          <Column v-if="isOrder" style="min-width: 70px"
+          <Column
+            v-if="isOrder && quote.pkid"
+            headerClass="order-number"
+            style="min-width: 70px"
             ><template #header
               ><span class="line-header delivery"
                 ><i class="pi pi-truck"></i> Entregada</span
@@ -402,7 +504,10 @@
               }}</span></template
             ></Column
           >
-          <Column v-if="isOrder" style="min-width: 70px"
+          <Column
+            v-if="isOrder && quote.pkid"
+            headerClass="order-number"
+            style="min-width: 70px"
             ><template #header
               ><span class="line-header invoiced"
                 ><i class="pi pi-receipt"></i> Facturada</span
@@ -413,7 +518,10 @@
               }}</span></template
             ></Column
           >
-          <Column v-if="isOrder" style="min-width: 70px"
+          <Column
+            v-if="isOrder && quote.pkid"
+            headerClass="order-number"
+            style="min-width: 70px"
             ><template #header
               ><span class="line-header cancelled"
                 ><i class="pi pi-times-circle"></i> Cancelada</span
@@ -424,36 +532,57 @@
               }}</span></template
             ></Column
           >
-          <Column v-if="isOrder && hasLineFulfilment" style="min-width: 150px"
-            ><template #header
-              ><span class="line-header"><i class="pi pi-cog"></i> Fabricación</span></template
-            ><template #body="{ data }"
-              ><div v-if="data.fulfilment" class="line-fulfilment" :title="fulfilmentTitle(data.fulfilment)">
-                <Tag v-if="Number(data.fulfilment.ready) > 0" severity="success" :value="`Listo ${formatQuantity(data.fulfilment.ready)}`" />
-                <Tag v-if="Number(data.fulfilment.inProduction) > 0" severity="info" :value="`En fabricación ${formatQuantity(data.fulfilment.inProduction)}`" />
-              </div></template
-            ></Column
-          >
           <Column
-            v-if="isOrder"
+            v-if="isOrder && quote.pkid && hasLineFulfilment"
+            style="min-width: 150px"
+            ><template #header
+              ><span class="line-header"
+                ><i class="pi pi-cog"></i> Fabricación</span
+              ></template
+            ><template #body="{ data }"
+              ><div
+                v-if="data.fulfilment"
+                class="line-fulfilment"
+                :title="fulfilmentTitle(data.fulfilment)"
+              >
+                <Tag
+                  v-if="Number(data.fulfilment.ready) > 0"
+                  severity="success"
+                  :value="`Listo ${formatQuantity(data.fulfilment.ready)}`"
+                />
+                <Tag
+                  v-if="Number(data.fulfilment.inProduction) > 0"
+                  severity="info"
+                  :value="`En fabricación ${formatQuantity(data.fulfilment.inProduction)}`"
+                /></div></template
+          ></Column>
+          <Column
+            v-if="isOrder && quote.pkid"
             header="Realizado sin cargo"
             style="width: 12rem"
           >
             <template #body="{ data }">
               <Button
                 v-if="data.maintenanceQuantity"
-                :label="formatQuantity(data.maintenanceQuantity) + ' realizadas'"
+                :label="
+                  formatQuantity(data.maintenanceQuantity) + ' realizadas'
+                "
                 icon="pi pi-info-circle"
                 size="small"
                 outlined
                 class="maintenance-details-button"
-                :aria-label="'Ver cierre sin facturación de ' + data.nameProduct"
+                :aria-label="
+                  'Ver cierre sin facturación de ' + data.nameProduct
+                "
                 @click="maintenanceDetail = data"
               />
               <span v-else>—</span>
             </template>
           </Column>
-          <Column v-if="isOrder" style="min-width: 74px"
+          <Column
+            v-if="isOrder && quote.pkid"
+            headerClass="order-number"
+            style="min-width: 74px"
             ><template #header
               ><span class="line-header pending"
                 ><i class="pi pi-clock"></i> Pendiente</span
@@ -464,7 +593,7 @@
               }}</span></template
             ></Column
           >
-          <Column header="UOM" style="min-width: 95px"
+          <Column :header="isOrder ? 'Unidad' : 'UOM'" style="min-width: 95px"
             ><template #body="{ data }"
               ><Select
                 v-if="isEditable"
@@ -540,7 +669,11 @@
             header="Dto. %"
             headerClass="compact-number-header"
             bodyClass="compact-number-cell"
-            style="width: 64px; min-width: 64px; max-width: 64px"
+            :style="
+              isOrder
+                ? { width: '88px', 'min-width': '88px' }
+                : { width: '64px', 'min-width': '64px', 'max-width': '64px' }
+            "
             ><template #body="{ data }"
               ><InputNumber
                 v-model="data.discountPercent"
@@ -556,7 +689,11 @@
             header="IVA %"
             headerClass="compact-number-header"
             bodyClass="compact-number-cell"
-            style="width: 64px; min-width: 64px; max-width: 64px"
+            :style="
+              isOrder
+                ? { width: '88px', 'min-width': '88px' }
+                : { width: '64px', 'min-width': '64px', 'max-width': '64px' }
+            "
             ><template #body="{ data }"
               ><InputNumber
                 v-model="data.tax"
@@ -581,6 +718,9 @@
             ><template #body="{ index }"
               ><Button
                 icon="pi pi-trash"
+                :aria-label="
+                  isOrder ? 'Eliminar línea ' + (index + 1) : undefined
+                "
                 severity="danger"
                 text
                 rounded
@@ -588,7 +728,7 @@
                 @click="quote.lines.splice(index, 1)" /></template
           ></Column>
         </DataTable>
-        <div class="quote-summary mt-4">
+        <div v-if="!isOrder" class="quote-summary mt-4">
           <div class="conditions-stack">
             <div class="conditions-card">
               <label for="quote-terms">Condiciones generales</label>
@@ -644,9 +784,69 @@
           </div>
         </div>
       </Panel>
+      <OrderSummary
+        v-if="isOrder"
+        :net="formatCurrency(totals.net)"
+        :tax="formatCurrency(totals.tax)"
+        :total="formatCurrency(totals.total)"
+        :discount="
+          totals.discount ? '- ' + formatCurrency(totals.discount) : undefined
+        "
+        :retention="
+          totals.retention ? '- ' + formatCurrency(totals.retention) : undefined
+        "
+      >
+        <OrderCondition
+          label="Condiciones generales"
+          :filled="!!quote.terms?.trim()"
+        >
+          <Textarea
+            id="quote-terms"
+            v-model="quote.terms"
+            aria-label="Condiciones generales"
+            rows="4"
+            :disabled="!isEditable || pricing.busy.value"
+          />
+        </OrderCondition>
+        <OrderCondition
+          label="Condiciones particulares del cliente"
+          :filled="!!quote.customerTerms?.trim()"
+        >
+          <Textarea
+            id="quote-customer-terms"
+            v-model="quote.customerTerms"
+            aria-label="Condiciones particulares del cliente"
+            rows="4"
+            :disabled="!isEditable || pricing.busy.value"
+          />
+        </OrderCondition>
+      </OrderSummary>
     </div>
-    <template #footer
-      ><div class="quote-footer">
+    <template #footer>
+      <OrderFooter
+        v-if="isOrder"
+        :count="quote.lines.length"
+        :total="formatCurrency(totals.total)"
+        :loading="loadingQuote"
+      >
+        <Button
+          label="Cancelar"
+          severity="secondary"
+          text
+          :disabled="loadingQuote || saving"
+          @click="visible = false"
+        />
+        <Button
+          label="Guardar pedido"
+          icon="pi pi-save"
+          :loading="saving"
+          :disabled="
+            loadingQuote || saving || !isEditable || pricing.invalid.value
+          "
+          @click="save"
+        />
+      </OrderFooter>
+      <div v-else class="quote-footer">
         <div class="kiwik-separator quote-footer-separator"></div>
         <div class="quote-footer-actions">
           <Button
@@ -656,7 +856,7 @@
             :disabled="loadingQuote || saving"
             @click="visible = false"
           /><Button
-            :label="isOrder ? 'Guardar pedido' : 'Guardar borrador'"
+            label="Guardar borrador"
             icon="pi pi-save"
             :loading="saving"
             :disabled="
@@ -664,8 +864,9 @@
             "
             @click="save"
           />
-        </div></div
-    ></template>
+        </div>
+      </div>
+    </template>
   </Dialog>
   <Dialog
     :visible="!!maintenanceDetail"
@@ -721,6 +922,12 @@ import { backendUrl } from "@/services/backendUrl";
 import { computed, nextTick, ref, watch } from "vue";
 import axios from "axios";
 import Tag from "primevue/tag";
+import OrderHeader from "@/components/shared/orders/OrderHeader.vue";
+import OrderFooter from "@/components/shared/orders/OrderFooter.vue";
+import OrderCondition from "@/components/shared/orders/OrderCondition.vue";
+import OrderSummary from "@/components/shared/orders/OrderSummary.vue";
+import { focusLastOrderLine } from "@/components/shared/orders/focusLastOrderLine";
+import "@/components/shared/orders/orderForm.css";
 import PriceRecalculationDialog from "@/components/shared/PriceRecalculationDialog.vue";
 import { useSalesPricing } from "@/services/salesPricing";
 
@@ -941,6 +1148,7 @@ const addLine = async () => {
     discountPercent: 0,
     incrementPercent: 0,
   });
+  if (isOrder.value) return focusLastOrderLine(quoteLinesTable.value?.$el);
   await nextTick();
   requestAnimationFrame(() => {
     const containers = quoteLinesTable.value?.$el?.querySelectorAll(
@@ -1487,109 +1695,6 @@ defineExpose({ open });
   color: var(--primary-color);
   font-weight: 600;
 }
-.order-progress {
-  display: flex;
-  align-items: stretch;
-  gap: 1rem;
-  padding: 1rem 1.1rem;
-  background: linear-gradient(135deg, #f8fbf2, #fff);
-  border: 1px solid #dceab9;
-  border-left: 5px solid #84a800;
-  border-radius: 10px;
-  color: #58664c;
-}
-.order-progress > i {
-  color: #78a514;
-  font-size: 1.15rem;
-}
-.order-progress-title {
-  width: 150px;
-  display: flex;
-  align-items: center;
-  gap: 0.55rem;
-  color: #40582a;
-}
-.order-progress-title i {
-  color: #78a514;
-  font-size: 1.3rem;
-}
-.order-progress-title b,
-.order-progress-title small {
-  display: block;
-}
-.order-progress-title b {
-  font-size: 0.96rem;
-}
-.order-progress-title small {
-  margin-top: 0.18rem;
-  color: #79846f;
-  font-size: 0.72rem;
-  line-height: 1.2;
-}
-.order-progress-items {
-  flex: 1;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.65rem;
-}
-.order-progress-item {
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 0.65rem;
-  padding: 0.65rem 0.75rem;
-  border-radius: 8px;
-  background: #fff;
-  border: 1px solid #e1e8d5;
-}
-.order-progress-item > i {
-  width: 32px;
-  height: 32px;
-  flex: 0 0 32px;
-  display: grid;
-  place-items: center;
-  border-radius: 8px;
-  font-size: 1rem;
-}
-.order-progress-item div {
-  min-width: 0;
-}
-.order-progress-item b,
-.order-progress-item span,
-.order-progress-item small {
-  display: block;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.order-progress-item b {
-  color: #374431;
-  font-size: 1.25rem;
-  line-height: 1.05;
-}
-.order-progress-item span {
-  margin-top: 0.12rem;
-  color: #4d5947;
-  font-size: 0.76rem;
-  font-weight: 700;
-}
-.order-progress-item small {
-  margin-top: 0.1rem;
-  color: #84907a;
-  font-size: 0.68rem;
-}
-.order-progress-item.delivery > i {
-  background: #e8f3ff;
-  color: #3b82c4;
-}
-.order-progress-item.invoice > i {
-  background: #f5ebfb;
-  color: #a16cc0;
-}
-.order-progress-item.complete > i {
-  background: #ebf8e5;
-  color: #63a513;
-}
 .panel-icon {
   width: 32px;
   height: 32px;
@@ -1709,27 +1814,6 @@ defineExpose({ open });
   }
   .quote-summary {
     grid-template-columns: 1fr;
-  }
-}
-@media (max-width: 900px) {
-  .order-progress {
-    flex-direction: column;
-  }
-  .order-progress-title {
-    width: auto;
-  }
-  .order-progress-items {
-    width: 100%;
-  }
-}
-@media (max-width: 700px) {
-  .order-progress-items {
-    grid-template-columns: 1fr;
-  }
-  .order-progress-item b,
-  .order-progress-item span,
-  .order-progress-item small {
-    white-space: normal;
   }
 }
 .total-row {
