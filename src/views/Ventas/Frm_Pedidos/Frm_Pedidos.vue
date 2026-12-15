@@ -38,11 +38,13 @@
                 <Column field="validityDate" sortField="dateValidity" header="Entrega prevista" sortable style="width: 10%" bodyClass="nowrap-cell"><template #body="{ data }"><Tag v-if="data.validityDate && !isDraft(data.state) && Number(data.deliveryPendingLines || 0) > 0" :value="formatDate(data.validityDate)" :severity="deliveryDateSeverity(data.validityDate)" rounded /><span v-else>{{ data.validityDate ? formatDate(data.validityDate) : '-' }}</span></template></Column>
                 <Column field="creatorName" header="Creado por" sortable style="width: 10%" bodyClass="nowrap-cell"><template #body="{ data }"><span class="creator-cell" :title="data.creatorName || data.creatorCode"><Avatar shape="circle" class="creator-avatar"><img v-if="data.creatorId && !creatorPhotoErrors[data.creatorId]" :src="getCreatorPhotoUrl(data.creatorId)" :alt="data.creatorName || data.creatorCode" @error="handleCreatorPhotoError(data.creatorId)" /><span v-else>{{ creatorInitials(data.creatorName || data.creatorCode) }}</span></Avatar><span>{{ data.creatorName || data.creatorCode || '-' }}</span></span></template></Column>
                 <Column field="state" sortField="state" header="Estado" sortable style="width: 11%" bodyClass="nowrap-cell"><template #body="{ data }"><div class="order-state-line"><Tag :value="stateLabel(data.state)" :severity="stateSeverity(data.state)" rounded /><i v-if="data.locked" class="pi pi-lock order-lock" title="Pedido bloqueado"></i></div></template></Column>
+                <Column field="dateSend" sortField="dateSend" header="Enviado el" sortable style="width: 9%" bodyClass="nowrap-cell"><template #body="{ data }"><span v-if="data.dateSend" class="order-sent" :title="`Último envío por correo al cliente: ${formatDateTime(data.dateSend)}`"><i class="pi pi-envelope" aria-hidden="true"></i>{{ formatDate(data.dateSend) }}</span><span v-else>—</span></template></Column>
                 <Column header="Seguimiento" style="width: 11%"><template #body="{ data }"><Tag v-if="isDraft(data.state)" value="Sin iniciar" severity="secondary" rounded /><div v-else class="list-progress" :title="progressTooltip(data)"><span class="delivery"><i class="pi pi-truck"></i>{{ data.deliveryPendingLines ?? 0 }}</span><span class="invoice"><i class="pi pi-receipt"></i>{{ data.directInvoiceLines ?? 0 }}</span><span class="complete"><i class="pi pi-check-circle"></i>{{ data.completedLines ?? 0 }}</span></div><Tag v-if="data.fulfilment" class="mfg-tag" :severity="Number(data.fulfilment.inProduction) > 0 ? 'info' : 'success'" :value="Number(data.fulfilment.inProduction) > 0 ? 'En fabricación' : 'Fabricado'" icon="pi pi-cog" rounded role="button" tabindex="0" aria-label="Ver detalle de fabricación" @click.stop="toggleOrigin($event, data)" @keydown.enter.stop="toggleOrigin($event, data)" /></template></Column>
                 <Column field="totalTotal" sortField="totalTotal" header="Total" sortable style="width: 10%; text-align: right" bodyStyle="text-align: right"><template #body="{ data }">{{ formatCurrency(data.totalTotal) }}</template></Column>
                 <Column header="Acciones" style="width: 4%"><template #body="{ data }"><Button icon="pi pi-ellipsis-v" text rounded @click="openOrderMenu($event, data)" /></template></Column>
             </GenericDataTable>
             <Menu ref="orderMenu" :model="orderMenuItems" popup />
+            <DocumentEmailDialog ref="orderEmailRef" title="Enviar pedido por correo" partyLabel="el cliente" contactsPath="/WebGetSalesOrderEmailContacts" sendPath="/WebSendSalesOrder" emptyMessage="Este cliente no tiene contactos activos con una dirección de correo válida." @sent="tableRef?.refresh()" />
             <Popover ref="originPopover">
                 <div class="origin-pop">
                     <strong>{{ originRow?.code }}</strong>
@@ -132,6 +134,7 @@ import DateRangePicker from '@/components/shared/DateRangePicker.vue';
 import Frm_PresupuestoForm from '../Frm_Presupuestos/Frm_PresupuestoForm.vue';
 import DeliveryPreparationDialog from '../Frm_Albaranes/DeliveryPreparationDialog.vue';
 import OrderInvoiceDialog from './OrderInvoiceDialog.vue';
+import DocumentEmailDialog from '@/components/shared/DocumentEmailDialog.vue';
 import MaintenanceCompletionDialog from './MaintenanceCompletionDialog.vue';
 import AttachmentsDialog from '@/components/attachments/AttachmentsDialog.vue';
 import DialogNotes from '@/components/dialogs/DialogNotes.vue';
@@ -220,6 +223,11 @@ const tableMenuItems = computed(() => {
 });
 const orderMenuItems = computed(() => {
     const items: any[] = [{ label: 'Abrir pedido', icon: 'pi pi-pencil', command: () => orderFormRef.value?.open(selectedOrder.value?.pkid) }];
+    const canPrintOrder = securityStore.hasPermission(PERM.ORDER_PRINT) && selectedOrder.value?.state !== 'Cancelado / Canceled';
+    if (canPrintOrder) {
+        items.push({ separator: true }, { label: 'Imprimir pedido', icon: 'pi pi-print', command: printOrder });
+        items.push({ label: selectedOrder.value?.dateSend ? 'Reenviar por correo' : 'Enviar por correo', icon: 'pi pi-envelope', disabled: isDraft(selectedOrder.value?.state), title: isDraft(selectedOrder.value?.state) ? 'Confirma el pedido antes de enviarlo' : undefined, command: sendOrder });
+    }
     if (isDraft(selectedOrder.value?.state) && securityStore.hasPermission(PERM.ORDER_STATE)) items.push({ separator: true }, { label: 'Confirmar pedido', icon: 'pi pi-check-circle', command: confirmOrder });
     if (!isDraft(selectedOrder.value?.state)) {
         if (securityStore.hasPermission(PERM.ORDER_PRINT)) items.push({ separator: true }, { label: 'Generar proforma', icon: 'pi pi-file', command: generateProforma });
@@ -271,6 +279,9 @@ const generateProforma = async () => {
     finally { generatingProforma.value = false; }
 };
 const openProformas = async () => { if (!selectedOrder.value?.pkid) return; showProformas.value = true; loadingProformas.value = true; try { const { data } = await axios.get(backendUrl(`/WebGetSalesOrderProformas/${selectedOrder.value.pkid}`)); proformas.value = data ?? []; } catch { toast.add({ severity: 'error', summary: 'No se pudieron cargar las proformas', life: 3000 }); } finally { loadingProformas.value = false; } };
+const orderEmailRef = ref<any>();
+const printOrder = () => { if (!selectedOrder.value?.pkid) return; window.open(backendUrl(`/WebGetSalesOrderPdf/${selectedOrder.value.pkid}`), '_blank', 'noopener'); window.setTimeout(() => tableRef.value?.refresh(), 1500); };
+const sendOrder = () => { if (selectedOrder.value?.pkid) orderEmailRef.value?.open(selectedOrder.value.pkid, selectedOrder.value.code, selectedOrder.value.dateSend); };
 const downloadProforma = (proforma: any) => window.open(backendUrl(`/WebGetSalesProformaPdf/${proforma.pkid}`), '_blank', 'noopener');
 const onDeliveryGenerated = () => { selectedOrder.value = null; tableRef.value?.refresh(); loadOrderStatistics(); };
 const loadOrderStatistics = async () => { loadingStatistics.value = true; try { const { data } = await axios.get(backendUrl(`/WebGetSalesOrderStatistics`), { params: { year: selectedStatisticsYear.value } }); statistics.value = { ...statistics.value, ...data }; } catch { toast.add({ severity: 'error', summary: 'No se pudieron cargar las estadísticas', life: 3000 }); } finally { loadingStatistics.value = false; } };
@@ -316,6 +327,7 @@ const formatQuantity = (value?: number | null) => new Intl.NumberFormat('de-DE',
 </script>
 
 <style scoped>
+.order-sent { display: inline-flex; align-items: center; gap: 0.4rem; color: #5c7a06; font-weight: 600; }
 .view-switch { display: flex; justify-content: flex-start; margin: 0 0 1rem; }
 .sales-page { --kiwi:#9cc10a; --kiwi-dark:#648506; width:100%; background:rgba(247,248,250,.58); min-height:calc(100dvh - 66px); box-sizing:border-box; padding:18px 16px 72px; display:flex; flex-direction:column; }
 .page-header { position:relative; isolation:isolate; overflow:hidden; background:#fff; padding:15px 20px; border-radius:15px; border:1px solid #e3e8d2; margin-bottom:18px; display:flex; align-items:center; justify-content:space-between; gap:24px; box-shadow:0 6px 18px rgba(31,41,55,.055); }
