@@ -21,7 +21,7 @@
         <Column field="createDate" sortField="dateCreate" header="Fecha" sortable style="width:13%"><template #body="{ data }">{{ formatDate(data.createDate) }}</template></Column>
         <Column field="entityName" sortField="entitie.name" header="Proveedor" sortable style="width:15%" />
         <Column field="supplierCode" header="Nº albarán proveedor" style="width:13%"><template #body="{ data }">{{ data.supplierCode || '-' }}</template></Column>
-        <Column field="invoiceCode" header="Factura" style="width:11%"><template #body="{ data }"><span v-if="data.invoiceCode" class="orders-cell"><Tag class="invoice-code-tag" :value="data.invoiceCode" icon="pi pi-receipt" :severity="isDraft(data.invoiceState) ? 'secondary' : 'success'" rounded /></span><span v-else>—</span></template></Column>
+        <Column field="invoiceCode" header="Factura" style="width:11%"><template #body="{ data }"><span v-if="data.invoiceCode" class="orders-cell"><Tag class="invoice-code-tag" :value="data.invoiceCode" icon="pi pi-receipt" :severity="isDraft(data.invoiceState) ? 'secondary' : 'success'" rounded /></span><span v-else-if="data.billingStatus==='PARTIAL'" class="orders-cell"><Tag :value="`Parcial · pend. ${quantity(data.pendingInvoiceQuantity)}`" icon="pi pi-percentage" severity="warn" rounded /></span><span v-else>—</span></template></Column>
         <Column field="reference" header="Referencia" style="width:12%"><template #body="{ data }">{{ data.reference || '-' }}</template></Column>
         <Column field="state" sortField="state" header="Estado" sortable style="width:11%"><template #body="{ data }"><Tag :value="stateLabel(data.state)" :severity="stateSeverity(data.state)" rounded /><i v-if="data.stockNote" class="pi pi-exclamation-triangle stock-note-icon" v-tooltip.top="data.stockNote" aria-label="Recibido en Compras, sin entrada en Almacén"></i><i v-if="data.partialEntryNote" class="pi pi-exclamation-circle stock-note-icon stock-partial-icon" v-tooltip.top="data.partialEntryNote" aria-label="Entrada parcial en Almacén"></i></template></Column>
         <Column field="totalTotal" sortField="totalTotal" header="Total" sortable style="width:10%;text-align:right" bodyStyle="text-align:right"><template #body="{ data }">{{ currency(data.totalTotal) }}</template></Column>
@@ -112,10 +112,22 @@
         <DataTable class="invoice-deliveries-table" v-model:selection="selectedInvoiceDeliveries" :value="invoiceCandidates" dataKey="pkid" size="small" stripedRows scrollable scrollHeight="flex">
           <Column selectionMode="multiple" headerStyle="width:3rem" /><Column field="code" header="Albarán" style="width:20%" /><Column field="supplierCode" header="Nº proveedor" style="width:20%" /><Column field="createDate" header="Fecha" style="width:20%"><template #body="{data}">{{ formatDate(data.createDate) }}</template></Column><Column field="lineCount" header="Líneas" style="width:10%;text-align:center" bodyStyle="text-align:center" /><Column field="totalTotal" header="Importe" style="width:22%;text-align:right" bodyStyle="text-align:right"><template #body="{data}">{{ currency(data.totalTotal) }}</template></Column>
         </DataTable>
+        <div class="invoice-lines" v-if="selectedInvoiceDeliveries.length">
+          <div v-if="loadingBreakdown" class="loading"><i class="pi pi-spin pi-spinner"></i> Calculando lo pendiente de cada línea...</div>
+          <DataTable v-else :value="invoiceBreakdown" dataKey="lineId" size="small" stripedRows class="invoice-lines-table">
+            <Column field="deliveryCode" header="Albarán" style="width:12%" />
+            <Column header="Producto"><template #body="{data}"><b>{{ data.productCode }}</b> {{ data.name }}<small v-if="data.uomName" class="uom-note"> · {{ data.uomName }}</small></template></Column>
+            <Column header="Recibido" headerStyle="text-align:right" bodyStyle="text-align:right" style="width:9%"><template #body="{data}">{{ quantity(data.received) }}</template></Column>
+            <Column header="En borradores" headerStyle="text-align:right" bodyStyle="text-align:right" style="width:10%"><template #body="{data}">{{ quantity(data.inDrafts) }}</template></Column>
+            <Column header="Facturado" headerStyle="text-align:right" bodyStyle="text-align:right" style="width:9%"><template #body="{data}">{{ quantity(data.invoiced) }}</template></Column>
+            <Column header="Pendiente" headerStyle="text-align:right" bodyStyle="text-align:right" style="width:9%"><template #body="{data}"><b>{{ quantity(data.pending) }}</b></template></Column>
+            <Column header="A facturar" headerStyle="text-align:right" style="width:16%"><template #body="{data}"><InputNumber v-model="invoiceQuantities[data.lineId]" :min="0" :maxFractionDigits="6" :disabled="!(data.pending>0)" locale="de-DE" fluid inputClass="text-right" :invalid="lineIssue(data)!==null" /><small v-if="lineIssue(data)" class="p-error line-issue">{{ lineIssue(data) }}</small></template></Column>
+          </DataTable>
+        </div>
         <div class="invoice-summary"><span>{{ selectedInvoiceDeliveries.length }} albarán{{ selectedInvoiceDeliveries.length===1?'':'es' }}</span><strong>Total: {{ currency(selectedInvoiceTotal) }}</strong></div>
         <div class="invoice-notes"><label for="purchaseInvoiceNotes"><b>Notas internas de la factura</b></label><Textarea id="purchaseInvoiceNotes" v-model="invoiceNotes" rows="3" :autoResize="false" fluid /></div>
       </div>
-      <template #footer><div class="dialog-footer"><div class="kiwik-separator dialog-footer-separator"></div><div class="dialog-actions"><Button label="Cancelar" severity="secondary" text :disabled="creatingInvoice" @click="invoiceDialogVisible=false" /><Button label="Crear factura borrador" icon="pi pi-receipt" :loading="creatingInvoice" :disabled="!selectedInvoiceDeliveries.length" @click="createGroupedInvoice" /></div></div></template>
+      <template #footer><div class="dialog-footer"><div class="kiwik-separator dialog-footer-separator"></div><div class="dialog-actions"><Button label="Cancelar" severity="secondary" text :disabled="creatingInvoice" @click="invoiceDialogVisible=false" /><Button label="Crear factura borrador" icon="pi pi-receipt" :loading="creatingInvoice" :disabled="!canCreateInvoice" @click="createGroupedInvoice" /></div></div></template>
     </Dialog>
   </div>
 </template>
@@ -125,6 +137,7 @@ import { computed, onMounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import axios from "axios";
 import { backendUrl } from "@/services/backendUrl";
+import { invoiceLineIssue } from "@/services/Ventas/invoiceQuantity";
 import Button from "primevue/button";
 import Chart from "primevue/chart";
 import Column from "primevue/column";
@@ -324,7 +337,35 @@ const invoiceCandidates = ref<any[]>([]);
 const selectedInvoiceDeliveries = ref<any[]>([]);
 const invoiceNotes = ref('');
 const invoiceSupplierName = ref('');
-const selectedInvoiceTotal = computed(() => selectedInvoiceDeliveries.value.reduce((total, item) => total + Number(item.totalTotal || 0), 0));
+const invoiceBreakdown = ref<any[]>([]);
+const invoiceQuantities = ref<Record<number, number | null>>({});
+const loadingBreakdown = ref(false);
+let breakdownRequest = 0;
+const lineQty = (item: any) => Number(invoiceQuantities.value[item.lineId] || 0);
+const lineIssue = (item: any) => invoiceLineIssue(invoiceQuantities.value[item.lineId], Number(item.pending || 0), !!item.wholeOnly);
+const selectedInvoiceTotal = computed(() => invoiceBreakdown.value.reduce((total, item) => total + lineQty(item) * Number(item.unitNet || 0) * (1 + Number(item.taxPercent || 0) / 100), 0));
+const canCreateInvoice = computed(() => selectedInvoiceDeliveries.value.length > 0 && !loadingBreakdown.value && invoiceBreakdown.value.some(item => lineQty(item) > 0) && !invoiceBreakdown.value.some(item => lineIssue(item) !== null));
+const loadInvoiceBreakdown = async () => {
+  const request = ++breakdownRequest;
+  if (!selectedInvoiceDeliveries.value.length) { invoiceBreakdown.value = []; return; }
+  loadingBreakdown.value = true;
+  try {
+    const { data } = await axios.post(backendUrl('/WebGetPurchasesDeliveryInvoiceBreakdown'), { deliveryIds: selectedInvoiceDeliveries.value.map(item => item.pkid) });
+    if (request !== breakdownRequest) return;
+    const previous = invoiceQuantities.value;
+    const next: Record<number, number | null> = {};
+    // Por defecto se propone todo lo pendiente; lo que el usuario ya escribió se conserva tal cual (sin recortar ni redondear).
+    for (const row of data || []) next[row.lineId] = previous[row.lineId] !== undefined ? previous[row.lineId] : Number(row.pending || 0);
+    invoiceQuantities.value = next;
+    invoiceBreakdown.value = data || [];
+  } catch (e: any) {
+    if (request === breakdownRequest) {
+      invoiceBreakdown.value = [];
+      toast.add({ severity: 'error', summary: 'No se pudo calcular el desglose', detail: e.response?.data || 'Inténtalo de nuevo.', life: 4500 });
+    }
+  } finally { if (request === breakdownRequest) loadingBreakdown.value = false; }
+};
+watch(selectedInvoiceDeliveries, loadInvoiceBreakdown);
 const openInvoiceDialog = async (item: any) => {
   if (!item?.pkid) return;
   invoiceSupplierName.value = item.entityName || '';
@@ -332,6 +373,8 @@ const openInvoiceDialog = async (item: any) => {
   loadingInvoiceCandidates.value = true;
   invoiceCandidates.value = [];
   selectedInvoiceDeliveries.value = [];
+  invoiceBreakdown.value = [];
+  invoiceQuantities.value = {};
   invoiceNotes.value = '';
   try {
     const { data } = await axios.get(backendUrl(`/WebGetCompatiblePurchasesDeliveries/${item.pkid}`));
@@ -343,13 +386,14 @@ const openInvoiceDialog = async (item: any) => {
   } finally { loadingInvoiceCandidates.value = false; }
 };
 const createGroupedInvoice = async () => {
-  if (!selectedInvoiceDeliveries.value.length) return;
+  if (!canCreateInvoice.value) return;
   creatingInvoice.value = true;
   try {
     const { data } = await axios.post(backendUrl(`/WebCreatePurchasesInvoiceFromDeliveries`), {
       userId: authStore.user?.pkid ?? null,
       deliveryIds: selectedInvoiceDeliveries.value.map(item => item.pkid),
       notes: invoiceNotes.value,
+      lines: invoiceBreakdown.value.map(item => ({ deliveryLineId: item.lineId, quantity: lineQty(item) })),
     });
     invoiceDialogVisible.value = false;
     toast.add({ severity: 'success', summary: 'Factura borrador creada', detail: `${data.code} · ${data.deliveryCount} albarán${data.deliveryCount === 1 ? '' : 'es'} · ${currency(data.totalTotal)}`, life: 5500 });
@@ -523,6 +567,9 @@ const cancelRow = (item: any) => {
 </script>
 
 <style scoped>
+.line-issue { display: block; margin-top: .25rem; text-align: right; color: #b93a3a; font-weight: 600; }
+.uom-note { color: #7d8797; }
+.invoice-lines { max-height: 280px; overflow: auto; }
 .stock-note-icon { margin-left: .5rem; color: var(--p-orange-500, #f59e0b); cursor: help; }
 .partial-entry-body { display: flex; flex-direction: column; gap: .4rem; width: 100%; }
 .partial-entry-table { border-collapse: collapse; font-size: .9rem; width: 100%; max-width: 70rem; }
