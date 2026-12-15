@@ -23,7 +23,7 @@
         <Column field="supplierCode" header="Nº albarán proveedor" style="width:13%"><template #body="{ data }">{{ data.supplierCode || '-' }}</template></Column>
         <Column field="invoiceCode" header="Factura" style="width:11%"><template #body="{ data }"><span v-if="data.invoiceCode" class="orders-cell"><Tag class="invoice-code-tag" :value="data.invoiceCode" icon="pi pi-receipt" :severity="isDraft(data.invoiceState) ? 'secondary' : 'success'" rounded /></span><span v-else>—</span></template></Column>
         <Column field="reference" header="Referencia" style="width:12%"><template #body="{ data }">{{ data.reference || '-' }}</template></Column>
-        <Column field="state" sortField="state" header="Estado" sortable style="width:11%"><template #body="{ data }"><Tag :value="stateLabel(data.state)" :severity="stateSeverity(data.state)" rounded /><i v-if="data.stockNote" class="pi pi-exclamation-triangle stock-note-icon" v-tooltip.top="data.stockNote" aria-label="Recibido en Compras, sin entrada en Almacén"></i></template></Column>
+        <Column field="state" sortField="state" header="Estado" sortable style="width:11%"><template #body="{ data }"><Tag :value="stateLabel(data.state)" :severity="stateSeverity(data.state)" rounded /><i v-if="data.stockNote" class="pi pi-exclamation-triangle stock-note-icon" v-tooltip.top="data.stockNote" aria-label="Recibido en Compras, sin entrada en Almacén"></i><i v-if="data.partialEntryNote" class="pi pi-exclamation-circle stock-note-icon stock-partial-icon" v-tooltip.top="data.partialEntryNote" aria-label="Entrada parcial en Almacén"></i></template></Column>
         <Column field="totalTotal" sortField="totalTotal" header="Total" sortable style="width:10%;text-align:right" bodyStyle="text-align:right"><template #body="{ data }">{{ currency(data.totalTotal) }}</template></Column>
         <Column header="" style="width:4rem"><template #body="{ data }"><Button icon="pi pi-ellipsis-v" text rounded @click="openMenu($event, data)" /></template></Column>
       </GenericDataTable>
@@ -63,6 +63,16 @@
         </div>
         <Message v-if="isDraftDetail" severity="warn" :closable="false">{{ draftNotice }}</Message>
         <Message v-if="detail.stockNote" severity="warn" :closable="false" icon="pi pi-exclamation-triangle">{{ detail.stockNote }}</Message>
+        <Message v-if="detail.partialEntryNote && detail.entryShortfalls?.length" severity="warn" :closable="false" icon="pi pi-exclamation-circle" class="partial-entry">
+          <div class="partial-entry-body">
+            <strong>{{ detail.partialEntryNote }}</strong>
+            <span>El resto de las líneas sí tiene su entrada en Almacén; no se ha creado ni cambiado ningún movimiento.</span>
+            <table class="partial-entry-table">
+              <thead><tr><th>Referencia</th><th class="num">Cantidad sin entrada</th><th>Unidad</th><th>Motivo</th></tr></thead>
+              <tbody><tr v-for="(item, index) in detail.entryShortfalls" :key="`${item.productId}-${index}`"><td><b>{{ item.productCode || item.description }}</b></td><td class="num">{{ quantity(item.quantity) }}</td><td>{{ item.uom || '-' }}</td><td>{{ item.reason }}</td></tr></tbody>
+            </table>
+          </div>
+        </Message>
         <Message v-if="isDraftDetail && detail.orderId" severity="info" :closable="false" icon="pi pi-link">Este albarán procede de un pedido a proveedor: puedes ajustar las cantidades recibidas, pero no añadir líneas ni cambiar productos. Al confirmarlo, lo recibido se anota en el pedido.</Message>
         <div v-if="isDraftDetail && !detail.orderId" class="lines-toolbar"><Button label="Añadir línea" icon="pi pi-plus" size="small" @click="addDetailLine" /></div>
         <DataTable :value="detail.lines || []" size="small" stripedRows scrollable scrollHeight="flex" class="detail-lines">
@@ -514,6 +524,10 @@ const cancelRow = (item: any) => {
 
 <style scoped>
 .stock-note-icon { margin-left: .5rem; color: var(--p-orange-500, #f59e0b); cursor: help; }
+.partial-entry-body { display: flex; flex-direction: column; gap: .4rem; width: 100%; }
+.partial-entry-table { border-collapse: collapse; font-size: .9rem; width: 100%; max-width: 70rem; }
+.partial-entry-table th, .partial-entry-table td { text-align: left; padding: .3rem .6rem; border-bottom: 1px solid var(--p-surface-200, #e5e7eb); }
+.partial-entry-table .num { text-align: right; white-space: nowrap; }
 .delivery-page { width: 100%; padding: 18px 16px 94px; color: #243044; background: linear-gradient(180deg,#fdf8f4 0%,#fff 32%); }
 .page-header { position: relative; isolation: isolate; overflow: hidden; display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 15px 20px; border: 1px solid #f0ddc8; border-radius: 15px; background: #fff; box-shadow: 0 6px 18px rgba(31, 41, 55, 0.055); margin-bottom: 14px; }
 .page-header::after { content: ""; position: absolute; z-index: 0; width: 300px; height: 300px; right: 20px; top: 50%; transform: translateY(-50%); background: url("/logos/logo512.png") center/contain no-repeat; filter: grayscale(1); opacity: 0.075; pointer-events: none; }
