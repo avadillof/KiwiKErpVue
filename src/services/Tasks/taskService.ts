@@ -128,6 +128,11 @@ export function isOpenState(state: string | null | undefined): boolean {
   return !!state && TASK_OPEN_STATES.includes(state as TaskState);
 }
 
+/** En validación y Hecho implican avance al 100 % (el Back aplica la misma regla al guardar). */
+export function isFullProgressState(state: string | null | undefined): boolean {
+  return state === 'EN_VALIDACION' || state === 'FINALIZADA';
+}
+
 export const TASK_PRIORITIES: {
   value: TaskPriority;
   label: string;

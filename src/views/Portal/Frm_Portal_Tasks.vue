@@ -560,6 +560,7 @@ async function moveTaskTo(task: TaskDTO, state: TaskState) {
     try {
         const saved = await portalChangeTaskState(props.token, task.pkid, state);
         task.state = saved.state;
+        task.progress = saved.progress;
         if (selected.value?.pkid === task.pkid) {
             selected.value = saved;
             stateDraft.value = saved.state;

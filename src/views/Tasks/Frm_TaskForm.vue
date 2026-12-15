@@ -171,7 +171,7 @@
                     <div class="col-12">
                         <label class="progress-label" for="task-progress">
                             Avance: <strong>{{ Math.round(progressValue) }} %</strong>
-                            <span class="progress-hint">(al finalizar se pone 100 % solo)</span>
+                            <span class="progress-hint">(al pasar a En validación o Hecho se pone 100 % solo)</span>
                         </label>
                         <Slider id="task-progress" v-model="progressValue" :step="5" class="w-full mt-2"
                             :disabled="form.state !== 'EN_CURSO'" />
@@ -573,6 +573,7 @@ import {
     getTaskTimes,
     getUsers,
     isTaskLocked,
+    isFullProgressState,
     saveTask,
     saveTaskChecklistItem,
     saveTaskComment,
@@ -642,7 +643,9 @@ const checklistPercent = computed(() => checklist.value.length
 );
 
 const progressValue = computed({
-    get: () => Math.min(100, Math.max(0, Math.round(Number(form.value.progress ?? 0)))),
+    get: () => isFullProgressState(form.value.state)
+        ? 100
+        : Math.min(100, Math.max(0, Math.round(Number(form.value.progress ?? 0)))),
     set: (v: number) => {
         form.value.progress = v;
     }

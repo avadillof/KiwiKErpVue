@@ -385,6 +385,7 @@ import {
     notifyOverdueTasks as notifyOverdueApi,
     priorityOf,
     typeOf,
+    isFullProgressState,
     saveTaskOrder,
     saveTaskTime,
     type TaskDTO,
@@ -718,9 +719,11 @@ async function onDrop(state: TaskState) {
 
 async function moveTaskTo(task: TaskDTO, fromState: TaskState, toState: TaskState, target: TaskDTO[], insert: number) {
     const previousState = task.state;
+    const previousProgress = task.progress;
     const ordered = [...target];
     ordered.splice(insert, 0, task);
     task.state = toState;
+    if (fromState !== toState && isFullProgressState(toState)) task.progress = 100;
     if (toState !== 'DESCARTADA') task.discardReason = '';
 
     const states = [...new Set([fromState, toState])];
@@ -744,6 +747,7 @@ async function moveTaskTo(task: TaskDTO, fromState: TaskState, toState: TaskStat
         }
     } catch (e: any) {
         task.state = previousState;
+        task.progress = previousProgress;
         toast.add({
             severity: 'error',
             summary: 'Error',
