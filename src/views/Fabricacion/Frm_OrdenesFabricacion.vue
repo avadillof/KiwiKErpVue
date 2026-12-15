@@ -130,6 +130,7 @@
           <div class="kiwik-separator"></div>
           <div>
             <Button label="Cerrar" text severity="secondary" @click="dialogVisible = false" />
+            <Button v-if="form.status === 'CONFIRMED' && form.pkid" label="Ver cobertura de materiales" icon="pi pi-chart-bar" severity="secondary" outlined @click="openCoverage(form.pkid as number, String(form.code ?? ''))" />
             <Button v-if="form.status === 'CONFIRMED' && form.pkid" label="Actualizar a la revisión vigente" icon="pi pi-refresh" severity="secondary" outlined :loading="refreshing" @click="askRefresh({ pkid: form.pkid as number, code: String(form.code ?? '') }, true)" />
             <Button v-if="isConfirmed && form.pkid && form.origin !== 'COMPONENT'" label="Duplicar con la ruta vigente" icon="pi pi-copy" severity="secondary" outlined :loading="duplicating" @click="askDuplicate({ pkid: form.pkid as number, code: String(form.code ?? '') }, true)" />
             <Button v-if="!isConfirmed" label="Guardar borrador" icon="pi pi-save" severity="secondary" :loading="saving" :disabled="confirming" @click="save(false)" />
@@ -138,6 +139,7 @@
         </div>
       </template>
     </Dialog>
+    <DlgCoberturaMateriales v-model:visible="coverageVisible" :order="coverageOrder" />
     <DlgEtiquetasSerie v-model:visible="serialLabelVisible" :serials="outputSerialList(form.outputSerials)" />
   </main>
 </template>
@@ -164,6 +166,7 @@ import TabPanel from "primevue/tabpanel";
 import TabPanels from "primevue/tabpanels";
 import Tabs from "primevue/tabs";
 import Tag from "primevue/tag";
+import DlgCoberturaMateriales from "./Dlg_CoberturaMateriales.vue";
 import DlgEtiquetasSerie from "../Frm_Products/Frm_Etiquetas/Dlg_EtiquetasSerie.vue";
 import Textarea from "primevue/textarea";
 import Toast from "primevue/toast";
@@ -437,12 +440,19 @@ const rowMenuItems = computed(() => {
           { label: "Borrar borrador", icon: "pi pi-trash", command: () => askDelete(order) },
         ]
       : [
+          ...(order.status === "CONFIRMED" ? [{ label: "Ver cobertura de materiales", icon: "pi pi-chart-bar", command: () => openCoverage(order.pkid, order.code) }] : []),
           ...(order.status === "CONFIRMED" ? [{ label: "Actualizar a la revisión vigente", icon: "pi pi-refresh", command: () => askRefresh(order) }] : []),
           ...(order.origin !== "COMPONENT" ? [{ label: "Duplicar con la ruta vigente", icon: "pi pi-copy", command: () => askDuplicate(order) }] : []),
         ]),
   ];
 });
 const serialLabelVisible = ref(false);
+const coverageVisible = ref(false);
+const coverageOrder = ref<{ pkid: number; code: string } | null>(null);
+function openCoverage(pkid: number, code: string) {
+  coverageOrder.value = { pkid, code };
+  coverageVisible.value = true;
+}
 const outputSerialList = (value?: string | null): string[] =>
   (value ?? "").split(",").map((c) => c.trim()).filter(Boolean);
 </script>
