@@ -54,6 +54,8 @@ const props = withDefaults(defineProps<{
   contactsPath: string;
   sendPath: string;
   emptyMessage?: string;
+  /** Cabeceras de autenticación de la petición (Compras usa la sesión del portal). */
+  requestConfig?: () => Record<string, any>;
 }>(), { emptyMessage: 'No hay contactos activos con una dirección de correo válida.' });
 const emit = defineEmits<{ sent: [document: any] }>();
 
@@ -77,7 +79,7 @@ const open = async (documentId: number, documentCode: string, dateSend?: string 
   loading.value = true;
   visible.value = true;
   try {
-    const { data } = await axios.get(backendUrl(`${props.contactsPath}/${documentId}`));
+    const { data } = await axios.get(backendUrl(`${props.contactsPath}/${documentId}`), props.requestConfig?.());
     contacts.value = data ?? [];
     selectedId.value = contacts.value.find((c) => c.defaultContact)?.pkid ?? contacts.value[0]?.pkid ?? null;
   } catch (error: any) {
@@ -92,7 +94,7 @@ const send = async () => {
   if (!id.value || !selectedId.value) return;
   sending.value = true;
   try {
-    const { data } = await axios.post(backendUrl(`${props.sendPath}/${id.value}`), null, { params: { contactId: selectedId.value } });
+    const { data } = await axios.post(backendUrl(`${props.sendPath}/${id.value}`), null, { ...(props.requestConfig?.() ?? {}), params: { contactId: selectedId.value } });
     visible.value = false;
     toast.add({ severity: 'success', summary: 'Documento enviado', detail: `${code.value} se ha enviado por correo al contacto seleccionado.`, life: 4000 });
     emit('sent', data);

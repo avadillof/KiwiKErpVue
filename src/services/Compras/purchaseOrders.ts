@@ -132,7 +132,7 @@ export const orderAccess = (has: (code: string) => boolean, codes: OrderPermissi
   return { read, write: read && has(codes.edit), state: read && has(codes.state), notes: read && has(codes.notes), docs: read && has(codes.docs), deliveries, receive: deliveries && !!codes.deliveryEdit && has(codes.deliveryEdit) };
 };
 
-export type OrderMenuAction = 'open' | 'edit' | 'confirm' | 'receive' | 'trace' | 'notes' | 'documents' | 'cancel';
+export type OrderMenuAction = 'open' | 'edit' | 'confirm' | 'receive' | 'print' | 'send' | 'trace' | 'notes' | 'documents' | 'cancel';
 
 /** Recepción global de un pedido: SIN_RECEPCION, PARCIAL o COMPLETA (la calcula el servidor). */
 export const RECEIPT_COMPLETE = 'COMPLETA';
@@ -147,6 +147,9 @@ export const orderMenuActions = (state: string, access: OrderAccess): OrderMenuA
   const actions: OrderMenuAction[] = [isDraftOrder(state) && access.write ? 'edit' : 'open'];
   if (isDraftOrder(state) && access.state) actions.push('confirm');
   if (state === ORDER_CONFIRMED && access.receive) actions.push('receive');
+  // Imprimir (también el borrador, con marca de borrador) y enviar al proveedor (solo confirmado, requiere poder escribir).
+  if (state !== ORDER_CANCELLED) actions.push('print');
+  if (state !== ORDER_CANCELLED && access.write) actions.push('send');
   if (state !== ORDER_DRAFT) actions.push('trace');
   if (access.notes) actions.push('notes');
   if (access.docs) actions.push('documents');

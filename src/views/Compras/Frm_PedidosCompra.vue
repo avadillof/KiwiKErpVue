@@ -22,12 +22,14 @@
         <Column field="entityName" sortField="entityName" header="Proveedor" sortable style="width:22%" />
         <Column field="reference" sortField="reference" header="Referencia" sortable style="width:14%"><template #body="{ data }">{{ data.reference || '-' }}</template></Column>
         <Column field="deliveryDate" sortField="deliveryDate" header="Entrega prevista" sortable style="width:12%"><template #body="{ data }">{{ formatDay(data.deliveryDate) }}</template></Column>
+        <Column field="dateSend" sortField="dateSend" header="Enviado el" sortable style="width:9%"><template #body="{ data }"><span v-if="data.dateSend" class="order-sent" :title="`Último envío por correo al proveedor: ${formatDate(data.dateSend)}`"><i class="pi pi-envelope" aria-hidden="true"></i>{{ formatDate(data.dateSend) }}</span><span v-else>—</span></template></Column>
         <Column field="state" sortField="state" header="Estado" sortable style="width:10%"><template #body="{ data }"><Tag :value="stateLabel(data.state)" :severity="stateSeverity(data.state)" rounded /></template></Column>
         <Column header="Recepción" style="width:9%"><template #body="{ data }"><Tag v-if="data.state === ORDER_CONFIRMED" :value="receiptStateLabel(data.receiptProgress)" :severity="receiptStateSeverity(data.receiptProgress)" rounded /><span v-else>-</span></template></Column>
         <Column field="totalTotal" sortField="totalTotal" header="Total" sortable style="width:10%;text-align:right" bodyStyle="text-align:right"><template #body="{ data }">{{ currency(data.totalTotal) }}</template></Column>
         <Column header="" style="width:4rem"><template #body="{ data }"><Button icon="pi pi-ellipsis-v" text rounded @click="openMenu($event, data)" /></template></Column>
       </GenericDataTable>
       <Menu ref="rowMenu" :model="menuItems" popup />
+      <DocumentEmailDialog ref="orderEmailRef" title="Enviar pedido al proveedor" partyLabel="el proveedor" contactsPath="/WebGetPurchasesOrderEmailContacts" sendPath="/WebSendPurchasesOrder" :requestConfig="portalConfig" emptyMessage="Este proveedor no tiene contactos activos con una dirección de correo válida." @sent="refresh()" />
     </section>
 
     <PurchaseOrderStatistics v-if="access.read" ref="statsRef" />
@@ -488,6 +490,7 @@ import Toolbar from "primevue/toolbar";
 import { useToast } from "primevue/usetoast";
 import GenericDataTable from "@/components/shared/GenericDataTable.vue";
 import AttachmentsDialog from "@/components/attachments/AttachmentsDialog.vue";
+import DocumentEmailDialog from "@/components/shared/DocumentEmailDialog.vue";
 import DialogNotes from "@/components/dialogs/DialogNotes.vue";
 import PurchaseOrderProductLookup from "./PurchaseOrderProductLookup.vue";
 import PurchaseOrderStatistics from "./PurchaseOrderStatistics.vue";
@@ -766,20 +769,40 @@ const menuItems = computed(() => {
     notes: { label: 'Notas', icon: 'pi pi-comments', command: () => openNotes(item) },
     documents: { label: `Documentos${item.attachmentCount ? ` (${item.attachmentCount})` : ''}`, icon: 'pi pi-paperclip', command: () => { showAttachments.value = true; } },
     receive: { label: 'Generar albarán', icon: 'pi pi-truck', disabled: !canReceiveMore(item.hasReceivable, item.receiptProgress), title: canReceiveMore(item.hasReceivable, item.receiptProgress) ? undefined : 'Todo lo pedido está recibido o ya está en un albarán', command: () => receiptRef.value?.open(item.pkid) },
+    print: { label: 'Imprimir pedido', icon: 'pi pi-print', command: () => printOrder(item) },
+    send: { label: item.dateSend ? 'Reenviar al proveedor' : 'Enviar al proveedor', icon: 'pi pi-envelope', disabled: isDraftOrder(item.state), title: isDraftOrder(item.state) ? 'Confirma el pedido antes de enviarlo' : undefined, command: () => orderEmailRef.value?.open(item.pkid, item.code, item.dateSend) },
     trace: { label: 'Trazabilidad comercial', icon: 'pi pi-sitemap', command: () => traceabilityRef.value?.open('PURCHASE_ORDER', item.pkid) },
     cancel: { label: 'Anular pedido', icon: 'pi pi-ban', command: () => cancelRow(item) },
   };
   // Grupos separados como en Ventas: abrir/editar | confirmar | notas y documentos | anular
   const actions = orderMenuActions(item.state, access.value);
-  const groupOf = (a: string) => (a === 'open' || a === 'edit') ? 0 : (a === 'confirm' || a === 'receive') ? 1 : (a === 'trace' || a === 'notes' || a === 'documents') ? 2 : 3;
+  const groupOf = (a: string) => (a === 'open' || a === 'edit') ? 0 : (a === 'confirm' || a === 'receive' || a === 'print' || a === 'send') ? 1 : (a === 'trace' || a === 'notes' || a === 'documents') ? 2 : 3;
   const groups: any[][] = [[], [], [], []];
   for (const action of actions) groups[groupOf(action)].push(definitions[action]);
   return groups.filter(g => g.length).flatMap((group, index) => index ? [{ separator: true }, ...group] : group);
 });
+const orderEmailRef = ref<any>();
+const printOrder = async (item: any) => {
+  // La petición lleva la sesión del portal, así que se descarga el PDF y se abre en una pestaña (abierta antes para que no la bloquee el navegador).
+  const tab = window.open('', '_blank');
+  try {
+    const { data } = await axios.get(backendUrl(`/WebGetPurchasesOrderPdf/${item.pkid}`), { ...portalConfig(), responseType: 'blob' });
+    const url = URL.createObjectURL(new Blob([data], { type: 'application/pdf' }));
+    if (tab) tab.location.href = url; else window.open(url, '_blank');
+    window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+    refresh();
+  } catch (error: any) {
+    tab?.close();
+    let detail = 'No se pudo generar el PDF del pedido.';
+    try { if (error.response?.data instanceof Blob) detail = (await error.response.data.text()) || detail; } catch { /* se mantiene el texto genérico */ }
+    toast.add({ severity: 'error', summary: 'No se pudo imprimir el pedido', detail, life: 6000 });
+  }
+};
 const openMenu = (event: Event, item: any) => { selected.value = item; rowMenu.value?.toggle(event); };
 </script>
 
 <style scoped>
+.order-sent { display: inline-flex; align-items: center; gap: 0.4rem; color: #5c7a06; font-weight: 600; }
 .delivery-page { width: 100%; box-sizing: border-box; min-height: calc(100dvh - 66px); display: flex; flex-direction: column; padding: 18px 16px 72px; color: #243044; background: linear-gradient(180deg,#fdf8f4 0%,#fff 32%); }
 .page-header { position: relative; isolation: isolate; overflow: hidden; display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 15px 20px; border: 1px solid #f0ddc8; border-radius: 15px; background: #fff; box-shadow: 0 6px 18px rgba(31, 41, 55, 0.055); margin-bottom: 14px; }
 .page-header::after { content: ""; position: absolute; z-index: 0; width: 300px; height: 300px; right: 20px; top: 50%; transform: translateY(-50%); background: url("/logos/logo512.png") center/contain no-repeat; filter: grayscale(1); opacity: 0.075; pointer-events: none; }
