@@ -1497,7 +1497,19 @@
                     />
                   </div>
                   <Message
-                    v-if="invalidBomLineCount"
+                    v-if="invalidBomLineCount && bomForm.status === 'OBSOLETE'"
+                    severity="info"
+                    :closable="false"
+                    icon="pi pi-info-circle"
+                    class="mb-3"
+                    >Esta revisión se retira como obsoleta con
+                    {{ invalidBomLineCount }}
+                    {{ invalidBomLineCount === 1 ? "línea no válida" : "líneas no válidas" }}.
+                    Para volver a activarla o ponerla en borrador tendrás que
+                    corregirlas.</Message
+                  >
+                  <Message
+                    v-else-if="invalidBomLineCount"
                     severity="error"
                     :closable="false"
                     icon="pi pi-exclamation-triangle"
@@ -1506,7 +1518,7 @@
                     {{ invalidBomLineCount === 1 ? "línea no cumple" : "líneas no cumplen" }}
                     la regla de componentes almacenables con gestión de stock.
                     Sigue visible para que la corrijas; no se podrá guardar ni
-                    publicar hasta entonces.</Message
+                    publicar hasta entonces (sí retirarla como obsoleta).</Message
                   >
                   <DataTable
                     :value="bomForm.lines"
