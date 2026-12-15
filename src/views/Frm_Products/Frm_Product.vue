@@ -1496,10 +1496,23 @@
                       @click="addBomLine"
                     />
                   </div>
+                  <Message
+                    v-if="invalidBomLineCount"
+                    severity="error"
+                    :closable="false"
+                    icon="pi pi-exclamation-triangle"
+                    class="mb-3"
+                    >Lista de materiales no válida: {{ invalidBomLineCount }}
+                    {{ invalidBomLineCount === 1 ? "línea no cumple" : "líneas no cumplen" }}
+                    la regla de componentes almacenables con gestión de stock.
+                    Sigue visible para que la corrijas; no se podrá guardar ni
+                    publicar hasta entonces.</Message
+                  >
                   <DataTable
                     :value="bomForm.lines"
                     dataKey="rowKey"
                     scrollable
+                    :rowClass="(line: BomLine) => (line.bomIssue ? 'bom-line-invalid' : '')"
                     class="bom-lines-table"
                   >
                     <template #empty
@@ -1522,11 +1535,16 @@
                       ><template #body="{ data }"
                         ><ProductLookup
                           v-model="data.componentId"
+                          mode="bom"
                           :label="bomComponentLabel(data)"
                           :disabled="isInheritedBomDuplicate(data)"
                           @selected="selectBomComponent(data, $event)"
                           @cleared="clearBomComponent(data)"
                         />
+                        <small v-if="data.bomIssue" class="bom-line-issue">
+                          <i class="pi pi-exclamation-triangle"></i>
+                          {{ data.bomIssue }}
+                        </small>
                         <small
                           v-if="inheritedBomOrigin(data)"
                           class="bom-inherited-label"
@@ -2669,6 +2687,8 @@ type BomLine = {
   manufacturingProcessRevisionId: number | null;
   materialAvailabilityPolicy: string;
   componentBomId: number | null;
+  /** Motivo por el que el componente no es válido en una lista (consumible, servicio, sin tipo...). Solo informa: la línea sigue visible. */
+  bomIssue?: string | null;
   stockPhysical: number;
   stockReserved: number;
   stockAvailable: number;
@@ -3656,6 +3676,7 @@ const normalizeBomLine = (line: any): BomLine => ({
     line.manufacturingProcessRevisionId ?? null,
   materialAvailabilityPolicy: line.materialAvailabilityPolicy || "COMPLETE",
   componentBomId: line.componentBomId ?? null,
+  bomIssue: line.bomIssue || null,
   stockPhysical: Number(line.stockPhysical ?? 0),
   stockReserved: Number(line.stockReserved ?? 0),
   stockAvailable: Number(line.stockAvailable ?? 0),
@@ -3746,6 +3767,9 @@ const removeBomLine = (index: number) => {
   if (!line || isInheritedBomDuplicate(line)) return;
   bomForm.value.lines.splice(index, 1);
 };
+const invalidBomLineCount = computed(
+  () => bomForm.value.lines.filter((line) => Boolean(line.bomIssue)).length,
+);
 const bomComponentLabel = (line: BomLine) =>
   [line.componentCode, line.componentDescription].filter(Boolean).join(" — ");
 const inheritedBomOrigin = (line: BomLine) =>
@@ -3848,7 +3872,7 @@ const saveBom = async (showSuccess = true): Promise<boolean> => {
       severity: "error",
       summary: "No se pudo guardar la lista",
       detail: error.response?.data || "Revisa las líneas e inténtalo de nuevo.",
-      life: 4500,
+      life: 12000,
     });
     return false;
   }
@@ -6529,6 +6553,18 @@ const handleImageSelected = (event: Event) => {
 }
 .bom-lines-table {
   margin-bottom: 1rem;
+}
+.bom-line-issue {
+  display: block;
+  margin-top: 0.35rem;
+  color: var(--p-red-600, #dc2626);
+  font-weight: 600;
+}
+.bom-line-issue .pi {
+  margin-right: 0.35rem;
+}
+:deep(.bom-lines-table tr.bom-line-invalid > td) {
+  background: color-mix(in srgb, var(--p-red-500, #ef4444) 8%, transparent);
 }
 .bom-inherited-label {
   display: flex;
