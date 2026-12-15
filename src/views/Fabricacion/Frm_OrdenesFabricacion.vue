@@ -67,6 +67,7 @@
           <Tab value="data">Datos</Tab>
           <Tab value="materials" :disabled="!isConfirmed">Materiales congelados</Tab>
           <Tab value="operations" :disabled="!isConfirmed">Operaciones y dependencias</Tab>
+          <Tab value="release" :disabled="form.status !== 'CONFIRMED'">Reserva y liberación</Tab>
         </TabList>
         <TabPanels>
           <TabPanel value="data">
@@ -123,6 +124,30 @@
               <Column header="Marcas" style="width: 130px"><template #body="{ data }"><Tag v-if="data.quality" value="Calidad" severity="info" /> <Tag v-if="data.finalOperation" value="Final" severity="success" /></template></Column>
             </DataTable>
           </TabPanel>
+          <TabPanel value="release">
+            <div v-if="releaseLoading" class="empty-note"><i class="pi pi-spin pi-spinner"></i> Consultando reservas…</div>
+            <Message v-else-if="releaseError" severity="error" :closable="false">{{ releaseError }}</Message>
+            <template v-else-if="releaseState && releaseStageMeta">
+              <div class="release-head">
+                <Tag :value="releaseStageMeta.label" :severity="releaseStageMeta.severity" />
+                <span class="muted">{{ releaseStageMeta.hint }}</span>
+              </div>
+              <Message v-if="releaseState.released" severity="success" :closable="false" icon="pi pi-check-circle">Liberada el {{ formatDateTime(releaseState.releasedAt) }} por {{ releaseState.releasedBy }}.</Message>
+              <Message v-if="releaseLost" severity="warn" :closable="false" icon="pi pi-exclamation-triangle">{{ releaseLost }}</Message>
+              <Message v-if="!releaseState.releaseRequired" severity="info" :closable="false" icon="pi pi-info-circle">Esta OF se confirmó sin «Exigir liberación al taller»: sus fases se pueden iniciar sin liberarla. Puedes reservar material igualmente.</Message>
+              <Message v-else-if="!releaseState.released" severity="warn" :closable="false" icon="pi pi-lock">Ninguna fase de esta OF se puede iniciar hasta liberarla. Una compra prevista o una OF hija sin terminar no habilitan la ejecución.</Message>
+              <DataTable :value="releaseState.components" size="small" dataKey="productId">
+                <template #empty><div class="empty-note">Esta OF no tiene material almacenable pendiente de consumir.</div></template>
+                <Column header="Componente"><template #body="{ data }"><strong>{{ data.code }}</strong></template></Column>
+                <Column header="Necesaria" style="width: 120px" bodyClass="text-right"><template #body="{ data }">{{ formatQuantity(data.needed) }}</template></Column>
+                <Column header="Reservada para la OF" style="width: 160px" bodyClass="text-right"><template #body="{ data }">{{ formatQuantity(data.reserved) }}</template></Column>
+                <Column header="Libre ahora" style="width: 120px" bodyClass="text-right"><template #body="{ data }">{{ formatQuantity(data.free) }}</template></Column>
+                <Column header="Reservable ahora" style="width: 150px" bodyClass="text-right"><template #body="{ data }">{{ formatQuantity(data.canReserveNow) }}</template></Column>
+                <Column header="Falta" style="width: 110px" bodyClass="text-right"><template #body="{ data }"><strong :class="{ 'release-missing': Number(data.missing) > 0 }">{{ formatQuantity(data.missing) }}</strong></template></Column>
+              </DataTable>
+              <small class="muted">Cantidades en la unidad de reserva (piezas en los artículos con número de serie). «Libre ahora» es físico menos todas las reservas; lo previsto de compras no cuenta.</small>
+            </template>
+          </TabPanel>
         </TabPanels>
       </Tabs>
       <template #footer>
@@ -130,6 +155,8 @@
           <div class="kiwik-separator"></div>
           <div>
             <Button label="Cerrar" text severity="secondary" @click="dialogVisible = false" />
+            <Button v-if="form.status === 'CONFIRMED' && form.pkid && canManageRelease" label="Reservar lo disponible" icon="pi pi-bookmark" severity="secondary" outlined :loading="releaseActing === 'reserve'" :disabled="!releaseState || !!releaseActing" @click="runRelease('reserve')" />
+            <Button v-if="form.status === 'CONFIRMED' && form.pkid && canManageRelease" label="Liberar al taller" icon="pi pi-send" :loading="releaseActing === 'release'" :disabled="!releaseState || !!releaseActing" @click="runRelease('release')" />
             <Button v-if="form.status === 'CONFIRMED' && form.pkid" label="Ver cobertura de materiales" icon="pi pi-chart-bar" severity="secondary" outlined @click="openCoverage(form.pkid as number, String(form.code ?? ''))" />
             <Button v-if="form.status === 'CONFIRMED' && form.pkid" label="Actualizar a la revisión vigente" icon="pi pi-refresh" severity="secondary" outlined :loading="refreshing" @click="askRefresh({ pkid: form.pkid as number, code: String(form.code ?? '') }, true)" />
             <Button v-if="isConfirmed && form.pkid && form.origin !== 'COMPONENT'" label="Duplicar con la ruta vigente" icon="pi pi-copy" severity="secondary" outlined :loading="duplicating" @click="askDuplicate({ pkid: form.pkid as number, code: String(form.code ?? '') }, true)" />
@@ -159,6 +186,7 @@ import FloatLabel from "primevue/floatlabel";
 import InputNumber from "primevue/inputnumber";
 import InputText from "primevue/inputtext";
 import Menu from "primevue/menu";
+import Message from "primevue/message";
 import Select from "primevue/select";
 import Tab from "primevue/tab";
 import TabList from "primevue/tablist";
@@ -174,6 +202,9 @@ import Toolbar from "primevue/toolbar";
 import GenericDataTable from "@/components/shared/GenericDataTable.vue";
 import { useAuthStore } from "@/stores/authStore";
 import { useCompanyStore } from "@/stores/companyStore";
+import { useSecurityStore } from "@/stores/securityStore";
+import { PERM } from "@/services/Frm_Main/permissions";
+import { RELEASE_STAGE_META, lostReservation, releaseStage, type ReleaseState } from "@/services/Fabricacion/releaseStage";
 import {
   ORDER_ORIGIN_LABELS, ORDER_STATUS_LABELS, PRIORITY_OPTIONS, formatQuantity, fromIsoDate, newRequestKey, orderFormError, ordGet, ordMessage, ordPost, toIsoDate,
   type ManufacturingOrder,
@@ -277,6 +308,9 @@ async function openEdit(id: number) {
     apply(data);
     touched.value = false;
     tab.value = "data";
+    releaseState.value = null;
+    releaseError.value = "";
+    if (data.status === "CONFIRMED" && data.pkid) void loadRelease(data.pkid);
     productOptions.value = [{ pkid: data.productId, label: `${data.productCode} · ${data.productDescription ?? ""}` }];
     await loadLocations();
     // El destino de una orden confirmada puede haber dejado de ser elegible: se muestra igualmente.
@@ -446,6 +480,48 @@ const rowMenuItems = computed(() => {
         ]),
   ];
 });
+
+const securityStore = useSecurityStore();
+const canManageRelease = computed(() => securityStore.hasPermission(PERM.MANUFACTURING_ORDERS));
+const releaseState = ref<ReleaseState | null>(null);
+const releaseLoading = ref(false);
+const releaseError = ref("");
+const releaseActing = ref<"" | "reserve" | "release">("");
+const releaseStageMeta = computed(() => (releaseState.value ? RELEASE_STAGE_META[releaseStage(releaseState.value)] : null));
+const releaseLost = computed(() => (releaseState.value ? lostReservation(releaseState.value) : null));
+
+async function loadRelease(orderId: number) {
+  releaseLoading.value = true;
+  releaseError.value = "";
+  try {
+    releaseState.value = await ordGet<ReleaseState>(`/WebGetManufacturingOrderRelease/${orderId}`);
+  } catch (error) {
+    releaseState.value = null;
+    releaseError.value = ordMessage(error, "No se pudo consultar la reserva de material.");
+  } finally {
+    releaseLoading.value = false;
+  }
+}
+
+/** Reservar lo disponible o liberar al taller. El Back decide y devuelve qué falta si no alcanza; aquí solo se muestra. */
+async function runRelease(kind: "reserve" | "release") {
+  if (!form.pkid || releaseActing.value) return;
+  releaseActing.value = kind;
+  tab.value = "release";
+  try {
+    const path = kind === "reserve" ? "WebReserveManufacturingOrder" : "WebReleaseManufacturingOrder";
+    const result = await ordPost<ReleaseState & { message?: string }>(`/${path}/${form.pkid}`);
+    releaseState.value = result;
+    releaseError.value = "";
+    toast.add({ severity: "success", summary: kind === "reserve" ? "Material reservado" : "OF liberada", detail: result.message, life: companyStore.companyInfo.toastDuration ?? 3000 });
+  } catch (error) {
+    toast.add({ severity: "warn", summary: kind === "reserve" ? "No se pudo reservar" : "No se puede liberar", detail: ordMessage(error), life: 15000 });
+    await loadRelease(form.pkid);
+  } finally {
+    releaseActing.value = "";
+  }
+}
+
 const serialLabelVisible = ref(false);
 const coverageVisible = ref(false);
 const coverageOrder = ref<{ pkid: number; code: string } | null>(null);
@@ -458,6 +534,8 @@ const outputSerialList = (value?: string | null): string[] =>
 </script>
 
 <style scoped>
+.release-head { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; margin-bottom: .75rem; }
+.release-missing { color: var(--p-red-600, #dc2626); }
 .order-page { width: 100%; padding: 18px 16px 94px; color: #243044; background: linear-gradient(180deg, #f7faf1 0%, #fff 32%); }
 .page-toolbar { position: relative; overflow: hidden; display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 18px 20px; border: 1px solid #dfe8c8; border-radius: 15px; background: #fff; box-shadow: 0 6px 18px rgba(31, 41, 55, 0.055); }
 .toolbar-title { display: flex; align-items: center; gap: 15px; }

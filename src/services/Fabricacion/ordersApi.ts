@@ -142,6 +142,9 @@ export type WorkOrderRow = {
   workCenter: string | null;
   blocked: boolean;
   blockReasons: string[];
+  /** La OF exige liberación al taller y aún no se puede iniciar por eso (sin liberar o con reserva perdida); el Back da el motivo. */
+  releaseBlocked?: boolean;
+  releaseBlockReason?: string | null;
   /** Hora a la que acaba una espera obligatoria y se puede iniciar (ISO local), o null. */
   canStartAt?: string | null;
   /** Esperas que son solo margen de planificación: la fase se puede adelantar. */

@@ -177,10 +177,15 @@
           <p class="muted">{{ current.orderCode }} · {{ current.productCode }}<template v-if="current.productDescription"> · {{ current.productDescription }}</template></p>
           <Tag :value="WORK_ORDER_STATUS_LABELS[current.status] ?? current.status" :severity="workOrderSeverity(current.status)" />
           <Tag v-if="current.atRisk" value="En riesgo" severity="danger" class="risk-tag" />
+          <div v-if="current.releaseBlocked" class="detail-block release-block">
+            <strong><i class="pi pi-lock"></i> Sin liberar al taller</strong>
+            <p>{{ current.releaseBlockReason }}</p>
+            <small class="muted">No se puede iniciar hasta que Planificación reserve el material y libere la OF. Una compra prevista no habilita el inicio.</small>
+          </div>
           <div class="detail-block">
             <strong>Bloqueos:</strong>
-            <ul v-if="current.blockReasons.length"><li v-for="reason in current.blockReasons" :key="reason">{{ capitalize(reason) }}</li></ul>
-            <span v-else> ninguno.</span>
+            <ul v-if="otherBlockReasons(current.blockReasons, current.releaseBlockReason).length"><li v-for="reason in otherBlockReasons(current.blockReasons, current.releaseBlockReason)" :key="reason">{{ capitalize(reason) }}</li></ul>
+            <span v-else> ninguno{{ current.releaseBlocked ? " más" : "" }}.</span>
           </div>
           <div v-if="current.marginNotes?.length" class="detail-block">
             <strong>Margen de planificación:</strong>
@@ -286,6 +291,7 @@
 </template>
 
 <script setup lang="ts">
+import { otherBlockReasons } from "@/services/Fabricacion/releaseStage";
 import { computed, nextTick, onMounted, reactive, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { useToast } from "primevue/usetoast";
@@ -411,7 +417,7 @@ const formatMinutes = (minutes?: number | null) => {
   return hours ? `${hours} h${rest ? ` ${rest} min` : ""}` : `${rest} min`;
 };
 const formatDateTime = (value?: string | null) => (value ? `${formatDate(value)} ${value.substring(11, 16)}` : "");
-const idleLabel = (row: WorkOrderRow) => (row.status === "DONE" ? "Terminada" : row.status === "PENDING" ? "Iniciar · bloqueada" : "Sin acciones");
+const idleLabel = (row: WorkOrderRow) => (row.status === "DONE" ? "Terminada" : row.releaseBlocked ? "Iniciar · sin liberar al taller" : row.status === "PENDING" ? "Iniciar · bloqueada" : "Sin acciones");
 
 /** Carga la ficha completa (con historial) de la OT elegida. */
 async function selectRow(row: WorkOrderRow) {
@@ -839,6 +845,8 @@ onMounted(async () => {
 .priority-1 { color: #9b2c27; }
 .priority-2 { color: #8a5a14; }
 .row-actions { display: flex; gap: 2px; }
+.release-block { background: #fdf0d9; border-left: 3px solid #c96a1e; padding: 8px 10px; border-radius: 4px; }
+.release-block p { margin: 4px 0; }
 .muted { color: #8a93a2; }
 @media (max-width: 1100px) { .kpi-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 680px) { .page-toolbar { align-items: flex-start; flex-direction: column; } .board-filter { width: 100%; } }
