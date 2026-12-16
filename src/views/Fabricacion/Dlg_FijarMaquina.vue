@@ -139,6 +139,13 @@ async function save() {
 }
 
 watch(() => [props.modelValue, props.workOrderId] as const, ([open, id]) => { if (open && id != null) void load(id); }, { immediate: true });
+// Al cambiar de máquina, los operarios ya elegidos que no estén autorizados en la nueva quedan fuera de la lista (ya no
+// aparecerían como opción): hay que quitarlos también del valor seleccionado, o quedarían ocultos pero seguirían viajando
+// en el guardado.
+watch(machineId, () => {
+  const allowed = new Set(operatorOptions.value.map((o) => o.id));
+  crewIds.value = crewIds.value.filter((c) => allowed.has(c));
+});
 </script>
 
 <style scoped>
