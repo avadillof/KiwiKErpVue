@@ -1,5 +1,5 @@
 <template>
-  <main class="board-page" :class="{ 'board-monitor': view === 'monitor' }">
+  <main class="board-page" :class="{ 'board-monitor': view === 'monitor' || operatorAgenda }">
     <Toast />
     <header class="page-toolbar">
       <div class="toolbar-title">
@@ -8,6 +8,7 @@
           <span class="breadcrumb">KiwiKERP / Fabricación</span>
           <h1>{{ view === "monitor" ? "Secuenciador" : "Tablero de taller" }}</h1>
           <p v-if="view === 'monitor'">Qué se fabrica en cada máquina y con qué operarios, hora a hora, y qué fases están bloqueadas.</p>
+          <p v-else-if="operatorAgenda">Agenda por operario. Revisa las fases y asigna la máquina y el equipo antes de empezar.</p>
           <p v-else>Cola de órdenes de trabajo: qué puede empezar, qué no y por qué.</p>
         </div>
       </div>
@@ -63,9 +64,18 @@
     <FijarMaquina v-model="startPinVisible" :workOrderId="startPinId" startMode :conflictError="startPinError" :starting="startingWorkOrder" @confirmed="onStartConfirmed" />
     <MonitorFabrica v-if="view === 'monitor'" ref="monitorRef" @open-order="openTrace" @assigned="onAssigned" @act="onMonitorAct" />
 
-    <section v-if="view === 'planning'" class="data-panel plan-panel">
-      <div class="plan-intro"><i class="pi pi-calendar"></i><p>Plan calculado con las máquinas activas, los operarios autorizados de alta, sus turnos, los calendarios con festivos y las ausencias de los próximos 60 días. Orden de colocación: primero la prioridad (la de la OF o la que fijes a mano desde «…» en las fases sin empezar, nunca saltándose a sus predecesoras); entre iguales, la que menos holgura tiene frente a su fecha objetivo (contando el trabajo que le queda detrás). Es una propuesta de lectura: no cambia órdenes ni estados.</p></div>
-      <div class="plan-mode"><SelectButton v-model="planningMode" :options="planningModeOptions" optionLabel="label" optionValue="value" :allowEmpty="false" /></div>
+    <section v-if="view === 'planning'" class="data-panel plan-panel" :class="{ 'plan-agenda': operatorAgenda }">
+      <div v-if="!operatorAgenda" class="plan-intro">
+        <i class="pi pi-calendar"></i>
+        <p>Plan calculado con las máquinas activas, los operarios autorizados de alta, sus turnos, los calendarios con festivos y las ausencias de los próximos 60 días. Orden de colocación: primero la prioridad (la de la OF o la que fijes a mano desde «…» en las fases sin empezar, nunca saltándose a sus predecesoras); entre iguales, la que menos holgura tiene frente a su fecha objetivo (contando el trabajo que le queda detrás). Es una propuesta de lectura: no cambia órdenes ni estados.</p>
+      </div>
+      <div class="plan-mode">
+        <SelectButton v-model="planningMode" :options="planningModeOptions" optionLabel="label" optionValue="value" :allowEmpty="false" aria-label="Vista de planificación" />
+        <span v-if="operatorAgenda" class="agenda-hint">
+          <i class="pi pi-info-circle" aria-hidden="true"></i>
+          Pulsa «Asignar» en una fase o marca varias para revisarlas juntas. Publicar fija la máquina y el equipo. Las horas son estimadas.
+        </span>
+      </div>
       <AgendaOperarios v-if="planningMode === 'operators'" :orderId="planningOrderId" />
       <template v-else>
       <div class="table-shell">
@@ -376,8 +386,8 @@ const statusFilterOptions = [
   { value: "", label: "Estado: Todos" },
   ...Object.entries(WORK_ORDER_STATUS_LABELS).map(([value, label]) => ({ value, label })),
 ];
-// "En curso" se consulta con el filtro de estado; "Planificación" y "Monitor" son vistas de lectura sobre el plan calculado.
 const view = ref("queue");
+const operatorAgenda = computed(() => view.value === "planning" && planningMode.value === "operators");
 
 // Lo que el usuario deja a su gusto (pestaña, centro y estado) se recuerda y se recupera al volver.
 let prefsReady = false;
@@ -837,7 +847,7 @@ onMounted(async () => {
 .kpi-blocked { color: #8a5a14; background: #fdf0d9; }
 .kpi-risk { color: #8a2f2a; background: #fbe6e4; }
 .board-tabs { margin-top: 10px; }
-/* En el Secuenciador se reserva más alto útil para las filas del Gantt. */
+/* Cabecera compacta compartida por el Gantt y la agenda. */
 .board-monitor { min-width: 0; padding-top: 10px; }
 .board-monitor .page-toolbar { padding: 9px 14px; gap: 8px; flex-wrap: wrap; }
 .board-monitor .toolbar-icon { width: 40px; height: 40px; }
@@ -872,6 +882,32 @@ onMounted(async () => {
 .plan-intro { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; padding: 11px 14px; border: 1px solid #c9e8d4; border-radius: 10px; color: #22774a; background: #effaf3; }
 .plan-intro p { margin: 0; font-size: 0.84rem; }
 .plan-mode { margin: 0 0 14px; }
+.plan-agenda { overflow: clip; }
+.plan-agenda :deep(.p-togglebutton) { color: #48596d; }
+.plan-agenda :deep(.p-togglebutton[aria-pressed="true"]) { color: #2e4908; font-weight: 700; }
+.plan-agenda :deep(.p-togglebutton[aria-pressed="true"] .p-togglebutton-content) {
+  background: #f3f9e3;
+  box-shadow: inset 0 0 0 1px #98b94a;
+}
+.plan-agenda .plan-mode {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .6rem 1.2rem;
+  align-items: center;
+  margin: 0;
+  padding: .8rem 1rem;
+  border-bottom: 1px solid #e3e9dc;
+}
+.agenda-hint {
+  display: flex;
+  align-items: baseline;
+  gap: .5rem;
+  flex: 1 1 32rem;
+  color: #48596d;
+  font-size: .94rem;
+  line-height: 1.45;
+}
+.agenda-hint i { color: #527211; }
 .foot-note { margin: 0; padding: 8px 14px; color: #8a93a2; font-size: 0.8rem; border-top: 1px solid #e8ecf0; }
 .detail-pop { width: min(380px, 94vw); }
 .detail-pop .detail-actions { margin-top: 12px; }

@@ -270,6 +270,10 @@ const MICRO = 1_000_000;
 
 /** Una fila por fase abierta del plan (`/WebGetManufacturingPlan`): máquina, operarios y horario calculados por el motor. */
 export type PlanRow = {
+  operation: string | null;
+  lateDays: number | null;
+  segments?: [string, string][];
+  issueInherited?: boolean;
   pkid: number;
   code: string;
   orderId: number;
