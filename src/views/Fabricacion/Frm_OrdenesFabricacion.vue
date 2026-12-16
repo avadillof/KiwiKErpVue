@@ -261,7 +261,7 @@ const selected = ref<any>(null);
 const menuOrder = ref<any>(null);
 const today = new Date();
 
-const statusFilter = ref<"" | "DRAFT" | "CONFIRMED" | "FINISHED" | "CANCELLED">("");
+const statusFilter = ref<"" | "DRAFT" | "CONFIRMED" | "FINISHED" | "CANCELLED">("CONFIRMED");
 const statusFilterOptions = [
   { value: "", label: "Todos los estados" },
   { value: "DRAFT", label: "Borrador" },
