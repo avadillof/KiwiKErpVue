@@ -60,7 +60,7 @@
         </div>
       </template>
     </Dialog>
-    <FijarMaquina v-model="startPinVisible" :workOrderId="startPinId" startMode @pinned="onStartPinned" />
+    <FijarMaquina v-model="startPinVisible" :workOrderId="startPinId" startMode :conflictError="startPinError" @pinned="onStartPinned" />
     <MonitorFabrica v-if="view === 'monitor'" ref="monitorRef" @open-order="openTrace" @assigned="onAssigned" @act="onMonitorAct" />
 
     <section v-if="view === 'planning'" class="data-panel plan-panel">
@@ -541,10 +541,12 @@ function askFinish(row: WorkOrderRow) {
 
 const startPinVisible = ref(false);
 const startPinId = ref<number | null>(null);
+const startPinError = ref<string | null>(null);
 let startPinRow: WorkOrderRow | null = null;
 const onStartPinned = () => {
   const row = startPinRow;
   startPinRow = null;
+  startPinError.value = null;
   if (row) void askSetupReuse(row);
 };
 // «Misma preparación»: si la última OT de esa máquina terminó y era de la misma preparación, se pregunta antes de iniciar. Sin respuesta no se da nada por hecho.
@@ -585,6 +587,7 @@ async function runAction(row: WorkOrderRow, action: WorkOrderAction, body: Recor
     // Al iniciar se indica dónde y quién la hace de verdad (opcional): el plan lo respeta y deja de proponer a esos operarios para otras fases.
     startPinRow = row;
     startPinId.value = row.pkid;
+    startPinError.value = null;
     startPinVisible.value = true;
     return;
   }
@@ -610,7 +613,14 @@ async function runAction(row: WorkOrderRow, action: WorkOrderAction, body: Recor
     offerSerialLabels(done);
     await selectRow(row);
   } catch (error) {
-    notify("error", `No se pudo ${WORK_ORDER_ACTIONS[action].label.toLowerCase()}`, ordMessage(error));
+    if (action === "START" && body.pinned) {
+      // El operario de la fase ya está en curso en otra OT: se reabre el mismo diálogo con el motivo, sin perder la máquina ni los operarios elegidos.
+      startPinId.value = row.pkid;
+      startPinError.value = ordMessage(error);
+      startPinVisible.value = true;
+    } else {
+      notify("error", `No se pudo ${WORK_ORDER_ACTIONS[action].label.toLowerCase()}`, ordMessage(error));
+    }
   } finally {
     acting.value = false;
     refresh();

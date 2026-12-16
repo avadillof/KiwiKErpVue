@@ -10,6 +10,7 @@
           La fase queda fijada a esa máquina y a esos operarios: el plan los respeta en vez de elegir. Si ya está en curso, sirve para indicar dónde y quién la hace de verdad.
           Para volver a la elección automática, quita la máquina y los operarios.
         </p></div>
+        <Message v-if="conflictError" severity="error" :closable="false" class="pin-conflict">{{ conflictError }}</Message>
         <FloatLabel variant="on" class="pin-field">
           <Select id="pinMachine" v-model="machineId" :options="info.machines" optionLabel="name" optionValue="id" filter showClear class="w-full">
             <template #option="{ option }"><span><strong>{{ option.code }}</strong> {{ option.name }} <small class="muted">· {{ option.centerName }}</small></span></template>
@@ -47,6 +48,7 @@ import { computed, ref, watch } from "vue";
 import Button from "primevue/button";
 import Dialog from "primevue/dialog";
 import FloatLabel from "primevue/floatlabel";
+import Message from "primevue/message";
 import MultiSelect from "primevue/multiselect";
 import Select from "primevue/select";
 import { useToast } from "primevue/usetoast";
@@ -56,7 +58,7 @@ interface PinMachine { id: number; code: string; name: string; centerName: strin
 interface PinOperator { id: number; name: string; machineIds: string }
 interface PinInfo { code: string; status: string; orderCode: string; operation: string; pinnedMachineId: number | null; editable: boolean; reason: string | null; machines: PinMachine[]; operators: PinOperator[]; crewIds: number[]; plannedMachineId?: number | null; plannedCrewIds?: number[] }
 
-const props = defineProps<{ modelValue: boolean; workOrderId: number | null; startMode?: boolean }>();
+const props = defineProps<{ modelValue: boolean; workOrderId: number | null; startMode?: boolean; conflictError?: string | null }>();
 const emit = defineEmits<{ (e: "update:modelValue", value: boolean): void; (e: "pinned", workOrderId: number): void }>();
 
 const toast = useToast();
@@ -140,5 +142,6 @@ watch(() => [props.modelValue, props.workOrderId] as const, ([open, id]) => { if
 .pin-field { margin-top: 1rem; display: block; }
 .pin-suggest { display: block; margin-top: 6px; color: #5b7a00; font-weight: 600; }
 .pin-warn { display: block; margin-top: 6px; color: #c0392b; font-weight: 600; }
+.pin-conflict { margin-top: 0.6rem; }
 .pin-locked { display: flex; gap: 0.6rem; align-items: center; padding: 0.8rem 1rem; border-radius: 10px; background: #fff8ec; border: 1px solid #f1d9a8; color: #8a5a14; }
 </style>
