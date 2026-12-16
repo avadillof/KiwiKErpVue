@@ -97,17 +97,14 @@
           <span class="count">{{ phaseCount(group.entries.length) }}</span>
           <i class="pi pi-chevron-down chevron" aria-hidden="true"></i>
         </summary>
-        <FaseAgenda
-          v-for="{ row, slots } in group.entries"
-          :key="row.pkid"
-          :row="row"
-          :slots="slots"
+        <TablaFases
+          :entries="group.entries"
           :week="week"
           :names="names"
           :machines="machines"
-          :selected="selected.has(row.pkid)"
-          @toggle="toggle(row.pkid)"
-          @review="review([row.pkid])"
+          :selected="selected"
+          @toggle="toggle"
+          @review="review([$event])"
         />
       </details>
 
@@ -125,23 +122,21 @@
           </div>
           <i class="pi pi-chevron-down chevron" aria-hidden="true"></i>
         </summary>
-        <FaseAgenda
-          v-for="row in pending"
-          :key="row.pkid"
-          :row="row"
-          :slots="[]"
+        <TablaFases
+          :entries="pending"
+          unscheduled
           :names="names"
           :machines="machines"
-          :selected="selected.has(row.pkid)"
-          @toggle="toggle(row.pkid)"
-          @review="review([row.pkid])"
+          :selected="selected"
+          @toggle="toggle"
+          @review="review([$event])"
         />
       </details>
 
       <div v-if="selected.size" class="selection">
         <div aria-live="polite">
           <strong>{{ phaseCount(selected.size) }} {{ selected.size === 1 ? "seleccionada" : "seleccionadas" }}</strong>
-          <span v-if="outsideCount"> · {{ outsideCount }} fuera de la vista actual</span>
+          <span v-if="outsideCount"> · {{ outsideCount }} fuera de la fecha o los filtros</span>
         </div>
         <div class="selection-actions">
           <Button label="Quitar selección" text severity="secondary" size="small" @click="selected.clear()" />
@@ -171,7 +166,7 @@ import { canAssign, crewIds, loadAgendaRows, operatorSchedule, phaseCount } from
 import { ordMessage, type PlanRow } from "@/services/Fabricacion/ordersApi";
 import { simOptions, toIsoDate } from "@/services/Fabricacion/simulatorApi";
 import DlgPublicarRecursos from "./Dlg_PublicarRecursos.vue";
-import FaseAgenda from "./Pn_FaseAgenda.vue";
+import TablaFases from "./Pn_FaseAgenda.vue";
 
 const props = defineProps<{ orderId?: number | null }>();
 const loading = ref(false);
@@ -252,7 +247,7 @@ function clearFilters() {
 }
 
 const schedule = computed(() => operatorSchedule(filteredRows.value, days.value, names.value, operator.value));
-const pending = computed(() => schedule.value.unscheduled);
+const pending = computed(() => schedule.value.unscheduled.map((row) => ({ row, slots: [] })));
 const emptyMessage = computed(() => {
   if (!rows.value.length) return "No hay fases abiertas en el plan.";
   if (!filteredRows.value.length) return "No hay fases que coincidan con los filtros.";
@@ -282,7 +277,7 @@ function revealPending() {
 }
 
 const outsideCount = computed(() => {
-  const visible = new Set(pending.value.map((row) => row.pkid));
+  const visible = new Set(pending.value.map(({ row }) => row.pkid));
   for (const group of schedule.value.buckets) {
     for (const { row } of group.entries) visible.add(row.pkid);
   }

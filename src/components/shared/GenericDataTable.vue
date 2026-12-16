@@ -75,7 +75,7 @@
 
 <script setup lang="ts">
 import { backendUrl } from '@/services/backendUrl';
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, onMounted, watch } from 'vue';
 import axios, { type AxiosRequestConfig } from 'axios';
 import DataTable from 'primevue/datatable';
 import CorporateLoader from './CorporateLoader.vue';
@@ -90,13 +90,16 @@ import { useSlots } from 'vue';
 const companyStore = useCompanyStore();
 const sortFieldsMap = ref<Record<string, string>>({});
 
+// El modo local pagina una lista ya filtrada por la vista, sin peticiones por cada grupo.
+type TableSource =
+  | { endpoint: string; localRows?: never; filterable?: boolean }
+  | { endpoint?: never; localRows: readonly Record<string, unknown>[]; filterable?: false };
+
 const props = defineProps<
-  {
-    endpoint: string;
+  TableSource & {
     selection?: any;
     showPaginator?: boolean;
     selectionMode?: 'single' | 'multiple';
-    filterable?: boolean;
     showActions?: boolean;
     params?: Record<string, any>;
     requestConfig?: () => AxiosRequestConfig;
@@ -150,7 +153,31 @@ const selection = computed({
 });
 
 
+const localData = computed(() => {
+  const data = props.localRows;
+  const field = sortField.value;
+  const direction = sortOrder.value;
+  if (!data || !field || !direction) return data;
+
+  const collator = new Intl.Collator('es', { numeric: true, sensitivity: 'base' });
+  return [...data].sort((a, b) => direction * collator.compare(String(a[field] ?? ''), String(b[field] ?? '')));
+});
+
+watch(() => props.localRows, (data) => {
+  if (!data) return;
+  first.value = 0;
+  void fetchData(0, rows.value);
+}, { deep: 1 });
+
 async function fetchData(page: number, size: number, opts: { keepData?: boolean; showLoader?: boolean } = {}) {
+  if (localData.value) {
+    const start = page * size;
+    tableData.value = localData.value.slice(start, start + size);
+    totalRecords.value = localData.value.length;
+    emit('data-loaded', tableData.value, totalRecords.value);
+    return;
+  }
+
   const { keepData = false, showLoader = true } = opts;
 
 
@@ -216,6 +243,8 @@ async function fetchDataWithQuery(
     query: string,
     extraParams: any = {}
 ) {
+
+    if (props.localRows) return fetchData(page, size);
 
     loading.value = true;
 
@@ -376,6 +405,10 @@ defineExpose({
 });
 
 onMounted(() => {
+    if (props.localRows) {
+        void fetchData(0, rows.value);
+        return;
+    }
 
     const slots = useSlots();
 

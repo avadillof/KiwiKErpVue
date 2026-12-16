@@ -1,195 +1,224 @@
 <template>
-  <article class="phase" :class="{ 'no-time': !slots.length, selected }">
-    <div class="pick">
-      <Checkbox
-        v-if="canAssign(row)"
-        :modelValue="selected"
-        :aria-label="`Seleccionar ${row.code} · ${row.operation || row.orderCode}`"
-        binary
-        @update:modelValue="emit('toggle')"
-      />
-      <i v-else class="pi pi-lock" title="Esta fase ya no admite cambios de planificación"></i>
-    </div>
+  <GenericDataTable
+    class="agenda-table"
+    :localRows="items"
+    :selection="picked"
+    :showPaginator="true"
+    :pageSize="5"
+    :pageSizeOptions="[5, 10, 25, 50]"
+  >
+    <Column columnKey="pick" style="width: 3rem">
+      <template #header><span class="sr-only">Seleccionar fase</span></template>
+      <template #body="{ data }">
+        <div class="pick" :class="{ checked: selected.has(data.row.pkid) }">
+          <Checkbox
+            v-if="canAssign(data.row)"
+            :modelValue="selected.has(data.row.pkid)"
+            :aria-label="`Seleccionar ${data.row.code} · ${data.operation}`"
+            binary
+            @update:modelValue="emit('toggle', data.row.pkid)"
+          />
+          <i v-else class="pi pi-lock" title="Esta fase ya no admite cambios de planificación"></i>
+        </div>
+      </template>
+    </Column>
 
-    <div v-if="slots.length" class="hours">
-      <span class="caption">Horario de la OT</span>
-      <div v-for="slot in slots" :key="slot.date" class="shift">
-        <time v-if="week" :datetime="slot.date">{{ slot.label }}</time>
-        <strong>{{ slot.time }}</strong>
-      </div>
-    </div>
+    <Column v-if="!unscheduled" field="start" header="Horario de la OT" sortable style="width: 17%; min-width: 12rem">
+      <template #body="{ data }">
+        <div v-for="slot in data.slots" :key="slot.date" class="shift">
+          <time v-if="week" :datetime="slot.date">{{ slot.label }}</time>
+          <strong>{{ slot.time }}</strong>
+        </div>
+      </template>
+    </Column>
 
-    <div class="identity">
-      <strong>{{ row.operation || "Fase sin nombre" }}</strong>
-      <div class="references">
-        <b>{{ row.code }}</b>
-        <span>{{ row.orderCode }}</span>
-        <span v-if="row.productCode">{{ row.productCode }}</span>
-      </div>
-    </div>
+    <Column field="operation" header="Fase · OT / OF" sortable style="min-width: 15rem">
+      <template #body="{ data }">
+        <strong class="operation">{{ data.operation }}</strong>
+        <div class="references">
+          <b>{{ data.row.code }}</b>
+          <span>{{ data.row.orderCode }}</span>
+          <span v-if="data.row.productCode">{{ data.row.productCode }}</span>
+        </div>
+        <div v-if="!unscheduled && data.issue" class="reason">
+          <i class="pi pi-exclamation-triangle" aria-hidden="true"></i> {{ data.issue }}
+        </div>
+        <div v-if="data.row.materialBlock" class="reason">
+          <i class="pi pi-box" aria-hidden="true"></i>
+          <span><b>Provisional · pendiente de material</b> — {{ data.row.materialBlock }}</span>
+        </div>
+      </template>
+    </Column>
 
-    <div class="equipment">
-      <span class="caption">Máquina</span>
-      <span>{{ row.resource || machineName(row.pinnedMachineId) }}</span>
-      <span v-if="!slots.length || row.operatorIds.length > 1" class="crew">
-        <i class="pi pi-users" aria-hidden="true"></i> {{ crew || "Sin operario asignado" }}
-      </span>
-    </div>
+    <Column field="machine" header="Máquina y equipo" sortable style="width: 26%; min-width: 13rem">
+      <template #body="{ data }">
+        <span>{{ data.machine }}</span>
+        <div v-if="data.published" class="crew">
+          <b>Previsto</b> {{ data.plannedCrew || "Sin operario" }}
+          <span v-if="data.changed"> · {{ data.plannedMachine }}</span>
+        </div>
+        <div v-if="data.changed" class="crew">
+          <b>{{ data.executing ? "Ejecutado" : "Actual" }}</b> {{ data.crew || "Sin operario" }}
+        </div>
+        <div v-else-if="!data.published && (unscheduled || data.row.operatorIds.length > 1)" class="crew">
+          <i class="pi pi-users" aria-hidden="true"></i> {{ data.crew || "Sin operario asignado" }}
+        </div>
+      </template>
+    </Column>
 
-    <div class="state">
-      <Tag v-if="published && !changed" icon="pi pi-check-circle" severity="success" value="Publicada" />
-      <Tag v-else-if="changed && !executing" icon="pi pi-pencil" severity="warn" value="Modificada" />
-      <Tag v-else-if="!executing && (row.pinnedMachineId || row.crewFixed)" icon="pi pi-lock" severity="secondary" value="Fijada manualmente" />
-      <Tag v-else-if="!executing && slots.length" icon="pi pi-calendar" severity="info" value="Propuesta" />
-      <span v-if="!row.materialBlock || row.status !== 'READY'" class="execution" :class="row.status">
-        OT {{ WORK_ORDER_STATUS_LABELS[row.status]?.toLowerCase() || row.status }}
-      </span>
-    </div>
+    <Column v-if="unscheduled" field="issue" header="Motivo del bloqueo" sortable style="width: 30%; min-width: 16rem">
+      <template #body="{ data }">
+        <div class="reason">
+          <i class="pi pi-exclamation-triangle" aria-hidden="true"></i>
+          <span>{{ data.issue || "El plan aún no ha calculado un horario para esta fase." }}</span>
+        </div>
+      </template>
+    </Column>
 
-    <div class="action">
-      <Button
-        v-if="canAssign(row)"
-        :label="actionLabel"
-        :aria-label="`${actionLabel} máquina y operarios de ${row.code}`"
-        icon="pi pi-user-edit"
-        severity="secondary"
-        outlined
-        size="small"
-        @click="emit('review')"
-      />
-    </div>
+    <Column field="state" header="Estado" sortable style="width: 14%; min-width: 10rem">
+      <template #body="{ data }">
+        <div class="state">
+          <Tag v-if="data.assignment" v-bind="data.assignment" />
+          <span v-if="data.status" class="execution" :class="data.row.status">OT {{ data.status }}</span>
+        </div>
+      </template>
+    </Column>
 
-    <div v-if="row.issue || row.materialBlock || published || !slots.length" class="notes">
-      <div v-if="row.issue || !slots.length" class="reason">
-        <i class="pi pi-exclamation-triangle" aria-hidden="true"></i>
-        <span>{{ issue || "El plan aún no ha calculado un horario para esta fase." }}</span>
-      </div>
-      <div v-if="row.materialBlock" class="reason material">
-        <i class="pi pi-box" aria-hidden="true"></i>
-        <span><b>Provisional · pendiente de material</b> — {{ row.materialBlock }}</span>
-      </div>
-      <div v-if="published" class="snapshot">
-        <span><b>Previsto</b> {{ plannedCrew || "Sin operario" }} · {{ machineName(row.publishedMachineId) }}</span>
-        <span v-if="changed && executing"><b>Ejecutado</b> {{ crew || "Sin operario" }} · {{ row.resource || machineName(row.machineId) }}</span>
-      </div>
-    </div>
-  </article>
+    <Column columnKey="actions" header="Acciones" style="width: 9rem; min-width: 9rem">
+      <template #body="{ data }">
+        <Button
+          v-if="canAssign(data.row)"
+          :label="data.action"
+          :aria-label="`${data.action} máquina y operarios de ${data.row.code}`"
+          icon="pi pi-user-edit"
+          class="assign"
+          severity="secondary"
+          outlined
+          size="small"
+          @click.stop="emit('review', data.row.pkid)"
+        />
+      </template>
+    </Column>
+  </GenericDataTable>
 </template>
 
 <script setup lang="ts">
 import { computed } from "vue";
 import Button from "primevue/button";
 import Checkbox from "primevue/checkbox";
+import Column from "primevue/column";
 import Tag from "primevue/tag";
-import { WORK_ORDER_STATUS_LABELS, type PlanRow } from "@/services/Fabricacion/ordersApi";
-import { canAssign, type AgendaSlot } from "@/services/Fabricacion/operatorAgenda";
+import GenericDataTable from "@/components/shared/GenericDataTable.vue";
+import { WORK_ORDER_STATUS_LABELS } from "@/services/Fabricacion/ordersApi";
+import { canAssign, type AgendaEntry } from "@/services/Fabricacion/operatorAgenda";
 
 const props = defineProps<{
-  row: PlanRow;
-  slots: AgendaSlot[];
+  entries: AgendaEntry[];
   week?: boolean;
+  unscheduled?: boolean;
   names: Map<number, string>;
   machines: Map<number, string>;
-  selected: boolean;
+  selected: Set<number>;
 }>();
-const emit = defineEmits<{ toggle: []; review: [] }>();
+const emit = defineEmits<{ toggle: [id: number]; review: [id: number] }>();
 
 const machineName = (id: number | null) => id == null ? "Sin máquina" : props.machines.get(id) || `Máquina ${id}`;
 const crewNames = (ids: number[]) => ids.map((id) => props.names.get(id) || `Operario ${id}`).join(", ");
-const crew = computed(() => crewNames(props.row.operatorIds));
-const plannedCrew = computed(() => crewNames(props.row.publishedEmployeeIds ?? []));
-const published = computed(() => props.row.publishedEmployeeIds != null);
-const actionLabel = computed(() => published.value || props.row.crewFixed || props.row.pinnedMachineId ? "Revisar" : "Asignar");
-const executing = computed(() => ["IN_PROGRESS", "PAUSED", "DONE"].includes(props.row.status));
-const changed = computed(() => {
-  const row = props.row;
-  const planned = row.publishedEmployeeIds;
-  if (!planned) return false;
-  const machine = executing.value ? row.machineId : row.pinnedMachineId;
-  return row.publishedMachineId !== machine || planned.length !== row.operatorIds.length
-    || planned.some((id) => !row.operatorIds.includes(id));
-});
 
-// Las dependencias ya se identifican en «Sin horario». Deja visible la OT que bloquea y su causa completa.
-const issue = computed(() => props.row.issueInherited
-  ? props.row.issue?.replace(/^No se puede planificar porque antes hay una fase sin resolver\.\s*/, "")
-  : props.row.issue);
+function assignmentTag(published: boolean, changed: boolean, executing: boolean, fixed: boolean) {
+  if (published && !changed) return { value: "Publicada", icon: "pi pi-check-circle", severity: "success" };
+  if (executing) return null;
+  if (changed) return { value: "Modificada", icon: "pi pi-pencil", severity: "warn" };
+  if (fixed) return { value: "Fijada manualmente", icon: "pi pi-lock", severity: "secondary" };
+  return props.unscheduled ? null : { value: "Propuesta", icon: "pi pi-calendar", severity: "info" };
+}
+
+// La selección se mantiene fuera de las filas para que marcar una OT no reinicie la página del operario.
+const items = computed(() => props.entries.map(({ row, slots }) => {
+  const planned = row.publishedEmployeeIds;
+  const published = planned != null;
+  const executing = ["IN_PROGRESS", "PAUSED", "DONE"].includes(row.status);
+  const fixed = !!row.pinnedMachineId || row.crewFixed;
+  const changed = published && (
+    row.publishedMachineId !== (executing ? row.machineId : row.pinnedMachineId)
+    || planned.length !== row.operatorIds.length
+    || planned.some((id) => !row.operatorIds.includes(id))
+  );
+  const assignment = assignmentTag(published, changed, executing, fixed);
+  const status = row.materialBlock && row.status === "READY"
+    ? ""
+    : WORK_ORDER_STATUS_LABELS[row.status]?.toLowerCase() || row.status;
+  return {
+    row,
+    slots,
+    start: slots.length ? `${slots[0].date}T${slots[0].time}` : "",
+    operation: row.operation || "Fase sin nombre",
+    machine: row.resource || machineName(row.pinnedMachineId ?? row.machineId),
+    crew: crewNames(row.operatorIds),
+    state: [assignment?.value, status].filter(Boolean).join(" "),
+    assignment,
+    status,
+    issue: row.issueInherited
+      ? row.issue?.replace(/^No se puede planificar porque antes hay una fase sin resolver\.\s*/, "")
+      : row.issue,
+    plannedCrew: crewNames(planned ?? []),
+    plannedMachine: machineName(row.publishedMachineId),
+    published,
+    executing,
+    changed,
+    action: published || fixed ? "Revisar" : "Asignar",
+  };
+}));
+const picked = computed(() => items.value.filter(({ row }) => props.selected.has(row.pkid)));
 </script>
 
 <style scoped>
-.phase {
-  display: grid;
-  grid-template-columns: 1.65rem minmax(9rem, .85fr) minmax(13rem, 1.8fr) minmax(9rem, 1.2fr) minmax(8rem, .9fr) 7.6rem;
-  grid-template-areas: "pick hours identity equipment state action" ". notes notes notes notes notes";
-  align-items: center;
-  column-gap: 1rem;
-  padding: .85rem 1rem;
+/* Las tablas de cada persona crecen con la página activa y el desplazamiento queda dentro de la tabla. */
+.agenda-table.table-container {
+  height: auto;
+  min-width: 0;
+  border: 0;
+  border-radius: 0 0 .8rem .8rem;
+}
+.agenda-table :deep(.datatable-wrapper),
+.agenda-table :deep(.p-datatable) {
+  flex: 0 0 auto;
+  min-width: 0;
+  height: auto;
+}
+.agenda-table :deep(.p-datatable-table-container) { overflow: auto; }
+.agenda-table :deep(.p-datatable-thead > tr > th) { color: #334609 !important; }
+.agenda-table :deep(.p-datatable-tbody > tr) { cursor: default; }
+.agenda-table :deep(.p-datatable-tbody > tr:has(.pick.checked) > td) { background: #f5fae7; }
+.agenda-table :deep(.p-datatable-tbody > tr > td) {
   color: #23354a;
-  border-top: 1px solid #e4e9ec;
-  line-height: 1.4;
+  white-space: normal;
   overflow-wrap: anywhere;
+  line-height: 1.4;
+  padding: .7rem .75rem;
 }
-.no-time {
-  grid-template-columns: 1.65rem minmax(14rem, 1.2fr) minmax(10rem, 1fr) minmax(15rem, 1.6fr) minmax(8rem, .75fr) 7.6rem;
-  grid-template-areas: "pick identity equipment notes state action";
-}
-.phase:hover { background: #f8fafc; }
-.phase.selected { background: #f5fae7; box-shadow: inset 4px 0 #91b10b; }
-.pick { grid-area: pick; display: grid; place-items: center; color: #64748b; }
-.hours { grid-area: hours; font-variant-numeric: tabular-nums; }
-.caption { display: block; color: #546478; font-size: .86rem; margin-bottom: .12rem; }
-.shift { display: flex; flex-wrap: wrap; column-gap: .5rem; }
+.agenda-table :deep(.p-paginator) { flex-wrap: wrap; gap: .4rem; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.pick { display: grid; place-items: center; color: #64748b; }
+.shift { display: flex; flex-wrap: wrap; column-gap: .5rem; font-variant-numeric: tabular-nums; }
 .shift + .shift { margin-top: .25rem; }
 .shift time { color: #305f87; font-weight: 600; }
-.identity { grid-area: identity; }
-.identity > strong { color: #182b41; font-size: 1.06rem; }
-.references, .snapshot { display: flex; flex-wrap: wrap; gap: .1rem .7rem; color: #526379; font-size: .91rem; }
-.references { margin-top: .2rem; }
+.operation { color: #182b41; font-size: 1.06rem; }
+.references { display: flex; flex-wrap: wrap; gap: .1rem .7rem; color: #526379; font-size: .91rem; margin-top: .2rem; }
 .references b { color: #36506b; }
-.equipment { grid-area: equipment; }
-.crew { display: block; color: #40546d; font-size: .91rem; margin-top: .22rem; }
+.crew { color: #40546d; font-size: .91rem; margin-top: .22rem; }
+.crew b { margin-right: .25rem; }
 .crew i { font-size: .88rem; }
-.state { grid-area: state; display: flex; flex-direction: column; align-items: flex-start; gap: .2rem; }
+.state { display: flex; flex-direction: column; align-items: flex-start; gap: .2rem; }
 .state :deep(.p-tag) { font-size: .86rem; }
 .execution { font-size: .92rem; color: #506074; }
 .IN_PROGRESS, .READY, .PAUSED { font-weight: 700; }
 .IN_PROGRESS { color: #14539a; }
 .READY { color: #266434; }
 .PAUSED { color: #92500c; }
-.action { grid-area: action; justify-self: end; }
-.action :deep(button) { color: #384d0a !important; background: #fff; border-color: #b7c98a; min-height: 2.45rem; }
-.action :deep(button:hover) { background: #eef6d6; border-color: #8ca61b; }
-.notes { grid-area: notes; display: grid; gap: .35rem; margin-top: .5rem; font-size: .93rem; }
-.no-time .notes { margin-top: 0; }
-.reason { display: flex; align-items: baseline; gap: .55rem; color: #83470b; }
+.assign { color: #384d0a !important; background: #fff; border-color: #b7c98a; min-height: 2.45rem; }
+.assign:hover { background: #eef6d6; border-color: #8ca61b; }
+.reason { display: flex; align-items: baseline; gap: .5rem; color: #83470b; font-size: .93rem; }
+.references + .reason, .reason + .reason { margin-top: .35rem; }
 .reason i { font-size: .9rem; }
-.material { color: #89410b; }
-.snapshot b { color: #36566d; margin-right: .25rem; }
-
-@container agenda (max-width: 72rem) {
-  .phase, .no-time {
-    grid-template-columns: 1.5rem minmax(0, 1.45fr) minmax(0, 1fr) 9rem 7rem;
-    grid-template-areas: "pick identity equipment state action" ". hours equipment state action" ". notes notes notes notes";
-    gap: .35rem .7rem;
-  }
-  .hours, .hours .shift { display: flex; flex-wrap: wrap; gap: .2rem .55rem; align-items: baseline; }
-  .hours .caption { margin: 0; }
-  .notes { margin: 0; }
-}
-@container agenda (max-width: 48rem) {
-  .phase, .no-time {
-    grid-template-columns: 1.4rem minmax(0, 1fr) auto;
-    grid-template-areas: "pick identity action" ". hours hours" ". equipment equipment" ". state state" ". notes notes";
-    padding: .8rem;
-  }
-  .state { flex-flow: row wrap; gap: .5rem; align-items: center; }
-  .equipment .caption { display: inline; margin-right: .4rem; }
-}
-@container agenda (max-width: 29rem) {
-  .phase, .no-time {
-    grid-template-columns: 1.4rem minmax(0, 1fr);
-    grid-template-areas: "pick identity" ". hours" ". equipment" ". state" ". notes" ". action";
-  }
-  .action { justify-self: start; }
-}
 </style>
