@@ -545,14 +545,19 @@ const startPinError = ref<string | null>(null);
 const startingWorkOrder = ref(false);
 let startPinRow: WorkOrderRow | null = null;
 interface StartAssignment { machineId: number | null; employeeIds: number[] }
-// La máquina y los operarios elegidos en el diálogo no se guardan ahí: viajan como propuesta hasta la propia petición de
-// arrancar, que es quien los confirma (o no) en una sola operación. Hasta entonces el diálogo sigue abierto.
+// La OT objetivo se conserva mientras el diálogo siga abierto, no solo en el primer intento: si el arranque se rechaza
+// (REC-02/03/04) o se cancela el aviso de «misma preparación», el usuario corrige la selección en el mismo diálogo y vuelve a
+// pulsar «Iniciar» tantas veces como haga falta, sin que se cierre y reabra. Solo se olvida al cerrarse del todo (ver watch).
 const onStartConfirmed = (_workOrderId: number, machineId: number | null, employeeIds: number[]) => {
-  const row = startPinRow;
-  startPinRow = null;
   startPinError.value = null;
-  if (row) void askSetupReuse(row, { machineId, employeeIds });
+  if (startPinRow) void askSetupReuse(startPinRow, { machineId, employeeIds });
 };
+watch(startPinVisible, (visible) => {
+  if (!visible) {
+    startPinRow = null;
+    startPinError.value = null;
+  }
+});
 // «Misma preparación»: si la última OT de esa máquina terminó y era de la misma preparación, se pregunta antes de iniciar. Sin respuesta no se da nada por hecho.
 interface SetupReuseCandidate { fromId: number; fromCode: string; fromFinishedAt: string | null; machine: string | null; savingMinutes: number }
 const reuseVisible = ref(false);
