@@ -43,9 +43,9 @@
             <template #body="{ data }"><strong>{{ data.productCode }}</strong><small v-if="data.productDescription" class="muted"> · {{ data.productDescription }}</small></template>
           </Column>
           <Column header="Origen" style="width: 150px"><template #body="{ data }"><small class="muted">{{ data.parentCode ? "Hija de " + data.parentCode : data.origin === "SALES" ? "Pedido de cliente" : "Stock" }}</small></template></Column>
-          <Column field="quantity" header="Cantidad" sortable style="width: 120px" bodyClass="text-right"><template #body="{ data }">{{ formatQuantity(data.quantity) }}</template></Column>
+          <Column field="quantity" header="Cantidad" sortable style="width: 120px" bodyClass="text-right" headerClass="text-right"><template #body="{ data }">{{ formatQuantity(data.quantity) }}</template></Column>
           <Column field="targetDate" header="Fecha objetivo" sortable style="width: 140px"><template #body="{ data }">{{ formatDate(data.targetDate) }}</template></Column>
-          <Column field="priority" header="Prioridad" sortable style="width: 110px" bodyClass="text-right" />
+          <Column field="priority" header="Prioridad" sortable style="width: 110px" bodyClass="text-right" headerClass="text-right" />
           <Column field="destination" header="Destino" style="min-width: 150px" />
           <Column header="Revisiones" style="width: 160px">
             <template #body="{ data }"><small v-if="data.bomRevision" class="muted">Lista {{ data.bomRevision }} · Ruta {{ data.processRevision }}</small><small v-else class="muted">Sin fijar</small></template>
@@ -152,9 +152,9 @@
             <DataTable :value="form.materials || []" size="small" dataKey="sequence">
               <template #empty><div class="empty-note">Sin materiales.</div></template>
               <Column field="sequence" header="Sec." style="width: 70px" />
-              <Column header="Componente"><template #body="{ data }"><strong>{{ data.componentCode }}</strong><small v-if="data.componentDescription" class="muted"> · {{ data.componentDescription }}</small></template></Column>
-              <Column header="Por unidad" style="width: 120px" bodyClass="text-right"><template #body="{ data }">{{ formatQuantity(data.unitQuantity) }}</template></Column>
-              <Column header="Total orden" style="width: 120px" bodyClass="text-right"><template #body="{ data }"><strong>{{ formatQuantity(data.totalQuantity) }}</strong></template></Column>
+              <Column header="Componente" style="min-width: 260px"><template #body="{ data }"><strong>{{ data.componentCode }}</strong><small v-if="data.componentDescription" class="muted"> · {{ data.componentDescription }}</small></template></Column>
+              <Column header="Por unidad" style="width: 120px" bodyClass="text-right" headerClass="text-right"><template #body="{ data }">{{ formatQuantity(data.unitQuantity) }}</template></Column>
+              <Column header="Total orden" style="width: 120px" bodyClass="text-right" headerClass="text-right"><template #body="{ data }"><strong>{{ formatQuantity(data.totalQuantity) }}</strong></template></Column>
               <Column field="uom" header="Unidad" style="width: 100px" />
               <Column header="Suministro" style="width: 190px"><template #body="{ data }">
                 <span v-if="data.childCode" v-tooltip.top="data.supplyNote" class="code-pill">OF hija {{ data.childCode }}</span>
@@ -173,11 +173,11 @@
               <Column field="sequence" header="Sec." style="width: 70px" />
               <Column header="Fase" style="min-width: 230px"><template #body="{ data }"><strong>{{ data.phaseCode }}</strong><small v-if="data.description || data.phase" class="muted"> · {{ data.description || data.phase }}</small></template></Column>
               <Column header="Centro" style="min-width: 130px"><template #body="{ data }">{{ data.workCenter || "Sin centro" }}</template></Column>
-              <Column header="Prep." style="width: 80px" bodyClass="text-right"><template #body="{ data }">{{ formatQuantity(data.setupMinutes) }}</template></Column>
-              <Column header="Unidad" style="width: 80px" bodyClass="text-right"><template #body="{ data }">{{ formatQuantity(data.unitMinutes) }}</template></Column>
-              <Column header="Espera" style="width: 80px" bodyClass="text-right"><template #body="{ data }">{{ formatQuantity(data.waitMinutes) }}</template></Column>
-              <Column header="Subcont." style="width: 90px" bodyClass="text-right"><template #body="{ data }">{{ formatQuantity(data.subcontractMinutes) }}</template></Column>
-              <Column header="Operarios" style="width: 100px" bodyClass="text-right"><template #body="{ data }">{{ data.operators ?? 1 }}</template></Column>
+              <Column header="Prep." style="width: 80px" bodyClass="text-right" headerClass="text-right"><template #body="{ data }">{{ formatQuantity(data.setupMinutes) }}</template></Column>
+              <Column header="Unidad" style="width: 80px" bodyClass="text-right" headerClass="text-right"><template #body="{ data }">{{ formatQuantity(data.unitMinutes) }}</template></Column>
+              <Column header="Espera" style="width: 80px" bodyClass="text-right" headerClass="text-right"><template #body="{ data }">{{ formatQuantity(data.waitMinutes) }}</template></Column>
+              <Column header="Subcont." style="width: 90px" bodyClass="text-right" headerClass="text-right"><template #body="{ data }">{{ formatQuantity(data.subcontractMinutes) }}</template></Column>
+              <Column header="Operarios" style="width: 100px" bodyClass="text-right" headerClass="text-right"><template #body="{ data }">{{ data.operators ?? 1 }}</template></Column>
               <Column header="Depende de" style="width: 120px"><template #body="{ data }">{{ data.predecessors?.length ? data.predecessors.join(", ") : "—" }}</template></Column>
               <Column header="Marcas" style="width: 130px"><template #body="{ data }"><Tag v-if="data.quality" value="Calidad" severity="info" /> <Tag v-if="data.finalOperation" value="Final" severity="success" /></template></Column>
             </DataTable>
@@ -197,11 +197,11 @@
               <DataTable :value="releaseState.components" size="small" dataKey="productId">
                 <template #empty><div class="empty-note">Esta OF no tiene material almacenable pendiente de consumir.</div></template>
                 <Column header="Componente"><template #body="{ data }"><strong>{{ data.code }}</strong></template></Column>
-                <Column header="Necesaria" style="width: 120px" bodyClass="text-right"><template #body="{ data }">{{ formatQuantity(data.needed) }}</template></Column>
-                <Column header="Reservada para la OF" style="width: 160px" bodyClass="text-right"><template #body="{ data }">{{ formatQuantity(data.reserved) }}</template></Column>
-                <Column header="Libre ahora" style="width: 120px" bodyClass="text-right"><template #body="{ data }">{{ formatQuantity(data.free) }}</template></Column>
-                <Column header="Reservable ahora" style="width: 150px" bodyClass="text-right"><template #body="{ data }">{{ formatQuantity(data.canReserveNow) }}</template></Column>
-                <Column header="Falta" style="width: 110px" bodyClass="text-right"><template #body="{ data }"><strong :class="{ 'release-missing': Number(data.missing) > 0 }">{{ formatQuantity(data.missing) }}</strong></template></Column>
+                <Column header="Necesaria" style="width: 120px" bodyClass="text-right" headerClass="text-right"><template #body="{ data }">{{ formatQuantity(data.needed) }}</template></Column>
+                <Column header="Reservada para la OF" style="width: 160px" bodyClass="text-right" headerClass="text-right"><template #body="{ data }">{{ formatQuantity(data.reserved) }}</template></Column>
+                <Column header="Libre ahora" style="width: 120px" bodyClass="text-right" headerClass="text-right"><template #body="{ data }">{{ formatQuantity(data.free) }}</template></Column>
+                <Column header="Reservable ahora" style="width: 150px" bodyClass="text-right" headerClass="text-right"><template #body="{ data }">{{ formatQuantity(data.canReserveNow) }}</template></Column>
+                <Column header="Falta" style="width: 110px" bodyClass="text-right" headerClass="text-right"><template #body="{ data }"><strong :class="{ 'release-missing': Number(data.missing) > 0 }">{{ formatQuantity(data.missing) }}</strong></template></Column>
               </DataTable>
               <small class="muted">Cantidades en la unidad de reserva (piezas en los artículos con número de serie). «Libre ahora» es físico menos todas las reservas; lo previsto de compras no cuenta.</small>
             </template>
@@ -746,6 +746,7 @@ const outputSerialList = (value?: string | null): string[] =>
 .kiwik-dialog .of-tabs { display: flex; flex-direction: column; height: min(520px, 58vh); }
 .kiwik-dialog .of-tabs :deep(.p-tabpanels) { flex: 1; min-height: 0; overflow: auto; padding: 1rem 0.25rem 0.5rem; }
 .kiwik-dialog .of-tabs :deep(.p-tab) { gap: 0.45rem; }
+.kiwik-dialog .of-tabs :deep(th.text-right .p-datatable-column-header-content) { justify-content: flex-end; text-align: right; }
 .kiwik-dialog .of-note { margin-bottom: 0.9rem; }
 .kiwik-dialog .of-fieldset { margin-bottom: 0.9rem; }
 .kiwik-dialog .of-fieldset :deep(.p-fieldset-legend) { font-size: 0.85rem; font-weight: 600; }
