@@ -235,7 +235,7 @@ const dueBadge = (r: { status: string; neededDate: string | null }) => {
   return null;
 };
 const counts = reactive<Record<string, number>>({});
-const statusFilter = ref<"" | RequestStatus>("");
+const statusFilter = ref<"" | RequestStatus>("PENDING");
 const statusOptions = [{ value: "", label: "Todos los estados" }, ...COUNT_ORDER.map((s) => ({ value: s, label: REQUEST_STATUS_LABELS[s] }))];
 const tableParams = computed(() => ({ status: statusFilter.value || undefined, sort: bySuggestion.value ? "launch" : undefined }));
 
