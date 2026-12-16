@@ -1,7 +1,5 @@
 <template>
   <main class="order-page">
-    <Toast />
-    <ConfirmDialog />
     <header class="page-toolbar">
       <div class="toolbar-title">
         <span class="toolbar-icon"><i class="pi pi-wrench"></i></span>
@@ -232,7 +230,6 @@ import { useToast } from "primevue/usetoast";
 import { useConfirm } from "primevue/useconfirm";
 import Button from "primevue/button";
 import Column from "primevue/column";
-import ConfirmDialog from "primevue/confirmdialog";
 import DataTable from "primevue/datatable";
 import DatePicker from "primevue/datepicker";
 import Dialog from "primevue/dialog";
@@ -254,7 +251,6 @@ import DlgAnularOF from "./Dlg_AnularOF.vue";
 import DlgCoberturaMateriales from "./Dlg_CoberturaMateriales.vue";
 import DlgEtiquetasSerie from "../Frm_Products/Frm_Etiquetas/Dlg_EtiquetasSerie.vue";
 import Textarea from "primevue/textarea";
-import Toast from "primevue/toast";
 import Toolbar from "primevue/toolbar";
 import GenericDataTable from "@/components/shared/GenericDataTable.vue";
 import { useAuthStore } from "@/stores/authStore";

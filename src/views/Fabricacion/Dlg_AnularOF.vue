@@ -46,7 +46,23 @@
         <div class="kiwik-separator"></div>
         <div>
           <Button label="Cerrar" text severity="secondary" @click="visible = false" />
-          <Button label="Anular OF" icon="pi pi-ban" severity="danger" :loading="cancelling" :disabled="!canConfirm" @click="confirmCancel" />
+          <Button label="Anular OF" icon="pi pi-ban" severity="danger" :disabled="!canConfirm" @click="confirmVisible = true" />
+        </div>
+      </div>
+    </template>
+  </Dialog>
+
+  <!-- Segundo paso propio de este flujo (no usa el ConfirmDialog global): una sola ventana, un solo botón de confirmar. -->
+  <Dialog v-model:visible="confirmVisible" modal header="Confirmar anulación" :style="{ width: 'min(480px, 95vw)' }" :draggable="false" :closable="!cancelling" :closeOnEscape="!cancelling" class="kiwik-dialog">
+    <p class="anul-confirm-text">
+      ¿Anular definitivamente la OF <strong>{{ order?.code }}</strong>? Sus OT pendientes pasarán a Anuladas y se liberarán las reservas de esta OF. No se puede deshacer.
+    </p>
+    <template #footer>
+      <div class="dialog-footer">
+        <div class="kiwik-separator"></div>
+        <div>
+          <Button label="Volver" text severity="secondary" :disabled="cancelling" @click="confirmVisible = false" />
+          <Button label="Anular OF" icon="pi pi-ban" severity="danger" :loading="cancelling" :disabled="cancelling" @click="runCancel" />
         </div>
       </div>
     </template>
@@ -61,7 +77,6 @@ import Fieldset from "primevue/fieldset";
 import Message from "primevue/message";
 import Tag from "primevue/tag";
 import Textarea from "primevue/textarea";
-import { useConfirm } from "primevue/useconfirm";
 import { useToast } from "primevue/usetoast";
 import { ordGet, ordMessage, ordPost, ORDER_STATUS_LABELS, WORK_ORDER_STATUS_LABELS, type ManufacturingOrder, type OrderCancelImpact } from "@/services/Fabricacion/ordersApi";
 
@@ -69,7 +84,6 @@ const visible = defineModel<boolean>("visible", { default: false });
 const props = defineProps<{ order: { pkid: number; code: string } | null }>();
 const emit = defineEmits<{ cancelled: [order: ManufacturingOrder] }>();
 
-const confirmService = useConfirm();
 const toast = useToast();
 const notify = (severity: "success" | "error", summary: string, detail?: string) => toast.add({ severity, summary, detail, life: severity === "error" ? 6000 : 3500 });
 
@@ -78,6 +92,7 @@ const error = ref("");
 const impact = ref<OrderCancelImpact | null>(null);
 const reason = ref("");
 const cancelling = ref(false);
+const confirmVisible = ref(false);
 
 const hasLinks = computed(() => !!impact.value && (!!impact.value.requestCode || impact.value.salesOrders.length > 0 || !!impact.value.parent || impact.value.children.length > 0));
 const canConfirm = computed(() => !!impact.value?.eligible && reason.value.trim().length >= 5 && !cancelling.value);
@@ -86,11 +101,11 @@ const woStatusLabel = (status: string) => WORK_ORDER_STATUS_LABELS[status] ?? st
 const woSeverity = (status: string) => (status === "PENDING" || status === "READY" ? "secondary" : status === "DONE" ? "success" : status === "CANCELLED" ? "secondary" : "danger");
 const qty = (value: number | string) => new Intl.NumberFormat("es-ES", { maximumFractionDigits: 6 }).format(Number(value) || 0);
 
-async function load() {
+async function load(keepReason = false) {
   if (!props.order) return;
   loading.value = true;
   error.value = "";
-  reason.value = "";
+  if (!keepReason) reason.value = "";
   try {
     impact.value = await ordGet<OrderCancelImpact>(`WebGetManufacturingOrderCancelImpact/${props.order.pkid}`);
   } catch (e) {
@@ -101,37 +116,31 @@ async function load() {
   }
 }
 
-function confirmCancel() {
-  if (!props.order || !canConfirm.value) return;
+async function runCancel() {
+  if (!props.order || !impact.value?.eligible || reason.value.trim().length < 5) return;
+  if (cancelling.value) return; // doble clic: una sola petición
   const order = props.order;
-  confirmService.require({
-    header: "Confirmar anulación",
-    message: `¿Anular definitivamente la OF ${order.code}? Sus OT pendientes pasarán a Anuladas y se liberarán las reservas de esta OF. No se puede deshacer.`,
-    icon: "pi pi-exclamation-triangle",
-    acceptLabel: "Anular OF",
-    rejectLabel: "Volver",
-    acceptProps: { severity: "danger" },
-    accept: async () => {
-      cancelling.value = true;
-      try {
-        const cancelled = await ordPost<ManufacturingOrder>(`/WebCancelManufacturingOrder/${order.pkid}`, { reason: reason.value.trim() });
-        notify("success", `Orden ${cancelled.code} anulada`);
-        emit("cancelled", cancelled);
-        visible.value = false;
-      } catch (e) {
-        notify("error", "No se pudo anular la OF", ordMessage(e));
-        void load(); // el bloqueo puede haber cambiado (inicio/parte simultáneo): se refresca el impacto
-      } finally {
-        cancelling.value = false;
-      }
-    },
-  });
+  cancelling.value = true;
+  try {
+    const cancelled = await ordPost<ManufacturingOrder>(`/WebCancelManufacturingOrder/${order.pkid}`, { reason: reason.value.trim() });
+    notify("success", `Orden ${cancelled.code} anulada`);
+    confirmVisible.value = false;
+    visible.value = false;
+    emit("cancelled", cancelled);
+  } catch (e) {
+    confirmVisible.value = false; // se vuelve al formulario con el motivo intacto
+    notify("error", "No se pudo anular la OF", ordMessage(e));
+    void load(true); // el bloqueo puede haber cambiado (inicio/parte simultáneo): se refresca el impacto
+  } finally {
+    cancelling.value = false;
+  }
 }
 
-watch(visible, (open) => { if (open) void load(); });
+watch(visible, (open) => { if (open) { confirmVisible.value = false; void load(); } });
 </script>
 
 <style scoped>
+.anul-confirm-text { margin: 0; line-height: 1.5; }
 .anul-state { padding: 1.5rem; text-align: center; color: var(--p-text-muted-color, #64748b); }
 .anul-error { color: var(--p-red-600, #dc2626); }
 .anul-fieldset { margin-top: 1rem; }
