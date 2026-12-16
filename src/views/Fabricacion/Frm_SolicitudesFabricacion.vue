@@ -466,7 +466,7 @@ const rowMenuItems = computed(() => {
   if (can.approve) items.push({ label: "Aprobar", icon: "pi pi-check", command: () => openDecision(row, "APPROVE") });
   if (can.reject) items.push({ label: "Rechazar", icon: "pi pi-times", command: () => openDecision(row, "REJECT") });
   if (can.convert) items.push({ label: "Crear orden de fabricación", icon: "pi pi-wrench", command: () => void convert(row) });
-  if (can.openOrder && row.orderId) items.push({ label: `Ver orden ${row.orderCode}`, icon: "pi pi-external-link", command: () => router.push({ name: "FabricacionOrdenes", query: { abrir: String(row.orderId) } }) });
+  if (can.openOrder && row.orderId) items.push({ label: row.orderCode ? `Ver orden ${row.orderCode}` : "Ver orden", icon: "pi pi-external-link", command: () => router.push({ name: "FabricacionOrdenes", query: { abrir: String(row.orderId) } }) });
   if (can.cancel) items.push({ separator: true }, { label: "Cancelar solicitud", icon: "pi pi-ban", command: () => openDecision(row, "CANCEL") });
   return items;
 });
