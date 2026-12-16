@@ -8,10 +8,7 @@
           <h1>Módulo de Fabricación</h1>
         </div>
       </div>
-      <div class="toolbar-buttons">
-        <Button v-if="securityStore.hasPermission(PERM.MANUFACTURING_ORDERS)" label="Ajustes" icon="pi pi-cog" text severity="secondary" @click="settingsVisible = true" />
-        <Button label="Inicio" icon="pi pi-home" text severity="secondary" @click="router.push({ name: 'Dashboard' })" />
-      </div>
+      <Button label="Inicio" icon="pi pi-home" text severity="secondary" @click="router.push({ name: 'Dashboard' })" />
     </header>
 
     <section class="manufacturing-flow" aria-label="Flujo de fabricación">
@@ -90,6 +87,27 @@
         <button class="app-card" type="button" @click="openBoard"><span class="app-card-icon assembly"><i class="pi pi-th-large"></i></span><span class="app-card-copy"><strong>Tablero de taller</strong><small>Cola de órdenes de trabajo: qué puede empezar, qué está bloqueado y por qué.</small><span><i class="pi pi-check"></i> Bloqueos visibles <i class="pi pi-check"></i> Alertas de riesgo</span></span><i class="pi pi-angle-right card-arrow"></i></button>
       </div>
     </section>
+
+    <section v-if="securityStore.hasPermission(PERM.MANUFACTURING_ORDERS)" class="app-section">
+      <div class="section-title">
+        <div>
+          <i class="pi pi-sliders-h" aria-hidden="true"></i>
+          <h2>Configuración de fabricación</h2>
+        </div>
+      </div>
+      <div class="app-grid settings-grid">
+        <button class="app-card" type="button" aria-haspopup="dialog" @click="settingsVisible = true">
+          <span class="app-card-icon settings"><i class="pi pi-cog" aria-hidden="true"></i></span>
+          <span class="app-card-copy">
+            <strong>Ajustes de Fabricación</strong>
+            <small>Define los requisitos para iniciar nuevas órdenes de fabricación.</small>
+            <span><i class="pi pi-check" aria-hidden="true"></i> Liberación al taller</span>
+          </span>
+          <i class="pi pi-angle-right card-arrow" aria-hidden="true"></i>
+        </button>
+      </div>
+    </section>
+
     <DlgAjustesFabricacion v-model:visible="settingsVisible" />
   </main>
 </template>
@@ -137,7 +155,6 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.toolbar-buttons { display: flex; gap: .25rem; align-items: center; }
 .manufacturing-hub{width:100%;padding:18px 16px 94px;color:#243044;background:linear-gradient(180deg,#f7faf1 0%,#fff 32%)}
 .manufacturing-toolbar{position:relative;isolation:isolate;overflow:hidden;display:flex;align-items:center;justify-content:space-between;gap:24px;padding:15px 20px;border:1px solid #dfe8c8;border-radius:15px;background:#fff;box-shadow:0 6px 18px rgba(31,41,55,.055)}
 .manufacturing-toolbar::after{content:"";position:absolute;z-index:0;width:300px;height:300px;right:20px;top:50%;transform:translateY(-50%);background:url('/logos/logo512.png') center/contain no-repeat;filter:grayscale(1);opacity:.075;pointer-events:none}.manufacturing-toolbar>*{position:relative;z-index:1}
@@ -149,6 +166,12 @@ onMounted(async () => {
 .phases{background:linear-gradient(135deg,#8d78dc,#6250ad)}
 .work-centers{background:linear-gradient(135deg,#38a4d8,#2875b6)}
 .machines{background:linear-gradient(135deg,#e8a25c,#c96a1e)}
+.settings-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 24rem), 1fr));
+}
+.app-card-icon.settings {
+  background: linear-gradient(135deg, #87909f, #596273);
+}
 .process-configuration .app-grid{padding:10px;gap:10px}
 .process-configuration .app-card{min-height:100px;padding:10px 18px}
 .app-card:focus-visible,.flow-steps button:focus-visible{outline:2px solid #648506;outline-offset:3px}
