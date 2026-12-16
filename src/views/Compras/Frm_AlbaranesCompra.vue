@@ -62,11 +62,12 @@
           <div><small>Estado</small><Tag :value="stateLabel(detail.state)" :severity="stateSeverity(detail.state)" rounded /></div>
         </div>
         <Message v-if="isDraftDetail" severity="warn" :closable="false">{{ draftNotice }}</Message>
-        <Message v-if="detail.stockNote" severity="warn" :closable="false" icon="pi pi-exclamation-triangle">{{ detail.stockNote }}</Message>
+        <Message v-if="detail.stockNote" severity="warn" :closable="false" icon="pi pi-exclamation-triangle"><div class="partial-entry-body"><span>{{ detail.stockNote }}</span><Button v-if="canEnterStock(detail)" label="Dar entrada ahora" icon="pi pi-warehouse" size="small" class="partial-entry-action" @click="openEntryDialog(detail)" /></div></Message>
         <Message v-if="detail.partialEntryNote && detail.entryShortfalls?.length" severity="warn" :closable="false" icon="pi pi-exclamation-circle" class="partial-entry">
           <div class="partial-entry-body">
             <strong>{{ detail.partialEntryNote }}</strong>
             <span>El resto de las líneas sí tiene su entrada en Almacén; no se ha creado ni cambiado ningún movimiento.</span>
+            <Button v-if="canEnterStock(detail)" label="Dar entrada ahora" icon="pi pi-warehouse" size="small" class="partial-entry-action" @click="openEntryDialog(detail)" />
             <table class="partial-entry-table">
               <thead><tr><th>Referencia</th><th class="num">Cantidad sin entrada</th><th>Unidad</th><th>Motivo</th></tr></thead>
               <tbody><tr v-for="(item, index) in detail.entryShortfalls" :key="`${item.productId}-${index}`"><td><b>{{ item.productCode || item.description }}</b></td><td class="num">{{ quantity(item.quantity) }}</td><td>{{ item.uom || '-' }}</td><td>{{ item.reason }}</td></tr></tbody>
@@ -102,6 +103,7 @@
     </Dialog>
 
     <ManualPurchaseDeliveryDialog ref="manualDialogRef" @saved="refresh" />
+    <DlgEntradaAlmacenAlbaran v-model:visible="entryVisible" :deliveryId="entryDeliveryId" @done="onEntryDone" />
     <PurchaseInvoicePdfImportDialog v-if="aiImportEnabled" ref="pdfImportDialogRef" mode="delivery" @review="reviewPdfImport" />
 
     <Dialog v-model:visible="invoiceDialogVisible" modal maximizable header="Facturar albaranes" :style="{width:'min(1120px,96vw)'}" :contentStyle="{height:'min(68vh,650px)',paddingBottom:'0'}" class="kiwik-dialog grouped-invoice-dialog">
@@ -160,6 +162,7 @@ import ProductLookup from "@/components/shared/ProductLookup.vue";
 import SupplierLookup from "@/components/shared/SupplierLookup.vue";
 import SalesTraceabilityDialog from "../Ventas/SalesTraceabilityDialog.vue";
 import ManualPurchaseDeliveryDialog from "./ManualPurchaseDeliveryDialog.vue";
+import DlgEntradaAlmacenAlbaran from "./Dlg_EntradaAlmacenAlbaran.vue";
 import PurchaseInvoicePdfImportDialog from "./PurchaseInvoicePdfImportDialog.vue";
 import { useSecurityStore } from "@/stores/securityStore";
 import { confirmDeliveryMessage, confirmedDeliveryToast, deliveryStockMode, draftDeliveryNotice, type DeliveryStockMode } from "@/services/Compras/deliveryStockMessages";
@@ -287,6 +290,11 @@ onMounted(() => {
 });
 const applyFilters = () => { selected.value = null; tableLoadError.value = false; tableRef.value?.refreshWithQuery('', { state: selectedState.value || undefined, invoiceStatus: selectedInvoiceStatus.value || undefined }); };
 watch([selectedState, selectedInvoiceStatus], applyFilters);
+const entryVisible = ref(false);
+const entryDeliveryId = ref<number | null>(null);
+const openEntryDialog = (item: any) => { if (!item?.pkid) return; entryDeliveryId.value = item.pkid; entryVisible.value = true; };
+const onEntryDone = async () => { refresh(); if (detailVisible.value && detail.value?.pkid) await openDetail(detail.value); };
+const canEnterStock = (item: any) => !!item?.pkid && isConfirmed(item.state) && warehouseOn() && securityStore.hasPermission(PERM.PURCHASE_DELIV_STATE);
 const openDetail = async (item: any) => {
   void refreshStockMode();
   if (!item?.pkid) return;
@@ -318,6 +326,9 @@ const menuItems = computed(() => {
   if (selected.value && !isCancelled(selected.value.state) && securityStore.hasPermission(PERM.PURCHASE_DELIV_EDIT)) groups.push([
     { label: 'Imprimir albarán', icon: 'pi pi-print', command: () => openPdfRow(selected.value, false) },
     { label: 'Imprimir albarán valorado', icon: 'pi pi-file-pdf', command: () => openPdfRow(selected.value, true) },
+  ]);
+  if (canEnterStock(selected.value)) groups.push([
+    { label: 'Dar entrada en Almacén', icon: 'pi pi-warehouse', command: () => openEntryDialog(selected.value) },
   ]);
   if (selected.value && isConfirmed(selected.value.state) && !selected.value.invoiced && securityStore.hasPermission(PERM.PURCHASE_DELIV_TO_INVOICE)) groups.push([
     { label: 'Facturar albaranes', icon: 'pi pi-receipt', command: () => openInvoiceDialog(selected.value) },
@@ -535,9 +546,9 @@ const askConfirmDelivery = (message: string) => askLocalConfirm({
       if (!saved) return;
       const { data: confirmed } = await axios.post(backendUrl(`/WebConfirmPurchasesDelivery/${detail.value.pkid}`));
       toast.add({ severity: 'success', summary: 'Albarán confirmado', detail: confirmedDeliveryToast(Number(confirmed?.stockEntry?.moved || 0)), life: 4000 });
-      if (confirmed?.stockEntry?.skipped?.length) toast.add({ severity: 'warn', summary: 'Sin entrada automática en Almacén', detail: confirmed.stockEntry.skipped.join(' '), life: 10000 });
       detailVisible.value = false;
       refresh();
+      if (confirmed?.stockEntry?.skipped?.length) openEntryDialog(confirmed);
     } catch (e: any) {
       toast.add({ severity: 'error', summary: 'No se pudo confirmar', detail: e.response?.data || 'Inténtalo de nuevo.', life: 5000 });
     }
@@ -572,6 +583,7 @@ const cancelRow = (item: any) => {
 .invoice-lines { max-height: 280px; overflow: auto; }
 .stock-note-icon { margin-left: .5rem; color: var(--p-orange-500, #f59e0b); cursor: help; }
 .partial-entry-body { display: flex; flex-direction: column; gap: .4rem; width: 100%; }
+.partial-entry-action { align-self: flex-start; margin-top: .25rem; }
 .partial-entry-table { border-collapse: collapse; font-size: .9rem; width: 100%; max-width: 70rem; }
 .partial-entry-table th, .partial-entry-table td { text-align: left; padding: .3rem .6rem; border-bottom: 1px solid var(--p-surface-200, #e5e7eb); }
 .partial-entry-table .num { text-align: right; white-space: nowrap; }
