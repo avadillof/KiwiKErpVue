@@ -867,7 +867,7 @@
                           rounded
                         />
                       </span>
-                      <span v-else>{{ value ? "" : placeholder }}</span>
+                      <span v-else>{{ value ? "" : placeholder }}&nbsp;</span>
                     </template>
                     <template #option="{ option }">
                       <span class="process-option">
@@ -6227,6 +6227,14 @@ const handleImageSelected = (event: Event) => {
   align-items: center;
   gap: 1rem;
   margin-bottom: 1rem;
+}
+.manufacturing-process-row :deep(.p-select) {
+  min-height: 2.75rem;
+}
+.manufacturing-process-row :deep(.p-select-label) {
+  display: flex;
+  align-items: center;
+  min-height: 1.5rem;
 }
 .process-option {
   display: inline-flex;
