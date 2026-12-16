@@ -5,8 +5,9 @@
       <div v-else-if="error" class="cov-state cov-error"><i class="pi pi-exclamation-triangle"></i> {{ error }}</div>
       <template v-else-if="coverage">
         <Message severity="info" :closable="false" icon="pi pi-eye">
-          Consulta de solo lectura: no reserva material ni mueve stock. «Stock libre» y «Compra prevista» son lo que el sistema asignaría a esta OF según el orden de fechas y prioridades;
-          no están reservados. «Reservado» solo cuenta reservas reales de Almacén para esta OF.
+          Consulta de solo lectura: no reserva material ni mueve stock. «Stock libre», «Pendiente de recibir» y «Pendiente de fabricar» son lo que el sistema
+          asignaría a esta OF según el orden de fechas y prioridades; no están reservados. «Reservado» solo cuenta reservas reales de Almacén para esta OF.
+          Que «Sin suministro» sea 0 no significa que el material esté listo: mira «Material físico».
         </Message>
         <div class="cov-head">
           <Tag :value="statusLabel(coverage.status)" :severity="statusSeverity(coverage.status)" />
@@ -17,17 +18,28 @@
         <DataTable :value="coverage.components || []" size="small" dataKey="productId" stripedRows>
           <template #empty><div class="cov-empty">Esta OF no tiene componentes que cubrir.</div></template>
           <Column header="Componente" style="min-width: 220px"><template #body="{ data }"><strong>{{ data.code }}</strong><small v-if="data.description" class="muted"> · {{ data.description }}</small><Tag v-if="data.child" class="cov-child" severity="secondary" value="OF hija" /></template></Column>
-          <Column header="Necesaria" style="width: 110px" bodyClass="text-right" headerClass="text-right"><template #body="{ data }"><strong>{{ qty(data.needed) }}</strong></template></Column>
-          <Column header="Stock libre asignable" style="width: 150px" bodyClass="text-right" headerClass="text-right"><template #body="{ data }">{{ qty(data.free) }}</template></Column>
-          <Column header="Compra prevista" style="min-width: 230px"><template #body="{ data }">
-            <span v-if="!data.incoming?.length" class="muted">—</span>
-            <div v-for="(item, index) in data.incoming" :key="index" class="cov-incoming" v-tooltip.top="item.reason || undefined">
-              <b>{{ qty(item.quantity) }}</b> · {{ item.label }}<span v-if="item.date"> · {{ day(item.date) }}</span><span v-else class="muted"> · sin fecha</span>
+          <Column header="Necesaria" style="width: 100px" bodyClass="text-right" headerClass="text-right"><template #body="{ data }"><strong>{{ qty(data.needed) }}</strong></template></Column>
+          <Column header="Stock libre asignable" style="width: 140px" bodyClass="text-right" headerClass="text-right"><template #body="{ data }">{{ qty(data.free) }}</template></Column>
+          <Column header="Pendiente de recibir" style="min-width: 210px"><template #body="{ data }">
+            <span v-if="!supplyItems(data, 'PURCHASE').length" class="muted">—</span>
+            <div v-for="(item, index) in supplyItems(data, 'PURCHASE')" :key="index" class="cov-incoming" v-tooltip.top="item.reason || undefined">
+              <b>{{ qty(item.quantity) }}</b> · {{ item.label }}<span v-if="item.reason" class="muted cov-reason-badge"> · {{ reasonBadge(item) }}</span><span v-else-if="item.date"> · {{ day(item.date) }}</span>
             </div>
           </template></Column>
-          <Column header="Reservado para la OF" style="width: 150px" bodyClass="text-right" headerClass="text-right"><template #body="{ data }">{{ qty(data.reserved) }}</template></Column>
-          <Column header="Faltante" style="width: 110px" bodyClass="text-right" headerClass="text-right"><template #body="{ data }"><strong :class="{ 'cov-missing': Number(data.uncovered) > 0 }">{{ qty(data.uncovered) }}</strong></template></Column>
-          <Column header="Estado" style="min-width: 260px"><template #body="{ data }"><Tag :value="statusLabel(data.status)" :severity="statusSeverity(data.status)" /><small v-if="data.reason" class="cov-reason"> {{ data.reason }}</small></template></Column>
+          <Column header="Pendiente de fabricar" style="min-width: 210px"><template #body="{ data }">
+            <span v-if="!supplyItems(data, 'CHILD').length" class="muted">—</span>
+            <div v-for="(item, index) in supplyItems(data, 'CHILD')" :key="index" class="cov-incoming" v-tooltip.top="item.reason || undefined">
+              <b>{{ qty(item.quantity) }}</b> · {{ item.label }}<span v-if="item.reason" class="muted cov-reason-badge"> · {{ reasonBadge(item) }}</span><span v-else-if="item.date"> · {{ day(item.date) }}</span>
+            </div>
+          </template></Column>
+          <Column header="Reservado para la OF" style="width: 140px" bodyClass="text-right" headerClass="text-right"><template #body="{ data }">{{ qty(data.reserved) }}</template></Column>
+          <Column header="Sin suministro" style="width: 120px" bodyClass="text-right" headerClass="text-right" headerStyle="text-align:right" v-tooltip.top="'Lo que ni el stock, ni las reservas, ni los suministros ya asignados cubren.'"><template #body="{ data }"><strong :class="{ 'cov-missing': Number(data.uncovered) > 0 }">{{ qty(data.uncovered) }}</strong></template></Column>
+          <Column header="Material físico" style="min-width: 190px"><template #body="{ data }">
+            <Tag v-if="data.physicalStatus === 'MISSING'" severity="danger" icon="pi pi-exclamation-circle" :value="`Falta material físico: ${qty(data.physicalShortfall)}`" />
+            <Tag v-else-if="data.physicalStatus === 'AVAILABLE_UNRESERVED'" severity="info" value="Disponible, sin reservar" />
+            <span v-else class="muted">—</span>
+          </template></Column>
+          <Column header="Estado" style="min-width: 230px"><template #body="{ data }"><Tag :value="statusLabel(data.status)" :severity="statusSeverity(data.status)" /><small v-if="data.reason" class="cov-reason"> {{ data.reason }}</small></template></Column>
         </DataTable>
       </template>
     </div>
@@ -53,9 +65,11 @@ import Message from "primevue/message";
 import Tag from "primevue/tag";
 import { ordGet, ordMessage } from "@/services/Fabricacion/ordersApi";
 
+type SupplyItem = { kind: "PURCHASE" | "CHILD"; label: string; quantity: string; date: string | null; reason?: string | null };
 type CoverageLine = {
   productId: number; code: string; description?: string | null; needed: string; reserved: string; free: string; uncovered: string;
-  incoming: { label: string; quantity: string; date: string | null; reason?: string | null }[];
+  incoming: SupplyItem[];
+  physicalShortfall: string; physicalStatus: "MISSING" | "AVAILABLE_UNRESERVED" | "COVERED";
   status: string; expectedDate?: string | null; reason?: string | null; child?: boolean;
 };
 type OrderCoverage = {
@@ -77,6 +91,10 @@ const STATUS_LABELS: Record<string, string> = {
 const statusLabel = (status: string) => STATUS_LABELS[status] ?? status;
 const statusSeverity = (status: string) => (status === "RESERVED" ? "success" : status === "AVAILABLE" ? "info" : status === "PROVISIONAL" ? "warn" : "danger");
 const qty = (value: string | number | null | undefined) => new Intl.NumberFormat("es-ES", { maximumFractionDigits: 6 }).format(Number(value) || 0);
+// Cada suministro (compra u OF hija) se usa una sola vez; aquí solo se separa por tipo para no mezclar "a recibir" con "a fabricar".
+const supplyItems = (line: CoverageLine, kind: "PURCHASE" | "CHILD") => (line.incoming || []).filter(item => item.kind === kind);
+// Motivo corto junto a la cantidad; el texto completo (con la fecha o el nombre de la referencia) va en el tooltip.
+const reasonBadge = (item: SupplyItem) => (item.kind === "CHILD" ? "Sin plan" : item.date === null ? "Sin fecha" : "Vencido");
 const day = (iso: string) => (/^\d{4}-\d{2}-\d{2}/.test(iso) ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : iso);
 
 async function load() {
@@ -103,6 +121,8 @@ watch(visible, (open) => { if (open) void load(); });
 .cov-error { color: var(--p-red-600, #dc2626); }
 .cov-head { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; margin: .75rem 0; }
 .cov-incoming { white-space: nowrap; }
+.cov-incoming + .cov-incoming { margin-top: .2rem; }
+.cov-reason-badge { font-weight: 600; color: var(--p-orange-600, #d97706); }
 .cov-child { margin-left: .4rem; }
 .cov-missing { color: var(--p-red-600, #dc2626); }
 .cov-reason { color: var(--p-text-muted-color, #64748b); margin-left: .35rem; }
