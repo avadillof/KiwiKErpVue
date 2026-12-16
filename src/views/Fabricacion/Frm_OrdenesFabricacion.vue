@@ -40,7 +40,7 @@
           <Column field="productCode" header="Artículo" sortable style="min-width: 240px">
             <template #body="{ data }"><strong>{{ data.productCode }}</strong><small v-if="data.productDescription" class="muted"> · {{ data.productDescription }}</small></template>
           </Column>
-          <Column header="Origen" style="width: 150px"><template #body="{ data }"><small class="muted">{{ data.parentCode ? "Hija de " + data.parentCode : data.origin === "SALES" ? "Pedido de cliente" : "Stock" }}</small></template></Column>
+          <Column header="Origen" style="width: 170px"><template #body="{ data }"><div class="origin-cell"><small class="muted">{{ data.parentCode ? "Hija de " + data.parentCode : data.origin === "SALES" ? "Pedido de cliente" : "Stock" }}</small><Button icon="pi pi-info-circle" text rounded size="small" severity="secondary" title="Ver de dónde viene esta orden" aria-label="Ver detalle del origen" @click.stop="originPop?.toggle($event, data)" /></div></template></Column>
           <Column field="quantity" header="Cantidad" sortable style="width: 120px" bodyClass="text-right" headerClass="text-right"><template #body="{ data }">{{ formatQuantity(data.quantity) }}</template></Column>
           <Column field="targetDate" header="Fecha objetivo" sortable style="width: 140px"><template #body="{ data }">{{ formatDate(data.targetDate) }}</template></Column>
           <Column field="priority" header="Prioridad" sortable style="width: 110px" bodyClass="text-right" headerClass="text-right" />
@@ -219,6 +219,7 @@
     </Dialog>
     <DlgCoberturaMateriales v-model:visible="coverageVisible" :order="coverageOrder" />
     <DlgEtiquetasSerie v-model:visible="serialLabelVisible" :serials="outputSerialList(form.outputSerials)" />
+    <PopOrigenOF ref="originPop" />
     <DlgAnularOF v-model:visible="cancelVisible" :order="cancelOrder" @cancelled="onCancelled" />
   </main>
 </template>
@@ -247,6 +248,7 @@ import TabPanel from "primevue/tabpanel";
 import TabPanels from "primevue/tabpanels";
 import Tabs from "primevue/tabs";
 import Tag from "primevue/tag";
+import PopOrigenOF from "./Pop_OrigenOF.vue";
 import DlgAnularOF from "./Dlg_AnularOF.vue";
 import DlgCoberturaMateriales from "./Dlg_CoberturaMateriales.vue";
 import DlgEtiquetasSerie from "../Frm_Products/Frm_Etiquetas/Dlg_EtiquetasSerie.vue";
@@ -640,6 +642,7 @@ function openCoverage(pkid: number, code: string) {
 
 // Anulación de OF (Entrega 1): la vista previa de impacto y el motivo los pide Dlg_AnularOF; aquí solo se abre y se
 // refresca la lista/ficha cuando confirma.
+const originPop = ref<InstanceType<typeof PopOrigenOF> | null>(null);
 const cancelVisible = ref(false);
 const cancelOrder = ref<{ pkid: number; code: string } | null>(null);
 function openCancel(order: { pkid: number; code: string }) {
@@ -708,6 +711,7 @@ const outputSerialList = (value?: string | null): string[] =>
 .kpi-icon.progress { background: #f0f6ff; color: #2758a5; }
 .kpi-icon.done { background: #dcf7e7; color: #22774a; }
 .kpi-icon.child { background: #f1f6e0; color: #6f9c1f; }
+.origin-cell { display: flex; align-items: center; gap: 2px; }
 .kpi-card small, .kpi-card strong, .kpi-card em { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .kpi-card small { color: #8a93a2; font-size: 0.72rem; }
 .kpi-card strong { margin: 0.12rem 0; color: #26312a; font-size: 1.15rem; }
