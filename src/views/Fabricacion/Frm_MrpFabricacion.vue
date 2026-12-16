@@ -32,7 +32,11 @@
 
       <div v-if="error" class="mrp-state mrp-error"><i class="pi pi-exclamation-triangle"></i><span>{{ error }}</span></div>
       <template v-else>
-        <div v-for="w in result?.warnings ?? []" :key="w" class="mrp-warning"><i class="pi pi-info-circle"></i><span>{{ w }}</span></div>
+        <div v-if="issues.length" class="mrp-warning mrp-issues-bar">
+          <i class="pi pi-exclamation-triangle"></i>
+          <span><b>{{ issues.length }} incidencia(s) en el cálculo</b> · {{ issueSummary }}</span>
+          <Button label="Ver detalle" icon="pi pi-list" size="small" text severity="warn" class="ml-auto" @click="issuesVisible = true" />
+        </div>
         <DataTable v-model:expandedRows="expanded" :value="result?.proposals ?? []" dataKey="productId" size="small" stripedRows :loading="loading" class="mrp-table">
           <template #empty><div class="mrp-state"><i class="pi pi-check-circle"></i> No hay necesidades: los pedidos del horizonte están cubiertos.</div></template>
           <!-- Casillas propias: la elegibilidad la marca el backend (requestable), no el texto de la etiqueta. Las no solicitables se ven pero no se marcan. -->
@@ -105,6 +109,28 @@
       </template>
     </Dialog>
 
+    <Dialog v-model:visible="issuesVisible" modal header="Incidencias del cálculo" :style="{ width: 'min(1100px, 97vw)' }" :draggable="false" class="kiwik-dialog">
+      <div class="issues-filters">
+        <Select v-model="issueType" :options="issueTypeOptions" optionLabel="label" optionValue="value" placeholder="Todos los tipos" showClear class="issues-type" />
+        <InputText v-model="issueSearch" placeholder="Buscar artículo, pedido o cliente" class="issues-search" />
+        <small class="muted">{{ filteredIssues.length }} de {{ issues.length }}</small>
+      </div>
+      <DataTable :value="filteredIssues" size="small" stripedRows paginator :rows="10" :rowsPerPageOptions="[10, 25, 50]" class="issues-table">
+        <template #empty><div class="mrp-state"><i class="pi pi-check-circle"></i> Ninguna incidencia con esos filtros.</div></template>
+        <Column header="Tipo" style="width: 190px"><template #body="{ data }"><Tag :value="MRP_ISSUE_LABELS[data.type] ?? data.type" :severity="data.type === 'NO_ROUTE' ? 'warn' : 'secondary'" /></template></Column>
+        <Column header="Artículo" style="min-width: 200px"><template #body="{ data }"><strong>{{ data.productCode }}</strong><small v-if="data.productDescription" class="muted"> · {{ data.productDescription }}</small></template></Column>
+        <Column header="Pedido" style="width: 130px"><template #body="{ data }">{{ data.orderCode || "—" }}</template></Column>
+        <Column header="Cliente" style="min-width: 160px"><template #body="{ data }">{{ data.customer || "—" }}</template></Column>
+        <Column field="detail" header="Qué ocurre" style="min-width: 260px" />
+      </DataTable>
+      <template #footer>
+        <div class="dialog-footer">
+          <div class="kiwik-separator"></div>
+          <div><Button label="Cerrar" text severity="secondary" @click="issuesVisible = false" /></div>
+        </div>
+      </template>
+    </Dialog>
+
     <Menu ref="rowMenu" :model="rowMenuItems" popup />
 
     <Dialog v-model:visible="dismissVisible" modal :header="`Descartar necesidad · ${dismissTarget?.productCode ?? ''}`" :style="{ width: 'min(640px, 97vw)' }" :draggable="false" class="kiwik-dialog">
@@ -163,6 +189,7 @@ import Checkbox from "primevue/checkbox";
 import Column from "primevue/column";
 import DataTable from "primevue/datatable";
 import Dialog from "primevue/dialog";
+import InputText from "primevue/inputtext";
 import Menu from "primevue/menu";
 import Message from "primevue/message";
 import Textarea from "primevue/textarea";
@@ -173,7 +200,7 @@ import Toolbar from "primevue/toolbar";
 import { useCompanyStore } from "@/stores/companyStore";
 import PnResumenMrp from "./Pn_ResumenMrp.vue";
 import { formatQuantity, ordGet, ordMessage, ordPost } from "@/services/Fabricacion/ordersApi";
-import { MRP_HORIZONS, MRP_STRATEGY_LABELS, mrpCoverageText, mrpTiming, type MrpDismissal, type MrpProposal, type MrpResult } from "@/services/Fabricacion/mrpApi";
+import { MRP_HORIZONS, MRP_STRATEGY_LABELS, mrpCoverageText, mrpTiming, MRP_ISSUE_LABELS, type MrpDismissal, type MrpIssue, type MrpProposal, type MrpResult } from "@/services/Fabricacion/mrpApi";
 
 const router = useRouter();
 const toast = useToast();
@@ -259,6 +286,22 @@ async function create() {
   }
 }
 
+// ------------------------------------------------------------------------------------------ incidencias del cálculo
+const issuesVisible = ref(false);
+const issueType = ref<string | null>(null);
+const issueSearch = ref("");
+// Con un Back anterior (sin detalle) se muestran los textos de aviso como incidencias genéricas.
+const issues = computed<MrpIssue[]>(() => result.value?.issues
+  ?? (result.value?.warnings ?? []).map((w) => ({ type: "OTHER", productCode: "", productDescription: null, orderCode: null, customer: null, detail: w })));
+const issueTypeOptions = computed(() => [...new Set(issues.value.map((i) => i.type))].map((t) => ({ value: t, label: MRP_ISSUE_LABELS[t] ?? t })));
+const issueSummary = computed(() => issueTypeOptions.value
+  .map((o) => `${issues.value.filter((i) => i.type === o.value).length} ${o.label.toLowerCase()}`).join(" · "));
+const filteredIssues = computed(() => {
+  const q = issueSearch.value.trim().toLowerCase();
+  return issues.value.filter((i) => (!issueType.value || i.type === issueType.value)
+    && (!q || [i.productCode, i.productDescription, i.orderCode, i.customer].some((v) => (v ?? "").toLowerCase().includes(q))));
+});
+
 // ------------------------------------------------------------------------------------------ descartar necesidades
 const rowMenu = ref<any>(null);
 const menuRow = ref<MrpProposal | null>(null);
@@ -340,6 +383,10 @@ async function restore(item: MrpDismissal) {
 .dismiss-options p { margin: 0; display: flex; gap: .5rem; align-items: baseline; }
 .dismiss-options i { color: #7d9c08; }
 .dismiss-reason { display: grid; gap: .35rem; }
+.mrp-issues-bar { align-items: center; }
+.issues-filters { display: flex; gap: .75rem; align-items: center; flex-wrap: wrap; margin-bottom: .75rem; }
+.issues-type { min-width: 220px; }
+.issues-search { min-width: 260px; }
 .dismiss-reason label { font-weight: 600; }
 .required { color: var(--p-red-500, #ef4444); margin-left: .15rem; }
 .mrp-page { width: 100%; padding: 18px 16px 94px; color: #243044; background: linear-gradient(180deg, #f7faf1 0%, #fff 32%); }

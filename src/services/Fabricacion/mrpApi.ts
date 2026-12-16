@@ -23,7 +23,7 @@ export interface MrpProposal {
   shortfalls: MrpShortfall[];
 }
 
-export interface MrpResult { days: number; today: string; lines: number; dismissedLines?: number; proposals: MrpProposal[]; warnings: string[] }
+export interface MrpResult { days: number; today: string; lines: number; dismissedLines?: number; proposals: MrpProposal[]; warnings: string[]; issues?: MrpIssue[] }
 
 export const MRP_HORIZONS = [
   { value: 7, label: "7 días" },
@@ -82,3 +82,11 @@ export interface MrpDismissal {
   dismissed: number | string; pending: number | string; hidden: number | string; effective: boolean;
   reason: string; createdAt: string | null; createdBy: string | null;
 }
+
+export interface MrpIssue { type: string; productCode: string; productDescription: string | null; orderCode: string | null; customer: string | null; detail: string }
+
+export const MRP_ISSUE_LABELS: Record<string, string> = {
+  OTHER_UNIT: "Unidad de medida",
+  LINE_UNIT: "Unidad de la línea",
+  NO_ROUTE: "Sin ruta de fabricación",
+};
