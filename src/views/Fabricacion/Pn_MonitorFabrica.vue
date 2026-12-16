@@ -214,6 +214,7 @@
                 <i class="route-dot"></i>
                 <div class="route-body">
                   <strong>{{ step.job.operation ?? step.job.code }}<em v-if="step.rel === 'before'">viene de</em><em v-else-if="step.rel === 'after'">sigue</em><em v-else>esta fase</em></strong>
+                  <small v-if="step.gap" class="route-gap" :title="step.gap.hint"><i class="pi pi-clock"></i> {{ step.gap.text }}</small>
                   <small>{{ step.job.resource ?? "Sin máquina" }} · {{ fmt(barStart(step.job)) }} → {{ (barEnd(step.job) ?? "").substring(11, 16) || "—" }}</small>
                 </div>
               </li>
@@ -666,8 +667,21 @@ const jobsByOrder = computed(() => {
   return map;
 });
 /** Camino de la OF de la fase señalada: las fases anteriores y posteriores (hasta 2 de cada lado) con su máquina y horas. */
+/** Hueco entre el fin de la fase anterior y el inicio de ésta: la espera propia de la fase anterior (secado, reposo…) y, si sobra, el resto. */
+function routeGap(prev: MonitorJob | null, job: MonitorJob): { text: string; hint: string } | null {
+  const prevEnd = prev ? barEnd(prev) : null;
+  const start = barStart(job);
+  if (!prev || !prevEnd || !start) return null;
+  const gap = Math.round((t(start) - t(prevEnd)) / 60000);
+  if (gap < 1) return null;
+  const wait = Math.round(prev.waitMinutes ?? 0);
+  const rest = gap - wait;
+  if (wait > 0 && rest < 1) return { text: `${gap} min de espera tras «${prev.operation ?? prev.code}»`, hint: "Es el tiempo de espera definido en la ruta para la fase anterior." };
+  if (wait > 0) return { text: `${gap} min hasta empezar: ${wait} de espera de la fase anterior y ${rest} más`, hint: "Esos minutos de más son porque la máquina o los operarios estaban ocupados, o porque otra fase de la que depende acaba después." };
+  return { text: `${gap} min hasta empezar`, hint: "La fase anterior no tiene espera: es porque la máquina o los operarios estaban ocupados, o porque otra fase de la que depende acaba después." };
+}
 const tipRoute = computed(() => {
-  const empty = { steps: [] as { job: MonitorJob; rel: "before" | "current" | "after" }[], index: 0, total: 0, hiddenBefore: 0, hiddenAfter: 0 };
+  const empty = { steps: [] as { job: MonitorJob; rel: "before" | "current" | "after"; gap: { text: string; hint: string } | null }[], index: 0, total: 0, hiddenBefore: 0, hiddenAfter: 0 };
   const cur = tip.value?.kind === "job" ? tip.value.job : null;
   if (!cur) return empty;
   const list = jobsByOrder.value.get(cur.orderId) ?? [];
@@ -676,7 +690,10 @@ const tipRoute = computed(() => {
   const from = Math.max(0, index - 2);
   const to = Math.min(list.length, index + 3);
   return {
-    steps: list.slice(from, to).map((job, n) => ({ job, rel: (from + n < index ? "before" : from + n > index ? "after" : "current") as "before" | "current" | "after" })),
+    steps: list.slice(from, to).map((job, n) => ({
+      job, rel: (from + n < index ? "before" : from + n > index ? "after" : "current") as "before" | "current" | "after",
+      gap: routeGap(from + n > 0 ? list[from + n - 1] : null, job),
+    })),
     index, total: list.length, hiddenBefore: from, hiddenAfter: list.length - to,
   };
 });
@@ -1282,6 +1299,8 @@ article.unassigned { padding: 12px 16px; border: 1px solid #f0d6d6; border-radiu
 .route-body strong em { margin-left: 8px; padding: 1px 6px; border-radius: 8px; background: #f0f3e6; color: #778192; font-size: 0.66rem; font-style: normal; font-weight: 700; text-transform: uppercase; }
 .route-step.current .route-body strong em { background: #9cc10a; color: #fff; }
 .route-body small { color: #8a93a2; font-variant-numeric: tabular-nums; }
+.route-gap { color: #9a6a12 !important; font-weight: 650; }
+.route-gap i { font-size: 0.68rem; margin-right: 2px; }
 .route-more { color: #a0a8b6; font-size: 0.72rem; padding-bottom: 6px !important; padding-left: 22px; }
 .route-more::before { display: none; }
 .route-end { align-items: center; padding: 0 !important; color: #4a5568; font-weight: 700; }
