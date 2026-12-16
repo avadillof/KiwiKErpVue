@@ -61,6 +61,43 @@
       </div>
     </section>
 
+    <section class="order-stats-card">
+      <div class="stats-header">
+        <div><h6><i class="pi pi-chart-line"></i> Resumen de órdenes de fabricación</h6><span>Volumen, cumplimiento de la fecha objetivo y OF hijas abiertas del año seleccionado</span></div>
+        <div class="stats-controls"><Select v-model="selectedStatisticsYear" :options="statisticsYears" class="statistics-year" /><Button :icon="statisticsExpanded?'pi pi-chevron-up':'pi pi-chevron-down'" text rounded @click="statisticsExpanded=!statisticsExpanded" /></div>
+      </div>
+      <div v-if="statisticsExpanded" class="stats-body">
+        <div v-if="loadingStatistics" class="stats-loading"><i class="pi pi-spin pi-spinner"></i> Cargando indicadores...</div>
+        <template v-else>
+          <div class="kpi-grid">
+            <div class="kpi-card"><span class="kpi-icon total"><i class="pi pi-wrench"></i></span><div><small>Órdenes creadas</small><strong>{{ statistics.totalCount }}</strong><em>{{ formatQuantity(statistics.totalQuantity) }} unidades</em></div></div>
+            <div class="kpi-card"><span class="kpi-icon draft"><i class="pi pi-clock"></i></span><div><small>Borradores</small><strong>{{ statistics.draftCount }}</strong><em>Pendientes de confirmar</em></div></div>
+            <div class="kpi-card"><span class="kpi-icon progress"><i class="pi pi-cog"></i></span><div><small>En fabricación</small><strong>{{ statistics.confirmedCount }}</strong><em>Confirmadas, sin terminar</em></div></div>
+            <div class="kpi-card"><span class="kpi-icon done"><i class="pi pi-check-circle"></i></span><div><small>Terminadas</small><strong>{{ statistics.finishedCount }}</strong><em>{{ formatQuantity(statistics.finishedQuantity) }} entregadas</em></div></div>
+            <div class="kpi-card"><span class="kpi-icon child"><i class="pi pi-sitemap"></i></span><div><small>OF hijas abiertas</small><strong>{{ statistics.openChildCount }}</strong><em>{{ statistics.childCount }} hijas en total</em></div></div>
+          </div>
+          <div class="charts-grid">
+            <div class="chart-card"><h6>Evolución mensual</h6><div class="chart-box"><Chart type="bar" :data="monthlyChartData" :options="monthlyChartOptions" /></div></div>
+            <div class="chart-card"><h6>Distribución por estado</h6><div class="chart-box donut"><Chart type="doughnut" :data="stateChartData" :options="stateChartOptions" /></div></div>
+          </div>
+          <div class="quality-strip">
+            <div><small>Cumplimiento de fecha objetivo</small><b>{{ statistics.onTimeRate }} %</b></div>
+            <div><small>Plazo medio de fabricación</small><b>{{ statistics.leadTimeAvgDays }} días</b></div>
+          </div>
+          <div class="rankings-grid">
+            <div class="ranking-card"><h6><i class="pi pi-trophy"></i> Top 5 artículos más fabricados</h6>
+              <div v-if="!statistics.topProducts.length" class="empty-ranking">No hay órdenes creadas en {{ selectedStatisticsYear }}.</div>
+              <div v-for="(product,index) in statistics.topProducts" :key="`${product.code}-${index}`" class="ranking-row">
+                <span class="ranking-position">{{ index+1 }}</span>
+                <div class="ranking-main"><b>{{ product.code }}</b><small>{{ product.description || "—" }} · {{ product.count }} orden{{ product.count===1?'':'es' }}</small></div>
+                <strong>{{ formatQuantity(product.quantity) }}</strong>
+              </div>
+            </div>
+          </div>
+        </template>
+      </div>
+    </section>
+
     <Dialog v-model:visible="dialogVisible" modal :header="form.pkid ? `Orden ${form.code}` : 'Nueva orden manual'" :style="{ width: 'min(960px, 97vw)' }" :draggable="false" class="kiwik-dialog">
       <Tabs v-model:value="tab">
         <TabList>
@@ -187,6 +224,7 @@ import InputNumber from "primevue/inputnumber";
 import InputText from "primevue/inputtext";
 import Menu from "primevue/menu";
 import Message from "primevue/message";
+import Chart from "primevue/chart";
 import Select from "primevue/select";
 import Tab from "primevue/tab";
 import TabList from "primevue/tablist";
@@ -233,12 +271,50 @@ const statusFilterOptions = [
   { value: "FINISHED", label: "Terminada" },
 ];
 const tableParams = computed(() => ({ status: statusFilter.value || undefined }));
-const refresh = (silent = true) => table.value?.refresh(silent);
+const refresh = (silent = true) => { table.value?.refresh(silent); void loadStatistics(); };
 watch(statusFilter, async () => {
   await nextTick();
   void table.value?.refreshFromStart(false);
 });
 const onLoadError = (error: unknown) => notify("error", "No se pudieron cargar las órdenes", ordMessage(error));
+
+// ------------------------------------------------------------------------------------------ indicadores (bajo la tabla)
+const statisticsYears = Array.from({ length: 5 }, (_, index) => new Date().getFullYear() - index);
+const selectedStatisticsYear = ref(new Date().getFullYear());
+const statisticsExpanded = ref(true);
+const loadingStatistics = ref(false);
+const statistics = ref({
+  totalCount: 0, totalQuantity: 0, draftCount: 0, confirmedCount: 0, finishedCount: 0, finishedQuantity: 0,
+  childCount: 0, openChildCount: 0, onTimeRate: 0, leadTimeAvgDays: 0,
+  months: [] as string[], monthlyCreated: [] as number[], monthlyConfirmed: [] as number[], monthlyFinished: [] as number[],
+  stateCounts: {} as Record<string, number>, topProducts: [] as any[],
+});
+const monthlyChartData = computed(() => ({
+  labels: statistics.value.months,
+  datasets: [
+    { label: "Creadas", data: statistics.value.monthlyCreated, backgroundColor: "#f2c078", borderColor: "#c96a1e", borderWidth: 1, borderRadius: 4 },
+    { label: "Confirmadas", data: statistics.value.monthlyConfirmed, backgroundColor: "#a8d16a", borderColor: "#6f9c1f", borderWidth: 1, borderRadius: 4 },
+    { label: "Terminadas", data: statistics.value.monthlyFinished, backgroundColor: "#70b7a3", borderColor: "#16846e", borderWidth: 1, borderRadius: 4 },
+  ],
+}));
+const monthlyChartOptions = { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: "top" as const, labels: { boxWidth: 11, usePointStyle: true } } }, scales: { x: { grid: { display: false } }, y: { beginAtZero: true, ticks: { precision: 0 } } } };
+const stateChartData = computed(() => ({
+  labels: Object.keys(statistics.value.stateCounts),
+  datasets: [{ data: Object.values(statistics.value.stateCounts), backgroundColor: ["#fdd98b", "#a8d16a", "#70b7a3"], borderColor: ["#c79419", "#6f9c1f", "#16846e"], borderWidth: 2 }],
+}));
+const stateChartOptions = { responsive: true, maintainAspectRatio: false, cutout: "62%", plugins: { legend: { position: "bottom" as const, labels: { boxWidth: 11, padding: 14 } } } };
+const loadStatistics = async () => {
+  loadingStatistics.value = true;
+  try {
+    const data = await ordGet<typeof statistics.value>("WebGetManufacturingOrdersStatistics", { year: selectedStatisticsYear.value });
+    statistics.value = { ...statistics.value, ...data };
+  } catch (error) {
+    notify("error", "No se pudieron cargar los indicadores", ordMessage(error));
+  } finally {
+    loadingStatistics.value = false;
+  }
+};
+watch(selectedStatisticsYear, loadStatistics);
 
 const formatDate = (value?: string | null) => (value ? value.substring(0, 10).split("-").reverse().join("/") : "");
 const formatDateTime = (value?: string | null) => (value ? `${formatDate(value)} ${value.substring(11, 16)}` : "");
@@ -366,6 +442,7 @@ onMounted(() => {
   const open = Number(route.query.abrir);
   if (open > 0) void openEdit(open);
   else if (route.query.nueva) void openNew();
+  void loadStatistics();
 });
 
 // ------------------------------------------------------------------------------------- menú de la tabla
@@ -558,7 +635,46 @@ const outputSerialList = (value?: string | null): string[] =>
 .is-draft { color: #8a5a14; background: #fdf0d9; }
 .row-actions { display: flex; gap: 2px; }
 .muted { color: #8a93a2; }
-@media (max-width: 680px) { .page-toolbar { align-items: flex-start; flex-direction: column; } .order-filter { width: 100%; } }
+.order-stats-card { margin-top: 16px; background: #fff; border: 1px solid #dde4d1; border-radius: 14px; box-shadow: 0 5px 18px rgba(31, 41, 55, 0.055); overflow: hidden; }
+.stats-header { display: flex; align-items: center; justify-content: space-between; padding: 13px 17px; border-bottom: 1px solid #e8ecf0; }
+.stats-header h6 { margin: 0 0 0.2rem; color: #344054; font-size: 0.98rem; }
+.stats-header h6 i { margin-right: 0.45rem; color: #c96a1e; }
+.stats-header span { color: #8a93a2; font-size: 0.82rem; }
+.stats-controls { display: flex; align-items: center; gap: 0.4rem; }
+.statistics-year { width: 105px; }
+.stats-body { padding: 14px 17px 18px; }
+.stats-loading { min-height: 160px; display: flex; align-items: center; justify-content: center; gap: 0.55rem; color: #687386; }
+.kpi-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.7rem; }
+.kpi-card { display: flex; align-items: center; gap: 0.7rem; min-width: 0; padding: 0.8rem; border: 1px solid #dde4d1; border-radius: 9px; background: #fbfdf7; }
+.kpi-icon { display: grid; place-items: center; width: 35px; height: 35px; flex: 0 0 35px; border-radius: 9px; }
+.kpi-icon.total { background: #fdf0e3; color: #c96a1e; }
+.kpi-icon.draft { background: #fdf0d9; color: #8a5a14; }
+.kpi-icon.progress { background: #f0f6ff; color: #2758a5; }
+.kpi-icon.done { background: #dcf7e7; color: #22774a; }
+.kpi-icon.child { background: #f1f6e0; color: #6f9c1f; }
+.kpi-card small, .kpi-card strong, .kpi-card em { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kpi-card small { color: #8a93a2; font-size: 0.72rem; }
+.kpi-card strong { margin: 0.12rem 0; color: #26312a; font-size: 1.15rem; }
+.kpi-card em { color: #8a93a2; font-size: 0.68rem; font-style: normal; }
+.charts-grid { display: grid; grid-template-columns: 1.7fr 1fr; gap: 0.8rem; margin-top: 0.8rem; }
+.chart-card, .ranking-card { padding: 0.9rem; border: 1px solid #dde4d1; border-radius: 9px; background: #fff; }
+.chart-card h6, .ranking-card h6 { margin: 0 0 0.65rem; color: #465143; }
+.chart-box, .chart-box.donut { height: 240px; }
+.quality-strip { display: grid; grid-template-columns: repeat(2, 1fr); margin-top: 0.8rem; border: 1px solid #cbdafd; border-left: 4px solid #2758a5; border-radius: 8px; background: #f0f6ff; }
+.quality-strip div { padding: 0.75rem 0.85rem; border-right: 1px solid #dbe6fb; }
+.quality-strip div:last-child { border-right: 0; }
+.quality-strip small, .quality-strip b { display: block; }
+.quality-strip small { color: #5b6b86; font-size: 0.74rem; }
+.quality-strip b { margin-top: 0.1rem; color: #2758a5; font-size: 1.1rem; }
+.rankings-grid { display: grid; grid-template-columns: 1fr; gap: 0.8rem; margin-top: 0.8rem; }
+.empty-ranking { padding: 1rem; color: #8a93a2; text-align: center; }
+.ranking-row { display: flex; align-items: center; gap: 0.6rem; padding: 0.5rem 0; border-top: 1px solid #eef1ea; }
+.ranking-row:first-of-type { border-top: 0; }
+.ranking-position { display: grid; place-items: center; width: 24px; height: 24px; flex: 0 0 24px; border-radius: 999px; background: #f1f6e0; color: #6f9c1f; font-size: 0.75rem; font-weight: 800; }
+.ranking-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+.ranking-main b { color: #26312a; font-size: 0.86rem; }
+.ranking-main small { color: #8a93a2; font-size: 0.75rem; }
+@media (max-width: 680px) { .page-toolbar { align-items: flex-start; flex-direction: column; } .order-filter { width: 100%; } .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .charts-grid { grid-template-columns: 1fr; } }
 </style>
 
 <!-- Estilos del diálogo: va fuera de la tabla (teleport), así que no puede ser "scoped". -->
