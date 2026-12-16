@@ -2,22 +2,26 @@
   <Dialog v-model:visible="visible" modal :header="`Generar albarán · ${order.code || ''}`" :style="{ width: 'min(1100px, 96vw)' }" class="kiwik-dialog" :closable="!saving" :closeOnEscape="!saving">
     <div v-if="loading" class="receipt-loading"><i class="pi pi-spin pi-spinner"></i> Cargando pedido...</div>
     <div v-else class="flex flex-column gap-3">
-      <Message severity="info" variant="simple" icon="pi pi-info-circle">Se creará un albarán de compra en <b>borrador</b> con las cantidades que indiques. Lo recibido se anota en el pedido cuando confirmes el albarán en Albaranes de compra. Puedes recibir el pedido en varios albaranes.</Message>
+      <Message severity="info" :closable="false" icon="pi pi-info-circle" class="receipt-note">Se creará un albarán de compra en <b>borrador</b> con las cantidades que indiques. Lo recibido se anota en el pedido cuando confirmes el albarán en Albaranes de compra. Puedes recibir el pedido en varios albaranes.</Message>
       <Message v-if="loadError" severity="error" :closable="false">{{ loadError }}</Message>
       <div class="grid">
         <div class="col-12 md:col-3"><FloatLabel variant="on"><InputText id="rc-supplier-code" v-model="supplierCode" maxlength="100" class="w-full" :disabled="saving" :invalid="supplierMissing" /><label for="rc-supplier-code">Nº albarán proveedor *</label></FloatLabel><small v-if="supplierMissing" class="receipt-error">Escribe aquí el nº del albarán que trae el proveedor.</small></div>
         <div class="col-12 md:col-3"><FloatLabel variant="on"><DatePicker id="rc-date" v-model="date" dateFormat="dd/mm/yy" showIcon class="w-full" :disabled="saving" /><label for="rc-date">Fecha de recepción</label></FloatLabel></div>
         <div class="col-12 md:col-6"><FloatLabel variant="on"><InputText id="rc-reference" v-model="reference" maxlength="145" class="w-full" :disabled="saving" /><label for="rc-reference">Referencia</label></FloatLabel></div>
       </div>
-      <div class="receipt-supplier"><small>Proveedor</small><strong>{{ order.entityName }}</strong></div>
+      <div class="receipt-summary">
+        <div class="receipt-summary-item"><i class="pi pi-building"></i><div><small>Proveedor</small><strong>{{ order.entityName || '-' }}</strong></div></div>
+        <div class="receipt-summary-item"><i class="pi pi-list"></i><div><small>Líneas a recibir</small><strong>{{ lines.length }}</strong></div></div>
+        <div class="receipt-summary-item"><i class="pi pi-box"></i><div><small>Unidades que entran</small><strong>{{ qty(totalToReceive) }}</strong></div></div>
+      </div>
       <DataTable :value="lines" size="small" dataKey="pkid" scrollable scrollHeight="40vh" class="receipt-lines">
         <template #empty>Este pedido no tiene líneas pendientes de recibir.</template>
         <Column header="Producto" style="min-width: 220px"><template #body="{ data }"><b>{{ data.productCode }}</b><div class="receipt-desc">{{ data.description }}</div></template></Column>
-        <Column header="Pedido" style="min-width: 90px;text-align:right" bodyStyle="text-align:right"><template #body="{ data }">{{ qty(data.quantity) }}</template></Column>
-        <Column header="Recibido" style="min-width: 90px;text-align:right" bodyStyle="text-align:right"><template #body="{ data }">{{ qty(data.received) }}</template></Column>
-        <Column header="En borradores" style="min-width: 110px;text-align:right" bodyStyle="text-align:right"><template #body="{ data }">{{ qty(data.reserved) }}</template></Column>
-        <Column header="Pendiente" style="min-width: 100px;text-align:right" bodyStyle="text-align:right"><template #body="{ data }"><b>{{ qty(data.receivable) }}</b></template></Column>
-        <Column header="A recibir" style="min-width: 160px"><template #body="{ data }">
+        <Column header="Pedido" style="min-width: 90px" bodyClass="text-right" headerClass="text-right"><template #body="{ data }">{{ qty(data.quantity) }}</template></Column>
+        <Column header="Recibido" style="min-width: 90px" bodyClass="text-right" headerClass="text-right"><template #body="{ data }"><span :class="{ 'receipt-zero': !Number(data.received) }">{{ qty(data.received) }}</span></template></Column>
+        <Column header="En borradores" style="min-width: 110px" bodyClass="text-right" headerClass="text-right"><template #body="{ data }"><span :class="{ 'receipt-zero': !Number(data.reserved) }">{{ qty(data.reserved) }}</span></template></Column>
+        <Column header="Pendiente" style="min-width: 100px" bodyClass="text-right" headerClass="text-right"><template #body="{ data }"><Tag :value="qty(data.receivable)" severity="warn" rounded /></template></Column>
+        <Column header="A recibir" style="min-width: 170px" bodyClass="text-right" headerClass="text-right"><template #body="{ data }">
           <InputNumber v-model="data.receiveQuantity" :maxFractionDigits="3" locale="de-DE" :disabled="saving || !(data.receivable > 0)" :invalid="!!errorOf(data)" inputClass="text-right" fluid />
           <small v-if="errorOf(data)" class="receipt-error">{{ errorOf(data) }}</small>
         </template></Column>
@@ -53,6 +57,7 @@ import FloatLabel from 'primevue/floatlabel';
 import InputNumber from 'primevue/inputnumber';
 import InputText from 'primevue/inputtext';
 import Message from 'primevue/message';
+import Tag from 'primevue/tag';
 
 /** Genera un albarán de compra en borrador desde un pedido confirmado, con recepción total o parcial. Se cierra al generar. */
 const emit = defineEmits<{ generated: [payload: { pkid: number; code: string; orderId: number }] }>();
@@ -65,6 +70,7 @@ const lines = ref<any[]>([]);
 const supplierCode = ref(''); const reference = ref(''); const date = ref<Date | null>(new Date());
 const qty = (value: any) => new Intl.NumberFormat('de-DE', { maximumFractionDigits: 3 }).format(Number(value) || 0);
 const errorOf = (line: any) => (attempted.value || line.receiveQuantity !== line.initialQuantity) ? receiptQuantityError(line.receiveQuantity, line.receivable) : '';
+const totalToReceive = computed(() => lines.value.reduce((sum, line) => sum + (Number(line.receiveQuantity) || 0), 0));
 const supplierMissing = computed(() => attempted.value && !supplierCode.value.trim());
 const formError = computed(() => receiptFormError(supplierCode.value, lines.value));
 let version = 0;
@@ -114,7 +120,13 @@ defineExpose({ open });
 
 <style scoped>
 .receipt-loading { height: 200px; display: flex; align-items: center; justify-content: center; gap: .6rem; color: var(--text-color-secondary); }
-.receipt-supplier small { display: block; color: var(--text-color-secondary); }
+.receipt-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: .75rem; padding: .75rem 1rem; border: 1px solid var(--p-content-border-color, var(--surface-200)); border-left: 4px solid #9cc10a; border-radius: 8px; background: var(--p-surface-50, var(--surface-50)); }
+.receipt-summary-item { display: flex; align-items: center; gap: .75rem; }
+.receipt-summary-item > i { font-size: 1.25rem; color: #7d9c08; }
+.receipt-summary-item small { display: block; color: var(--text-color-secondary); }
+.receipt-zero { color: var(--text-color-secondary); opacity: .6; }
+.receipt-lines :deep(th.text-right .p-datatable-column-header-content) { justify-content: flex-end; }
+.receipt-lines :deep(.p-datatable-column-title) { font-weight: 600; }
 .receipt-desc { color: var(--text-color-secondary); font-size: .85rem; }
 .receipt-error { display: block; color: #c0392b; margin-top: .2rem; }
 .dialog-footer { width: 100%; }
