@@ -157,6 +157,8 @@ export type WorkOrderRow = {
   finishedAt: string | null;
   finishedBy: string | null;
   actions: WorkOrderAction[];
+  /** Si «Reanudar» no está en actions por falta de recursos vigentes (máquina/operarios), el motivo concreto. */
+  resumeBlockReason?: string | null;
   events?: WorkOrderEvent[];
   /** Avance de la OT: cantidad planificada (la de la OF), registrada con partes y pendiente. */
   plannedQuantity?: number | string;

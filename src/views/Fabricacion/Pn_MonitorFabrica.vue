@@ -256,7 +256,7 @@
     </div>
     </Teleport>
 
-    <DetalleOT :job="picked" :before="pickedBefore" :actions="pickedActions"
+    <DetalleOT :job="picked" :before="pickedBefore" :actions="pickedActions" :resume-block-reason="pickedResumeBlockReason"
       :blocked="picked && isBlocked(picked) ? blockInfo(picked) : null" :share="picked && (reuseNote(picked) ?? shareNote(picked))"
       :duration="picked ? durationLabel(picked) : ''" :phases="picked ? jobsByOrder.get(picked.orderId) : undefined"
       :can-assign="!!picked && canAssign(picked)" :fmt="fmt" :bar-start="barStart" :bar-end="barEnd" :status-severity="statusSeverity"
@@ -387,15 +387,22 @@ const auto = ref(true);
 const picked = ref<MonitorJob | null>(null);
 // Acciones que el servidor permite ahora mismo sobre la OT elegida (iniciar, parte, pausar, reanudar, terminar).
 const pickedActions = ref<WorkOrderAction[]>([]);
+// Si «Reanudar» no está entre las acciones por falta de recursos vigentes, el motivo concreto a mostrar en el detalle.
+const pickedResumeBlockReason = ref<string | null>(null);
 async function loadPickedActions() {
   const id = picked.value?.pkid;
   pickedActions.value = [];
+  pickedResumeBlockReason.value = null;
   if (!id) return;
   try {
     const row = await ordGet<WorkOrderRow>(`/WebGetManufacturingWorkOrder/${id}`);
-    if (picked.value?.pkid === id) pickedActions.value = row.actions ?? [];
+    if (picked.value?.pkid === id) {
+      pickedActions.value = row.actions ?? [];
+      pickedResumeBlockReason.value = row.resumeBlockReason ?? null;
+    }
   } catch {
     pickedActions.value = [];
+    pickedResumeBlockReason.value = null;
   }
 }
 watch(() => [picked.value?.pkid, picked.value?.status], () => void loadPickedActions());

@@ -59,6 +59,9 @@
         </div>
       </div>
       <p v-if="job.issue" class="note warning"><i class="pi pi-exclamation-triangle" aria-hidden="true"></i>{{ job.issue }}</p>
+      <p v-if="job.status === 'PAUSED' && resumeBlockReason" class="note warning">
+        <i class="pi pi-exclamation-triangle" aria-hidden="true"></i>No se puede reanudar todavía: {{ resumeBlockReason }}
+      </p>
       <p v-if="late" class="note late">
         <i class="pi pi-flag-fill" aria-hidden="true"></i>
         La OF acabaría {{ job.lateDays }} {{ job.lateDays === 1 ? "día" : "días" }} después del objetivo.
@@ -108,6 +111,8 @@ const props = defineProps<{
   job: MonitorJob | null;
   before: MonitorJob | null;
   actions: WorkOrderAction[];
+  /** Si «Reanudar» no está en actions por falta de recursos vigentes (máquina/operarios), el motivo concreto. */
+  resumeBlockReason?: string | null;
   blocked: { reasons: string[]; canStartAt: string | null } | null;
   share: string | null;
   duration: string;

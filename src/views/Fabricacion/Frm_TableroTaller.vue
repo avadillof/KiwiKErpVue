@@ -221,6 +221,9 @@
             </ul>
             <span v-else> iniciada {{ formatDateTime(current.startedAt) }} por {{ current.startedBy }}.</span>
           </div>
+          <Message v-if="current.status === 'PAUSED' && current.resumeBlockReason" severity="warn" :closable="false" class="resume-block-note">
+            {{ current.resumeBlockReason }}
+          </Message>
           <div class="detail-actions">
             <Button label="Ver OF y trazabilidad" icon="pi pi-sitemap" text @click="openTrace(current.orderId)" />
             <Button v-if="canAssign(current)" :label="current.workCenter ? 'Cambiar centro de trabajo' : 'Asignar centro de trabajo'" icon="pi pi-cog" :severity="current.workCenter ? 'secondary' : 'warn'"
@@ -296,6 +299,7 @@ import { computed, nextTick, onMounted, reactive, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { useToast } from "primevue/usetoast";
 import Button from "primevue/button";
+import Message from "primevue/message";
 import Toolbar from "primevue/toolbar";
 import Column from "primevue/column";
 import Dialog from "primevue/dialog";
@@ -417,7 +421,8 @@ const formatMinutes = (minutes?: number | null) => {
   return hours ? `${hours} h${rest ? ` ${rest} min` : ""}` : `${rest} min`;
 };
 const formatDateTime = (value?: string | null) => (value ? `${formatDate(value)} ${value.substring(11, 16)}` : "");
-const idleLabel = (row: WorkOrderRow) => (row.status === "DONE" ? "Terminada" : row.releaseBlocked ? "Iniciar · sin liberar al taller" : row.status === "PENDING" ? "Iniciar · bloqueada" : "Sin acciones");
+const idleLabel = (row: WorkOrderRow) => (row.status === "DONE" ? "Terminada" : row.releaseBlocked ? "Iniciar · sin liberar al taller" : row.status === "PENDING" ? "Iniciar · bloqueada"
+  : row.status === "PAUSED" && row.resumeBlockReason ? "Reanudar · faltan recursos" : "Sin acciones");
 
 /** Carga la ficha completa (con historial) de la OT elegida. */
 async function selectRow(row: WorkOrderRow) {
@@ -853,6 +858,7 @@ onMounted(async () => {
 .detail-block { margin-top: 14px; font-size: 0.9rem; line-height: 1.5; }
 .detail-block ul { margin: 4px 0 0; padding-left: 18px; }
 .detail-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; padding-top: 12px; border-top: 1px solid #e8ecf0; }
+.resume-block-note { margin-top: 14px; }
 .empty-note { padding: 2rem 1rem; color: #8a93a2; text-align: center; }
 .risk-tag { margin-left: 6px; }
 .pause-field { margin-top: 0.6rem; }
