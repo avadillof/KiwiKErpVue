@@ -10,7 +10,6 @@
         </div>
       </div>
       <div class="toolbar-actions">
-        <Button label="Solicitudes" icon="pi pi-inbox" text severity="secondary" @click="router.push({ name: 'FabricacionSolicitudes' })" />
         <Button label="Fabricación" icon="pi pi-arrow-left" text severity="secondary" @click="router.push({ name: 'Fabricacion' })" />
       </div>
     </header>
