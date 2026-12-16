@@ -260,7 +260,7 @@ import { PERM } from "@/services/Frm_Main/permissions";
 import { RELEASE_STAGE_META, lostReservation, releaseStage, type ReleaseState } from "@/services/Fabricacion/releaseStage";
 import {
   ORDER_ORIGIN_LABELS, ORDER_STATUS_LABELS, PRIORITY_OPTIONS, formatQuantity, fromIsoDate, newRequestKey, orderFormError, ordGet, ordMessage, ordPost, toIsoDate,
-  type ManufacturingOrder,
+  type ManufacturingOrder, type OrderCancelImpact,
 } from "@/services/Fabricacion/ordersApi";
 
 const router = useRouter();
@@ -465,9 +465,18 @@ onMounted(() => {
 });
 
 // ------------------------------------------------------------------------------------- menú de la tabla
+// «Anular OF» solo se ofrece si el Back dice que ahora mismo se puede anular: se consulta al abrir el menú de una OF
+// confirmada (una sola petición; mientras llega, la opción sale deshabilitada). El Back vuelve a comprobarlo al anular.
+const cancelCheck = ref<{ pkid: number; state: "loading" | "ok" | "blocked" } | null>(null);
 const openRowMenu = (event: Event, order: any) => {
   menuOrder.value = order;
   rowMenu.value?.toggle(event);
+  if (order.status !== "CONFIRMED") { cancelCheck.value = null; return; }
+  const pkid = order.pkid as number;
+  cancelCheck.value = { pkid, state: "loading" };
+  ordGet<OrderCancelImpact>(`WebGetManufacturingOrderCancelImpact/${pkid}`)
+    .then((impact) => { if (cancelCheck.value?.pkid === pkid) cancelCheck.value = { pkid, state: impact.eligible ? "ok" : "blocked" }; })
+    .catch(() => { if (cancelCheck.value?.pkid === pkid) cancelCheck.value = { pkid, state: "ok" }; }); // si falla la consulta, decide el Back al anular
 };
 const onRowSelect = (event: any) => {
   void openEdit(event.data.pkid);
@@ -576,7 +585,7 @@ const rowMenuItems = computed(() => {
     { label: "Actualizar a la revisión vigente", icon: "pi pi-refresh", disabled: !confirmed, command: () => askRefresh(order) },
     { separator: true },
     { label: "Duplicar con la ruta vigente", icon: "pi pi-copy", disabled: draft || order.origin === "COMPONENT", command: () => askDuplicate(order) },
-    { label: "Anular OF", icon: "pi pi-ban", disabled: !confirmed, command: () => openCancel({ pkid: order.pkid, code: order.code }) },
+    { label: cancelCheck.value?.pkid === order.pkid && cancelCheck.value.state === "blocked" ? "Anular OF (no disponible)" : "Anular OF", icon: "pi pi-ban", disabled: !confirmed || (cancelCheck.value?.pkid === order.pkid && cancelCheck.value.state !== "ok"), command: () => openCancel({ pkid: order.pkid, code: order.code }) },
   ];
 });
 
