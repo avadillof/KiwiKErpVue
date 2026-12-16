@@ -15,7 +15,7 @@
           <Button icon="pi pi-arrows-h" text rounded size="small" title="Ajustar todo el periodo al ancho" aria-label="Ajustar todo el periodo al ancho" @click="fit" />
         </div>
         <div class="live-tools">
-          <Button icon="pi pi-bullseye" text rounded title="Ir a ahora" aria-label="Ir a ahora" @click="scrollToNow(true)" />
+          <Button icon="pi pi-bullseye" text rounded title="Ir a la primera OT planificada" aria-label="Ir a la primera OT planificada" @click="scrollToFirstJob(true)" />
           <button v-if="viewMode === 'actual'" type="button" class="auto" :class="{ on: auto }" title="Actualizar cada 30 segundos" :aria-pressed="auto" @click="auto = !auto">
             <i class="pi" :class="auto ? 'pi-sync' : 'pi-pause'"></i>{{ auto ? "En vivo" : "Pausado" }}
           </button>
@@ -885,6 +885,17 @@ function scrollToNow(smooth = false) {
   el.scrollTo({ left: Math.max(0, nowX.value - 140), behavior: smooth ? "smooth" : "auto" });
 }
 
+/** Posición por defecto: la primera fase planificada que sigue abierta; sin ninguna, el momento actual. */
+function scrollToFirstJob(smooth = false) {
+  const el = scroller.value;
+  if (!el) return;
+  const jobs = [...(data.value?.machines.flatMap((m) => m.jobs) ?? []), ...(data.value?.unassigned ?? [])]
+    .filter((j) => barStart(j) && j.status !== "DONE" && j.status !== "CANCELLED");
+  if (!jobs.length) return scrollToNow(smooth);
+  const first = Math.min(...jobs.map(barLeft));
+  el.scrollTo({ left: Math.max(0, first - 140), behavior: smooth ? "smooth" : "auto" });
+}
+
 defineExpose({ reload: () => load(true) });
 
 async function load(manual = false) {
@@ -912,7 +923,7 @@ function schedule() {
   if (auto.value) timer = window.setInterval(() => { if (viewMode.value === "actual") void load(); }, 30_000);
 }
 
-watch(days, async () => { await load(); await nextTick(); scrollToNow(); });
+watch(days, async () => { await load(); await nextTick(); scrollToFirstJob(); });
 watch(auto, schedule);
 
 // Lo que el usuario cambia en el panel (periodo, escala y «en vivo») se recuerda y se recupera al volver.
@@ -1015,7 +1026,7 @@ watch([query, filter, mode], async () => {
   const el = scroller.value;
   if (!el) return;
   el.scrollTop = 0;
-  if (!filtering.value) return scrollToNow();
+  if (!filtering.value) return scrollToFirstJob();
   const starts = lanes.value.flatMap((lane) => lane.visibleJobs.map(barLeft));
   if (starts.length) el.scrollLeft = Math.max(0, Math.min(...starts) - 40);
 });
@@ -1041,7 +1052,7 @@ onMounted(async () => {
   prefsReady = true;
   await load();
   await nextTick();
-  scrollToNow();
+  scrollToFirstJob();
   schedule();
 });
 onBeforeUnmount(() => {
