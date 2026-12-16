@@ -51,7 +51,7 @@
             <template #body="{ data }"><small v-if="data.bomRevision" class="muted">Lista {{ data.bomRevision }} · Ruta {{ data.processRevision }}</small><small v-else class="muted">Sin fijar</small></template>
           </Column>
           <Column field="status" header="Estado" sortable style="width: 120px">
-            <template #body="{ data }"><span :class="['status-tag', data.status === 'DRAFT' ? 'is-draft' : 'is-confirmed']">{{ ORDER_STATUS_LABELS[data.status] ?? data.status }}</span></template>
+            <template #body="{ data }"><span :class="['status-tag', orderStatusClass(data.status)]">{{ ORDER_STATUS_LABELS[data.status] ?? data.status }}</span></template>
           </Column>
           <Column header="Acciones" style="width: 85px">
             <template #body="{ data }"><div class="row-actions"><Button icon="pi pi-ellipsis-v" text rounded title="Acciones de la orden" @click.stop="openRowMenu($event, data)" /></div></template>
@@ -111,6 +111,7 @@
             <div v-if="!isConfirmed" class="dialog-intro"><i class="pi pi-info-circle"></i><p>El borrador se puede cambiar o borrar. Al confirmar se fijan la lista de materiales y la ruta activas, se crean las órdenes de trabajo y, por cada componente fabricable que el stock no cubra, una OF hija. Si falta una revisión activa la orden sigue en borrador y se te explica qué falta.</p></div>
             <div v-else class="dialog-intro is-ok"><i class="pi pi-lock"></i><p>Orden confirmada el {{ formatDateTime(form.confirmedAt) }} por {{ form.confirmedBy }}.<template v-if="form.parentCode"> Es hija de {{ form.parentCode }}.</template> Lista {{ form.bomRevision }} · Ruta {{ form.processCode }} rev. {{ form.processRevision }}. Ya no cambia aunque se publiquen revisiones nuevas.</p></div>
             <div v-if="form.outputAt" class="dialog-intro is-ok"><i class="pi pi-box"></i><p>Producto terminado: {{ formatQuantity(form.quantity) }} {{ form.productCode }} entraron en {{ form.destination }} el {{ formatDateTime(form.outputAt) }}.<template v-if="form.outputSerials"> Series generadas: {{ form.outputSerials }}.</template></p><Button v-if="form.outputSerials" icon="pi pi-print" label="Etiquetas" text size="small" @click="serialLabelVisible = true" /></div>
+            <div v-if="form.status === 'CANCELLED'" class="dialog-intro is-cancelled-intro"><i class="pi pi-ban"></i><p>Anulada el {{ formatDateTime(form.cancelledAt) }} por {{ form.cancelledBy }}. Motivo: {{ form.cancelReason }}</p></div>
             <div class="order-form">
               <div class="wide-field">
                 <FloatLabel variant="on"><Select id="ordProduct" v-model="form.productId" :options="productOptions" optionLabel="label" optionValue="pkid" filter showClear :loading="loadingProducts" :disabled="isConfirmed" class="w-full" @filter="onProductFilter" @show="loadProducts('')" /><label for="ordProduct">Artículo a fabricar *</label></FloatLabel>
@@ -198,6 +199,7 @@
             <Button v-if="form.status === 'CONFIRMED' && form.pkid" label="Ver cobertura de materiales" icon="pi pi-chart-bar" severity="secondary" outlined @click="openCoverage(form.pkid as number, String(form.code ?? ''))" />
             <Button v-if="form.status === 'CONFIRMED' && form.pkid" label="Actualizar a la revisión vigente" icon="pi pi-refresh" severity="secondary" outlined :loading="refreshing" @click="askRefresh({ pkid: form.pkid as number, code: String(form.code ?? '') }, true)" />
             <Button v-if="isConfirmed && form.pkid && form.origin !== 'COMPONENT'" label="Duplicar con la ruta vigente" icon="pi pi-copy" severity="secondary" outlined :loading="duplicating" @click="askDuplicate({ pkid: form.pkid as number, code: String(form.code ?? '') }, true)" />
+            <Button v-if="form.status === 'CONFIRMED' && form.pkid" label="Anular OF" icon="pi pi-ban" severity="danger" outlined @click="openCancel({ pkid: form.pkid as number, code: String(form.code ?? '') })" />
             <Button v-if="!isConfirmed" label="Guardar borrador" icon="pi pi-save" severity="secondary" :loading="saving" :disabled="confirming" @click="save(false)" />
             <Button v-if="!isConfirmed" label="Confirmar orden" icon="pi pi-check" :loading="confirming" :disabled="saving" @click="save(true)" />
           </div>
@@ -206,6 +208,7 @@
     </Dialog>
     <DlgCoberturaMateriales v-model:visible="coverageVisible" :order="coverageOrder" />
     <DlgEtiquetasSerie v-model:visible="serialLabelVisible" :serials="outputSerialList(form.outputSerials)" />
+    <DlgAnularOF v-model:visible="cancelVisible" :order="cancelOrder" @cancelled="onCancelled" />
   </main>
 </template>
 
@@ -233,6 +236,7 @@ import TabPanel from "primevue/tabpanel";
 import TabPanels from "primevue/tabpanels";
 import Tabs from "primevue/tabs";
 import Tag from "primevue/tag";
+import DlgAnularOF from "./Dlg_AnularOF.vue";
 import DlgCoberturaMateriales from "./Dlg_CoberturaMateriales.vue";
 import DlgEtiquetasSerie from "../Frm_Products/Frm_Etiquetas/Dlg_EtiquetasSerie.vue";
 import Textarea from "primevue/textarea";
@@ -264,12 +268,13 @@ const selected = ref<any>(null);
 const menuOrder = ref<any>(null);
 const today = new Date();
 
-const statusFilter = ref<"" | "DRAFT" | "CONFIRMED" | "FINISHED">("");
+const statusFilter = ref<"" | "DRAFT" | "CONFIRMED" | "FINISHED" | "CANCELLED">("");
 const statusFilterOptions = [
   { value: "", label: "Todos los estados" },
   { value: "DRAFT", label: "Borrador" },
   { value: "CONFIRMED", label: "Confirmada" },
   { value: "FINISHED", label: "Terminada" },
+  { value: "CANCELLED", label: "Anulada" },
 ];
 const tableParams = computed(() => ({ status: statusFilter.value || undefined }));
 const refresh = (silent = true) => { table.value?.refresh(silent); void loadStatistics(); };
@@ -317,6 +322,7 @@ const loadStatistics = async () => {
 };
 watch(selectedStatisticsYear, loadStatistics);
 
+const orderStatusClass = (status: string) => (status === "DRAFT" ? "is-draft" : status === "CANCELLED" ? "is-cancelled" : status === "FINISHED" ? "is-finished" : "is-confirmed");
 const formatDate = (value?: string | null) => (value ? value.substring(0, 10).split("-").reverse().join("/") : "");
 const formatDateTime = (value?: string | null) => (value ? `${formatDate(value)} ${value.substring(11, 16)}` : "");
 
@@ -556,6 +562,7 @@ const rowMenuItems = computed(() => {
           ...(order.status === "CONFIRMED" ? [{ label: "Ver cobertura de materiales", icon: "pi pi-chart-bar", command: () => openCoverage(order.pkid, order.code) }] : []),
           ...(order.status === "CONFIRMED" ? [{ label: "Actualizar a la revisión vigente", icon: "pi pi-refresh", command: () => askRefresh(order) }] : []),
           ...(order.origin !== "COMPONENT" ? [{ label: "Duplicar con la ruta vigente", icon: "pi pi-copy", command: () => askDuplicate(order) }] : []),
+          ...(order.status === "CONFIRMED" ? [{ label: "Anular OF", icon: "pi pi-ban", command: () => openCancel({ pkid: order.pkid, code: order.code }) }] : []),
         ]),
   ];
 });
@@ -608,6 +615,24 @@ function openCoverage(pkid: number, code: string) {
   coverageOrder.value = { pkid, code };
   coverageVisible.value = true;
 }
+
+// Anulación de OF (Entrega 1): la vista previa de impacto y el motivo los pide Dlg_AnularOF; aquí solo se abre y se
+// refresca la lista/ficha cuando confirma.
+const cancelVisible = ref(false);
+const cancelOrder = ref<{ pkid: number; code: string } | null>(null);
+function openCancel(order: { pkid: number; code: string }) {
+  cancelOrder.value = order;
+  cancelVisible.value = true;
+}
+function onCancelled(cancelled: ManufacturingOrder) {
+  if (form.pkid === cancelled.pkid) {
+    form.status = cancelled.status;
+    form.cancelledAt = cancelled.cancelledAt;
+    form.cancelledBy = cancelled.cancelledBy;
+    form.cancelReason = cancelled.cancelReason;
+  }
+  void refresh();
+}
 // PLAN-01: abre el Tablero de taller en Planificación → agenda por operario, filtrada por esta OF, para publicar
 // máquina y operarios de sus fases pendientes por adelantado.
 function planPhases(pkid: number) {
@@ -640,6 +665,8 @@ const outputSerialList = (value?: string | null): string[] =>
 .status-tag { display: inline-flex; padding: 4px 8px; border-radius: 999px; font-size: 0.72rem; font-weight: 750; }
 .is-confirmed { color: #22774a; background: #dcf7e7; }
 .is-draft { color: #8a5a14; background: #fdf0d9; }
+.is-finished { color: #2758a5; background: #e6effc; }
+.is-cancelled { color: #8a93a2; background: #eef0f3; text-decoration: line-through; }
 .row-actions { display: flex; gap: 2px; }
 .muted { color: #8a93a2; }
 .order-stats-card { margin-top: 16px; background: #fff; border: 1px solid #dde4d1; border-radius: 14px; box-shadow: 0 5px 18px rgba(31, 41, 55, 0.055); overflow: hidden; }
@@ -688,6 +715,7 @@ const outputSerialList = (value?: string | null): string[] =>
 <style>
 .kiwik-dialog .dialog-intro { display: flex; align-items: flex-start; gap: 10px; margin: 6px 0 18px; padding: 11px 13px; border: 1px solid #cbdafd; border-radius: 9px; color: #2758a5; background: #f0f6ff; }
 .kiwik-dialog .dialog-intro.is-ok { border-color: #c9e8d4; color: #22774a; background: #effaf3; }
+.kiwik-dialog .dialog-intro.is-cancelled-intro { border-color: #d6d9de; color: #5a6472; background: #f3f4f6; }
 .kiwik-dialog .dialog-intro p { margin: 0; font-size: 0.82rem; }
 .kiwik-dialog .order-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.2rem 1rem; padding-top: 0.4rem; }
 .kiwik-dialog .order-form .wide-field { grid-column: 1 / -1; }

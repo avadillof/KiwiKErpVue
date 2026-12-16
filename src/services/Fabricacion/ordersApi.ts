@@ -42,8 +42,12 @@ export type ManufacturingOrder = {
   pkid: number | null;
   code?: string;
   origin?: string;
-  status: "DRAFT" | "CONFIRMED" | "FINISHED";
+  status: "DRAFT" | "CONFIRMED" | "FINISHED" | "CANCELLED";
   editable?: boolean;
+  cancellable?: boolean;
+  cancelledAt?: string | null;
+  cancelledBy?: string | null;
+  cancelReason?: string | null;
   productId: number | null;
   productCode?: string;
   productDescription?: string | null;
@@ -70,7 +74,20 @@ export type ManufacturingOrder = {
   operations?: OrderOperation[];
 };
 
-export const ORDER_STATUS_LABELS: Record<string, string> = { DRAFT: "Borrador", CONFIRMED: "Confirmada", FINISHED: "Terminada" };
+export const ORDER_STATUS_LABELS: Record<string, string> = { DRAFT: "Borrador", CONFIRMED: "Confirmada", FINISHED: "Terminada", CANCELLED: "Anulada" };
+
+/** Vista previa de impacto de «Anular OF» (WebGetManufacturingOrderCancelImpact): no cambia nada, solo informa. */
+export type OrderCancelImpact = {
+  status: string;
+  workOrders: { code: string; status: string }[];
+  reservations: { productCode: string; quantity: number | string }[];
+  requestCode: string | null;
+  salesOrders: { orderCode: string; productCode: string }[];
+  parent: { code: string; status: string } | null;
+  children: { code: string; status: string }[];
+  eligible: boolean;
+  blockReason: string | null;
+};
 export const ORDER_ORIGIN_LABELS: Record<string, string> = { STOCK: "Fabricación para stock", COMPONENT: "Componente de otra OF", SALES: "Fabricación para pedido de cliente" };
 export const PRIORITY_OPTIONS = [
   { value: 1, label: "1 · Urgente" },
