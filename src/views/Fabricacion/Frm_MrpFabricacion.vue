@@ -58,9 +58,14 @@
               <Tag v-if="!data.requestable" v-tooltip.top="'Fabricación externa: las solicitudes y órdenes son internas, así que todavía no se puede solicitar desde aquí.'" severity="warn" value="No solicitable" class="ml-1" />
             </template>
           </Column>
-          <Column header="Demanda" style="width: 110px" bodyClass="text-right"><template #body="{ data }">{{ formatQuantity(data.demand) }}</template></Column>
-          <Column header="Cubierto" style="width: 110px" bodyClass="text-right"><template #body="{ data }"><span v-tooltip.top="mrpCoverageText(data, formatQuantity)">{{ formatQuantity(data.covered) }}</span></template></Column>
-          <Column header="A fabricar" style="width: 120px" bodyClass="text-right"><template #body="{ data }"><strong>{{ formatQuantity(data.quantity) }}</strong></template></Column>
+          <Column header="Demanda" style="width: 110px" headerClass="text-right" bodyClass="text-right"><template #body="{ data }"><span v-tooltip.top="'Suma de lo pendiente de servir de todos los pedidos del horizonte para este artículo. Despliega la fila para ver cada pedido.'">{{ formatQuantity(data.demand) }}</span></template></Column>
+          <Column header="Cubierto" style="width: 130px" headerClass="text-right" bodyClass="text-right"><template #body="{ data }">
+            <div class="cov-cell" v-tooltip.top="mrpCoverageText(data, formatQuantity)">
+              <span>{{ formatQuantity(data.covered) }}</span>
+              <div class="cov-bar"><i :style="{ width: coveragePercent(data) + '%' }"></i></div>
+            </div>
+          </template></Column>
+          <Column header="A fabricar" style="width: 120px" headerClass="text-right" bodyClass="text-right"><template #body="{ data }"><Tag :value="formatQuantity(data.quantity)" severity="success" class="make-tag" /></template></Column>
           <Column header="Se necesita" style="width: 125px"><template #body="{ data }">{{ data.neededDate ? formatDate(data.neededDate) : "Sin fecha" }}</template></Column>
           <Column header="Lanzamiento estimado (aprox.)" style="width: 150px">
             <template #body="{ data }"><span v-tooltip.top="`Si se aprueba ya, se podría lanzar el ${formatDate(data.estimatedRelease)}. Plazo estimado de la ruta: ${data.leadDays} d (jornada de 8 h, sin turnos ni festivos concretos); fin previsto ${formatDate(data.estimatedEnd)}. El plan real, cuando exista la OF, puede dar otra fecha.`">{{ formatDate(data.estimatedRelease) }}</span><small v-if="data.leadDays" class="muted"> → {{ formatDate(data.estimatedEnd) }}</small></template>
@@ -78,12 +83,24 @@
           </Column>
           <template #expansion="{ data }">
             <div class="mrp-detail">
-              <small class="muted">{{ mrpCoverageText(data, formatQuantity) }}</small>
-              <DataTable :value="data.shortfalls" size="small" class="mrp-inner">
-                <Column field="orderCode" header="Pedido" style="width: 140px" />
+              <div class="mrp-chips">
+                <span class="mrp-chip"><i class="pi pi-box"></i> Stock libre <b>{{ formatQuantity(Math.max(0, data.freeStock ?? data.stock)) }}</b></span>
+                <span class="mrp-chip"><i class="pi pi-cog"></i> OF abiertas <b>{{ formatQuantity(data.openOrders) }}</b></span>
+                <span class="mrp-chip"><i class="pi pi-inbox"></i> Solicitudes <b>{{ formatQuantity(data.requests) }}</b></span>
+                <span class="mrp-chip total"><i class="pi pi-calculator"></i> Demanda {{ formatQuantity(data.demand) }} − cubierto {{ formatQuantity(data.covered) }} = <b>{{ formatQuantity(data.demand - data.covered) }} sin cubrir</b></span>
+              </div>
+              <DataTable :value="data.demandLines?.length ? data.demandLines : data.shortfalls" size="small" stripedRows class="mrp-inner">
+                <Column field="orderCode" header="Pedido" style="width: 140px"><template #body="{ data: s }"><strong>{{ s.orderCode }}</strong></template></Column>
                 <Column field="customer" header="Cliente" />
-                <Column header="Entrega" style="width: 130px"><template #body="{ data: s }">{{ s.date ? formatDate(s.date) : "Sin fecha" }}</template></Column>
-                <Column header="Sin cubrir" style="width: 120px" bodyClass="text-right"><template #body="{ data: s }">{{ formatQuantity(s.quantity) }}</template></Column>
+                <Column header="Entrega" style="width: 120px"><template #body="{ data: s }">{{ s.date ? formatDate(s.date) : "Sin fecha" }}</template></Column>
+                <template v-if="data.demandLines?.length">
+                  <Column header="Pedido" style="width: 100px" headerClass="text-right" bodyClass="text-right"><template #body="{ data: s }">{{ formatQuantity(s.quantity) }}</template></Column>
+                  <Column header="Reservado" style="width: 110px" headerClass="text-right" bodyClass="text-right"><template #body="{ data: s }">{{ formatQuantity(s.reserved) }}</template></Column>
+                  <Column header="Stock / OF / solic." style="width: 140px" headerClass="text-right" bodyClass="text-right"><template #body="{ data: s }">{{ formatQuantity(s.fromPool) }}</template></Column>
+                  <Column header="Sin cubrir" style="width: 110px" headerClass="text-right" bodyClass="text-right"><template #body="{ data: s }"><strong :class="{ 'miss-zero': !Number(s.missing) }">{{ formatQuantity(s.missing) }}</strong></template></Column>
+                  <Column header="Estado" style="width: 110px"><template #body="{ data: s }"><Tag :value="Number(s.missing) > 0 ? 'Falta' : 'Cubierta'" :severity="Number(s.missing) > 0 ? 'warn' : 'success'" rounded /></template></Column>
+                </template>
+                <Column v-else header="Sin cubrir" style="width: 120px" headerClass="text-right" bodyClass="text-right"><template #body="{ data: s }">{{ formatQuantity(s.quantity) }}</template></Column>
               </DataTable>
             </div>
           </template>
@@ -232,6 +249,7 @@ function toggleAll(checked: boolean) {
   selectedIds.value = checked ? selectableProposals.value.map((p) => p.productId) : [];
 }
 const expanded = ref<Record<string, boolean>>({});
+const coveragePercent = (p: MrpProposal) => (p.demand > 0 ? Math.min(100, Math.max(0, Math.round((p.covered / p.demand) * 100))) : 0);
 
 async function load() {
   loading.value = true;
@@ -430,7 +448,19 @@ async function restore(item: MrpDismissal) {
 .mrp-state { display: flex; align-items: center; gap: 8px; padding: 1.4rem; color: #8a93a2; }
 .mrp-error { color: #c0392b; }
 .mrp-warning { display: flex; gap: 8px; align-items: flex-start; margin: 10px 16px 0; padding: 9px 12px; border: 1px solid #f3dca8; border-radius: 9px; color: #8a5a14; background: #fff8e8; font-size: 0.84rem; }
-.mrp-detail { padding: 6px 14px 12px 60px; display: flex; flex-direction: column; gap: 8px; }
+.mrp-detail { padding: 10px 16px 14px 60px; display: flex; flex-direction: column; gap: 10px; background: #f9fbf4; border-top: 1px solid #e6edd3; }
+.mrp-chips { display: flex; gap: 8px; flex-wrap: wrap; }
+.mrp-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 11px; border: 1px solid #dfe8c8; border-radius: 999px; background: #fff; font-size: 0.82rem; color: #4a566b; }
+.mrp-chip i { color: #7d9c08; }
+.mrp-chip.total { margin-left: auto; border-color: #f3dca8; background: #fff8e8; color: #8a5a14; }
+.mrp-chip.total i { color: #c27f0a; }
+.mrp-table :deep(th.text-right .p-datatable-column-header-content), .mrp-inner :deep(th.text-right .p-datatable-column-header-content) { justify-content: flex-end; }
+.mrp-table :deep(.p-datatable-thead > tr > th) { font-weight: 600; color: #3b475c; background: #f6f9ef; }
+.cov-cell { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 3px; min-width: 70px; }
+.cov-bar { width: 70px; height: 4px; border-radius: 99px; background: #e6ebd8; overflow: hidden; }
+.cov-bar i { display: block; height: 100%; border-radius: 99px; background: #9cc10a; }
+.make-tag { font-weight: 700; min-width: 2.2rem; justify-content: center; }
+.miss-zero { color: #9aa5b5; font-weight: 400; }
 .muted { color: #8a93a2; }
 @media (max-width: 680px) { .page-toolbar { align-items: flex-start; flex-direction: column; } }
 </style>

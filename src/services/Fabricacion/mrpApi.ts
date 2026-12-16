@@ -1,6 +1,9 @@
 export interface MrpShortfall { orderCode: string; customer: string; date: string | null; quantity: number }
 
+export interface MrpDemandLine { orderCode: string; customer: string; date: string | null; quantity: number; reserved: number; fromPool: number; missing: number }
+
 export interface MrpProposal {
+  demandLines?: MrpDemandLine[];
   productId: number;
   productCode: string;
   productDescription: string | null;
