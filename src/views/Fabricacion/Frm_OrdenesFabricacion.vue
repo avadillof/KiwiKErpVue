@@ -98,35 +98,55 @@
       </div>
     </section>
 
-    <Dialog v-model:visible="dialogVisible" modal :header="form.pkid ? `Orden ${form.code}` : 'Nueva orden manual'" :style="{ width: 'min(960px, 97vw)' }" :draggable="false" class="kiwik-dialog">
-      <Tabs v-model:value="tab">
+    <Dialog v-model:visible="dialogVisible" modal :header="form.pkid ? `Orden ${form.code}` : 'Nueva orden manual'" :style="{ width: 'min(1180px, 97vw)' }" :draggable="false" class="kiwik-dialog">
+      <div v-if="form.pkid" class="of-summary">
+        <div class="of-summary-main">
+          <Tag :value="ORDER_STATUS_LABELS[form.status] ?? form.status" :severity="statusSeverity(form.status)" />
+          <div class="of-summary-product"><strong>{{ form.productCode }}</strong><small class="muted">{{ form.productDescription }}</small></div>
+        </div>
+        <dl class="of-summary-facts">
+          <div><dt>Cantidad</dt><dd>{{ formatQuantity(form.quantity) }}</dd></div>
+          <div><dt>Fecha objetivo</dt><dd>{{ formatDate(form.targetDate) }}</dd></div>
+          <div><dt>Prioridad</dt><dd>{{ priorityLabel(form.priority) }}</dd></div>
+          <div><dt>Destino</dt><dd>{{ form.destination || "—" }}</dd></div>
+        </dl>
+      </div>
+      <Tabs v-model:value="tab" class="of-tabs">
         <TabList>
-          <Tab value="data">Datos</Tab>
-          <Tab value="materials" :disabled="!isConfirmed">Materiales congelados</Tab>
-          <Tab value="operations" :disabled="!isConfirmed">Operaciones y dependencias</Tab>
-          <Tab value="release" :disabled="form.status !== 'CONFIRMED'">Reserva y liberación</Tab>
+          <Tab value="data"><i class="pi pi-file-edit"></i> Datos</Tab>
+          <Tab value="materials" :disabled="!isConfirmed"><i class="pi pi-box"></i> Materiales congelados</Tab>
+          <Tab value="operations" :disabled="!isConfirmed"><i class="pi pi-sitemap"></i> Operaciones y dependencias</Tab>
+          <Tab value="release" :disabled="form.status !== 'CONFIRMED'"><i class="pi pi-send"></i> Reserva y liberación</Tab>
         </TabList>
         <TabPanels>
           <TabPanel value="data">
-            <div v-if="!isConfirmed" class="dialog-intro"><i class="pi pi-info-circle"></i><p>El borrador se puede cambiar o borrar. Al confirmar se fijan la lista de materiales y la ruta activas, se crean las órdenes de trabajo y, por cada componente fabricable que el stock no cubra, una OF hija. Si falta una revisión activa la orden sigue en borrador y se te explica qué falta.</p></div>
-            <div v-else class="dialog-intro is-ok"><i class="pi pi-lock"></i><p>Orden confirmada el {{ formatDateTime(form.confirmedAt) }} por {{ form.confirmedBy }}.<template v-if="form.parentCode"> Es hija de {{ form.parentCode }}.</template> Lista {{ form.bomRevision }} · Ruta {{ form.processCode }} rev. {{ form.processRevision }}. Ya no cambia aunque se publiquen revisiones nuevas.</p></div>
-            <div v-if="form.outputAt" class="dialog-intro is-ok"><i class="pi pi-box"></i><p>Producto terminado: {{ formatQuantity(form.quantity) }} {{ form.productCode }} entraron en {{ form.destination }} el {{ formatDateTime(form.outputAt) }}.<template v-if="form.outputSerials"> Series generadas: {{ form.outputSerials }}.</template></p><Button v-if="form.outputSerials" icon="pi pi-print" label="Etiquetas" text size="small" @click="serialLabelVisible = true" /></div>
-            <div v-if="form.status === 'CANCELLED'" class="dialog-intro is-cancelled-intro"><i class="pi pi-ban"></i><p>Anulada el {{ formatDateTime(form.cancelledAt) }} por {{ form.cancelledBy }}. Motivo: {{ form.cancelReason }}</p></div>
-            <div class="order-form">
-              <div class="wide-field">
-                <FloatLabel variant="on"><Select id="ordProduct" v-model="form.productId" :options="productOptions" optionLabel="label" optionValue="pkid" filter showClear :loading="loadingProducts" :disabled="isConfirmed" class="w-full" @filter="onProductFilter" @show="loadProducts('')" /><label for="ordProduct">Artículo a fabricar *</label></FloatLabel>
-                <small class="muted">Sólo artículos almacenables y de fabricación interna.</small>
+            <Message v-if="!isConfirmed" severity="info" :closable="false" icon="pi pi-info-circle" class="of-note">El borrador se puede cambiar o borrar. Al confirmar se fijan la lista de materiales y la ruta activas, se crean las órdenes de trabajo y, por cada componente fabricable que el stock no cubra, una OF hija. Si falta una revisión activa la orden sigue en borrador y se te explica qué falta.</Message>
+            <Message v-else-if="form.status !== 'CANCELLED'" severity="success" :closable="false" icon="pi pi-lock" class="of-note">Orden confirmada el {{ formatDateTime(form.confirmedAt) }} por {{ form.confirmedBy }}.<template v-if="form.parentCode"> Es hija de {{ form.parentCode }}.</template> Lista {{ form.bomRevision }} · Ruta {{ form.processCode }} rev. {{ form.processRevision }}. Ya no cambia aunque se publiquen revisiones nuevas.</Message>
+            <Message v-if="form.outputAt" severity="success" :closable="false" icon="pi pi-box" class="of-note">Producto terminado: {{ formatQuantity(form.quantity) }} {{ form.productCode }} entraron en {{ form.destination }} el {{ formatDateTime(form.outputAt) }}.<template v-if="form.outputSerials"> Series generadas: {{ form.outputSerials }}.</template> <Button v-if="form.outputSerials" icon="pi pi-print" label="Etiquetas" text size="small" @click="serialLabelVisible = true" /></Message>
+            <Message v-if="form.status === 'CANCELLED'" severity="secondary" :closable="false" icon="pi pi-ban" class="of-note">Anulada el {{ formatDateTime(form.cancelledAt) }} por {{ form.cancelledBy }}. Motivo: {{ form.cancelReason }}</Message>
+            <Fieldset legend="Qué se fabrica" class="of-fieldset">
+              <div class="order-form">
+                <div class="wide-field">
+                  <FloatLabel variant="on"><Select id="ordProduct" v-model="form.productId" :options="productOptions" optionLabel="label" optionValue="pkid" filter showClear :loading="loadingProducts" :disabled="isConfirmed" class="w-full" @filter="onProductFilter" @show="loadProducts('')" /><label for="ordProduct">Artículo a fabricar *</label></FloatLabel>
+                  <small class="muted">Sólo artículos almacenables y de fabricación interna.</small>
+                </div>
+                <div>
+                  <FloatLabel variant="on"><InputNumber id="ordQty" v-model="form.quantity" :min="0" :minFractionDigits="0" :maxFractionDigits="6" locale="es-ES" :disabled="isConfirmed" class="w-full" :invalid="touched && !(form.quantity && form.quantity > 0)" /><label for="ordQty">Cantidad (unidad de stock) *</label></FloatLabel>
+                  <small class="muted">Con números de serie sólo se admiten piezas enteras.</small>
+                </div>
+                <FloatLabel variant="on"><InputText id="ordOrigin" :modelValue="ORDER_ORIGIN_LABELS[form.origin ?? 'STOCK']" disabled class="w-full" /><label for="ordOrigin">Origen</label></FloatLabel>
               </div>
-              <div>
-                <FloatLabel variant="on"><InputNumber id="ordQty" v-model="form.quantity" :min="0" :minFractionDigits="0" :maxFractionDigits="6" locale="es-ES" :disabled="isConfirmed" class="w-full" :invalid="touched && !(form.quantity && form.quantity > 0)" /><label for="ordQty">Cantidad (unidad de stock) *</label></FloatLabel>
-                <small class="muted">Con números de serie sólo se admiten piezas enteras.</small>
+            </Fieldset>
+            <Fieldset legend="Plazo y destino" class="of-fieldset">
+              <div class="order-form three">
+                <FloatLabel variant="on"><DatePicker id="ordTarget" v-model="targetDate" dateFormat="dd/mm/yy" showIcon :minDate="today" :disabled="isConfirmed" class="w-full" /><label for="ordTarget">Fecha objetivo *</label></FloatLabel>
+                <FloatLabel variant="on"><Select id="ordPriority" v-model="form.priority" :options="PRIORITY_OPTIONS" optionLabel="label" optionValue="value" :disabled="isConfirmed" class="w-full" /><label for="ordPriority">Prioridad interna</label></FloatLabel>
+                <FloatLabel variant="on"><Select id="ordLocation" v-model="form.locationId" :options="locationOptions" optionLabel="label" optionValue="pkid" filter :disabled="isConfirmed" class="w-full" /><label for="ordLocation">Ubicación de destino *</label></FloatLabel>
               </div>
-              <FloatLabel variant="on"><DatePicker id="ordTarget" v-model="targetDate" dateFormat="dd/mm/yy" showIcon :minDate="today" :disabled="isConfirmed" class="w-full" /><label for="ordTarget">Fecha objetivo *</label></FloatLabel>
-              <FloatLabel variant="on"><Select id="ordPriority" v-model="form.priority" :options="PRIORITY_OPTIONS" optionLabel="label" optionValue="value" :disabled="isConfirmed" class="w-full" /><label for="ordPriority">Prioridad interna</label></FloatLabel>
-              <FloatLabel variant="on"><Select id="ordLocation" v-model="form.locationId" :options="locationOptions" optionLabel="label" optionValue="pkid" filter :disabled="isConfirmed" class="w-full" /><label for="ordLocation">Ubicación de destino *</label></FloatLabel>
-              <FloatLabel variant="on"><InputText id="ordOrigin" :modelValue="ORDER_ORIGIN_LABELS[form.origin ?? 'STOCK']" disabled class="w-full" /><label for="ordOrigin">Origen</label></FloatLabel>
-              <FloatLabel variant="on" class="wide-field"><Textarea id="ordNotes" v-model="form.notes" rows="3" maxlength="10000" autoResize :disabled="isConfirmed" class="w-full" /><label for="ordNotes">Observaciones</label></FloatLabel>
-            </div>
+            </Fieldset>
+            <Fieldset legend="Observaciones" class="of-fieldset">
+              <FloatLabel variant="on"><Textarea id="ordNotes" v-model="form.notes" rows="3" maxlength="10000" autoResize :disabled="isConfirmed" class="w-full" /><label for="ordNotes">Observaciones</label></FloatLabel>
+            </Fieldset>
           </TabPanel>
           <TabPanel value="materials">
             <DataTable :value="form.materials || []" size="small" dataKey="sequence">
@@ -220,6 +240,7 @@ import FloatLabel from "primevue/floatlabel";
 import InputNumber from "primevue/inputnumber";
 import InputText from "primevue/inputtext";
 import Menu from "primevue/menu";
+import Fieldset from "primevue/fieldset";
 import Message from "primevue/message";
 import Chart from "primevue/chart";
 import Select from "primevue/select";
@@ -315,6 +336,8 @@ const loadStatistics = async () => {
 };
 watch(selectedStatisticsYear, loadStatistics);
 
+const statusSeverity = (status: string) => (status === "DRAFT" ? "warn" : status === "CONFIRMED" ? "success" : status === "FINISHED" ? "info" : "secondary");
+const priorityLabel = (value?: number | null) => PRIORITY_OPTIONS.find((o) => o.value === value)?.label ?? String(value ?? "—");
 const orderStatusClass = (status: string) => (status === "DRAFT" ? "is-draft" : status === "CANCELLED" ? "is-cancelled" : status === "FINISHED" ? "is-finished" : "is-confirmed");
 const formatDate = (value?: string | null) => (value ? value.substring(0, 10).split("-").reverse().join("/") : "");
 const formatDateTime = (value?: string | null) => (value ? `${formatDate(value)} ${value.substring(11, 16)}` : "");
@@ -712,11 +735,25 @@ const outputSerialList = (value?: string | null): string[] =>
 .kiwik-dialog .dialog-intro.is-cancelled-intro { border-color: #d6d9de; color: #5a6472; background: #f3f4f6; }
 .kiwik-dialog .dialog-intro p { margin: 0; font-size: 0.82rem; }
 .kiwik-dialog .order-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.2rem 1rem; padding-top: 0.4rem; }
+.kiwik-dialog .order-form.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.kiwik-dialog .of-summary { display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; flex-wrap: wrap; margin-bottom: 0.9rem; padding: 0.8rem 1rem; border: 1px solid #e3e8d3; border-left: 4px solid #9cc10a; border-radius: 10px; background: #f8fbee; }
+.kiwik-dialog .of-summary-main { display: flex; align-items: center; gap: 0.8rem; min-width: 0; }
+.kiwik-dialog .of-summary-product { display: flex; flex-direction: column; min-width: 0; }
+.kiwik-dialog .of-summary-product strong { font-size: 1.05rem; }
+.kiwik-dialog .of-summary-facts { display: flex; gap: 2rem; margin: 0; flex-wrap: wrap; }
+.kiwik-dialog .of-summary-facts dt { font-size: 0.72rem; color: #8a93a2; }
+.kiwik-dialog .of-summary-facts dd { margin: 0; font-weight: 600; }
+.kiwik-dialog .of-tabs { display: flex; flex-direction: column; height: min(520px, 58vh); }
+.kiwik-dialog .of-tabs :deep(.p-tabpanels) { flex: 1; min-height: 0; overflow: auto; padding: 1rem 0.25rem 0.5rem; }
+.kiwik-dialog .of-tabs :deep(.p-tab) { gap: 0.45rem; }
+.kiwik-dialog .of-note { margin-bottom: 0.9rem; }
+.kiwik-dialog .of-fieldset { margin-bottom: 0.9rem; }
+.kiwik-dialog .of-fieldset :deep(.p-fieldset-legend) { font-size: 0.85rem; font-weight: 600; }
 .kiwik-dialog .order-form .wide-field { grid-column: 1 / -1; }
 .kiwik-dialog .muted { color: #8a93a2; font-size: 0.8rem; }
 .kiwik-dialog .empty-note { padding: 1rem; color: #8a93a2; text-align: center; }
 .kiwik-dialog .dialog-footer { width: 100%; }
 .kiwik-dialog .dialog-footer > div:last-child { display: flex; justify-content: flex-end; gap: 8px; }
 .kiwik-dialog .kiwik-separator { height: 1.5px; margin: 4px 0 12px; background: #9cc10a; }
-@media (max-width: 700px) { .kiwik-dialog .order-form { grid-template-columns: 1fr; } }
+@media (max-width: 700px) { .kiwik-dialog .order-form, .kiwik-dialog .order-form.three { grid-template-columns: 1fr; } }
 </style>
