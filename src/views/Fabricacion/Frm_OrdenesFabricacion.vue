@@ -585,7 +585,7 @@ const rowMenuItems = computed(() => {
     { label: "Actualizar a la revisión vigente", icon: "pi pi-refresh", disabled: !confirmed, command: () => askRefresh(order) },
     { separator: true },
     { label: "Duplicar con la ruta vigente", icon: "pi pi-copy", disabled: draft || order.origin === "COMPONENT", command: () => askDuplicate(order) },
-    { label: cancelCheck.value?.pkid === order.pkid && cancelCheck.value.state === "blocked" ? "Anular OF (no disponible)" : "Anular OF", icon: "pi pi-ban", disabled: !confirmed || (cancelCheck.value?.pkid === order.pkid && cancelCheck.value.state !== "ok"), command: () => openCancel({ pkid: order.pkid, code: order.code }) },
+    { label: cancelCheck.value?.pkid === order.pkid && cancelCheck.value?.state === "blocked" ? "Anular OF (no disponible)" : "Anular OF", icon: "pi pi-ban", disabled: !confirmed || (cancelCheck.value?.pkid === order.pkid && cancelCheck.value?.state !== "ok"), command: () => openCancel({ pkid: order.pkid, code: order.code }) },
   ];
 });
 
