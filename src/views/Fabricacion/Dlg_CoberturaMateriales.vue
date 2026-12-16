@@ -4,18 +4,27 @@
       <div v-if="loading" class="cov-state"><i class="pi pi-spin pi-spinner"></i> Calculando cobertura…</div>
       <div v-else-if="error" class="cov-state cov-error"><i class="pi pi-exclamation-triangle"></i> {{ error }}</div>
       <template v-else-if="coverage">
-        <Message severity="info" :closable="false" icon="pi pi-eye">
-          Consulta de solo lectura: no reserva material ni mueve stock. «Stock libre», «Pendiente de recibir» y «Pendiente de fabricar» son lo que el sistema
-          asignaría a esta OF según el orden de fechas y prioridades; no están reservados. «Reservado» solo cuenta reservas reales de Almacén para esta OF.
-          Que «Sin suministro» sea 0 no significa que el material esté listo: mira «Material físico».
-        </Message>
-        <div class="cov-head">
-          <Tag :value="statusLabel(coverage.status)" :severity="statusSeverity(coverage.status)" />
-          <span v-if="coverage.expectedDate">Material completo previsto el <b>{{ day(coverage.expectedDate) }}</b></span>
-          <span v-if="coverage.targetDate">Fecha objetivo <b>{{ day(coverage.targetDate) }}</b></span>
+        <div class="cov-summary">
+          <div class="cov-summary-main">
+            <Tag :value="statusLabel(coverage.status)" :severity="statusSeverity(coverage.status)" />
+            <span v-if="coverage.targetDate">Fecha objetivo <b>{{ day(coverage.targetDate) }}</b></span>
+            <span v-if="coverage.expectedDate">Material completo previsto <b>{{ day(coverage.expectedDate) }}</b></span>
+          </div>
+          <dl class="cov-facts">
+            <div><dt>Componentes</dt><dd>{{ (coverage.components || []).length }}</dd></div>
+            <div :class="{ 'is-bad': missingPhysical > 0 }"><dt>Sin material físico</dt><dd>{{ missingPhysical }}</dd></div>
+            <div :class="{ 'is-bad': withoutSupply > 0 }"><dt>Sin suministro</dt><dd>{{ withoutSupply }}</dd></div>
+          </dl>
         </div>
-        <Message v-if="coverage.blockReason" severity="error" :closable="false">{{ coverage.blockReason }}<template v-if="coverage.bomIssues?.length">: {{ coverage.bomIssues.join(" · ") }}</template></Message>
-        <DataTable :value="coverage.components || []" size="small" dataKey="productId" stripedRows>
+        <Message v-if="coverage.blockReason" severity="error" :closable="false" icon="pi pi-ban" class="cov-note">
+          <div>{{ coverage.blockReason }}</div>
+          <ul v-if="coverage.bomIssues?.length" class="cov-issues"><li v-for="(issue, index) in coverage.bomIssues" :key="index">{{ issue }}</li></ul>
+        </Message>
+        <details class="cov-help">
+          <summary><i class="pi pi-eye"></i> Consulta de solo lectura: cómo leer esta tabla</summary>
+          <p>No reserva material ni mueve stock. «Stock libre», «Pendiente de recibir» y «Pendiente de fabricar» son lo que el sistema asignaría a esta OF según el orden de fechas y prioridades; no están reservados. «Reservado» solo cuenta reservas reales de Almacén para esta OF. Que «Sin suministro» sea 0 no significa que el material esté listo: mira «Material físico».</p>
+        </details>
+        <DataTable :value="coverage.components || []" size="small" dataKey="productId" :rowClass="rowClass">
           <template #empty><div class="cov-empty">Esta OF no tiene componentes que cubrir.</div></template>
           <Column header="Componente" style="min-width: 220px"><template #body="{ data }"><strong>{{ data.code }}</strong><small v-if="data.description" class="muted"> · {{ data.description }}</small><Tag v-if="data.child" class="cov-child" severity="secondary" value="OF hija" /></template></Column>
           <Column header="Necesaria" style="width: 100px" bodyClass="text-right" headerClass="text-right"><template #body="{ data }"><strong>{{ qty(data.needed) }}</strong></template></Column>
@@ -56,7 +65,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import Button from "primevue/button";
 import Column from "primevue/column";
 import DataTable from "primevue/datatable";
@@ -88,6 +97,9 @@ const STATUS_LABELS: Record<string, string> = {
   RESERVED: "Reservado", AVAILABLE: "Disponible, sin reservar", PROVISIONAL: "Provisional · pendiente de material",
   NO_FORECAST: "Sin previsión", INVALID_BOM: "Lista de materiales no válida",
 };
+const missingPhysical = computed(() => (coverage.value?.components || []).filter((c) => c.physicalStatus === "MISSING").length);
+const withoutSupply = computed(() => (coverage.value?.components || []).filter((c) => Number(c.uncovered) > 0).length);
+const rowClass = (line: CoverageLine) => (line.physicalStatus === "MISSING" ? "cov-row-missing" : "");
 const statusLabel = (status: string) => STATUS_LABELS[status] ?? status;
 const statusSeverity = (status: string) => (status === "RESERVED" ? "success" : status === "AVAILABLE" ? "info" : status === "PROVISIONAL" ? "warn" : "danger");
 const qty = (value: string | number | null | undefined) => new Intl.NumberFormat("es-ES", { maximumFractionDigits: 6 }).format(Number(value) || 0);
@@ -117,9 +129,22 @@ watch(visible, (open) => { if (open) void load(); });
 </script>
 
 <style scoped>
+.dlg-scroll { height: min(540px, 62vh); overflow: auto; padding-right: 0.25rem; }
+.cov-summary { display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; flex-wrap: wrap; margin-bottom: 0.8rem; padding: 0.75rem 1rem; border: 1px solid #e3e8d3; border-left: 4px solid #9cc10a; border-radius: 10px; background: #f8fbee; }
+.cov-summary-main { display: flex; align-items: center; gap: 1.1rem; flex-wrap: wrap; }
+.cov-facts { display: flex; gap: 2rem; margin: 0; }
+.cov-facts dt { font-size: 0.72rem; color: var(--p-text-muted-color, #64748b); }
+.cov-facts dd { margin: 0; font-weight: 700; font-size: 1.1rem; }
+.cov-facts .is-bad dd { color: var(--p-red-600, #dc2626); }
+.cov-note { margin-bottom: 0.8rem; }
+.cov-issues { margin: 0.4rem 0 0; padding-left: 1.1rem; font-size: 0.85rem; }
+.cov-help { margin-bottom: 0.8rem; font-size: 0.82rem; color: var(--p-text-muted-color, #64748b); }
+.cov-help summary { cursor: pointer; display: inline-flex; align-items: center; gap: 0.4rem; font-weight: 600; }
+.cov-help p { margin: 0.5rem 0 0; line-height: 1.5; }
+:deep(.cov-row-missing > td:first-child) { box-shadow: inset 3px 0 0 var(--p-red-500, #ef4444); }
+:deep(th.text-right .p-datatable-column-header-content) { justify-content: flex-end; text-align: right; }
 .cov-state { padding: 1.5rem; text-align: center; color: var(--p-text-muted-color, #64748b); }
 .cov-error { color: var(--p-red-600, #dc2626); }
-.cov-head { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; margin: .75rem 0; }
 .cov-incoming { white-space: nowrap; }
 .cov-incoming + .cov-incoming { margin-top: .2rem; }
 .cov-reason-badge { font-weight: 600; color: var(--p-orange-600, #d97706); }
