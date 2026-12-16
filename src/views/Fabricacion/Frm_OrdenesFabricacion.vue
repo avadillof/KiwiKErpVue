@@ -193,13 +193,6 @@
           <div class="kiwik-separator"></div>
           <div>
             <Button label="Cerrar" text severity="secondary" @click="dialogVisible = false" />
-            <Button v-if="form.status === 'CONFIRMED' && form.pkid && canManageRelease" label="Reservar lo disponible" icon="pi pi-bookmark" severity="secondary" outlined :loading="releaseActing === 'reserve'" :disabled="!releaseState || !!releaseActing" @click="runRelease('reserve')" />
-            <Button v-if="form.status === 'CONFIRMED' && form.pkid && canManageRelease" label="Liberar al taller" icon="pi pi-send" :loading="releaseActing === 'release'" :disabled="!releaseState || !!releaseActing" @click="runRelease('release')" />
-            <Button v-if="form.status === 'CONFIRMED' && form.pkid" label="Planificar fases" icon="pi pi-calendar" severity="secondary" outlined @click="planPhases(form.pkid as number)" />
-            <Button v-if="form.status === 'CONFIRMED' && form.pkid" label="Ver cobertura de materiales" icon="pi pi-chart-bar" severity="secondary" outlined @click="openCoverage(form.pkid as number, String(form.code ?? ''))" />
-            <Button v-if="form.status === 'CONFIRMED' && form.pkid" label="Actualizar a la revisión vigente" icon="pi pi-refresh" severity="secondary" outlined :loading="refreshing" @click="askRefresh({ pkid: form.pkid as number, code: String(form.code ?? '') }, true)" />
-            <Button v-if="isConfirmed && form.pkid && form.origin !== 'COMPONENT'" label="Duplicar con la ruta vigente" icon="pi pi-copy" severity="secondary" outlined :loading="duplicating" @click="askDuplicate({ pkid: form.pkid as number, code: String(form.code ?? '') }, true)" />
-            <Button v-if="form.status === 'CONFIRMED' && form.pkid" label="Anular OF" icon="pi pi-ban" severity="danger" outlined @click="openCancel({ pkid: form.pkid as number, code: String(form.code ?? '') })" />
             <Button v-if="!isConfirmed" label="Guardar borrador" icon="pi pi-save" severity="secondary" :loading="saving" :disabled="confirming" @click="save(false)" />
             <Button v-if="!isConfirmed" label="Confirmar orden" icon="pi pi-check" :loading="confirming" :disabled="saving" @click="save(true)" />
           </div>
@@ -550,20 +543,21 @@ const rowMenuItems = computed(() => {
   const order = menuOrder.value;
   if (!order) return [];
   const draft = order.status === "DRAFT";
+  const confirmed = order.status === "CONFIRMED";
+  const busy = !!releaseActing.value;
   return [
     { label: draft ? "Editar borrador" : "Ver orden", icon: draft ? "pi pi-pencil" : "pi pi-eye", command: () => openEdit(order.pkid) },
-    ...(draft
-      ? [
-          { label: "Confirmar orden", icon: "pi pi-check", command: () => confirmFromList(order) },
-          { label: "Borrar borrador", icon: "pi pi-trash", command: () => askDelete(order) },
-        ]
-      : [
-          ...(order.status === "CONFIRMED" ? [{ label: "Planificar fases", icon: "pi pi-calendar", command: () => planPhases(order.pkid) }] : []),
-          ...(order.status === "CONFIRMED" ? [{ label: "Ver cobertura de materiales", icon: "pi pi-chart-bar", command: () => openCoverage(order.pkid, order.code) }] : []),
-          ...(order.status === "CONFIRMED" ? [{ label: "Actualizar a la revisión vigente", icon: "pi pi-refresh", command: () => askRefresh(order) }] : []),
-          ...(order.origin !== "COMPONENT" ? [{ label: "Duplicar con la ruta vigente", icon: "pi pi-copy", command: () => askDuplicate(order) }] : []),
-          ...(order.status === "CONFIRMED" ? [{ label: "Anular OF", icon: "pi pi-ban", command: () => openCancel({ pkid: order.pkid, code: order.code }) }] : []),
-        ]),
+    { label: "Confirmar orden", icon: "pi pi-check", disabled: !draft, command: () => confirmFromList(order) },
+    { label: "Borrar borrador", icon: "pi pi-trash", disabled: !draft, command: () => askDelete(order) },
+    { separator: true },
+    { label: "Reservar lo disponible", icon: "pi pi-bookmark", disabled: !confirmed || !canManageRelease.value || busy, command: () => runRelease("reserve", order.pkid) },
+    { label: "Liberar al taller", icon: "pi pi-send", disabled: !confirmed || !canManageRelease.value || busy, command: () => runRelease("release", order.pkid) },
+    { label: "Planificar fases", icon: "pi pi-calendar", disabled: !confirmed, command: () => planPhases(order.pkid) },
+    { label: "Ver cobertura de materiales", icon: "pi pi-chart-bar", disabled: !confirmed, command: () => openCoverage(order.pkid, order.code) },
+    { label: "Actualizar a la revisión vigente", icon: "pi pi-refresh", disabled: !confirmed, command: () => askRefresh(order) },
+    { separator: true },
+    { label: "Duplicar con la ruta vigente", icon: "pi pi-copy", disabled: draft || order.origin === "COMPONENT", command: () => askDuplicate(order) },
+    { label: "Anular OF", icon: "pi pi-ban", disabled: !confirmed, command: () => openCancel({ pkid: order.pkid, code: order.code }) },
   ];
 });
 
@@ -590,21 +584,21 @@ async function loadRelease(orderId: number) {
 }
 
 /** Reservar lo disponible o liberar al taller. El Back decide y devuelve qué falta si no alcanza; aquí solo se muestra. */
-async function runRelease(kind: "reserve" | "release") {
-  if (!form.pkid || releaseActing.value) return;
+async function runRelease(kind: "reserve" | "release", orderId: number) {
+  if (releaseActing.value) return;
   releaseActing.value = kind;
-  tab.value = "release";
+  const isOpen = dialogVisible.value && form.pkid === orderId;
   try {
     const path = kind === "reserve" ? "WebReserveManufacturingOrder" : "WebReleaseManufacturingOrder";
-    const result = await ordPost<ReleaseState & { message?: string }>(`/${path}/${form.pkid}`);
-    releaseState.value = result;
-    releaseError.value = "";
+    const result = await ordPost<ReleaseState & { message?: string }>(`/${path}/${orderId}`);
+    if (isOpen) { releaseState.value = result; releaseError.value = ""; }
     toast.add({ severity: "success", summary: kind === "reserve" ? "Material reservado" : "OF liberada", detail: result.message, life: companyStore.companyInfo.toastDuration ?? 3000 });
   } catch (error) {
     toast.add({ severity: "warn", summary: kind === "reserve" ? "No se pudo reservar" : "No se puede liberar", detail: ordMessage(error), life: 15000 });
-    await loadRelease(form.pkid);
+    if (isOpen) await loadRelease(orderId);
   } finally {
     releaseActing.value = "";
+    void refresh();
   }
 }
 
