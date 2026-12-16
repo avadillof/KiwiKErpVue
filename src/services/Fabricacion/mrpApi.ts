@@ -83,7 +83,7 @@ export interface MrpDismissal {
   reason: string; createdAt: string | null; createdBy: string | null;
 }
 
-export interface MrpIssue { type: string; productCode: string; productDescription: string | null; orderCode: string | null; customer: string | null; detail: string }
+export interface MrpIssue { type: string; productCode: string; productDescription: string | null; orderCode: string | null; customer: string | null; lineId?: number | null; detail: string }
 
 export const MRP_ISSUE_LABELS: Record<string, string> = {
   OTHER_UNIT: "Unidad de medida",

@@ -121,6 +121,9 @@
         <Column header="Pedido" style="width: 130px"><template #body="{ data }">{{ data.orderCode || "—" }}</template></Column>
         <Column header="Cliente" style="min-width: 160px"><template #body="{ data }">{{ data.customer || "—" }}</template></Column>
         <Column field="detail" header="Qué ocurre" style="min-width: 260px" />
+        <Column header="" style="width: 56px" bodyClass="text-right">
+          <template #body="{ data }"><Button v-if="data.lineId" icon="pi pi-ellipsis-v" text rounded severity="secondary" title="Acciones de la incidencia" @click="openIssueMenu($event, data)" /></template>
+        </Column>
       </DataTable>
       <template #footer>
         <div class="dialog-footer">
@@ -131,10 +134,12 @@
     </Dialog>
 
     <Menu ref="rowMenu" :model="rowMenuItems" popup />
+    <Menu ref="issueMenu" :model="issueMenuItems" popup />
 
-    <Dialog v-model:visible="dismissVisible" modal :header="`Descartar necesidad · ${dismissTarget?.productCode ?? ''}`" :style="{ width: 'min(640px, 97vw)' }" :draggable="false" class="kiwik-dialog">
+    <Dialog v-model:visible="dismissVisible" modal :header="dismissIssue ? `Descartar línea · ${dismissIssue.orderCode ?? ''} · ${dismissIssue.productCode}` : `Descartar necesidad · ${dismissTarget?.productCode ?? ''}`" :style="{ width: 'min(640px, 97vw)' }" :draggable="false" class="kiwik-dialog">
       <Message severity="info" :closable="false" icon="pi pi-info-circle">
-        Descartar solo oculta del MRP lo que falta hoy de este artículo ({{ formatQuantity(dismissTarget?.quantity ?? 0) }} uds.). No cambia el pedido ni crea nada, y se puede restaurar.
+        <template v-if="dismissIssue">Se descartará esta línea del pedido {{ dismissIssue.orderCode }}: dejará de dar incidencia y de calcularse en el MRP. No cambia el pedido ni crea nada, y se puede restaurar.</template>
+        <template v-else>Descartar solo oculta del MRP lo que falta hoy de este artículo ({{ formatQuantity(dismissTarget?.quantity ?? 0) }} uds.). No cambia el pedido ni crea nada, y se puede restaurar.</template>
       </Message>
       <div class="dismiss-options">
         <p><i class="pi pi-times-circle"></i> <b>Si ya no se quiere fabricar</b>, cambia o anula la línea del pedido de venta correspondiente: así la necesidad desaparece del todo.</p>
@@ -151,7 +156,7 @@
           <div class="kiwik-separator"></div>
           <div>
             <Button label="Cancelar" text severity="secondary" :disabled="dismissing" @click="dismissVisible = false" />
-            <Button label="Descartar necesidad" icon="pi pi-eye-slash" :loading="dismissing" :disabled="dismissing" @click="dismiss" />
+            <Button :label="dismissIssue ? 'Descartar línea' : 'Descartar necesidad'" icon="pi pi-eye-slash" :loading="dismissing" :disabled="dismissing" @click="dismiss" />
           </div>
         </div>
       </template>
@@ -315,8 +320,25 @@ const dismissing = ref(false);
 const dismissTouched = ref(false);
 const dismissReason = ref("");
 const dismissTarget = ref<MrpProposal | null>(null);
+const dismissIssue = ref<MrpIssue | null>(null);
+const issueMenu = ref<any>(null);
+const menuIssue = ref<MrpIssue | null>(null);
+const issueMenuItems = computed(() => [{ label: "Descartar línea del pedido", icon: "pi pi-eye-slash", command: () => openDismissIssue(menuIssue.value) }]);
+function openIssueMenu(event: Event, issue: MrpIssue) {
+  menuIssue.value = issue;
+  issueMenu.value?.toggle(event);
+}
+function openDismissIssue(issue: MrpIssue | null) {
+  if (!issue?.lineId) return;
+  dismissIssue.value = issue;
+  dismissTarget.value = null;
+  dismissReason.value = "";
+  dismissTouched.value = false;
+  dismissVisible.value = true;
+}
 function openDismiss(row: MrpProposal | null) {
   if (!row) return;
+  dismissIssue.value = null;
   dismissTarget.value = row;
   dismissReason.value = "";
   dismissTouched.value = false;
@@ -325,15 +347,19 @@ function openDismiss(row: MrpProposal | null) {
 /** Una única petición; al terminar se cierra el diálogo y se recalcula. Si falla, se conserva el motivo para reintentar. */
 async function dismiss() {
   dismissTouched.value = true;
-  if (dismissing.value || !dismissTarget.value || dismissReason.value.trim().length < 5) return;
+  if (dismissing.value || (!dismissTarget.value && !dismissIssue.value) || dismissReason.value.trim().length < 5) return;
   dismissing.value = true;
   try {
-    const res = await ordPost<{ dismissedLines: number; units: number | string }>("/WebDismissManufacturingMrp", {
-      days: days.value, productIds: [dismissTarget.value.productId], reason: dismissReason.value.trim(),
-    });
+    const issue = dismissIssue.value;
+    const res = issue
+      ? await ordPost<{ dismissedLines: number; units: number | string }>("/WebDismissManufacturingMrpLine", { lineId: issue.lineId, reason: dismissReason.value.trim() })
+      : await ordPost<{ dismissedLines: number; units: number | string }>("/WebDismissManufacturingMrp", {
+          days: days.value, productIds: [dismissTarget.value!.productId], reason: dismissReason.value.trim(),
+        });
     dismissVisible.value = false;
-    notify(res.dismissedLines ? "success" : "warn", res.dismissedLines ? "Necesidad descartada" : "Nada que descartar",
-      res.dismissedLines ? `${dismissTarget.value.productCode}: ${formatQuantity(res.units)} uds. ocultas. Puedes restaurarlas en «Descartadas».` : "Esa necesidad ya no estaba propuesta.");
+    const code = issue ? issue.productCode : dismissTarget.value!.productCode;
+    notify(res.dismissedLines ? "success" : "warn", res.dismissedLines ? (issue ? "Línea descartada" : "Necesidad descartada") : "Nada que descartar",
+      res.dismissedLines ? `${code}: ${formatQuantity(res.units)} uds. ocultas. Puedes restaurarlas en «Descartadas».` : "Esa necesidad ya no estaba propuesta.");
     void load();
   } catch (e) {
     notify("error", "No se pudo descartar; no se ha guardado nada", ordMessage(e));
