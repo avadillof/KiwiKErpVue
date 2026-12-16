@@ -23,7 +23,7 @@ export interface MrpProposal {
   shortfalls: MrpShortfall[];
 }
 
-export interface MrpResult { days: number; today: string; lines: number; proposals: MrpProposal[]; warnings: string[] }
+export interface MrpResult { days: number; today: string; lines: number; dismissedLines?: number; proposals: MrpProposal[]; warnings: string[] }
 
 export const MRP_HORIZONS = [
   { value: 7, label: "7 días" },
@@ -75,4 +75,10 @@ export function mrpBuckets(proposals: Pick<MrpProposal, "quantity" | "late" | "r
     out[index].items += 1;
   }
   return out;
+}
+
+export interface MrpDismissal {
+  id: number; orderCode: string; productCode: string; productDescription: string | null;
+  dismissed: number | string; pending: number | string; hidden: number | string; effective: boolean;
+  reason: string; createdAt: string | null; createdBy: string | null;
 }

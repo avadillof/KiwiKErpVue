@@ -1,6 +1,5 @@
 <template>
   <main class="mrp-page">
-    <Toast />
     <header class="page-toolbar">
       <div class="toolbar-title">
         <span class="toolbar-icon"><i class="pi pi-calculator"></i></span>
@@ -26,6 +25,7 @@
           </div>
         </template>
         <template #end>
+          <Button label="Descartadas" icon="pi pi-eye-slash" size="small" outlined severity="secondary" :badge="result?.dismissedLines ? String(result.dismissedLines) : undefined" class="mr-2" @click="openDismissed" />
           <Button class="new-document" label="Crear solicitudes" icon="pi pi-inbox" size="small" :disabled="!selected.length || loading" @click="openCreate" />
         </template>
       </Toolbar>
@@ -70,6 +70,9 @@
               <Tag v-else severity="success" value="A tiempo" />
             </template>
           </Column>
+          <Column header="" style="width: 56px" bodyClass="text-right">
+            <template #body="{ data }"><Button icon="pi pi-ellipsis-v" text rounded severity="secondary" :title="`Acciones de ${data.productCode}`" :disabled="loading" @click="openRowMenu($event, data)" /></template>
+          </Column>
           <template #expansion="{ data }">
             <div class="mrp-detail">
               <small class="muted">{{ mrpCoverageText(data, formatQuantity) }}</small>
@@ -101,6 +104,53 @@
         </div>
       </template>
     </Dialog>
+
+    <Menu ref="rowMenu" :model="rowMenuItems" popup />
+
+    <Dialog v-model:visible="dismissVisible" modal :header="`Descartar necesidad · ${dismissTarget?.productCode ?? ''}`" :style="{ width: 'min(640px, 97vw)' }" :draggable="false" class="kiwik-dialog">
+      <Message severity="info" :closable="false" icon="pi pi-info-circle">
+        Descartar solo oculta del MRP lo que falta hoy de este artículo ({{ formatQuantity(dismissTarget?.quantity ?? 0) }} uds.). No cambia el pedido ni crea nada, y se puede restaurar.
+      </Message>
+      <div class="dismiss-options">
+        <p><i class="pi pi-times-circle"></i> <b>Si ya no se quiere fabricar</b>, cambia o anula la línea del pedido de venta correspondiente: así la necesidad desaparece del todo.</p>
+        <p><i class="pi pi-warehouse"></i> <b>Si se sirve desde stock</b>, reserva o sirve esa línea desde stock: el MRP la contará como cubierta.</p>
+        <p class="muted">Si la línea se anula, se sirve o se reserva, el descarte se queda sin efecto solo. Si el pedido crece, lo nuevo vuelve a salir.</p>
+      </div>
+      <div class="dismiss-reason">
+        <label for="mrp-dismiss-reason">Motivo del descarte<span class="required">*</span></label>
+        <Textarea id="mrp-dismiss-reason" v-model="dismissReason" rows="3" maxlength="300" :invalid="dismissTouched && dismissReason.trim().length < 5" placeholder="Por qué se descarta (mínimo 5 caracteres)" />
+        <small class="muted">{{ dismissReason.length }}/300</small>
+      </div>
+      <template #footer>
+        <div class="dialog-footer">
+          <div class="kiwik-separator"></div>
+          <div>
+            <Button label="Cancelar" text severity="secondary" :disabled="dismissing" @click="dismissVisible = false" />
+            <Button label="Descartar necesidad" icon="pi pi-eye-slash" :loading="dismissing" :disabled="dismissing" @click="dismiss" />
+          </div>
+        </div>
+      </template>
+    </Dialog>
+
+    <Dialog v-model:visible="dismissedVisible" modal header="Necesidades descartadas" :style="{ width: 'min(960px, 97vw)' }" :draggable="false" class="kiwik-dialog">
+      <div v-if="dismissedLoading" class="mrp-state"><i class="pi pi-spin pi-spinner"></i> Cargando…</div>
+      <DataTable v-else :value="dismissals" size="small" dataKey="id" stripedRows scrollable scrollHeight="50vh">
+        <template #empty><div class="mrp-state"><i class="pi pi-check-circle"></i> No hay necesidades descartadas.</div></template>
+        <Column header="Artículo" style="min-width: 200px"><template #body="{ data }"><strong>{{ data.productCode }}</strong><small v-if="data.productDescription" class="muted"> · {{ data.productDescription }}</small></template></Column>
+        <Column field="orderCode" header="Pedido" style="width: 130px" />
+        <Column header="Descartado" style="width: 110px" headerClass="text-right" bodyClass="text-right"><template #body="{ data }">{{ formatQuantity(data.dismissed) }}</template></Column>
+        <Column header="Estado" style="width: 130px"><template #body="{ data }"><Tag :severity="data.effective ? 'warn' : 'secondary'" :value="data.effective ? 'Oculta ' + formatQuantity(data.hidden) : 'Sin efecto'" v-tooltip.top="data.effective ? 'Sigue ocultando esta cantidad del MRP.' : 'La línea ya no tiene pendiente (anulada, servida o cubierta).'" /></template></Column>
+        <Column field="reason" header="Motivo" style="min-width: 200px" />
+        <Column header="Quién y cuándo" style="width: 170px"><template #body="{ data }"><small>{{ data.createdBy || "—" }}<br />{{ data.createdAt ? formatDate(data.createdAt) : "" }}</small></template></Column>
+        <Column header="" style="width: 56px" bodyClass="text-right"><template #body="{ data }"><Button icon="pi pi-undo" text rounded severity="secondary" title="Restaurar: vuelve a proponerse" :loading="restoringId === data.id" :disabled="restoringId !== null" @click="restore(data)" /></template></Column>
+      </DataTable>
+      <template #footer>
+        <div class="dialog-footer">
+          <div class="kiwik-separator"></div>
+          <div><Button label="Cerrar" text severity="secondary" @click="dismissedVisible = false" /></div>
+        </div>
+      </template>
+    </Dialog>
   </main>
 </template>
 
@@ -113,15 +163,17 @@ import Checkbox from "primevue/checkbox";
 import Column from "primevue/column";
 import DataTable from "primevue/datatable";
 import Dialog from "primevue/dialog";
+import Menu from "primevue/menu";
+import Message from "primevue/message";
+import Textarea from "primevue/textarea";
 import FloatLabel from "primevue/floatlabel";
 import Select from "primevue/select";
 import Tag from "primevue/tag";
-import Toast from "primevue/toast";
 import Toolbar from "primevue/toolbar";
 import { useCompanyStore } from "@/stores/companyStore";
 import PnResumenMrp from "./Pn_ResumenMrp.vue";
 import { formatQuantity, ordGet, ordMessage, ordPost } from "@/services/Fabricacion/ordersApi";
-import { MRP_HORIZONS, MRP_STRATEGY_LABELS, mrpCoverageText, mrpTiming, type MrpProposal, type MrpResult } from "@/services/Fabricacion/mrpApi";
+import { MRP_HORIZONS, MRP_STRATEGY_LABELS, mrpCoverageText, mrpTiming, type MrpDismissal, type MrpProposal, type MrpResult } from "@/services/Fabricacion/mrpApi";
 
 const router = useRouter();
 const toast = useToast();
@@ -206,9 +258,90 @@ async function create() {
     void load();
   }
 }
+
+// ------------------------------------------------------------------------------------------ descartar necesidades
+const rowMenu = ref<any>(null);
+const menuRow = ref<MrpProposal | null>(null);
+const rowMenuItems = computed(() => [{ label: "Descartar necesidad", icon: "pi pi-eye-slash", command: () => openDismiss(menuRow.value) }]);
+function openRowMenu(event: Event, row: MrpProposal) {
+  menuRow.value = row;
+  rowMenu.value?.toggle(event);
+}
+
+const dismissVisible = ref(false);
+const dismissing = ref(false);
+const dismissTouched = ref(false);
+const dismissReason = ref("");
+const dismissTarget = ref<MrpProposal | null>(null);
+function openDismiss(row: MrpProposal | null) {
+  if (!row) return;
+  dismissTarget.value = row;
+  dismissReason.value = "";
+  dismissTouched.value = false;
+  dismissVisible.value = true;
+}
+/** Una única petición; al terminar se cierra el diálogo y se recalcula. Si falla, se conserva el motivo para reintentar. */
+async function dismiss() {
+  dismissTouched.value = true;
+  if (dismissing.value || !dismissTarget.value || dismissReason.value.trim().length < 5) return;
+  dismissing.value = true;
+  try {
+    const res = await ordPost<{ dismissedLines: number; units: number | string }>("/WebDismissManufacturingMrp", {
+      days: days.value, productIds: [dismissTarget.value.productId], reason: dismissReason.value.trim(),
+    });
+    dismissVisible.value = false;
+    notify(res.dismissedLines ? "success" : "warn", res.dismissedLines ? "Necesidad descartada" : "Nada que descartar",
+      res.dismissedLines ? `${dismissTarget.value.productCode}: ${formatQuantity(res.units)} uds. ocultas. Puedes restaurarlas en «Descartadas».` : "Esa necesidad ya no estaba propuesta.");
+    void load();
+  } catch (e) {
+    notify("error", "No se pudo descartar; no se ha guardado nada", ordMessage(e));
+  } finally {
+    dismissing.value = false;
+  }
+}
+
+const dismissedVisible = ref(false);
+const dismissedLoading = ref(false);
+const dismissals = ref<MrpDismissal[]>([]);
+const restoringId = ref<number | null>(null);
+async function loadDismissals() {
+  dismissedLoading.value = true;
+  try {
+    dismissals.value = (await ordGet<{ dismissals: MrpDismissal[] }>("/WebGetManufacturingMrpDismissals")).dismissals;
+  } catch (e) {
+    dismissals.value = [];
+    notify("error", "No se pudieron cargar los descartes", ordMessage(e));
+  } finally {
+    dismissedLoading.value = false;
+  }
+}
+function openDismissed() {
+  dismissedVisible.value = true;
+  void loadDismissals();
+}
+async function restore(item: MrpDismissal) {
+  if (restoringId.value !== null) return;
+  restoringId.value = item.id;
+  try {
+    await ordPost(`/WebRestoreManufacturingMrpDismissal/${item.id}`, {});
+    notify("success", "Descarte restaurado", `${item.productCode} vuelve a proponerse en el MRP si sigue haciendo falta.`);
+    await loadDismissals();
+    void load();
+  } catch (e) {
+    notify("error", "No se pudo restaurar", ordMessage(e));
+  } finally {
+    restoringId.value = null;
+  }
+}
 </script>
 
 <style scoped>
+.dismiss-options { display: grid; gap: .5rem; margin: .9rem 0; padding: .75rem 1rem; border-left: 4px solid #9cc10a; border-radius: 8px; background: var(--p-surface-50, #f8fafc); }
+.dismiss-options p { margin: 0; display: flex; gap: .5rem; align-items: baseline; }
+.dismiss-options i { color: #7d9c08; }
+.dismiss-reason { display: grid; gap: .35rem; }
+.dismiss-reason label { font-weight: 600; }
+.required { color: var(--p-red-500, #ef4444); margin-left: .15rem; }
 .mrp-page { width: 100%; padding: 18px 16px 94px; color: #243044; background: linear-gradient(180deg, #f7faf1 0%, #fff 32%); }
 .page-toolbar { position: relative; overflow: hidden; display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 18px 20px; border: 1px solid #dfe8c8; border-radius: 15px; background: #fff; box-shadow: 0 6px 18px rgba(31, 41, 55, 0.055); }
 .toolbar-title { display: flex; align-items: center; gap: 15px; }
