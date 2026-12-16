@@ -194,6 +194,7 @@
             <Button label="Cerrar" text severity="secondary" @click="dialogVisible = false" />
             <Button v-if="form.status === 'CONFIRMED' && form.pkid && canManageRelease" label="Reservar lo disponible" icon="pi pi-bookmark" severity="secondary" outlined :loading="releaseActing === 'reserve'" :disabled="!releaseState || !!releaseActing" @click="runRelease('reserve')" />
             <Button v-if="form.status === 'CONFIRMED' && form.pkid && canManageRelease" label="Liberar al taller" icon="pi pi-send" :loading="releaseActing === 'release'" :disabled="!releaseState || !!releaseActing" @click="runRelease('release')" />
+            <Button v-if="form.status === 'CONFIRMED' && form.pkid" label="Planificar fases" icon="pi pi-calendar" severity="secondary" outlined @click="planPhases(form.pkid as number)" />
             <Button v-if="form.status === 'CONFIRMED' && form.pkid" label="Ver cobertura de materiales" icon="pi pi-chart-bar" severity="secondary" outlined @click="openCoverage(form.pkid as number, String(form.code ?? ''))" />
             <Button v-if="form.status === 'CONFIRMED' && form.pkid" label="Actualizar a la revisión vigente" icon="pi pi-refresh" severity="secondary" outlined :loading="refreshing" @click="askRefresh({ pkid: form.pkid as number, code: String(form.code ?? '') }, true)" />
             <Button v-if="isConfirmed && form.pkid && form.origin !== 'COMPONENT'" label="Duplicar con la ruta vigente" icon="pi pi-copy" severity="secondary" outlined :loading="duplicating" @click="askDuplicate({ pkid: form.pkid as number, code: String(form.code ?? '') }, true)" />
@@ -551,6 +552,7 @@ const rowMenuItems = computed(() => {
           { label: "Borrar borrador", icon: "pi pi-trash", command: () => askDelete(order) },
         ]
       : [
+          ...(order.status === "CONFIRMED" ? [{ label: "Planificar fases", icon: "pi pi-calendar", command: () => planPhases(order.pkid) }] : []),
           ...(order.status === "CONFIRMED" ? [{ label: "Ver cobertura de materiales", icon: "pi pi-chart-bar", command: () => openCoverage(order.pkid, order.code) }] : []),
           ...(order.status === "CONFIRMED" ? [{ label: "Actualizar a la revisión vigente", icon: "pi pi-refresh", command: () => askRefresh(order) }] : []),
           ...(order.origin !== "COMPONENT" ? [{ label: "Duplicar con la ruta vigente", icon: "pi pi-copy", command: () => askDuplicate(order) }] : []),
@@ -605,6 +607,11 @@ const coverageOrder = ref<{ pkid: number; code: string } | null>(null);
 function openCoverage(pkid: number, code: string) {
   coverageOrder.value = { pkid, code };
   coverageVisible.value = true;
+}
+// PLAN-01: abre el Tablero de taller en Planificación → agenda por operario, filtrada por esta OF, para publicar
+// máquina y operarios de sus fases pendientes por adelantado.
+function planPhases(pkid: number) {
+  router.push({ name: "FabricacionTablero", query: { tab: "planning", orderId: String(pkid) } });
 }
 const outputSerialList = (value?: string | null): string[] =>
   (value ?? "").split(",").map((c) => c.trim()).filter(Boolean);

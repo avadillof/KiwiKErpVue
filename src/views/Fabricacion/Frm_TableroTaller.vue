@@ -65,6 +65,9 @@
 
     <section v-if="view === 'planning'" class="data-panel plan-panel">
       <div class="plan-intro"><i class="pi pi-calendar"></i><p>Plan calculado con las máquinas activas, los operarios autorizados de alta, sus turnos, los calendarios con festivos y las ausencias de los próximos 60 días. Orden de colocación: primero la prioridad (la de la OF o la que fijes a mano desde «…» en las fases sin empezar, nunca saltándose a sus predecesoras); entre iguales, la que menos holgura tiene frente a su fecha objetivo (contando el trabajo que le queda detrás). Es una propuesta de lectura: no cambia órdenes ni estados.</p></div>
+      <div class="plan-mode"><SelectButton v-model="planningMode" :options="planningModeOptions" optionLabel="label" optionValue="value" :allowEmpty="false" /></div>
+      <AgendaOperarios v-if="planningMode === 'operators'" :orderId="planningOrderId" />
+      <template v-else>
       <div class="table-shell">
         <GenericDataTable ref="planTable" endpoint="WebGetManufacturingPlan" :requestConfig="auth.portalRequestConfig" :showPaginator="true" :filterable="true"
           :showActions="false" :pageSize="10" :pageSizeOptions="[10, 25, 50]" @load-error="onLoadError">
@@ -116,6 +119,7 @@
         <Menu ref="planMenu" :model="planMenuItems" popup />
       </div>
       <p class="foot-note">Un trabajo sin máquina o sin tiempos no puede dar una fecha fiable. Asigna centro con máquinas y tiempos en la ruta del proceso.</p>
+      </template>
     </section>
 
     <div v-show="view === 'queue'" class="board-grid">
@@ -296,7 +300,8 @@
 <script setup lang="ts">
 import { otherBlockReasons } from "@/services/Fabricacion/releaseStage";
 import { computed, nextTick, onMounted, reactive, ref, watch } from "vue";
-import { useRouter } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
+import SelectButton from "primevue/selectbutton";
 import { useToast } from "primevue/usetoast";
 import Button from "primevue/button";
 import Message from "primevue/message";
@@ -318,6 +323,7 @@ import Tag from "primevue/tag";
 import Toast from "primevue/toast";
 import GenericDataTable from "@/components/shared/GenericDataTable.vue";
 import MonitorFabrica from "./Pn_MonitorFabrica.vue";
+import AgendaOperarios from "./Pn_AgendaOperarios.vue";
 import FijarMaquina from "./Dlg_FijarMaquina.vue";
 import TrazabilidadOF from "./Dlg_TrazabilidadOF.vue";
 import AsignarCentro from "./Dlg_AsignarCentro.vue";
@@ -342,6 +348,12 @@ import {
 } from "@/services/Fabricacion/ordersApi";
 
 const router = useRouter();
+const route = useRoute();
+// PLAN-01: «Por fase» es la tabla de lectura de siempre; «Por operario» es la agenda nueva. Llegar desde «Planificar
+// fases» (ficha de la OF) abre directamente la agenda filtrada por esa orden.
+const planningMode = ref<"phase" | "operators">("phase");
+const planningOrderId = ref<number | null>(null);
+const planningModeOptions = [{ label: "Por fase", value: "phase" }, { label: "Por operario", value: "operators" }];
 const toast = useToast();
 const confirmService = useConfirm();
 const auth = useAuthStore();
@@ -777,6 +789,14 @@ onMounted(async () => {
   }
   await nextTick();
   prefsReady = true;
+  // Llegada desde «Planificar fases» en la ficha de la OF: abre la pestaña Planificación en la agenda por operario,
+  // filtrada por esa orden, por encima de lo que el usuario tuviera guardado a su gusto.
+  const orderIdParam = Number(route.query.orderId);
+  if (route.query.tab === "planning" && orderIdParam > 0) {
+    view.value = "planning";
+    planningMode.value = "operators";
+    planningOrderId.value = orderIdParam;
+  }
   try {
     const data = await ordGet<any>("/WebGetManufacturingWorkCenters", { page: 0, size: 200 });
     centers.value = data.content ?? [];
@@ -851,6 +871,7 @@ onMounted(async () => {
 .rank-badge { display: inline-grid; min-width: 28px; height: 28px; place-items: center; border-radius: 50%; color: #fff; background: #16846e; font-size: 0.8rem; font-weight: 800; }
 .plan-intro { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; padding: 11px 14px; border: 1px solid #c9e8d4; border-radius: 10px; color: #22774a; background: #effaf3; }
 .plan-intro p { margin: 0; font-size: 0.84rem; }
+.plan-mode { margin: 0 0 14px; }
 .foot-note { margin: 0; padding: 8px 14px; color: #8a93a2; font-size: 0.8rem; border-top: 1px solid #e8ecf0; }
 .detail-pop { width: min(380px, 94vw); }
 .detail-pop .detail-actions { margin-top: 12px; }

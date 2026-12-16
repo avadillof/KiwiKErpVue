@@ -266,6 +266,48 @@ const MICRO = 1_000_000;
  * Los pendientes se usan sólo para validar, no para recortar el valor. En artículos con serie sólo se admiten enteros; en los
  * demás, hasta 6 decimales (coma o punto como separador decimal, nunca los dos).
  */
+// ------------------------------------------------------------------------------------- planificación por operario (PLAN-01)
+
+/** Una fila por fase abierta del plan (`/WebGetManufacturingPlan`): máquina, operarios y horario calculados por el motor. */
+export type PlanRow = {
+  pkid: number;
+  code: string;
+  orderId: number;
+  orderCode: string;
+  productCode: string;
+  resource: string | null;
+  machineId: number | null;
+  operators: string[];
+  operatorIds: number[];
+  operatorsNeeded: number;
+  status: WorkOrderStatus;
+  start: string | null;
+  end: string | null;
+  issue: string | null;
+  pinnedMachineId: number | null;
+  crewFixed: boolean;
+  canPin: boolean;
+  /** Última publicación (ver Dlg_PublicarRecursos): lo previsto, aunque luego ejecute otra persona. Null si nunca se publicó. */
+  publishedMachineId: number | null;
+  publishedEmployeeIds: number[] | null;
+  publishedAt: string | null;
+  /** Motivo real de material cuando está pendiente de liberación/reserva; null en cualquier otro bloqueo (reutiliza el bloqueo existente). */
+  materialBlock: string | null;
+};
+
+export type PlanOperator = { id: number; name: string };
+
+/** Cuerpo de `/WebPublishManufacturingWorkOrders`: lo que había cuando se revisó (expected*), para detectar si cambió. */
+export type PublishBatchItem = {
+  workOrderId: number;
+  machineId: number | null;
+  employeeIds: number[];
+  expectedMachineId: number | null;
+  expectedEmployeeIds: number[];
+};
+
+export const PUBLISH_WORK_ORDERS_PATH = "/WebPublishManufacturingWorkOrders";
+
 export function checkReportQuantity(text: string | null | undefined, pending: number | string | null | undefined, serialized: boolean): ReportQuantityCheck {
   const fail = (error: string): ReportQuantityCheck => ({ ok: false, value: null, error });
   const raw = (text ?? "").trim();
