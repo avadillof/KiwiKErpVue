@@ -60,7 +60,7 @@
         </div>
       </template>
     </Dialog>
-    <FijarMaquina v-model="startPinVisible" :workOrderId="startPinId" startMode :conflictError="startPinError" @pinned="onStartPinned" />
+    <FijarMaquina v-model="startPinVisible" :workOrderId="startPinId" startMode :conflictError="startPinError" :starting="startingWorkOrder" @confirmed="onStartConfirmed" />
     <MonitorFabrica v-if="view === 'monitor'" ref="monitorRef" @open-order="openTrace" @assigned="onAssigned" @act="onMonitorAct" />
 
     <section v-if="view === 'planning'" class="data-panel plan-panel">
@@ -542,44 +542,59 @@ function askFinish(row: WorkOrderRow) {
 const startPinVisible = ref(false);
 const startPinId = ref<number | null>(null);
 const startPinError = ref<string | null>(null);
+const startingWorkOrder = ref(false);
 let startPinRow: WorkOrderRow | null = null;
-const onStartPinned = () => {
+interface StartAssignment { machineId: number | null; employeeIds: number[] }
+// La máquina y los operarios elegidos en el diálogo no se guardan ahí: viajan como propuesta hasta la propia petición de
+// arrancar, que es quien los confirma (o no) en una sola operación. Hasta entonces el diálogo sigue abierto.
+const onStartConfirmed = (_workOrderId: number, machineId: number | null, employeeIds: number[]) => {
   const row = startPinRow;
   startPinRow = null;
   startPinError.value = null;
-  if (row) void askSetupReuse(row);
+  if (row) void askSetupReuse(row, { machineId, employeeIds });
 };
 // «Misma preparación»: si la última OT de esa máquina terminó y era de la misma preparación, se pregunta antes de iniciar. Sin respuesta no se da nada por hecho.
 interface SetupReuseCandidate { fromId: number; fromCode: string; fromFinishedAt: string | null; machine: string | null; savingMinutes: number }
 const reuseVisible = ref(false);
 const reuseCandidate = ref<SetupReuseCandidate | null>(null);
 let reuseRow: WorkOrderRow | null = null;
-async function askSetupReuse(row: WorkOrderRow) {
+let reuseAssignment: StartAssignment | null = null;
+async function askSetupReuse(row: WorkOrderRow, assignment: StartAssignment) {
+  startingWorkOrder.value = true;
   try {
     const found = await ordGet<{ candidate: SetupReuseCandidate | null }>(`/WebGetManufacturingWorkOrderSetupReuse/${row.pkid}`);
     if (found.candidate) {
       reuseRow = row;
+      reuseAssignment = assignment;
       reuseCandidate.value = found.candidate;
       reuseVisible.value = true;
+      startingWorkOrder.value = false;
       return;
     }
   } catch (error) {
     // Si no se puede consultar, se inicia con la preparación completa (no se da por hecho ningún ahorro), pero se avisa.
     notify("warn", "No se pudo comprobar la preparación de la máquina", `${ordMessage(error)} Se inicia con la preparación completa.`);
   }
-  void runAction(row, "START", { pinned: true });
+  void runAction(row, "START", { pinned: true, assignment });
 }
-// Cancelar: no se inicia la OT ni se guarda ninguna elección (la máquina elegida en el paso anterior sí queda fijada).
+// Cancelar: no se inicia la OT ni se guarda ninguna elección; el diálogo de máquina y operarios sigue abierto para corregirla.
 const cancelSetupReuse = () => {
   reuseVisible.value = false;
   reuseRow = null;
+  reuseAssignment = null;
+  startingWorkOrder.value = false;
 };
 const answerSetupReuse = (reused: boolean) => {
   const row = reuseRow;
   const candidate = reuseCandidate.value;
+  const assignment = reuseAssignment;
   reuseVisible.value = false;
   reuseRow = null;
-  if (row && candidate) void runAction(row, "START", { pinned: true, setupReuse: { fromId: candidate.fromId, reused } });
+  reuseAssignment = null;
+  if (row && candidate && assignment) {
+    startingWorkOrder.value = true;
+    void runAction(row, "START", { pinned: true, assignment, setupReuse: { fromId: candidate.fromId, reused } });
+  }
 };
 async function runAction(row: WorkOrderRow, action: WorkOrderAction, body: Record<string, unknown> = {}) {
   if (action === "REPORT") return openReport(row);
@@ -606,15 +621,20 @@ async function runAction(row: WorkOrderRow, action: WorkOrderAction, body: Recor
   if (acting.value) return;
   acting.value = true;
   try {
-    const done = await ordPost<{ newSerials?: string[]; serialLabelMode?: string }>(`/${WORK_ORDER_ACTIONS[action].path}/${row.pkid}`, action === "PAUSE" ? body : action === "FINISH" && body.lots && Object.keys(body.lots as object).length ? { chosenLots: body.lots } : action === "START" && body.setupReuse ? { setupReuse: body.setupReuse } : {});
+    const done = await ordPost<{ newSerials?: string[]; serialLabelMode?: string }>(`/${WORK_ORDER_ACTIONS[action].path}/${row.pkid}`, action === "PAUSE" ? body
+      : action === "FINISH" && body.lots && Object.keys(body.lots as object).length ? { chosenLots: body.lots }
+      : action === "START" ? { ...(body.setupReuse ? { setupReuse: body.setupReuse } : {}), ...(body.assignment ? { assignment: body.assignment } : {}) }
+      : {});
     notify("success", `Orden de trabajo ${WORK_ORDER_ACTIONS[action].done}`, row.code);
     pauseVisible.value = false;
     finishLotsVisible.value = false;
+    if (action === "START" && body.pinned) startPinVisible.value = false;
     offerSerialLabels(done);
     await selectRow(row);
   } catch (error) {
     if (action === "START" && body.pinned) {
-      // El operario de la fase ya está en curso en otra OT: se reabre el mismo diálogo con el motivo, sin perder la máquina ni los operarios elegidos.
+      // El operario de la fase ya está en curso en otra OT: se reabre el mismo diálogo con el motivo, sin perder la máquina ni los operarios elegidos
+      // (no se había guardado nada: el Back solo escribe si el arranque se confirma).
       startPinId.value = row.pkid;
       startPinError.value = ordMessage(error);
       startPinVisible.value = true;
@@ -623,6 +643,7 @@ async function runAction(row: WorkOrderRow, action: WorkOrderAction, body: Recor
     }
   } finally {
     acting.value = false;
+    if (action === "START" && body.pinned) startingWorkOrder.value = false;
     refresh();
     void monitorRef.value?.reload();
   }

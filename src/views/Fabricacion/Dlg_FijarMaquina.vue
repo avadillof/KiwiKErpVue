@@ -35,8 +35,8 @@
       <div class="dialog-footer">
         <div class="kiwik-separator"></div>
         <div>
-          <Button label="Cancelar" text severity="secondary" :disabled="saving" @click="visible = false" />
-          <Button v-if="info?.editable" :label="startMode ? 'Iniciar' : machineId || crewIds.length ? 'Guardar' : 'Quitar máquina'" :icon="startMode ? 'pi pi-play' : 'pi pi-check'" :loading="saving" :disabled="saving || (!startMode && !changed)" @click="save" />
+          <Button label="Cancelar" text severity="secondary" :disabled="saving || starting" @click="visible = false" />
+          <Button v-if="info?.editable" :label="startMode ? 'Iniciar' : machineId || crewIds.length ? 'Guardar' : 'Quitar máquina'" :icon="startMode ? 'pi pi-play' : 'pi pi-check'" :loading="saving || starting" :disabled="saving || starting || (!startMode && !changed)" @click="save" />
         </div>
       </div>
     </template>
@@ -58,8 +58,13 @@ interface PinMachine { id: number; code: string; name: string; centerName: strin
 interface PinOperator { id: number; name: string; machineIds: string }
 interface PinInfo { code: string; status: string; orderCode: string; operation: string; pinnedMachineId: number | null; editable: boolean; reason: string | null; machines: PinMachine[]; operators: PinOperator[]; crewIds: number[]; plannedMachineId?: number | null; plannedCrewIds?: number[] }
 
-const props = defineProps<{ modelValue: boolean; workOrderId: number | null; startMode?: boolean; conflictError?: string | null }>();
-const emit = defineEmits<{ (e: "update:modelValue", value: boolean): void; (e: "pinned", workOrderId: number): void }>();
+const props = defineProps<{ modelValue: boolean; workOrderId: number | null; startMode?: boolean; conflictError?: string | null; starting?: boolean }>();
+const emit = defineEmits<{
+  (e: "update:modelValue", value: boolean): void;
+  (e: "pinned", workOrderId: number): void;
+  // Modo inicio: la máquina y los operarios elegidos no se guardan aquí, viajan en la propia petición de arrancar.
+  (e: "confirmed", workOrderId: number, machineId: number | null, employeeIds: number[]): void;
+}>();
 
 const toast = useToast();
 const visible = computed({ get: () => props.modelValue, set: (v: boolean) => emit("update:modelValue", v) });
@@ -106,16 +111,18 @@ async function load(id: number) {
 }
 
 async function save() {
-  if (!props.workOrderId || saving.value || (!changed.value && !props.startMode)) return;
+  const id = props.workOrderId;
+  if (!id || saving.value || props.starting) return;
+  if (props.startMode) {
+    // No se guarda nada aquí: la máquina y los operarios elegidos viajan como propuesta en la propia acción de inicio y solo
+    // quedan guardados si el Back confirma el arranque. El diálogo lo cierra el padre cuando eso ocurra.
+    emit("confirmed", id, machineId.value, [...crewIds.value]);
+    return;
+  }
+  if (!changed.value) return;
   saving.value = true;
   try {
-    if (!changed.value) {
-      // Al iniciar sin cambiar nada: no hay nada que guardar, sólo se sigue con el inicio.
-      visible.value = false;
-      emit("pinned", props.workOrderId);
-      return;
-    }
-    await ordPost(`/WebPinManufacturingWorkOrderMachine/${props.workOrderId}`, { machineId: machineId.value, employeeIds: crewIds.value });
+    await ordPost(`/WebPinManufacturingWorkOrderMachine/${id}`, { machineId: machineId.value, employeeIds: crewIds.value });
     toast.add({
       severity: "success",
       summary: machineId.value || crewIds.value.length ? "Máquina y operarios guardados" : "Máquina quitada",
@@ -123,7 +130,7 @@ async function save() {
       life: 4500,
     });
     visible.value = false;
-    emit("pinned", props.workOrderId);
+    emit("pinned", id);
   } catch (e) {
     toast.add({ severity: "error", summary: "No se pudo fijar la máquina; no se ha cambiado nada", detail: ordMessage(e), life: 7000 });
   } finally {
