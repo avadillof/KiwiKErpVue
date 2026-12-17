@@ -61,6 +61,14 @@ export interface TaskEmailRecipient {
   defaultContact: boolean;
 }
 
+export interface TaskInternalRecipient {
+  pkid: number;
+  name: string;
+  email: string;
+  role: string;
+  hasEmail: boolean;
+}
+
 export interface TaskEmailRecipients {
   taskPkid: number;
   taskCode: string;
@@ -69,6 +77,7 @@ export interface TaskEmailRecipients {
   entityPkid: number | null;
   entityName: string;
   recipients: TaskEmailRecipient[];
+  internalRecipients?: TaskInternalRecipient[];
 }
 
 export interface TaskEmailSendResult {
@@ -259,10 +268,12 @@ export async function getTaskEmailRecipients(taskPkid: number): Promise<TaskEmai
   return data as TaskEmailRecipients;
 }
 
-export async function sendTaskEmail(taskPkid: number, contactPkids?: number[]): Promise<TaskEmailSendResult> {
+export async function sendTaskEmail(taskPkid: number, contactPkids?: number[], userPkids?: number[]): Promise<TaskEmailSendResult> {
   const { data } = await axios.post(backendUrl('/WebSendTaskEmail'), {
     pkid: taskPkid,
-    contactPkids: contactPkids ?? []
+    contactPkids: contactPkids ?? [],
+    // Con userPkids (aunque vaya vacío) el Back entiende que una lista de contactos vacía significa «ninguno» y no «todos».
+    ...(userPkids ? { userPkids } : {})
   });
   return {
     total: Number(data?.total ?? 0),

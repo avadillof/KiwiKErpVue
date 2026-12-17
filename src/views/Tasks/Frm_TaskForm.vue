@@ -479,7 +479,7 @@
 
     </Dialog>
 
-    <Dialog v-model:visible="emailDialogVisible" modal header="Enviar tarea por correo"
+    <Dialog v-model:visible="emailDialogVisible" modal header="Enviar tarea por correo" class="kiwik-dialog"
         :style="{ width: '36rem', maxWidth: '95vw' }" :dismissableMask="true">
         <div v-if="emailLoading" class="email-loading">
             <i class="pi pi-spin pi-spinner"></i>
@@ -491,14 +491,14 @@
                 <strong>{{ form.code }} · {{ form.name }}</strong> a los usuarios de
                 <strong>{{ emailEntityName }}</strong>.
             </p>
-            <Message v-if="!emailRecipients.length" severity="warn" :closable="false">
+            <Message v-if="!emailRecipients.length && !internalRecipients.length" severity="warn" :closable="false">
                 {{ emailEntityName
                     ? 'La empresa no tiene contactos activos con correo electrónico.'
                     : 'La tarea no tiene una empresa asociada. Añade una empresa para poder avisar a sus usuarios.' }}
             </Message>
-            <template v-else>
+            <template v-if="emailRecipients.length">
                 <div class="email-recipients-head">
-                    <span>{{ emailRecipients.length }} destinatario{{ emailRecipients.length === 1 ? '' : 's' }}</span>
+                    <span>{{ emailRecipients.length }} destinatario{{ emailRecipients.length === 1 ? '' : 's' }} de la empresa</span>
                     <Button label="Todos" text size="small" @click="selectAllEmailRecipients" />
                     <Button label="Ninguno" text size="small" @click="selectedRecipientIds = []" />
                 </div>
@@ -516,12 +516,36 @@
                     Cada destinatario recibirá un correo individual con un enlace personal al portal de tareas.
                 </small>
             </template>
+            <template v-if="internalRecipients.length">
+                <div class="email-recipients-head email-internal-head">
+                    <span><i class="pi pi-user"></i> Equipo interno</span>
+                </div>
+                <div class="email-recipient-list">
+                    <label v-for="r in internalRecipients" :key="`u${r.pkid}`" class="email-recipient" :class="{ 'is-disabled': !r.hasEmail }">
+                        <Checkbox v-model="selectedUserIds" :value="r.pkid" :inputId="`task-mail-user-${r.pkid}`" :disabled="!r.hasEmail" />
+                        <span class="email-recipient-text">
+                            <strong>{{ r.name || r.email }} <Tag :value="r.role" severity="secondary" rounded class="email-role" /></strong>
+                            <small v-if="r.hasEmail">{{ r.email }}</small>
+                            <small v-else>Sin correo en su ficha de usuario</small>
+                        </span>
+                    </label>
+                </div>
+                <small class="mail-hint">
+                    <i class="pi pi-info-circle"></i>
+                    Reciben el mismo aviso, sin enlace al portal de clientes.
+                </small>
+            </template>
         </template>
         <template #footer>
-            <Button label="Cancelar" severity="secondary" text @click="emailDialogVisible = false" />
-            <Button :label="emailSending ? 'Enviando…' : `Enviar a ${selectedRecipientIds.length}`"
-                icon="pi pi-send" :loading="emailSending"
-                :disabled="emailSending || !selectedRecipientIds.length" @click="sendTaskEmailNow" />
+            <div class="dialog-footer">
+                <div class="kiwik-separator"></div>
+                <div>
+                    <Button label="Cancelar" severity="secondary" text @click="emailDialogVisible = false" />
+                    <Button :label="emailSending ? 'Enviando…' : `Enviar a ${selectedRecipientIds.length + selectedUserIds.length}`"
+                        icon="pi pi-send" :loading="emailSending"
+                        :disabled="emailSending || !(selectedRecipientIds.length + selectedUserIds.length)" @click="sendTaskEmailNow" />
+                </div>
+            </div>
         </template>
     </Dialog>
 </template>
@@ -584,6 +608,7 @@ import {
     type TaskCommentDTO,
     type TaskDTO,
     type TaskEmailRecipient,
+    type TaskInternalRecipient,
     type TaskTimeDTO
 } from '@/services/Tasks/taskService';
 
@@ -602,6 +627,8 @@ const emailDialogVisible = ref(false);
 const emailLoading = ref(false);
 const emailSending = ref(false);
 const emailRecipients = ref<TaskEmailRecipient[]>([]);
+const internalRecipients = ref<TaskInternalRecipient[]>([]);
+const selectedUserIds = ref<number[]>([]);
 const emailEntityName = ref('');
 const selectedRecipientIds = ref<number[]>([]);
 const form = ref<TaskDTO>(emptyTask());
@@ -742,12 +769,15 @@ async function openEmailDialog() {
     emailDialogVisible.value = true;
     emailLoading.value = true;
     emailRecipients.value = [];
+    internalRecipients.value = [];
     selectedRecipientIds.value = [];
+    selectedUserIds.value = [];
     emailEntityName.value = form.value.entitieName ?? '';
     try {
         const data = await getTaskEmailRecipients(form.value.pkid);
         emailEntityName.value = data.entityName || emailEntityName.value;
         emailRecipients.value = data.recipients ?? [];
+        internalRecipients.value = data.internalRecipients ?? [];
         selectedRecipientIds.value = emailRecipients.value.map((r) => r.pkid);
     } catch (e: any) {
         emailDialogVisible.value = false;
@@ -772,10 +802,10 @@ function selectAllEmailRecipients() {
 }
 
 async function sendTaskEmailNow() {
-    if (!form.value.pkid || !selectedRecipientIds.value.length) return;
+    if (!form.value.pkid || !(selectedRecipientIds.value.length + selectedUserIds.value.length)) return;
     emailSending.value = true;
     try {
-        const res = await sendTaskEmailApi(form.value.pkid, selectedRecipientIds.value);
+        const res = await sendTaskEmailApi(form.value.pkid, selectedRecipientIds.value, selectedUserIds.value);
         toast.add({
             severity: res.failed ? 'warn' : 'success',
             summary: res.sent ? 'Correo enviado' : 'Sin envíos',
@@ -1438,6 +1468,10 @@ async function unlinkInvoice(linkPkid: number) {
     border-radius: 6px;
     cursor: pointer;
 }
+.email-internal-head { margin-top: 0.9rem; }
+.email-internal-head i { margin-right: 0.3rem; color: #7d9e0b; }
+.email-recipient.is-disabled { opacity: 0.6; cursor: not-allowed; }
+.email-role { margin-left: 0.4rem; font-size: 0.68rem; font-weight: 600; }
 .email-recipient:hover {
     background: #f2f6e5;
 }
