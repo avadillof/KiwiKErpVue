@@ -704,7 +704,7 @@ import {
   ref,
   watch,
 } from "vue";
-import { useRouter } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import axios from "axios";
 import Button from "primevue/button";
 import Checkbox from "primevue/checkbox";
@@ -772,6 +772,7 @@ type FlowConnection = {
   targetSequence: number;
 };
 const router = useRouter(),
+  route = useRoute(),
   auth = useAuthStore(),
   companyStore = useCompanyStore(),
   confirm = useConfirm(),
@@ -1951,6 +1952,15 @@ onMounted(() => {
   if (flowCanvas.value) flowResizeObserver.observe(flowCanvas.value);
   window.addEventListener("resize", scheduleFlowConnections);
   loadCatalogs().catch(() => undefined);
+  // Enlace desde otras pantallas (p. ej. al no poder confirmar una OF): ?abrir=<proceso>&revision=<revisión>.
+  const open = Number(route.query.abrir);
+  if (open > 0) {
+    void openEdit({ pkid: open }).then(() => {
+      const wanted = Number(route.query.revision);
+      const found = wanted > 0 ? form.revisions?.find((item: any) => item.pkid === wanted) : null;
+      if (found) applyRevision(found);
+    });
+  }
 });
 onBeforeUnmount(() => {
   flowExpanded.value = false;

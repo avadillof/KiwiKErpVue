@@ -221,6 +221,7 @@
     <DlgEtiquetasSerie v-model:visible="serialLabelVisible" :serials="outputSerialList(form.outputSerials)" />
     <PopOrigenOF ref="originPop" />
     <DlgAnularOF v-model:visible="cancelVisible" :order="cancelOrder" @cancelled="onCancelled" />
+    <DlgProblemasConfirmar v-model="problemsVisible" :info="problems" />
   </main>
 </template>
 
@@ -250,6 +251,7 @@ import Tabs from "primevue/tabs";
 import Tag from "primevue/tag";
 import PopOrigenOF from "./Pop_OrigenOF.vue";
 import DlgAnularOF from "./Dlg_AnularOF.vue";
+import DlgProblemasConfirmar, { type ConfirmProblems } from "./Dlg_ProblemasConfirmar.vue";
 import DlgCoberturaMateriales from "./Dlg_CoberturaMateriales.vue";
 import DlgEtiquetasSerie from "../Frm_Products/Frm_Etiquetas/Dlg_EtiquetasSerie.vue";
 import Textarea from "primevue/textarea";
@@ -446,8 +448,8 @@ async function save(andConfirm: boolean) {
   } catch (error) {
     if (andConfirm && draftId) {
       // El borrador ya está guardado: se explica qué falta y la orden queda en la lista como borrador.
-      notify("error", "No se pudo confirmar; la orden sigue en borrador", ordMessage(error));
       dialogVisible.value = false;
+      await explainConfirmFailure(draftId, error);
       void refresh();
     } else {
       notify("error", "No se pudo guardar la orden", ordMessage(error));
@@ -490,10 +492,27 @@ async function confirmFromList(order: any) {
     const confirmed = await ordPost<ManufacturingOrder>(`/WebConfirmManufacturingOrder/${order.pkid}`);
     notify("success", `Orden ${confirmed.code} confirmada`, `Lista ${confirmed.bomRevision} · Ruta ${confirmed.processCode} rev. ${confirmed.processRevision}`);
   } catch (error) {
-    notify("error", "No se pudo confirmar; la orden sigue en borrador", ordMessage(error));
+    await explainConfirmFailure(order.pkid, error);
   } finally {
     void refresh();
   }
+}
+
+// Si el rechazo se debe a los centros de trabajo de la ruta, se explica en un diálogo con enlace al formulario donde corregirlo.
+const problemsVisible = ref(false);
+const problems = ref<ConfirmProblems | null>(null);
+async function explainConfirmFailure(orderId: number, error: unknown) {
+  try {
+    const info = await ordGet<ConfirmProblems>(`/WebGetManufacturingOrderConfirmProblems/${orderId}`);
+    if (info.items?.length) {
+      problems.value = info;
+      problemsVisible.value = true;
+      return;
+    }
+  } catch {
+    /* sin detalle: se muestra el mensaje del servidor */
+  }
+  notify("error", "No se pudo confirmar; la orden sigue en borrador", ordMessage(error));
 }
 
 const refreshing = ref(false);
