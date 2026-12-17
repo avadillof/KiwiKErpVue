@@ -119,12 +119,15 @@
             }}</template></Column
           >
           <Column
-            field="simultaneousCapacity"
-            header="Capacidad"
+            field="activeMachines"
+            header="Máquinas activas"
             sortable
-            style="width: 105px"
+            style="width: 140px"
             bodyClass="text-right"
-          />
+            ><template #body="{ data }">{{
+              data.external ? "—" : data.activeMachines
+            }}</template></Column
+          >
           <Column
             field="phaseCount"
             header="Fases"
@@ -216,17 +219,6 @@
             class="w-full"
           /><label for="centerCost">Coste por hora</label></FloatLabel
         >
-        <FloatLabel variant="on"
-          ><InputNumber
-            id="centerCapacity"
-            v-model="form.simultaneousCapacity"
-            :min="1"
-            :maxFractionDigits="0"
-            class="w-full"
-          /><label for="centerCapacity"
-            >Capacidad simultánea *</label
-          ></FloatLabel
-        >
         <label class="check-card"
           ><Checkbox v-model="form.external" binary /><span
             ><strong>Centro externo</strong
@@ -295,7 +287,8 @@ type WorkCenter = {
   description: string;
   type: string;
   hourlyCost: number | null;
-  simultaneousCapacity: number;
+  simultaneousCapacity?: number;
+  activeMachines?: number;
   external: boolean;
   active: boolean;
   phaseCount?: number;
@@ -332,7 +325,6 @@ function emptyCenter(): WorkCenter {
     description: "",
     type: "WORKSTATION",
     hourlyCost: null,
-    simultaneousCapacity: 1,
     external: false,
     active: true,
   };
@@ -625,6 +617,7 @@ const rowMenuItems = computed(() => {
   grid-column: 1/-1;
 }
 .check-card {
+  grid-column: 1/-1;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -666,7 +659,8 @@ const rowMenuItems = computed(() => {
   .center-form {
     grid-template-columns: 1fr;
   }
-  .description-field {
+  .description-field,
+  .check-card {
     grid-column: auto;
   }
 }
