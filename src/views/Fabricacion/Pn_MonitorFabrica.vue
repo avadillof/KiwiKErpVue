@@ -310,6 +310,7 @@ import ResumenSecuenciador from "./Pn_ResumenSecuenciador.vue";
 import { closeIncident, listIncidents, type Incident, type SimResult } from "@/services/Fabricacion/simulatorApi";
 import { WORK_ORDER_STATUS_LABELS, ordGet, ordMessage, type WorkOrderAction, type WorkOrderRow } from "@/services/Fabricacion/ordersApi";
 import { monitorPrefs } from "@/services/Fabricacion/boardPrefs";
+import { ancestorsOf, packRows } from "@/services/Fabricacion/laneRows";
 
 const emit = defineEmits<{ (e: "open-order", orderId: number): void; (e: "assigned", workOrderId: number): void; (e: "act", workOrderId: number, action: WorkOrderAction): void }>();
 
@@ -562,25 +563,16 @@ const gapsOf = (j: MonitorJob, lane: Lane) => {
 };
 /** Fila (0, 1, …) de cada barra dentro de su línea: las que coinciden en el tiempo (máquina con varios operarios) se apilan en vez de taparse. */
 const rowsOf = (jobs: MonitorJob[]) => {
-  const rows = new Map<number, number>();
-  const ends: number[] = [];
   // Se empaqueta en píxeles (lo que se ve), no en minutos: una fase muy corta ocupa un ancho mínimo y no debe taparse con la siguiente.
-  const placed = jobs
-    .filter((j) => barStart(j) && barEnd(j))
-    .map((j) => ({ j, a: barLeft(j), b: barLeft(j) + barWidth(j) }))
-    .sort((x, y) => x.a - y.a || x.b - y.b);
-  for (const x of placed) {
-    let row = ends.findIndex((end) => end <= x.a + 0.5);
-    if (row < 0) {
-      row = ends.length;
-      ends.push(x.b);
-    } else {
-      ends[row] = x.b;
-    }
-    rows.set(x.j.pkid, row);
-  }
-  return { rows, count: Math.max(1, ends.length) };
+  // Las ramas paralelas de una misma OF no comparten fila aunque no se solapen (ver laneRows.ts).
+  const items = jobs.filter((j) => barStart(j) && barEnd(j)).map((j) => ({ id: j.pkid, orderId: j.predecessors ? j.orderId : -j.pkid, a: barLeft(j), b: barLeft(j) + barWidth(j) }));
+  return packRows(items, ancestors.value);
 };
+const ancestors = computed(() => {
+  const direct = new Map<number, number[]>();
+  for (const j of data.value?.machines.flatMap((m) => m.jobs) ?? []) direct.set(j.pkid, j.predecessors ?? []);
+  return ancestorsOf(direct);
+});
 const packing = computed(() => new Map(lanes.value.map((l) => [l.id, rowsOf(l.visibleJobs)] as const)));
 const laneHeightOf = (l: Lane) => laneHeight * (packing.value.get(l.id)?.count ?? 1);
 /** Los textos caben dentro de cada tramo trabajado, sin invadir el hueco entre turnos. */
