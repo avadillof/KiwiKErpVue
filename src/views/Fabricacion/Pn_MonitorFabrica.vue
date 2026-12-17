@@ -960,8 +960,15 @@ let pendingDay: number | null = null;
 const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 const goMin = computed(() => startOfDay(data.value ? new Date(origin.value) : new Date()));
 const goMax = computed(() => new Date(goMin.value.getTime() + 29 * 86_400_000));
+/** Se sitúa en la primera fase abierta de ese día (o, si no hay, la primera posterior); sin ninguna, al comienzo del día. */
 function scrollToDay(index: number) {
-  scroller.value?.scrollTo({ left: Math.max(0, index * 24 * pph.value - 12), behavior: "smooth" });
+  const dayStart = index * 24 * pph.value;
+  const jobs = [...(data.value?.machines.flatMap((m) => m.jobs) ?? []), ...(data.value?.unassigned ?? [])]
+    .filter((j) => barStart(j) && j.status !== "DONE" && j.status !== "CANCELLED")
+    .map(barLeft)
+    .filter((x) => x >= dayStart - 1);
+  const target = jobs.length ? Math.min(...jobs) - 140 : dayStart - 12;
+  scroller.value?.scrollTo({ left: Math.max(0, target), behavior: "smooth" });
 }
 function goToDate(value: Date | Date[] | (Date | null)[] | null | undefined) {
   const date = Array.isArray(value) ? value[0] : value;
