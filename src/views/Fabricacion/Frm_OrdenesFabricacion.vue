@@ -504,7 +504,7 @@ const problems = ref<ConfirmProblems | null>(null);
 async function explainConfirmFailure(orderId: number, error: unknown) {
   try {
     const info = await ordGet<ConfirmProblems>(`/WebGetManufacturingOrderConfirmProblems/${orderId}`);
-    if (info.items?.length) {
+    if (info.groups?.length) {
       problems.value = info;
       problemsVisible.value = true;
       return;
