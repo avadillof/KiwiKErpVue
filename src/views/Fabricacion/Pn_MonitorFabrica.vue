@@ -159,7 +159,8 @@
               <button v-for="j in l.visibleJobs" :key="j.pkid" class="bar" :class="barClass(j)" :style="barStyleIn(j, l)" type="button"
                 :aria-label="jobLabel(j)" aria-haspopup="dialog"
                 @mouseenter="showTip($event, 'job', j)" @mousemove="moveTip($event, 'job', j)" @mouseleave="hideTip" @focus="showTip($event, 'job', j, 0)" @blur="hideTip" @click="hideTipNow(); pick(j)">
-                <span v-for="segment in barSegments(j, l)" :key="segment.x" class="bar-segment" :style="{ left: segment.x + 'px', width: segment.width + 'px' }">
+                <span v-for="(segment, index) in barSegments(j, l)" :key="segment.x" class="bar-segment" :style="{ left: segment.x + 'px', width: segment.width + 'px' }">
+                  <span v-if="index === 0 && segment.width > 250" class="bar-order" :title="`Orden de fabricación ${j.orderCode}`">{{ j.orderCode }}</span>
                   <span v-if="segment.width > 28" class="bar-text">
                     <strong>{{ segment.width > 118 ? j.code : shortCode(j) }}</strong>
                     <small v-if="segment.width > 60 && j.operation">{{ j.operation }}</small>
@@ -1202,6 +1203,7 @@ onBeforeUnmount(() => {
 .bar-text strong { font-size: .94rem; font-weight: 750; }
 .bar-text small { font-size: .85rem; }
 .bar-time { font-variant-numeric: tabular-nums; }
+.bar-order { position: absolute; top: 3px; right: 7px; font-size: .74rem; font-weight: 700; opacity: .8; pointer-events: none; }
 .bar-marks { display: grid; flex: none; gap: 2px; margin-left: auto; padding-left: 3px; }
 .bar-marks i { font-size: .83rem; }
 .bar-marks .flag { color: #b62032; background: #fff; border-radius: 4px; padding: 2px; }
