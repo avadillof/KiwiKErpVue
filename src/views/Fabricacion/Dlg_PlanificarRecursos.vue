@@ -1,5 +1,5 @@
 <template>
-  <Dialog v-model:visible="visible" modal :header="`Planificar recursos${info ? ' · ' + info.orderCode : ''}`" :style="{ width: 'min(1120px, 96vw)' }" :draggable="false" class="kiwik-dialog" :closable="!saving" :dismissableMask="!saving">
+  <Dialog v-model:visible="visible" modal :header="`Planificar recursos${info ? ' · ' + info.orderCode : ''}`" :style="{ width: 'min(1480px, 98vw)' }" :draggable="false" class="kiwik-dialog" :closable="!saving" :dismissableMask="!saving">
     <div v-if="loading" class="rp-loading" aria-busy="true">
       <Skeleton height="3.4rem" borderRadius="10px" class="mb-3" />
       <Skeleton height="2.6rem" class="mb-2" /><Skeleton height="2.6rem" class="mb-2" /><Skeleton height="2.6rem" />
@@ -33,14 +33,14 @@
             </div>
           </template>
         </Column>
-        <Column header="Centro" style="min-width: 150px">
+        <Column header="Centro" style="min-width: 170px">
           <template #body="{ data: row }">
             <span v-if="row.phase.centerName">{{ row.phase.centerName }}</span>
             <small v-else class="rp-muted">Sin centro</small>
             <Tag v-if="row.phase.external" value="Externo" severity="secondary" rounded class="ml-2" />
           </template>
         </Column>
-        <Column header="Máquina" style="min-width: 210px">
+        <Column header="Máquina" style="min-width: 260px">
           <template #body="{ data: row }">
             <Select v-model="row.machineId" :options="row.phase.machines" optionLabel="name" optionValue="id" showClear filter placeholder="La elige el plan" class="w-full" :disabled="!canEdit(row)" :aria-label="`Máquina de ${row.phase.phaseCode}`" @change="onMachine(row)">
               <template #option="{ option }"><span><strong>{{ option.code }}</strong> {{ option.name }}</span></template>
@@ -52,13 +52,13 @@
             </Select>
           </template>
         </Column>
-        <Column header="Operarios" style="min-width: 250px">
+        <Column header="Operarios" style="min-width: 300px">
           <template #body="{ data: row }">
             <MultiSelect v-model="row.employeeIds" :options="operatorsFor(row)" optionLabel="name" optionValue="id" display="chip" filter :showToggleAll="false" placeholder="Los elige el plan" class="w-full" :disabled="!canEdit(row)" :invalid="!!crewWarning(row)" :aria-label="`Operarios de ${row.phase.phaseCode}`" />
             <small v-if="crewWarning(row)" class="rp-error">{{ crewWarning(row) }}</small>
           </template>
         </Column>
-        <Column header="Día" style="width: 150px">
+        <Column header="Día" style="width: 175px">
           <template #body="{ data: row }">
             <DatePicker v-model="row.day" dateFormat="dd/mm/yy" showIcon :minDate="today" placeholder="Sin día" class="w-full" :disabled="!canEdit(row)" :aria-label="`Día de ${row.phase.phaseCode}`" />
           </template>
