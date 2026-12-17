@@ -49,6 +49,11 @@
     </div>
     <div v-if="shareStats.pairs || reuseStats.planned || reuseStats.confirmed || filtering || mode === 'machines'" class="plan-key">
       <span v-if="filtering" aria-live="polite"><strong>{{ matches.size }} {{ matches.size === 1 ? 'OT coincidente' : 'OT coincidentes' }}</strong> · Los huecos pueden contener OT ocultas por el filtro.</span>
+      <span v-if="filtering && beyondHorizon.length" class="beyond" role="status">
+        <i class="pi pi-calendar"></i> {{ beyondHorizon.length === 1 ? 'Una OT empieza' : `${beyondHorizon.length} OT empiezan` }} el {{ beyondFirst }}, fuera del horizonte de {{ days }} {{ days === 1 ? 'día' : 'días' }}.
+        <button v-if="days < 7 && beyondFitsSeven" type="button" class="beyond-link" @click="days = 7">Ver 7 días</button>
+        <template v-else-if="days >= 7"> El máximo es 7 días: se verá aquí cuando se acerque esa fecha.</template>
+      </span>
       <span v-if="shareStats.pairs && !filtering" class="share" tabindex="0" role="button" aria-haspopup="dialog"
         @mouseenter="showShare" @mouseleave="hideShareSoon" @focus="showShare" @click="toggleShare" @keydown.enter.prevent="toggleShare" @keydown.esc="shareOp?.hide()">
         <i class="pi pi-link"></i> {{ shareStats.pairs }} {{ shareStats.pairs === 1 ? 'pareja' : 'parejas' }} que pueden compartir preparación · ahorro estimado {{ shareStats.minutes }} min<template v-if="shareStats.already"> ({{ shareStats.alreadyMinutes }} min en OT ya consecutivas)</template>
@@ -1033,6 +1038,18 @@ const ghostsOf = (l: Lane) => (viewMode.value !== "compare" ? [] : (baseLanes.va
 const lanes = computed(() => allLanes.value
   .map((l) => ({ ...l, state: laneStatus(l), visibleJobs: filtering.value ? l.jobs.filter(visibleJob) : l.jobs }))
   .filter((l) => !filtering.value || l.visibleJobs.length || ghostsOf(l).length));
+/** OT que coinciden con el filtro pero empiezan después del horizonte elegido: no se pueden pintar, y sin aviso parece que no existen. */
+const beyondHorizon = computed(() => lanes.value.flatMap((lane) => lane.visibleJobs).filter((j) => !!barStart(j) && barLeft(j) > width.value));
+const beyondFirst = computed(() => {
+  const starts = beyondHorizon.value.map((j) => barStart(j)!).sort();
+  return starts.length ? `${starts[0].substring(8, 10)}/${starts[0].substring(5, 7)} ${starts[0].substring(11, 16)}` : "";
+});
+/** ¿Cabe la más cercana de esas OT en 7 días desde hoy? Si no, ampliar a 7 días no la enseñaría. */
+const beyondFitsSeven = computed(() => {
+  const first = beyondHorizon.value.map((j) => barStart(j)!).sort()[0];
+  const now = data.value?.now;
+  return !!first && !!now && t(first) <= t(now) + 7 * 24 * 3_600_000;
+});
 watch([query, filter, mode], async () => {
   hideTipNow();
   await nextTick();
@@ -1193,6 +1210,8 @@ onBeforeUnmount(() => {
 .bar.blocked.urgent { background: #ffccc4; color: #721f18; }
 .bar.late::after, .bar.blocked.urgent::before { content: ""; position: absolute; inset: auto 0 0; height: 3px; background: #bc2638; }
 .bar.blocked.urgent::before { inset: 0 auto 0 0; height: auto; width: 3px; }
+.beyond { color: #7a4a00; }
+.beyond-link { border: 0; background: none; padding: 0 0 0 .35rem; color: #5c7a00; font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
 .bar.reserved { border: 2px dashed #3f6bb0; }
 .bar.matched { outline: 2px solid #739504; outline-offset: 1px; }
 .bar.moved { box-shadow: 0 0 0 3px #f59e0b; }
