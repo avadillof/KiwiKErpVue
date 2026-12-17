@@ -49,3 +49,14 @@ export function formatAuthorizedAt(value: string | null): string {
   const [y, m, d] = date.split("-");
   return `${d}/${m}/${y}${time ? ` ${time.substring(0, 5)}` : ""}`;
 }
+
+export type MachineSummary = {
+  total: number;
+  active: number;
+  inactive: number;
+  withoutOperators: number;
+  operators: number;
+  working: number;
+  centers: Array<{ center: string; active: number; inactive: number }>;
+  uncovered: Array<{ pkid: number; code: string; name: string; authorized: number }>;
+};

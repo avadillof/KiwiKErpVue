@@ -59,6 +59,8 @@
       </div>
     </section>
 
+    <PnResumenMaquinas :refreshKey="summaryKey" @open-operators="(id: number) => openEdit(id, 'operators')" />
+
     <Dialog v-model:visible="dialogVisible" modal :header="form.pkid ? `Máquina ${form.code}` : 'Nueva máquina'" :style="{ width: 'min(900px, 97vw)' }" :draggable="false" class="kiwik-dialog">
       <Tabs v-model:value="tab">
         <TabList>
@@ -69,7 +71,10 @@
           <TabPanel value="data">
             <div class="dialog-intro"><i class="pi pi-info-circle"></i><p>Activa no significa libre: una máquina activa sólo admite los trabajos que permita su disponibilidad. Inactivarla impide nuevas asignaciones sin borrar su ficha ni sus autorizaciones.</p></div>
             <div class="machine-form">
-              <FloatLabel variant="on"><InputText id="mcCode" v-model="form.code" maxlength="50" :disabled="Boolean(form.pkid)" class="w-full" autofocus /><label for="mcCode">Código *</label></FloatLabel>
+              <div>
+                <FloatLabel variant="on"><InputText id="mcCode" v-model="form.code" maxlength="50" class="w-full" autofocus /><label for="mcCode">Código *</label></FloatLabel>
+                <small v-if="form.pkid" class="muted">Puedes corregirlo: se actualiza en todas las pantallas y no puede coincidir con otra máquina.</small>
+              </div>
               <FloatLabel variant="on"><InputText id="mcName" v-model="form.name" maxlength="145" class="w-full" /><label for="mcName">Nombre *</label></FloatLabel>
               <FloatLabel variant="on"><Select id="mcCenter" v-model="form.workCenterId" :options="centerOptions" optionLabel="label" optionValue="value" filter class="w-full" /><label for="mcCenter">Centro de trabajo *</label></FloatLabel>
               <div>
@@ -139,6 +144,7 @@ import Textarea from "primevue/textarea";
 import Toast from "primevue/toast";
 import Toolbar from "primevue/toolbar";
 import GenericDataTable from "@/components/shared/GenericDataTable.vue";
+import PnResumenMaquinas from "./Pn_ResumenMaquinas.vue";
 import { useAuthStore } from "@/stores/authStore";
 import { useCompanyStore } from "@/stores/companyStore";
 import { MAX_OPERATORS_LIMIT, formatAuthorizedAt, maxOperatorsError, mfgGet, mfgMessage, mfgPost, type Machine, type MachineOperator } from "@/services/Fabricacion/machinesApi";
@@ -172,7 +178,11 @@ const centerOptions = computed(() =>
 );
 
 const tableParams = computed(() => ({ centerId: centerFilter.value || undefined, active: activeFilter.value || undefined }));
-const refresh = (silent = true) => table.value?.refresh(silent);
+const summaryKey = ref(0);
+const refresh = (silent = true) => {
+  summaryKey.value++;
+  return table.value?.refresh(silent);
+};
 // Un cambio de filtro vuelve a la página 1 (esperamos a que el componente reciba los nuevos parámetros).
 watch([centerFilter, activeFilter], async () => {
   await nextTick();
@@ -218,7 +228,7 @@ async function save() {
   touched.value = true;
   if (!form.name.trim()) return notify("warn", "Falta el nombre", "Indica el nombre de la máquina.");
   if (!form.workCenterId) return notify("warn", "Falta el centro", "Selecciona el centro de trabajo.");
-  if (!form.pkid && !form.code.trim()) return notify("warn", "Falta el código", "Indica el código de la máquina.");
+  if (!form.code.trim()) return notify("warn", "Falta el código", "Indica el código de la máquina.");
   if (maxError.value) return notify("warn", "Máximo de operarios no válido", maxError.value);
   saving.value = true;
   try {
