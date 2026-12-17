@@ -1,0 +1,218 @@
+<template>
+  <Dialog v-model:visible="visible" modal :header="`Planificar recursos${info ? ' · ' + info.orderCode : ''}`" :style="{ width: 'min(1120px, 96vw)' }" :draggable="false" class="kiwik-dialog" :closable="!saving" :dismissableMask="!saving">
+    <div v-if="loading" class="rp-loading" aria-busy="true">
+      <Skeleton height="3.4rem" borderRadius="10px" class="mb-3" />
+      <Skeleton height="2.6rem" class="mb-2" /><Skeleton height="2.6rem" class="mb-2" /><Skeleton height="2.6rem" />
+    </div>
+    <Message v-else-if="error" severity="error" :closable="false">{{ error }}</Message>
+    <template v-else-if="info">
+      <section class="rp-intro">
+        <span class="rp-intro-icon"><i class="pi pi-users"></i></span>
+        <p>
+          <strong>¿Quién hará cada operación y cuándo?</strong>
+          Reserva con antelación la máquina, los operarios y el día de cada fase. Al confirmar la OF, cada OT queda con esa máquina y esos operarios;
+          lo que ya no sea válido no se aplica y lo coloca el plan. <em>Por ahora no aparta hueco en el Secuenciador.</em>
+        </p>
+      </section>
+      <Message v-if="!info.editable" severity="warn" :closable="false" class="mb-3">La OF ya está confirmada. Se planifica desde el Tablero de taller, en «Planificar fases».</Message>
+      <div v-else-if="!rows.length" class="rp-empty">
+        <i class="pi pi-sitemap"></i>
+        <strong>Este artículo no tiene fases que planificar</strong>
+        <span>Revisa su ruta de fabricación preferente.</span>
+      </div>
+      <DataTable v-else :value="rows" dataKey="sequence" size="small" scrollable scrollHeight="420px" class="rp-table">
+        <Column header="Fase" style="min-width: 230px">
+          <template #body="{ data: row }">
+            <div class="rp-phase">
+              <span class="rp-seq">{{ row.phase.sequence }}</span>
+              <div>
+                <strong>{{ row.phase.phaseCode }}</strong>
+                <small>{{ row.phase.phaseName }}</small>
+                <small class="rp-meta"><i class="pi pi-clock"></i> ≈ {{ row.phase.workMinutes }} min · {{ row.phase.operatorsNeeded }} {{ row.phase.operatorsNeeded === 1 ? "operario" : "operarios" }}</small>
+              </div>
+            </div>
+          </template>
+        </Column>
+        <Column header="Centro" style="min-width: 150px">
+          <template #body="{ data: row }">
+            <span v-if="row.phase.centerName">{{ row.phase.centerName }}</span>
+            <small v-else class="rp-muted">Sin centro</small>
+            <Tag v-if="row.phase.external" value="Externo" severity="secondary" rounded class="ml-2" />
+          </template>
+        </Column>
+        <Column header="Máquina" style="min-width: 210px">
+          <template #body="{ data: row }">
+            <Select v-model="row.machineId" :options="row.phase.machines" optionLabel="name" optionValue="id" showClear filter placeholder="La elige el plan" class="w-full" :disabled="!canEdit(row)" :aria-label="`Máquina de ${row.phase.phaseCode}`" @change="onMachine(row)">
+              <template #option="{ option }"><span><strong>{{ option.code }}</strong> {{ option.name }}</span></template>
+              <template #value="{ value }">
+                <span v-if="machineOf(row)"><strong>{{ machineOf(row)?.code }}</strong> {{ machineOf(row)?.name }}</span>
+                <span v-else-if="value">{{ value }}</span>
+                <span v-else class="rp-muted">La elige el plan</span>
+              </template>
+            </Select>
+          </template>
+        </Column>
+        <Column header="Operarios" style="min-width: 250px">
+          <template #body="{ data: row }">
+            <MultiSelect v-model="row.employeeIds" :options="operatorsFor(row)" optionLabel="name" optionValue="id" display="chip" filter :showToggleAll="false" placeholder="Los elige el plan" class="w-full" :disabled="!canEdit(row)" :invalid="!!crewWarning(row)" :aria-label="`Operarios de ${row.phase.phaseCode}`" />
+            <small v-if="crewWarning(row)" class="rp-error">{{ crewWarning(row) }}</small>
+          </template>
+        </Column>
+        <Column header="Día" style="width: 150px">
+          <template #body="{ data: row }">
+            <DatePicker v-model="row.day" dateFormat="dd/mm/yy" showIcon :minDate="today" placeholder="Sin día" class="w-full" :disabled="!canEdit(row)" :aria-label="`Día de ${row.phase.phaseCode}`" />
+          </template>
+        </Column>
+      </DataTable>
+    </template>
+    <template #footer>
+      <div class="dialog-footer">
+        <div class="kiwik-separator"></div>
+        <div>
+          <span v-if="info?.editable && rows.length" class="rp-count">{{ reservedCount }} {{ reservedCount === 1 ? "fase con reserva" : "fases con reserva" }}</span>
+          <Button label="Cancelar" text severity="secondary" :disabled="saving" @click="visible = false" />
+          <Button v-if="info?.editable && reservedCount" label="Quitar reservas" icon="pi pi-eraser" text severity="danger" :disabled="saving" @click="clearAll" />
+          <Button v-if="info?.editable && rows.length" label="Guardar reservas" icon="pi pi-check" :loading="saving" :disabled="hasWarnings" @click="save" />
+        </div>
+      </div>
+    </template>
+  </Dialog>
+</template>
+
+<script setup lang="ts">
+import { computed, ref, watch } from "vue";
+import Button from "primevue/button";
+import Column from "primevue/column";
+import DataTable from "primevue/datatable";
+import DatePicker from "primevue/datepicker";
+import Dialog from "primevue/dialog";
+import Message from "primevue/message";
+import MultiSelect from "primevue/multiselect";
+import Select from "primevue/select";
+import Skeleton from "primevue/skeleton";
+import Tag from "primevue/tag";
+import { useToast } from "primevue/usetoast";
+import { fromIsoDate, ordGet, ordMessage, ordPost, toIsoDate } from "@/services/Fabricacion/ordersApi";
+
+interface PlanOperator { id: number; name: string }
+interface PlanMachine { id: number; code: string; name: string; maxOperators: number | null; operators: PlanOperator[] }
+interface PlanPhase {
+  sequence: number; phaseCode: string; phaseName: string; centerId: number | null; centerName: string | null; external: boolean;
+  operatorsNeeded: number; workMinutes: number; machines: PlanMachine[];
+  plan: { machineId: number | null; employeeIds: number[]; day: string | null } | null;
+}
+interface PlanInfo { orderCode: string; quantity: number | string; editable: boolean; today: string; phases: PlanPhase[] }
+interface Row { phase: PlanPhase; machineId: number | null; employeeIds: number[]; day: Date | null }
+
+const props = defineProps<{ modelValue: boolean; orderId: number | null }>();
+const emit = defineEmits<{ (e: "update:modelValue", v: boolean): void; (e: "saved", orderId: number): void }>();
+const toast = useToast();
+const visible = computed({ get: () => props.modelValue, set: (v: boolean) => emit("update:modelValue", v) });
+const info = ref<PlanInfo | null>(null);
+const rows = ref<Row[]>([]);
+const loading = ref(false);
+const saving = ref(false);
+const error = ref("");
+const today = computed(() => fromIsoDate(info.value?.today) ?? new Date());
+
+const canEdit = (row: Row) => !!info.value?.editable && !row.phase.external && !!row.phase.centerId;
+const machineOf = (row: Row) => row.phase.machines.find((m) => m.id === row.machineId) ?? null;
+
+/** Con máquina elegida, solo sus operarios autorizados; sin ella, los de todas las máquinas del centro (sin repetir). */
+function operatorsFor(row: Row): PlanOperator[] {
+  const machine = machineOf(row);
+  if (machine) return machine.operators;
+  const seen = new Map<number, PlanOperator>();
+  for (const m of row.phase.machines) for (const o of m.operators) if (!seen.has(o.id)) seen.set(o.id, o);
+  return [...seen.values()].sort((a, b) => a.name.localeCompare(b.name, "es"));
+}
+function onMachine(row: Row) {
+  const allowed = new Set(operatorsFor(row).map((o) => o.id));
+  row.employeeIds = row.employeeIds.filter((id) => allowed.has(id));
+}
+function crewWarning(row: Row): string {
+  const max = machineOf(row)?.maxOperators;
+  return max && row.employeeIds.length > max ? `La máquina admite ${max} operario${max === 1 ? "" : "s"}.` : "";
+}
+const hasWarnings = computed(() => rows.value.some((r) => !!crewWarning(r)));
+const hasContent = (row: Row) => row.machineId != null || row.employeeIds.length > 0 || row.day != null;
+const reservedCount = computed(() => rows.value.filter(hasContent).length);
+
+function toRows(data: PlanInfo): Row[] {
+  return data.phases.map((phase) => ({
+    phase,
+    machineId: phase.plan?.machineId ?? null,
+    employeeIds: [...(phase.plan?.employeeIds ?? [])],
+    day: fromIsoDate(phase.plan?.day),
+  }));
+}
+
+async function load(orderId: number) {
+  loading.value = true;
+  error.value = "";
+  info.value = null;
+  rows.value = [];
+  try {
+    const data = await ordGet<PlanInfo>(`/WebGetManufacturingOrderResourcePlan/${orderId}`);
+    info.value = data;
+    rows.value = toRows(data);
+  } catch (e) {
+    error.value = ordMessage(e, "No se pudo cargar la planificación de recursos.");
+  } finally {
+    loading.value = false;
+  }
+}
+
+function clearAll() {
+  for (const row of rows.value) {
+    row.machineId = null;
+    row.employeeIds = [];
+    row.day = null;
+  }
+}
+
+async function save() {
+  if (!props.orderId || saving.value || hasWarnings.value) return;
+  saving.value = true;
+  try {
+    await ordPost(`/WebSaveManufacturingOrderResourcePlan/${props.orderId}`, {
+      items: rows.value.filter(hasContent).map((r) => ({ sequence: r.phase.sequence, machineId: r.machineId, employeeIds: r.employeeIds, day: toIsoDate(r.day) })),
+    });
+    toast.add({ severity: "success", summary: "Reservas guardadas", detail: reservedCount.value ? `${reservedCount.value} fase(s) con recursos reservados.` : "La OF queda sin reservas.", life: 3500 });
+    emit("saved", props.orderId);
+    visible.value = false;
+  } catch (e) {
+    toast.add({ severity: "error", summary: "No se pudieron guardar las reservas", detail: ordMessage(e), life: 6000 });
+  } finally {
+    saving.value = false;
+  }
+}
+
+watch(() => [props.modelValue, props.orderId] as const, ([open, id]) => { if (open && id) void load(id); }, { immediate: true });
+</script>
+
+<style scoped>
+.rp-loading { padding: 0.25rem 0; }
+.rp-intro { display: flex; gap: 0.9rem; align-items: flex-start; margin-bottom: 0.9rem; padding: 0.8rem 1rem; border: 1px solid #dfe9bd; border-left: 4px solid #9cc10a; border-radius: 12px; background: linear-gradient(90deg, #f6faea, var(--p-surface-0, #fff)); }
+.rp-intro-icon { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 2.3rem; height: 2.3rem; border-radius: 50%; color: #fff; background: #9cc10a; }
+.rp-intro p { margin: 0; color: var(--p-text-muted-color, #4a5565); font-size: 0.86rem; line-height: 1.45; }
+.rp-intro p strong { display: block; color: var(--p-text-color, #1f2937); font-size: 0.95rem; }
+.rp-empty { display: flex; flex-direction: column; align-items: center; gap: 0.3rem; padding: 2.2rem 1rem; text-align: center; color: var(--p-text-muted-color, #6b7280); }
+.rp-empty i { margin-bottom: 0.3rem; color: #b8c97a; font-size: 2rem; }
+.rp-empty strong { color: var(--p-text-color, #1f2937); }
+.rp-table :deep(.p-datatable-tbody > tr > td) { vertical-align: top; padding-top: 0.65rem; padding-bottom: 0.65rem; }
+.rp-phase { display: flex; gap: 0.6rem; align-items: flex-start; }
+.rp-phase > div { display: flex; flex-direction: column; min-width: 0; }
+.rp-phase small { color: var(--p-text-muted-color, #6b7280); }
+.rp-meta { margin-top: 0.15rem; font-size: 0.74rem; }
+.rp-meta i { margin-right: 0.2rem; font-size: 0.7rem; }
+.rp-seq { display: inline-grid; flex: none; min-width: 28px; height: 22px; margin-top: 0.1rem; padding: 0 6px; place-items: center; border-radius: 11px; color: #fff; background: #648506; font-size: 0.74rem; font-weight: 800; }
+.rp-muted { color: var(--p-text-muted-color, #8a93a2); }
+.rp-error { display: block; margin-top: 0.25rem; color: var(--p-red-600, #dc2626); font-size: 0.72rem; font-weight: 600; }
+.rp-count { margin-right: auto; align-self: center; color: var(--p-text-muted-color, #6b7280); font-size: 0.82rem; }
+</style>
+<style>
+.kiwik-dialog .dialog-footer { width: 100%; }
+.kiwik-dialog .dialog-footer > div:last-child { display: flex; justify-content: flex-end; gap: 8px; }
+.kiwik-dialog .kiwik-separator { height: 1.5px; margin: 4px 0 12px; background: #9cc10a; }
+</style>

@@ -211,6 +211,7 @@
           <div class="kiwik-separator"></div>
           <div>
             <Button label="Cerrar" text severity="secondary" @click="dialogVisible = false" />
+            <Button v-if="!isConfirmed && form.pkid" label="Planificar recursos" icon="pi pi-users" severity="secondary" outlined :disabled="saving || confirming" @click="openResourcePlan(form.pkid!)" />
             <Button v-if="!isConfirmed" label="Guardar borrador" icon="pi pi-save" severity="secondary" :loading="saving" :disabled="confirming" @click="save(false)" />
             <Button v-if="!isConfirmed" label="Confirmar orden" icon="pi pi-check" :loading="confirming" :disabled="saving" @click="save(true)" />
           </div>
@@ -222,6 +223,8 @@
     <PopOrigenOF ref="originPop" />
     <DlgAnularOF v-model:visible="cancelVisible" :order="cancelOrder" @cancelled="onCancelled" />
     <DlgProblemasConfirmar v-model="problemsVisible" :info="problems" />
+    <DlgPlanificarRecursos v-model="resourceVisible" :orderId="resourceOrderId" />
+    <DlgReservasNoCaben v-model="reservationsVisible" :info="reservations" @answer="answerReservations" />
   </main>
 </template>
 
@@ -252,6 +255,8 @@ import Tag from "primevue/tag";
 import PopOrigenOF from "./Pop_OrigenOF.vue";
 import DlgAnularOF from "./Dlg_AnularOF.vue";
 import DlgProblemasConfirmar, { type ConfirmProblems } from "./Dlg_ProblemasConfirmar.vue";
+import DlgPlanificarRecursos from "./Dlg_PlanificarRecursos.vue";
+import DlgReservasNoCaben, { type ReservationCheck } from "./Dlg_ReservasNoCaben.vue";
 import DlgCoberturaMateriales from "./Dlg_CoberturaMateriales.vue";
 import DlgEtiquetasSerie from "../Frm_Products/Frm_Etiquetas/Dlg_EtiquetasSerie.vue";
 import Textarea from "primevue/textarea";
@@ -437,6 +442,12 @@ async function save(andConfirm: boolean) {
       priority: form.priority, locationId: form.locationId, notes: form.notes, requestKey: form.pkid ? undefined : requestKey,
     });
     draftId = saved.pkid;
+    if (andConfirm && !(await reservationsOk(Number(saved.pkid)))) {
+      notify("info", "Borrador guardado", `${saved.code}: sigue sin confirmar.`);
+      dialogVisible.value = false;
+      void refresh();
+      return;
+    }
     if (andConfirm) {
       const confirmed = await ordPost<ManufacturingOrder>(`/WebConfirmManufacturingOrder/${saved.pkid}`);
       notify("success", `Orden ${confirmed.code} confirmada`, `Lista ${confirmed.bomRevision} · Ruta ${confirmed.processCode} rev. ${confirmed.processRevision}`);
@@ -488,6 +499,7 @@ const onRowSelect = (event: any) => {
 };
 
 async function confirmFromList(order: any) {
+  if (!(await reservationsOk(order.pkid))) return;
   try {
     const confirmed = await ordPost<ManufacturingOrder>(`/WebConfirmManufacturingOrder/${order.pkid}`);
     notify("success", `Orden ${confirmed.code} confirmada`, `Lista ${confirmed.bomRevision} · Ruta ${confirmed.processCode} rev. ${confirmed.processRevision}`);
@@ -496,6 +508,39 @@ async function confirmFromList(order: any) {
   } finally {
     void refresh();
   }
+}
+
+// Planificar recursos por adelantado (máquina, operarios y día por fase) en una OF en borrador.
+const resourceVisible = ref(false);
+const resourceOrderId = ref<number | null>(null);
+function openResourcePlan(orderId: number) {
+  resourceOrderId.value = orderId;
+  resourceVisible.value = true;
+}
+// Antes de confirmar se comprueba que las reservas del borrador sigan siendo válidas. Si alguna ya no cabe se avisa y la persona elige:
+// confirmar igualmente (esa parte no se aplica), revisar las reservas o cancelar. Sin reservas, o si la consulta falla, no se interpone.
+const reservationsVisible = ref(false);
+const reservations = ref<ReservationCheck | null>(null);
+let reservationsResolver: ((choice: "confirm" | "review" | "cancel") => void) | null = null;
+async function reservationsOk(orderId: number): Promise<boolean> {
+  let check: ReservationCheck;
+  try {
+    check = await ordGet<ReservationCheck>(`/WebGetManufacturingOrderResourcePlanCheck/${orderId}`);
+  } catch {
+    return true;
+  }
+  if (!check.failing) return true;
+  reservations.value = check;
+  reservationsVisible.value = true;
+  const choice = await new Promise<"confirm" | "review" | "cancel">((resolve) => { reservationsResolver = resolve; });
+  if (choice === "review") openResourcePlan(orderId);
+  return choice === "confirm";
+}
+function answerReservations(choice: "confirm" | "review" | "cancel") {
+  reservationsVisible.value = false;
+  const resolve = reservationsResolver;
+  reservationsResolver = null;
+  resolve?.(choice);
 }
 
 // Si el rechazo se debe a los centros de trabajo de la ruta, se explica en un diálogo con enlace al formulario donde corregirlo.
@@ -596,6 +641,7 @@ const rowMenuItems = computed(() => {
   const busy = !!releaseActing.value;
   return [
     { label: draft ? "Editar borrador" : "Ver orden", icon: draft ? "pi pi-pencil" : "pi pi-eye", command: () => openEdit(order.pkid) },
+    { label: "Planificar recursos", icon: "pi pi-users", disabled: !draft, command: () => openResourcePlan(order.pkid) },
     { label: "Confirmar orden", icon: "pi pi-check", disabled: !draft, command: () => confirmFromList(order) },
     { label: "Borrar borrador", icon: "pi pi-trash", disabled: !draft, command: () => askDelete(order) },
     { separator: true },
