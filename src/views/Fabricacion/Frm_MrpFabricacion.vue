@@ -89,13 +89,13 @@
                 <span class="mrp-chip"><i class="pi pi-inbox"></i> Solicitudes <b>{{ formatQuantity(data.requests) }}</b></span>
                 <span class="mrp-chip total"><i class="pi pi-calculator"></i> Demanda {{ formatQuantity(data.demand) }} − cubierto {{ formatQuantity(data.covered) }} = <b>{{ formatQuantity(data.demand - data.covered) }} sin cubrir</b></span>
               </div>
-              <DataTable :value="data.demandLines?.length ? data.demandLines : data.shortfalls" size="small" stripedRows class="mrp-inner"
+              <DataTable :value="data.demandLines?.length ? data.demandLines : data.shortfalls" size="small" stripedRows class="mrp-inner" sortField="orderCode" :sortOrder="-1"
                 paginator :rows="10" :rowsPerPageOptions="[10, 25, 50]" :alwaysShowPaginator="false"
                 paginatorTemplate="RowsPerPageDropdown FirstPageLink PrevPageLink CurrentPageReport NextPageLink LastPageLink"
                 currentPageReportTemplate="{first}–{last} de {totalRecords} pedidos">
-                <Column field="orderCode" header="Pedido" style="width: 140px"><template #body="{ data: s }"><strong>{{ s.orderCode }}</strong></template></Column>
+                <Column field="orderCode" header="Pedido" sortable style="width: 140px"><template #body="{ data: s }"><strong>{{ s.orderCode }}</strong></template></Column>
                 <Column field="customer" header="Cliente" />
-                <Column header="Entrega" style="width: 120px"><template #body="{ data: s }">{{ s.date ? formatDate(s.date) : "Sin fecha" }}</template></Column>
+                <Column field="date" header="Entrega" sortable style="width: 120px"><template #body="{ data: s }">{{ s.date ? formatDate(s.date) : "Sin fecha" }}</template></Column>
                 <template v-if="data.demandLines?.length">
                   <Column header="Pedido" style="width: 100px" headerClass="text-right" bodyClass="text-right"><template #body="{ data: s }">{{ formatQuantity(s.quantity) }}</template></Column>
                   <Column header="Reservado" style="width: 110px" headerClass="text-right" bodyClass="text-right"><template #body="{ data: s }">{{ formatQuantity(s.reserved) }}</template></Column>
