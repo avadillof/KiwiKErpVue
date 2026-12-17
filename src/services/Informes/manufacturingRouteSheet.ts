@@ -221,8 +221,18 @@ interface Box {
   h: number;
   page: number;
   title: string[];
-  body: string[];
+  body: BodyLine[];
 }
+
+/** Línea del cuerpo de un bloque: las fases de un proceso y sus tiempos se pintan distinto para poder leerlas de un vistazo. */
+interface BodyLine {
+  text: string;
+  kind: "text" | "phase" | "desc" | "time";
+}
+
+const PHASE_LINE = /^\d+\s+[A-Z0-9][A-Z0-9-]*\s/;
+const TIME_LINE = /^\d+\s*\+\s*\d+\s*\+\s*\d+\s*=\s*\d+\s*min/;
+const PHASE_GAP = 3;
 
 const TITLE_SIZE = 10;
 const BODY_SIZE = 8;
@@ -232,7 +242,7 @@ const MIN_COLUMN_WIDTH = 170;
 const GUTTER = 14;
 
 function boxHeight(box: Box): number {
-  return 8 + box.title.length * 13 + 3 + box.body.length * BODY_LEADING + 9;
+  return 8 + box.title.length * 13 + 3 + box.body.length * BODY_LEADING + box.body.filter((l) => l.kind === "phase").length * PHASE_GAP + 9;
 }
 
 /** Capa de cada bloque: la más larga de sus precedentes más uno. */
@@ -332,7 +342,19 @@ function layoutDiagram(canvas: SheetCanvas, steps: PlanStep[], top: number, bott
     }
     const inner = box.w - 2 * PAD;
     box.title = wrapText(canvas, `${box.step.id}  ·  ${box.step.title}`, inner, TITLE_SIZE, true);
-    box.body = box.step.lines.flatMap((l) => wrapText(canvas, l, inner, BODY_SIZE, false));
+    box.body = box.step.lines.flatMap((l, index, all): BodyLine[] => {
+      // Una fase es la línea «10 CODIGO descripción» seguida de su línea de tiempos («8 + 3 + 0 = 11 min»); así no se confunde con «1 ART desde almacén».
+      const phase = PHASE_LINE.test(l) && TIME_LINE.test(all[index + 1] ?? "") ? l.match(/^(\d+\s+[A-Z0-9][A-Z0-9-]*)\s+(.*)$/) : null;
+      if (phase) {
+        // Fase: su número y código en negrita, y debajo su descripción (con «tras N») y sus tiempos.
+        return [
+          { text: phase[1], kind: "phase" },
+          ...wrapText(canvas, phase[2], inner - 10, BODY_SIZE, false).map((text): BodyLine => ({ text, kind: "desc" })),
+        ];
+      }
+      const kind = TIME_LINE.test(l) ? "time" : "text";
+      return wrapText(canvas, l, inner - (kind === "time" ? 10 : 0), BODY_SIZE, false).map((text): BodyLine => ({ text, kind }));
+    });
     box.h = boxHeight(box);
   }
 
@@ -343,7 +365,7 @@ function layoutDiagram(canvas: SheetCanvas, steps: PlanStep[], top: number, bott
   const available = bottom - top;
   while (gap > 18 && total(gap) > available) gap -= 2;
   const paginate = total(gap) > available;
-  if (paginate) gap = 26;
+  if (paginate) gap = 40; // sitio para «sigue en» (debajo del bloque) y «viene de» (encima del siguiente) sin pisarse
   let page = 0;
   let y = top;
   visual.forEach((row, index) => {
@@ -370,7 +392,16 @@ function drawBox(canvas: SheetCanvas, box: Box): void {
   }
   y += 1;
   for (const line of box.body) {
-    canvas.text(line, box.x + PAD, y, { size: BODY_SIZE, color: COLORS.body });
+    if (line.kind === "phase") {
+      y += PHASE_GAP;
+      canvas.text(line.text, box.x + PAD, y, { size: BODY_SIZE, bold: true, color: style.title });
+    } else if (line.kind === "desc") {
+      canvas.text(line.text, box.x + PAD + 10, y, { size: BODY_SIZE, color: COLORS.body });
+    } else if (line.kind === "time") {
+      canvas.text(line.text, box.x + PAD + 10, y, { size: BODY_SIZE - 0.4, color: COLORS.muted });
+    } else {
+      canvas.text(line.text, box.x + PAD, y, { size: BODY_SIZE, color: COLORS.body });
+    }
     y += BODY_LEADING;
   }
 }
@@ -467,7 +498,7 @@ function drawConnectors(canvas: SheetCanvas, layout: DiagramLayout): void {
       canvas.goToPage(box.page);
       const x = box.x + box.w / 2;
       canvas.line(x, box.y + box.h, x, box.y + box.h + 9, COLORS.connector, 1.5);
-      canvas.text(fit(canvas, `sigue en ${summarize(out)}`, Math.max(60, box.x + box.w - x - 4), 7), x + 5, box.y + box.h + 9, { size: 7, color: COLORS.warn });
+      canvas.text(fit(canvas, `sigue en ${summarize(out)}`, box.w - 6, 7), x, box.y + box.h + 18, { size: 7, color: COLORS.warn, align: "center" });
     }
     const inn = arriving.get(box.step.id);
     if (inn) {
@@ -545,6 +576,59 @@ function headerLines(plan: RoutePlan, options: SheetOptions): string[] {
 
 // ------------------------------------------------------------------------------------------------ cuadre y trazabilidad
 
+/**
+ * Cuadre de almacén por artículo: una fila por artículo con el stock al inicio, lo máximo reservado, lo que entra, lo que sale y el
+ * stock final (físico / reservado / disponible). Sustituye a la tabla de una columna por artículo cuando hay muchos.
+ */
+function drawStockByItem(canvas: SheetCanvas, plan: RoutePlan, startY: number, bottom: number, newPage: () => number): number {
+  const width = canvas.width - 2 * M;
+  const first = plan.stockRows[0];
+  const last = plan.stockRows[plan.stockRows.length - 1];
+  const labelWidth = width * 0.34;
+  const fields = ["Stock inicial", "Reservado máx.", "Entra", "Sale", "Stock final"];
+  const widths = [0.2, 0.12, 0.1, 0.1, 0.2].map((f) => width * f * (0.66 / 0.72));
+  const xs: number[] = [];
+  let acc = M + labelWidth;
+  widths.forEach((w) => {
+    xs.push(acc);
+    acc += w;
+  });
+  const triple = (c: PlanCell | undefined) => (c ? `${fmtNumber(c.physical)} / ${fmtNumber(c.reserved)} / ${fmtNumber(c.available)}` : "—");
+  const head = (y: number) => {
+    canvas.rect(M, y, width, 30, { fill: COLORS.tableHead, radius: 5 });
+    canvas.text("Artículo", M + 12, y + 14, { size: 8.4, bold: true, color: "#ffffff" });
+    canvas.text("Existencias en físico / reservado / disponible", M + 12, y + 24, { size: 6.6, color: "#dfe8c8" });
+    fields.forEach((f, i) => canvas.text(f, xs[i] + widths[i] / 2, y + 19, { size: 8, bold: true, color: "#ffffff", align: "center" }));
+  };
+  let y = startY;
+  head(y);
+  y += 32;
+  plan.stockColumns.forEach((column, i) => {
+    if (y + 28 > bottom - 40) {
+      y = newPage();
+      head(y);
+      y += 32;
+    }
+    const cells = plan.stockRows.map((r) => r.cells[i]);
+    const reservedMax = Math.max(0, ...cells.map((c) => c?.reserved ?? 0));
+    const entry = cells.reduce((sum, c) => sum + (c?.entry ?? 0), 0);
+    const exit = cells.reduce((sum, c) => sum + (c?.exit ?? 0), 0);
+    const untouched = reservedMax === 0 && entry === 0 && exit === 0;
+    canvas.rect(M, y, width, 26, { fill: i % 2 === 0 ? COLORS.rowA : COLORS.rowB, radius: 3 });
+    canvas.text(fit(canvas, column.code, labelWidth - 16, 8.4, true), M + 12, y + 11, { size: 8.4, bold: true, color: untouched ? COLORS.muted : COLORS.ink });
+    if (column.description) canvas.text(fit(canvas, column.description, labelWidth - 16, 6.8), M + 12, y + 20.5, { size: 6.8, color: COLORS.muted });
+    const mid = (n: number) => xs[n] + widths[n] / 2;
+    canvas.text(triple(first?.cells[i]), mid(0), y + 15, { size: 8, color: COLORS.body, align: "center" });
+    canvas.text(reservedMax ? fmtNumber(reservedMax) : "—", mid(1), y + 15, { size: 8, color: reservedMax ? COLORS.body : COLORS.muted, align: "center" });
+    canvas.text(entry ? `+${fmtNumber(entry)}` : "—", mid(2), y + 15, { size: 8, bold: !!entry, color: entry ? "#1d5f36" : COLORS.muted, align: "center" });
+    canvas.text(exit ? `-${fmtNumber(exit)}` : "—", mid(3), y + 15, { size: 8, bold: !!exit, color: exit ? "#b3342f" : COLORS.muted, align: "center" });
+    canvas.text(triple(last?.cells[i]), mid(4), y + 15, { size: 8, bold: true, color: COLORS.body, align: "center" });
+    y += 28;
+  });
+  canvas.text("Reservado máx.: lo máximo que se aparta del almacén durante el proceso. Entra / Sale: compras recibidas, producción y consumos.", M, y + 8, { size: 6.8, color: COLORS.muted });
+  return y + 14;
+}
+
 function drawStockSection(canvas: SheetCanvas, plan: RoutePlan, options: SheetOptions): void {
   const width = canvas.width - 2 * M;
   const bottom = canvas.height - 46;
@@ -572,9 +656,15 @@ function drawStockSection(canvas: SheetCanvas, plan: RoutePlan, options: SheetOp
     });
   };
   let y = startPage();
-  head(y);
-  y += 28;
-  plan.stockRows.forEach((row, index) => {
+  // Con muchos artículos, una columna por artículo no cabe ni se lee: se transpone (una fila por artículo).
+  const byItem = columns.length > 6;
+  if (byItem) {
+    y = drawStockByItem(canvas, plan, y, bottom, startPage);
+  } else {
+    head(y);
+    y += 28;
+  }
+  (byItem ? [] : plan.stockRows).forEach((row, index) => {
     const hasMove = row.cells.some((c) => (c.entry ?? 0) > 0 || (c.exit ?? 0) > 0);
     const rowHeight = hasMove ? 29 : 23;
     if (y + rowHeight > bottom - 40) {
