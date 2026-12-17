@@ -60,7 +60,8 @@
         </Column>
         <Column header="Día" style="width: 175px">
           <template #body="{ data: row }">
-            <DatePicker v-model="row.day" dateFormat="dd/mm/yy" showIcon :minDate="today" placeholder="Sin día" class="w-full" :disabled="!canEdit(row)" :aria-label="`Día de ${row.phase.phaseCode}`" />
+            <DatePicker v-model="row.day" dateFormat="dd/mm/yy" showIcon :minDate="minDay(row)" placeholder="Sin día" class="w-full" :disabled="!canEdit(row)" :invalid="!!dayWarning(row)" :aria-label="`Día de ${row.phase.phaseCode}`" />
+            <small v-if="dayWarning(row)" class="rp-error">{{ dayWarning(row) }}</small>
           </template>
         </Column>
       </DataTable>
@@ -98,7 +99,7 @@ interface PlanOperator { id: number; name: string }
 interface PlanMachine { id: number; code: string; name: string; maxOperators: number | null; operators: PlanOperator[] }
 interface PlanPhase {
   sequence: number; phaseCode: string; phaseName: string; centerId: number | null; centerName: string | null; external: boolean;
-  operatorsNeeded: number; workMinutes: number; machines: PlanMachine[];
+  operatorsNeeded: number; workMinutes: number; predecessors: number[]; machines: PlanMachine[];
   plan: { machineId: number | null; employeeIds: number[]; day: string | null } | null;
 }
 interface PlanInfo { orderCode: string; quantity: number | string; editable: boolean; today: string; phases: PlanPhase[] }
@@ -134,7 +135,29 @@ function crewWarning(row: Row): string {
   const max = machineOf(row)?.maxOperators;
   return max && row.employeeIds.length > max ? `La máquina admite ${max} operario${max === 1 ? "" : "s"}.` : "";
 }
-const hasWarnings = computed(() => rows.value.some((r) => !!crewWarning(r)));
+/** Fases previas (según la ruta) que ya tienen día reservado. */
+function previousDays(row: Row): { code: string; day: Date }[] {
+  const out: { code: string; day: Date }[] = [];
+  for (const sequence of row.phase.predecessors ?? []) {
+    const previous = rows.value.find((r) => r.phase.sequence === sequence);
+    if (previous?.day) out.push({ code: previous.phase.phaseCode, day: previous.day });
+  }
+  return out;
+}
+/** El calendario no deja elegir un día anterior al de las fases previas (el mismo día sí vale). */
+function minDay(row: Row): Date {
+  let min = today.value;
+  for (const p of previousDays(row)) if (p.day > min) min = p.day;
+  return min;
+}
+const dayLabel = (d: Date) => d.toLocaleDateString("es-ES");
+/** Aviso si un cambio posterior en una fase previa dejó este día antes que el suyo. */
+function dayWarning(row: Row): string {
+  if (!row.day) return "";
+  const late = previousDays(row).find((p) => row.day! < p.day);
+  return late ? `No puede ir antes que ${late.code} (${dayLabel(late.day)}).` : "";
+}
+const hasWarnings = computed(() => rows.value.some((r) => !!crewWarning(r) || !!dayWarning(r)));
 const hasContent = (row: Row) => row.machineId != null || row.employeeIds.length > 0 || row.day != null;
 const reservedCount = computed(() => rows.value.filter(hasContent).length);
 
