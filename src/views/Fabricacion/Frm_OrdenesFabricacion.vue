@@ -40,7 +40,7 @@
           <Column field="productCode" header="Artículo" sortable style="min-width: 240px">
             <template #body="{ data }"><strong>{{ data.productCode }}</strong><small v-if="data.productDescription" class="muted"> · {{ data.productDescription }}</small></template>
           </Column>
-          <Column header="Origen" style="width: 170px"><template #body="{ data }"><div class="origin-cell"><small class="muted">{{ data.parentCode ? "Hija de " + data.parentCode : data.origin === "SALES" ? "Pedido de cliente" : "Stock" }}</small><Button icon="pi pi-info-circle" text rounded size="small" severity="secondary" title="Ver de dónde viene esta orden" aria-label="Ver detalle del origen" @click.stop="originPop?.toggle($event, data)" /></div></template></Column>
+          <Column header="Origen" style="width: 210px"><template #body="{ data }"><Button class="origin-btn" size="small" outlined rounded :icon="data.parentCode ? 'pi pi-sitemap' : data.origin === 'SALES' ? 'pi pi-shopping-cart' : 'pi pi-warehouse'" :label="data.parentCode ? 'Hija de ' + data.parentCode : data.origin === 'SALES' ? 'Pedido de cliente' : 'Stock'" title="Ver de dónde viene esta orden" aria-label="Ver detalle del origen" @click.stop="originPop?.toggle($event, data)" /></template></Column>
           <Column field="quantity" header="Cantidad" sortable style="width: 120px" bodyClass="text-right" headerClass="text-right"><template #body="{ data }">{{ formatQuantity(data.quantity) }}</template></Column>
           <Column field="targetDate" header="Fecha objetivo" sortable style="width: 140px"><template #body="{ data }">{{ formatDate(data.targetDate) }}</template></Column>
           <Column field="priority" header="Prioridad" sortable style="width: 110px" bodyClass="text-right" headerClass="text-right" />
@@ -730,7 +730,9 @@ const outputSerialList = (value?: string | null): string[] =>
 .kpi-icon.progress { background: #f0f6ff; color: #2758a5; }
 .kpi-icon.done { background: #dcf7e7; color: #22774a; }
 .kpi-icon.child { background: #f1f6e0; color: #6f9c1f; }
-.origin-cell { display: flex; align-items: center; gap: 2px; }
+.origin-btn { border-color: #9cc10a; color: #4d6600; background: #f6faea; font-weight: 650; box-shadow: 0 1px 3px rgba(100, 133, 6, 0.18); }
+.origin-btn:hover { border-color: #7d9e0b; color: #253000; background: #eaf3cc; }
+.origin-btn :deep(.p-button-icon) { color: #7d9e0b; }
 .kpi-card small, .kpi-card strong, .kpi-card em { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .kpi-card small { color: #8a93a2; font-size: 0.72rem; }
 .kpi-card strong { margin: 0.12rem 0; color: #26312a; font-size: 1.15rem; }
