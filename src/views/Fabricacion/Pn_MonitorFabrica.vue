@@ -8,6 +8,8 @@
           <template #option="{ option }"><i :class="option.icon"></i><span>{{ option.label }}</span></template>
         </SelectButton>
         <SelectButton v-model="days" aria-label="Periodo" :options="dayOptions" optionLabel="label" optionValue="value" :allowEmpty="false" />
+        <DatePicker v-model="goDate" dateFormat="dd/mm/yy" showIcon iconDisplay="button" :minDate="goMin" :maxDate="goMax" placeholder="Ir a fecha" class="go-date" inputClass="go-date-input"
+          title="Ir a una fecha (hasta 30 días vista)" aria-label="Ir a una fecha" @update:modelValue="goToDate" />
         <div class="zoom" title="Escala del tiempo (también Ctrl + rueda del ratón)">
           <Button icon="pi pi-search-minus" text rounded size="small" title="Alejar" aria-label="Alejar" :disabled="pph <= MIN_PPH" @click="zoomBy(1 / 1.35)" />
           <Slider v-model="zoomValue" :min="0" :max="100" class="zoom-slider" aria-label="Escala de tiempo" />
@@ -50,9 +52,9 @@
     <div v-if="shareStats.pairs || reuseStats.planned || reuseStats.confirmed || filtering || mode === 'machines'" class="plan-key">
       <span v-if="filtering" aria-live="polite"><strong>{{ matches.size }} {{ matches.size === 1 ? 'OT coincidente' : 'OT coincidentes' }}</strong> · Los huecos pueden contener OT ocultas por el filtro.</span>
       <span v-if="filtering && beyondHorizon.length" class="beyond" role="status">
-        <i class="pi pi-calendar"></i> {{ beyondHorizon.length === 1 ? 'Una OT empieza' : `${beyondHorizon.length} OT empiezan` }} el {{ beyondFirst }}, fuera del horizonte de {{ days }} {{ days === 1 ? 'día' : 'días' }}.
-        <button v-if="days < 7 && beyondFitsSeven" type="button" class="beyond-link" @click="days = 7">Ver 7 días</button>
-        <template v-else-if="days >= 7"> El máximo es 7 días: se verá aquí cuando se acerque esa fecha.</template>
+        <i class="pi pi-calendar"></i> {{ beyondHorizon.length === 1 ? 'Una OT empieza' : `${beyondHorizon.length} OT empiezan` }} el {{ beyondFirst }}, fuera de lo que se ve ahora.
+        <button v-if="beyondDate" type="button" class="beyond-link" @click="goToDate(beyondDate)">Ir a esa fecha</button>
+        <template v-else> Está a más de 30 días: se verá cuando se acerque.</template>
       </span>
       <span v-if="shareStats.pairs && !filtering" class="share" tabindex="0" role="button" aria-haspopup="dialog"
         @mouseenter="showShare" @mouseleave="hideShareSoon" @focus="showShare" @click="toggleShare" @keydown.enter.prevent="toggleShare" @keydown.esc="shareOp?.hide()">
@@ -294,6 +296,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import Button from "primevue/button";
+import DatePicker from "primevue/datepicker";
 import SelectButton from "primevue/selectbutton";
 import Popover from "primevue/popover";
 import Slider from "primevue/slider";
@@ -941,7 +944,36 @@ function schedule() {
   if (auto.value) timer = window.setInterval(() => { if (viewMode.value === "actual") void load(); }, 30_000);
 }
 
-watch(days, async () => { await load(); await nextTick(); scrollToFirstJob(); });
+watch(days, async () => {
+  await load();
+  await nextTick();
+  if (pendingDay !== null) {
+    const day = pendingDay;
+    pendingDay = null;
+    scrollToDay(day);
+  } else scrollToFirstJob();
+});
+
+// Calendario para situarse en una fecha: amplía el periodo si hace falta (máx. 30 días, lo que calcula el Back) y desplaza hasta ese día.
+const goDate = ref<Date | null>(null);
+let pendingDay: number | null = null;
+const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+const goMin = computed(() => startOfDay(data.value ? new Date(origin.value) : new Date()));
+const goMax = computed(() => new Date(goMin.value.getTime() + 29 * 86_400_000));
+function scrollToDay(index: number) {
+  scroller.value?.scrollTo({ left: Math.max(0, index * 24 * pph.value - 12), behavior: "smooth" });
+}
+function goToDate(value: Date | Date[] | (Date | null)[] | null | undefined) {
+  const date = Array.isArray(value) ? value[0] : value;
+  if (!date) return;
+  const index = Math.max(0, Math.round((startOfDay(date).getTime() - goMin.value.getTime()) / 86_400_000));
+  goDate.value = null;
+  const needed = Math.min(30, Math.max(days.value, index + 1));
+  if (needed !== days.value) {
+    pendingDay = index;
+    days.value = needed;
+  } else scrollToDay(index);
+}
 watch(auto, schedule);
 
 // Lo que el usuario cambia en el panel (periodo, escala y «en vivo») se recuerda y se recupera al volver.
@@ -1044,11 +1076,12 @@ const beyondFirst = computed(() => {
   const starts = beyondHorizon.value.map((j) => barStart(j)!).sort();
   return starts.length ? `${starts[0].substring(8, 10)}/${starts[0].substring(5, 7)} ${starts[0].substring(11, 16)}` : "";
 });
-/** ¿Cabe la más cercana de esas OT en 7 días desde hoy? Si no, ampliar a 7 días no la enseñaría. */
-const beyondFitsSeven = computed(() => {
+/** Fecha de la más cercana de esas OT si se puede mostrar (hasta 30 días vista); si no, null. */
+const beyondDate = computed<Date | null>(() => {
   const first = beyondHorizon.value.map((j) => barStart(j)!).sort()[0];
-  const now = data.value?.now;
-  return !!first && !!now && t(first) <= t(now) + 7 * 24 * 3_600_000;
+  if (!first) return null;
+  const day = new Date(Number(first.substring(0, 4)), Number(first.substring(5, 7)) - 1, Number(first.substring(8, 10)));
+  return day >= goMin.value && day <= goMax.value ? day : null;
 });
 watch([query, filter, mode], async () => {
   hideTipNow();
@@ -1073,7 +1106,7 @@ const barTimes = (j: MonitorJob) => `${(barStart(j) ?? "").substring(11, 16)} �
 onMounted(async () => {
   const saved = await monitorPrefs.load();
   if (saved) {
-    if (saved.days) days.value = saved.days;
+    if (saved.days && dayOptions.some((o) => o.value === saved.days)) days.value = saved.days;
     if (saved.zoom) pph.value = Math.min(MAX_PPH, Math.max(MIN_PPH, saved.zoom));
     if (saved.auto !== undefined) auto.value = saved.auto;
     if (saved.mode) mode.value = saved.mode;
@@ -1211,6 +1244,8 @@ onBeforeUnmount(() => {
 .bar.late::after, .bar.blocked.urgent::before { content: ""; position: absolute; inset: auto 0 0; height: 3px; background: #bc2638; }
 .bar.blocked.urgent::before { inset: 0 auto 0 0; height: auto; width: 3px; }
 .beyond { color: #7a4a00; }
+.go-date { width: 9.5rem; }
+.go-date :deep(.go-date-input) { font-size: .85rem; }
 .beyond-link { border: 0; background: none; padding: 0 0 0 .35rem; color: #5c7a00; font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
 .bar.reserved { border: 2px dashed #3f6bb0; }
 .bar.matched { outline: 2px solid #739504; outline-offset: 1px; }
