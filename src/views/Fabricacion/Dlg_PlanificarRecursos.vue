@@ -17,7 +17,7 @@
       <Message v-else severity="info" :closable="false" class="mb-3">
         La OF ya está confirmada: aquí ves lo que tiene cada fase (máquina, operarios y día reservado). Para cambiarlo usa «Planificar fases» en el Tablero de taller.
       </Message>
-      <div v-else-if="!rows.length" class="rp-empty">
+      <div v-if="!rows.length" class="rp-empty">
         <i class="pi pi-sitemap"></i>
         <strong>Este artículo no tiene fases que planificar</strong>
         <span>Revisa su ruta de fabricación preferente.</span>
