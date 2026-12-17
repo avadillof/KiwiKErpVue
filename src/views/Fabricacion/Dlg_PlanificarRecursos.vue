@@ -6,15 +6,17 @@
     </div>
     <Message v-else-if="error" severity="error" :closable="false">{{ error }}</Message>
     <template v-else-if="info">
-      <section class="rp-intro">
+      <section v-if="info.editable" class="rp-intro">
         <span class="rp-intro-icon"><i class="pi pi-users"></i></span>
         <p>
           <strong>¿Quién hará cada operación y cuándo?</strong>
           Reserva con antelación la máquina, los operarios y el día de cada fase. Al confirmar la OF, cada OT queda con esa máquina y esos operarios;
-          lo que ya no sea válido no se aplica y lo coloca el plan. <em>Por ahora no aparta hueco en el Secuenciador.</em>
+          lo que ya no sea válido no se aplica y lo coloca el plan. <em>El Secuenciador no coloca una fase antes de su día reservado.</em>
         </p>
       </section>
-      <Message v-if="!info.editable" severity="warn" :closable="false" class="mb-3">La OF ya está confirmada. Se planifica desde el Tablero de taller, en «Planificar fases».</Message>
+      <Message v-else severity="info" :closable="false" class="mb-3">
+        La OF ya está confirmada: aquí ves lo que tiene cada fase (máquina, operarios y día reservado). Para cambiarlo usa «Planificar fases» en el Tablero de taller.
+      </Message>
       <div v-else-if="!rows.length" class="rp-empty">
         <i class="pi pi-sitemap"></i>
         <strong>Este artículo no tiene fases que planificar</strong>
@@ -71,7 +73,7 @@
         <div class="kiwik-separator"></div>
         <div>
           <span v-if="info?.editable && rows.length" class="rp-count">{{ reservedCount }} {{ reservedCount === 1 ? "fase con reserva" : "fases con reserva" }}</span>
-          <Button label="Cancelar" text severity="secondary" :disabled="saving" @click="visible = false" />
+          <Button :label="info?.editable === false ? 'Cerrar' : 'Cancelar'" text severity="secondary" :disabled="saving" @click="visible = false" />
           <Button v-if="info?.editable && reservedCount" label="Quitar reservas" icon="pi pi-eraser" text severity="danger" :disabled="saving" @click="clearAll" />
           <Button v-if="info?.editable && rows.length" label="Guardar reservas" icon="pi pi-check" :loading="saving" :disabled="hasWarnings" @click="save" />
         </div>

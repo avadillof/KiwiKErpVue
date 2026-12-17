@@ -641,7 +641,7 @@ const rowMenuItems = computed(() => {
   const busy = !!releaseActing.value;
   return [
     { label: draft ? "Editar borrador" : "Ver orden", icon: draft ? "pi pi-pencil" : "pi pi-eye", command: () => openEdit(order.pkid) },
-    { label: "Planificar recursos", icon: "pi pi-users", disabled: !draft, command: () => openResourcePlan(order.pkid) },
+    { label: draft ? "Planificar recursos" : "Ver recursos planificados", icon: "pi pi-users", disabled: order.status === "CANCELLED", command: () => openResourcePlan(order.pkid) },
     { label: "Confirmar orden", icon: "pi pi-check", disabled: !draft, command: () => confirmFromList(order) },
     { label: "Borrar borrador", icon: "pi pi-trash", disabled: !draft, command: () => askDelete(order) },
     { separator: true },
