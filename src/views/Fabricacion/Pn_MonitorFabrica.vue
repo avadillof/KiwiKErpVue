@@ -165,8 +165,9 @@
                     <small v-if="segment.width > 60 && j.operation">{{ j.operation }}</small>
                     <small v-if="segment.width > 114" class="bar-time">{{ barTimes(j) }}<template v-if="segment.width > 200"> · {{ mode === 'machines' ? barWho(j) : j.resource ?? j.productCode }}</template></small>
                   </span>
-                  <span v-if="segment.width > 18 && (isBlocked(j) || late(j) || j.setupShare || j.setupShareNext)" class="bar-marks">
+                  <span v-if="segment.width > 18 && (isBlocked(j) || late(j) || j.setupShare || j.setupShareNext || j.reservedDay)" class="bar-marks">
                     <i v-if="isBlocked(j)" class="pi pi-lock"></i>
+                    <i v-if="j.reservedDay" class="pi pi-calendar" :title="`Reservada para el ${dayText(j.reservedDay)}`"></i>
                     <i v-if="late(j)" class="pi pi-flag-fill flag"></i>
                     <i v-if="j.setupShare || j.setupShareNext" class="pi pi-link"></i>
                   </span>
@@ -627,9 +628,11 @@ const barClass = (j: MonitorJob) => ({
   moved: isMoved(j), better: isMoved(j) && effectByOrder.value.get(j.orderId) === "IMPROVED", worse: isMoved(j) && effectByOrder.value.get(j.orderId) === "WORSE",
   run: j.status === "IN_PROGRESS", pause: j.status === "PAUSED", ready: j.status === "READY", wait: isWaiting(j), late: late(j), selected: picked.value?.pkid === j.pkid,
   blocked: isBlocked(j), urgent: isBlocked(j) && isUrgent(j),
-  matched: !!query.value.trim(), hidden: !barStart(j) || barLeft(j) > width.value,
+  reserved: !!j.reservedDay, matched: !!query.value.trim(), hidden: !barStart(j) || barLeft(j) > width.value,
 });
 
+/** «2027-01-01» → «01/01/2027». */
+const dayText = (value: string) => `${value.substring(8, 10)}/${value.substring(5, 7)}/${value.substring(0, 4)}`;
 const fmt = (value?: string | null) => (value ? `${value.substring(8, 10)}/${value.substring(5, 7)} ${value.substring(11, 16)}` : "—");
 /** Duración de la barra en horas y minutos (el tiempo de reloj entre inicio y fin, turnos incluidos). */
 const durationLabel = (j: MonitorJob) => {
@@ -1189,6 +1192,7 @@ onBeforeUnmount(() => {
 .bar.blocked.urgent { background: #ffccc4; color: #721f18; }
 .bar.late::after, .bar.blocked.urgent::before { content: ""; position: absolute; inset: auto 0 0; height: 3px; background: #bc2638; }
 .bar.blocked.urgent::before { inset: 0 auto 0 0; height: auto; width: 3px; }
+.bar.reserved { border: 2px dashed #3f6bb0; }
 .bar.matched { outline: 2px solid #739504; outline-offset: 1px; }
 .bar.moved { box-shadow: 0 0 0 3px #f59e0b; }
 .bar.moved.better { box-shadow: 0 0 0 3px #16a34a; }
