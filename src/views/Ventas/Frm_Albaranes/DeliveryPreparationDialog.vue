@@ -1,33 +1,48 @@
 <template>
-    <Dialog v-model:visible="visible" modal maximizable header="Preparar albarán" :style="{ width: '88vw', maxWidth: '1100px' }" class="kiwik-dialog" :closable="!busy" :dismissableMask="!busy">
+    <Dialog v-model:visible="visible" modal maximizable header="Preparar albarán" :style="{ width: '92vw', maxWidth: '1240px' }" class="kiwik-dialog" :closable="!busy" :dismissableMask="!busy">
         <div class="delivery-dialog-content">
-        <div v-if="loading" class="flex justify-content-center align-items-center py-6 gap-3"><i class="pi pi-spin pi-spinner text-primary text-2xl"></i><span>Cargando líneas pendientes...</span></div>
+        <div v-if="loading" class="delivery-loading" aria-busy="true">
+            <Skeleton height="4.2rem" borderRadius="12px" class="mb-3" />
+            <Skeleton height="2.4rem" class="mb-2" /><Skeleton height="2.4rem" class="mb-2" /><Skeleton height="2.4rem" />
+        </div>
         <template v-else>
-            <Message severity="info" variant="simple" icon="pi pi-truck" class="mb-3">Pedido <b>{{ data.orderCode }}</b> · {{ data.entityName }}. Selecciona la cantidad que se entrega ahora; el resto permanecerá pendiente para otro albarán.</Message>
-            <Message v-if="!lines.length" severity="warn" :closable="false">Este pedido no tiene líneas físicas pendientes de albarán.</Message>
+            <section v-if="lines.length" class="delivery-summary">
+                <span class="delivery-summary-icon"><i class="pi pi-truck"></i></span>
+                <div class="delivery-summary-main">
+                    <strong>Pedido {{ data.orderCode }}<small v-if="selectedOrderIds.length > 1"> y {{ selectedOrderIds.length - 1 }} más</small></strong>
+                    <span>{{ data.entityName }}</span>
+                </div>
+                <div class="delivery-summary-stat"><b>{{ selectedOrderIds.length }}</b><span>{{ selectedOrderIds.length === 1 ? 'pedido' : 'pedidos' }}</span></div>
+                <div class="delivery-summary-stat"><b>{{ selectedLines.length }} / {{ lines.length }}</b><span>líneas a entregar</span></div>
+                <Button v-if="availableCompatibleOrders.length" label="Añadir pedidos compatibles" icon="pi pi-plus" size="small" outlined @click="compatibleVisible=true" />
+            </section>
+            <p v-if="lines.length" class="delivery-hint"><i class="pi pi-info-circle"></i> Indica la cantidad que se entrega ahora. Lo que no entregues permanece pendiente para otro albarán.</p>
+            <div v-if="!lines.length" class="delivery-empty">
+                <i class="pi pi-inbox"></i>
+                <strong>No hay nada pendiente de albarán</strong>
+                <span>Este pedido no tiene líneas físicas pendientes de entregar.</span>
+            </div>
             <Message v-else-if="invalidLines.length" severity="error" :closable="false" class="mb-3">La cantidad a entregar no puede superar la cantidad pendiente. Corrige las líneas marcadas antes de generar el albarán.</Message>
-            <div v-else class="flex justify-content-between align-items-center mb-3"><small>{{ selectedOrderIds.length }} pedido(s) agrupado(s)</small><Button v-if="availableCompatibleOrders.length" label="Añadir pedidos compatibles" icon="pi pi-plus" size="small" outlined @click="compatibleVisible=true" /></div>
-            <DataTable v-if="lines.length" :value="lines" size="small" stripedRows scrollable scrollHeight="360px">
-                <Column field="orderCode" header="Pedido" style="width: 14%" />
-                <Column field="productCode" header="Producto" style="width: 16%" />
-                <Column field="description" header="Descripción" style="min-width: 270px" />
-                <Column v-if="hasFulfilment" header="Fabricación" style="min-width: 150px"><template #body="{ data: line }">
+            <DataTable v-if="lines.length" :value="lines" size="small" scrollable scrollHeight="380px" class="delivery-table" dataKey="lineId">
+                <Column field="orderCode" header="Pedido" style="min-width: 110px"><template #body="{ data: line }"><span class="delivery-order">{{ line.orderCode }}</span></template></Column>
+                <Column header="Artículo" style="min-width: 250px"><template #body="{ data: line }"><div class="delivery-article"><strong>{{ line.productCode }}</strong><small>{{ line.description }}</small></div></template></Column>
+                <Column v-if="hasFulfilment" header="Fabricación" style="min-width: 140px"><template #body="{ data: line }">
                     <div v-if="line.fulfilment" class="fulfilment-cell" :title="fulfilmentTitle(line.fulfilment)">
-                        <Tag v-if="Number(line.fulfilment.ready) > 0" severity="success" :value="`Listo ${fmt(line.fulfilment.ready)}`" />
-                        <Tag v-if="Number(line.fulfilment.inProduction) > 0" severity="info" :value="`En fabricación ${fmt(line.fulfilment.inProduction)}`" />
+                        <Tag v-if="Number(line.fulfilment.ready) > 0" severity="success" rounded :value="`Listo ${fmt(line.fulfilment.ready)}`" />
+                        <Tag v-if="Number(line.fulfilment.inProduction) > 0" severity="info" rounded :value="`En fabricación ${fmt(line.fulfilment.inProduction)}`" />
                     </div>
                 </template></Column>
-                <Column v-if="hasCoverage" header="Origen de lo que se entrega" style="min-width: 210px"><template #body="{ data: line }">
+                <Column v-if="hasCoverage" header="Origen de lo que se entrega" style="min-width: 200px"><template #body="{ data: line }">
                     <div v-if="line.coverage" class="fulfilment-cell" :title="coverageTitle(line.coverage)">
-                        <Tag v-if="Number(line.coverage.fromReserved) > 0" severity="success" :value="`Reservado/fabricado ${fmt(line.coverage.fromReserved)}`" />
-                        <Tag v-if="Number(line.coverage.fromFreeStock) > 0" severity="info" :value="`Stock libre ${fmt(line.coverage.fromFreeStock)}`" />
-                        <Tag v-if="Number(line.coverage.uncovered) > 0" severity="warn" :value="`Sin cubrir ${fmt(line.coverage.uncovered)}`" />
+                        <Tag v-if="Number(line.coverage.fromReserved) > 0" severity="success" rounded :value="`Reservado/fabricado ${fmt(line.coverage.fromReserved)}`" />
+                        <Tag v-if="Number(line.coverage.fromFreeStock) > 0" severity="info" rounded :value="`Stock libre ${fmt(line.coverage.fromFreeStock)}`" />
+                        <Tag v-if="Number(line.coverage.uncovered) > 0" severity="warn" rounded :value="`Sin cubrir ${fmt(line.coverage.uncovered)}`" />
                     </div>
                 </template></Column>
-                <Column field="orderedQuantity" header="Pedida" style="width: 11%" />
-                <Column field="deliveredQuantity" header="Entregada" style="width: 11%" />
-                <Column field="pendingQuantity" header="Pendiente" style="width: 11%"><template #body="{ data: line }"><b>{{ line.pendingQuantity }}</b> {{ line.uomDescription }}</template></Column>
-                <Column header="A entregar" style="width: 16%"><template #body="{ data: line }"><div><InputNumber v-model="line.quantityToDeliver" :disabled="generating" :min="0" :maxFractionDigits="3" locale="de-DE" class="w-full" :invalid="exceedsPending(line)" @input="validateDeliveryInput(line, $event.value)" /><small v-if="exceedsPending(line)" class="quantity-error">La cantidad supera el pendiente. Máximo: {{ line.pendingQuantity }} {{ line.uomDescription }}</small></div></template></Column>
+                <Column field="orderedQuantity" header="Pedida" headerClass="num-col" bodyClass="num-cell" style="width: 90px" />
+                <Column field="deliveredQuantity" header="Entregada" headerClass="num-col" bodyClass="num-cell" style="width: 100px" />
+                <Column field="pendingQuantity" header="Pendiente" headerClass="num-col" bodyClass="num-cell" style="width: 120px"><template #body="{ data: line }"><b>{{ line.pendingQuantity }}</b> <small>{{ line.uomDescription }}</small></template></Column>
+                <Column header="A entregar" headerClass="num-col" style="min-width: 170px"><template #body="{ data: line }"><div class="deliver-cell"><InputNumber v-model="line.quantityToDeliver" :disabled="generating" :min="0" :maxFractionDigits="3" locale="de-DE" class="w-full" :class="{ 'has-quantity': Number(line.quantityToDeliver) > 0 }" :invalid="exceedsPending(line)" @input="validateDeliveryInput(line, $event.value)" /><small v-if="exceedsPending(line)" class="quantity-error">Supera el pendiente. Máximo: {{ line.pendingQuantity }} {{ line.uomDescription }}</small></div></template></Column>
             </DataTable>
             <Dialog v-model:visible="compatibleVisible" modal maximizable header="Añadir pedidos compatibles" :style="{ width: '42rem' }" class="kiwik-dialog"><DataTable :value="availableCompatibleOrders" v-model:selection="compatibleSelection" dataKey="pkid" selectionMode="multiple" scrollable scrollHeight="260px"><Column selectionMode="multiple" style="width:3rem" /><Column field="code" header="Pedido" /><Column field="entityName" header="Cliente" /><Column field="totalTotal" header="Total" /></DataTable><template #footer><div class="dialog-footer"><div class="kiwik-separator dialog-footer-separator"></div><div class="dialog-footer-actions"><Button label="Cancelar" severity="secondary" text @click="compatibleVisible=false" /><Button label="Añadir seleccionados" icon="pi pi-plus" :disabled="!compatibleSelection.length" @click="addCompatible" /></div></div></template></Dialog>
         </template>
@@ -39,7 +54,7 @@
 <script setup lang="ts">
 import { backendUrl } from '@/services/backendUrl';
 import { computed, ref, watch } from 'vue'; import axios from 'axios';
-import Button from 'primevue/button'; import Column from 'primevue/column'; import DataTable from 'primevue/datatable'; import Dialog from 'primevue/dialog'; import InputNumber from 'primevue/inputnumber'; import Message from 'primevue/message'; import Tag from 'primevue/tag';
+import Button from 'primevue/button'; import Column from 'primevue/column'; import DataTable from 'primevue/datatable'; import Dialog from 'primevue/dialog'; import InputNumber from 'primevue/inputnumber'; import Message from 'primevue/message'; import Skeleton from 'primevue/skeleton'; import Tag from 'primevue/tag';
 import { useToast } from 'primevue/usetoast'; import { useAuthStore } from '@/stores/authStore';
 const props = defineProps<{ orderId: number | null }>(); const emit = defineEmits<{ generated: [delivery: any] }>();
 const toast = useToast(); const authStore = useAuthStore();
@@ -85,7 +100,34 @@ watch(() => props.orderId, value => { if (value && visible.value) open(value); }
 
 <style scoped>
 .delivery-dialog-content { min-height: 250px; }
-.quantity-error { display:block; margin-top:.25rem; color:var(--p-red-600,#dc2626); font-size:.72rem; font-weight:600; }
+.delivery-loading { padding: .25rem 0; }
+.delivery-summary { display: flex; align-items: center; gap: 1.25rem; padding: .85rem 1.1rem; margin-bottom: .6rem; border: 1px solid #dfe9bd; border-left: 4px solid #9cc10a; border-radius: 12px; background: linear-gradient(90deg, #f6faea, var(--p-surface-0, #fff)); }
+.delivery-summary-icon { display: inline-flex; align-items: center; justify-content: center; width: 2.6rem; height: 2.6rem; border-radius: 50%; background: #9cc10a; color: #fff; font-size: 1.15rem; flex: none; }
+.delivery-summary-main { display: flex; flex-direction: column; min-width: 0; margin-right: auto; }
+.delivery-summary-main strong { font-size: 1.05rem; color: var(--p-text-color, #1f2937); }
+.delivery-summary-main strong small { font-weight: 500; color: var(--p-text-muted-color, #6b7280); }
+.delivery-summary-main span { color: var(--p-text-muted-color, #6b7280); font-size: .88rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.delivery-summary-stat { display: flex; flex-direction: column; align-items: center; line-height: 1.15; padding: 0 .5rem; }
+.delivery-summary-stat b { font-size: 1.2rem; color: #5f7d06; }
+.delivery-summary-stat span { font-size: .72rem; color: var(--p-text-muted-color, #6b7280); }
+.delivery-hint { display: flex; align-items: center; gap: .4rem; margin: 0 0 .75rem; color: var(--p-text-muted-color, #6b7280); font-size: .82rem; }
+.delivery-hint i { color: #7d9e0b; }
+.delivery-empty { display: flex; flex-direction: column; align-items: center; gap: .3rem; padding: 2.5rem 1rem; text-align: center; color: var(--p-text-muted-color, #6b7280); }
+.delivery-empty i { font-size: 2.2rem; color: #b8c97a; margin-bottom: .3rem; }
+.delivery-empty strong { color: var(--p-text-color, #1f2937); }
+.delivery-order { font-weight: 600; white-space: nowrap; }
+.delivery-article { display: flex; flex-direction: column; }
+.delivery-article strong { white-space: nowrap; }
+.delivery-article small { color: var(--p-text-muted-color, #6b7280); }
+.delivery-table :deep(.p-datatable-column-header-content) { white-space: nowrap; }
+.delivery-table :deep(.num-col .p-datatable-column-header-content) { justify-content: flex-end; }
+.delivery-table :deep(.num-cell) { text-align: right; font-variant-numeric: tabular-nums; }
+.delivery-table :deep(.p-datatable-tbody > tr > td) { vertical-align: middle; padding-top: .65rem; padding-bottom: .65rem; }
+.deliver-cell { display: flex; flex-direction: column; align-items: flex-end; }
+.deliver-cell :deep(.p-inputnumber-input) { text-align: right; font-weight: 600; }
+.deliver-cell :deep(.has-quantity .p-inputnumber-input) { border-color: #9cc10a; background: #f6faea; }
+.quantity-error { display:block; margin-top:.25rem; color:var(--p-red-600,#dc2626); font-size:.72rem; font-weight:600; text-align: right; }
 .dialog-footer { width: 100%; }.dialog-footer-separator { width: 100%; min-height: 1px; margin: 0 0 .75rem; border-top: 1px solid var(--surface-300); }.dialog-footer-actions { display: flex; justify-content: flex-end; gap: .5rem; }
 .fulfilment-cell { display:flex; flex-wrap:wrap; gap:.25rem; }
+@media (max-width: 760px) { .delivery-summary { flex-wrap: wrap; gap: .75rem; } .delivery-summary-main { flex-basis: 60%; } }
 </style>
