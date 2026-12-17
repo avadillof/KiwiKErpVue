@@ -914,6 +914,13 @@ function scrollToFirstJob(smooth = false) {
     .filter((j) => barStart(j) && j.status !== "DONE" && j.status !== "CANCELLED");
   if (!jobs.length) return scrollToNow(smooth);
   const first = Math.min(...jobs.map(barLeft));
+  if (smooth && first > width.value && days.value < 30) {
+    // Pulsado a mano: la primera fase cae más allá del periodo que se ve (p. ej. por su día reservado); se amplía hasta incluirla y se va a ella.
+    const index = Math.floor(first / (24 * pph.value));
+    pendingDay = index;
+    days.value = Math.min(30, Math.max(days.value, index + 1));
+    return;
+  }
   el.scrollTo({ left: Math.max(0, first - 140), behavior: smooth ? "smooth" : "auto" });
 }
 
