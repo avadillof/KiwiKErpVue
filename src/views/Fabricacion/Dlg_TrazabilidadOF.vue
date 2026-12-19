@@ -134,6 +134,8 @@
         <div class="kiwik-separator"></div>
         <div>
           <Button v-if="history.length" label="Volver" icon="pi pi-arrow-left" text severity="secondary" @click="back" />
+          <Button v-if="trace" :label="`Anexos${annexCount ? ` (${annexCount})` : ''}`" icon="pi pi-paperclip" outlined severity="secondary" @click="annexVisible = true" />
+          <Button v-if="trace" label="Informe de trazabilidad" icon="pi pi-file-pdf" severity="danger" outlined :loading="reporting" @click="makeReport" />
           <Button label="Cerrar" icon="pi pi-times" @click="visible = false" />
         </div>
       </div>
@@ -141,6 +143,7 @@
   </Dialog>
   <DlgEtiquetasSerie v-model:visible="serialLabelVisible" :serials="outputSerialList(trace?.outputSerials)" />
   <GenealogiaSerie v-model="genVisible" :serial="genSerial" />
+  <AttachmentsDialog v-model:visible="annexVisible" :moduleFolder="TRACE_REPORT_FOLDER" :title="`Informes de trazabilidad · ${trace?.code ?? ''}`" :entityId="currentId ?? 0" accept=".pdf" @update:visible="onAnnexVisible" />
 </template>
 
 <script setup lang="ts">
@@ -157,6 +160,11 @@ import Tabs from "primevue/tabs";
 import Tag from "primevue/tag";
 import DlgEtiquetasSerie from "../Frm_Products/Frm_Etiquetas/Dlg_EtiquetasSerie.vue";
 import GenealogiaSerie from "./Dlg_GenealogiaSerie.vue";
+import AttachmentsDialog from "@/components/attachments/AttachmentsDialog.vue";
+import { useToast } from "primevue/usetoast";
+import { useCompanyStore } from "@/stores/companyStore";
+import { backendUrl } from "@/services/backendUrl";
+import { TRACE_REPORT_FOLDER, generateAndStoreTraceReport } from "@/services/Informes/manufacturingTraceReport";
 import {
   ORDER_ORIGIN_LABELS, ORDER_STATUS_LABELS, WORK_ORDER_STATUS_LABELS, buildTraceTimeline, formatQuantity, ordGet, ordMessage, workOrderSeverity,
   type OrderMaterial, type OrderTrace,
@@ -225,6 +233,46 @@ watch(() => [props.modelValue, props.orderId] as const, ([open, id]) => {
   trace.value = null;
   load(id);
 }, { immediate: true });
+const toast = useToast();
+const companyStore = useCompanyStore();
+const reporting = ref(false);
+const annexVisible = ref(false);
+const annexCount = ref(0);
+
+async function loadAnnexCount(id: number | null) {
+  annexCount.value = 0;
+  if (id == null) return;
+  try {
+    const response = await fetch(backendUrl(`/api/gestdoc/list?entity=${TRACE_REPORT_FOLDER}&entityId=${id}`));
+    if (response.ok) annexCount.value = ((await response.json()) as unknown[]).length;
+  } catch { /* el contador es solo informativo */ }
+}
+const onAnnexVisible = (value: boolean) => { annexVisible.value = value; if (!value) void loadAnnexCount(currentId.value); };
+watch(currentId, (id) => { void loadAnnexCount(id); });
+
+// Genera el informe con lo que hay ahora, lo guarda como anexo de la OF y lo abre. Cada pulsación crea un archivo nuevo.
+async function makeReport() {
+  if (currentId.value == null || reporting.value) return;
+  reporting.value = true;
+  try {
+    const { url, fileName } = await generateAndStoreTraceReport(currentId.value, {
+      name: companyStore.companyInfo.nameCompany,
+      slogan: companyStore.companyInfo.sloganCompany,
+      logoUrl: companyStore.companyInfo.urlLogo,
+    });
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = fileName;
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 30000);
+    toast.add({ severity: "success", summary: "Informe guardado como anexo", detail: fileName, life: companyStore.companyInfo.toastDuration ?? 3000 });
+    void loadAnnexCount(currentId.value);
+  } catch (e) {
+    toast.add({ severity: "error", summary: "No se pudo generar el informe", detail: ordMessage(e), life: 5000 });
+  } finally {
+    reporting.value = false;
+  }
+}
 const serialLabelVisible = ref(false);
 const outputSerialList = (value?: string | null): string[] =>
   (value ?? "").split(",").map((c) => c.trim()).filter(Boolean);

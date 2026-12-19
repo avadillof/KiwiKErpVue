@@ -356,6 +356,7 @@ import {
   WORK_ORDER_ACTIONS, WORK_ORDER_ACTION_LABELS, checkReportQuantity, WORK_ORDER_STATUS_LABELS, formatQuantity, ordGet, ordMessage, ordPost, workOrderSeverity,
   type WorkOrderAction, type WorkOrderRow, type WorkOrderSummary,
 } from "@/services/Fabricacion/ordersApi";
+import { generateAndStoreTraceReport } from "@/services/Informes/manufacturingTraceReport";
 
 const router = useRouter();
 const route = useRoute();
@@ -555,6 +556,20 @@ async function confirmReport() {
   }
 }
 
+// Al cerrarse la OF se guarda su informe de trazabilidad como anexo. Si falla, la OF ya está cerrada: solo se avisa y se puede generar a mano.
+async function storeClosedOrderReport(orderId: number) {
+  try {
+    const { fileName } = await generateAndStoreTraceReport(orderId, {
+      name: companyStore.companyInfo.nameCompany,
+      slogan: companyStore.companyInfo.sloganCompany,
+      logoUrl: companyStore.companyInfo.urlLogo,
+    });
+    notify("info", "Informe de trazabilidad guardado", `Anexo de la OF: ${fileName}`);
+  } catch {
+    notify("warn", "La OF se ha cerrado, pero no se pudo guardar su informe de trazabilidad", "Puedes generarlo desde «Ver OF y trazabilidad».");
+  }
+}
+
 function askFinish(row: WorkOrderRow) {
   confirmService.require({
     header: "Terminar con cantidad pendiente",
@@ -653,7 +668,7 @@ async function runAction(row: WorkOrderRow, action: WorkOrderAction, body: Recor
   if (acting.value) return;
   acting.value = true;
   try {
-    const done = await ordPost<{ newSerials?: string[]; serialLabelMode?: string }>(`/${WORK_ORDER_ACTIONS[action].path}/${row.pkid}`, action === "PAUSE" ? body
+    const done = await ordPost<{ newSerials?: string[]; serialLabelMode?: string; closedOrderId?: number }>(`/${WORK_ORDER_ACTIONS[action].path}/${row.pkid}`, action === "PAUSE" ? body
       : action === "FINISH" && body.lots && Object.keys(body.lots as object).length ? { chosenLots: body.lots }
       : action === "START" ? { ...(body.setupReuse ? { setupReuse: body.setupReuse } : {}), ...(body.assignment ? { assignment: body.assignment } : {}) }
       : {});
@@ -662,6 +677,7 @@ async function runAction(row: WorkOrderRow, action: WorkOrderAction, body: Recor
     finishLotsVisible.value = false;
     if (action === "START" && body.pinned) startPinVisible.value = false;
     offerSerialLabels(done);
+    if (done?.closedOrderId) void storeClosedOrderReport(done.closedOrderId);
     await selectRow(row);
   } catch (error) {
     if (action === "START" && body.pinned) {
