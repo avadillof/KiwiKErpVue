@@ -5,6 +5,9 @@ import { buildReportPdf, type ReportColumn, type ReportCompany, type ReportRow }
 /** Carpeta documental donde se guardan los informes de trazabilidad (entityId = id de la OF). */
 export const TRACE_REPORT_FOLDER = "ATTACHEMENTS_MANUFACTURING_TRACEABILITY";
 export const TRACE_REPORT_CODE = "RPT-FAB-003";
+/** Carpetas del albarán de venta y de los documentos del pedido, donde también se guarda el informe de la OF cuyas series se entregan. */
+export const DELIVERY_TRACE_FOLDER = "ATTACHEMENTS_SALESALBARANES_TRAZABILIDAD";
+export const SALES_ORDER_DOCS_FOLDER = "ATTACHEMENTS_SALESPEDIDOS_DOCUMENTS";
 
 export interface TraceReportComponent {
   code: string;
@@ -106,7 +109,7 @@ const LOOSE_COLUMNS: ReportColumn[] = [
 ];
 
 /** Compone el PDF corporativo (mismo motor que RPT-FAB-001/002) y devuelve su URL de objeto. */
-export async function buildTraceReportPdf(data: TraceReportData, company: ReportCompany): Promise<string> {
+export async function buildTraceReportPdf(data: TraceReportData, company: ReportCompany, context?: string): Promise<string> {
   const num = (v: number | string | null | undefined) => formatQuantity(v ?? 0);
   const summary: ReportRow[] = [
     { label: "Resultado", value: verdictText(data) },
@@ -156,7 +159,7 @@ export async function buildTraceReportPdf(data: TraceReportData, company: Report
     code: TRACE_REPORT_CODE,
     title: "Informe de trazabilidad de fabricación",
     subtitle: `${data.orderCode} — ${data.productCode} ${data.productDescription ?? ""}`.trim(),
-    filtersText: `Previsto = lista de materiales congelada al confirmar · Real = consumos y series registrados · Generado ${stamp(new Date().toISOString())}`,
+    filtersText: `${context ? `${context} · ` : ""}Previsto = lista de materiales congelada al confirmar · Real = consumos y series registrados · Generado ${stamp(new Date().toISOString())}`,
     columns: COMPONENT_COLUMNS,
     rows: components,
     sections,
@@ -175,10 +178,10 @@ export function traceReportFileName(orderCode: string): string {
 }
 
 /** Guarda el PDF como anexo de la OF. Cada informe es un archivo nuevo: el anterior no se sobrescribe. */
-export async function saveTraceReportAnnex(orderId: number, pdfUrl: string, fileName: string): Promise<void> {
+export async function saveTraceReportAnnex(orderId: number, pdfUrl: string, fileName: string, folder: string = TRACE_REPORT_FOLDER): Promise<void> {
   const blob = await (await fetch(pdfUrl)).blob();
   const form = new FormData();
-  form.append("entity", TRACE_REPORT_FOLDER);
+  form.append("entity", folder);
   form.append("entityId", String(orderId));
   form.append("files", new File([blob], fileName, { type: "application/pdf" }));
   const response = await fetch(backendUrl("/api/gestdoc/upload"), { method: "POST", body: form });
@@ -192,4 +195,30 @@ export async function generateAndStoreTraceReport(orderId: number, company: Repo
   const fileName = traceReportFileName(data.orderCode);
   await saveTraceReportAnnex(orderId, url, fileName);
   return { url, fileName, data };
+}
+
+export interface DeliveryTraceOrders {
+  deliveryId: number;
+  deliveryCode: string;
+  salesOrderIds: number[];
+  orders: { orderId: number; orderCode: string; productCode: string; serials: string[] }[];
+}
+
+/**
+ * Genera el informe de cada OF cuyas series se entregan en el albarán y lo guarda como anexo del albarán, del pedido y de la propia OF.
+ * Devuelve los PDF para abrirlos; si el albarán no lleva series fabricadas, la lista sale vacía.
+ */
+export async function generateDeliveryTraceReports(deliveryId: number, company: ReportCompany): Promise<{ url: string; fileName: string; orderCode: string }[]> {
+  const found = await ordGet<DeliveryTraceOrders>(`/WebGetManufacturingTraceReportsOfDelivery/${deliveryId}`);
+  const out: { url: string; fileName: string; orderCode: string }[] = [];
+  for (const of of found.orders) {
+    const data = await fetchTraceReport(of.orderId);
+    const url = await buildTraceReportPdf(data, company, `Albarán ${found.deliveryCode} · series entregadas: ${of.serials.length}`);
+    const fileName = traceReportFileName(data.orderCode);
+    await saveTraceReportAnnex(deliveryId, url, fileName, DELIVERY_TRACE_FOLDER);
+    for (const salesOrderId of found.salesOrderIds) await saveTraceReportAnnex(salesOrderId, url, fileName, SALES_ORDER_DOCS_FOLDER);
+    await saveTraceReportAnnex(of.orderId, url, fileName);
+    out.push({ url, fileName, orderCode: data.orderCode });
+  }
+  return out;
 }
