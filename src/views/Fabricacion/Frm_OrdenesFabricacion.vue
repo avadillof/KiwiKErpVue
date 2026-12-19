@@ -123,6 +123,10 @@
           <TabPanel value="data">
             <Message v-if="!isConfirmed" severity="info" :closable="false" icon="pi pi-info-circle" class="of-note">El borrador se puede cambiar o borrar. Al confirmar se fijan la lista de materiales y la ruta activas, se crean las órdenes de trabajo y, por cada componente fabricable que el stock no cubra, una OF hija. Si falta una revisión activa la orden sigue en borrador y se te explica qué falta.</Message>
             <Message v-else-if="form.status !== 'CANCELLED'" severity="success" :closable="false" icon="pi pi-lock" class="of-note">Orden confirmada el {{ formatDateTime(form.confirmedAt) }} por {{ form.confirmedBy }}.<template v-if="form.parentCode"> Es hija de {{ form.parentCode }}.</template> Lista {{ form.bomRevision }} · Ruta {{ form.processCode }} rev. {{ form.processRevision }}. Ya no cambia aunque se publiquen revisiones nuevas.</Message>
+            <Message v-if="dateSync && dateSync.differs && form.pkid && ['DRAFT', 'CONFIRMED'].includes(String(form.status))" :severity="dateSync.canSync ? 'warn' : 'secondary'" :closable="false" icon="pi pi-calendar" class="of-note">
+              El pedido que atiende esta orden se entrega el {{ dayLabel(dateSync.committedDate) }} y su fecha objetivo es el {{ dayLabel(form.targetDate) }}; la fecha de la OF no cambia sola.
+              <span v-if="!dateSync.canSync && dateSync.reason"> {{ dateSync.reason }}</span>
+            </Message>
             <Message v-if="form.outputAt" severity="success" :closable="false" icon="pi pi-box" class="of-note">Producto terminado: {{ formatQuantity(form.quantity) }} {{ form.productCode }} entraron en {{ form.destination }} el {{ formatDateTime(form.outputAt) }}.<template v-if="form.outputSerials"> Series generadas: {{ form.outputSerials }}.</template> <Button v-if="form.outputSerials" icon="pi pi-print" label="Etiquetas" text size="small" @click="serialLabelVisible = true" /></Message>
             <Message v-if="form.status === 'CANCELLED'" severity="secondary" :closable="false" icon="pi pi-ban" class="of-note">Anulada el {{ formatDateTime(form.cancelledAt) }} por {{ form.cancelledBy }}. Motivo: {{ form.cancelReason }}</Message>
             <Fieldset legend="Qué se fabrica" class="of-fieldset">
@@ -214,6 +218,7 @@
           <div class="kiwik-separator"></div>
           <div>
             <Button label="Cerrar" text severity="secondary" @click="dialogVisible = false" />
+            <Button v-if="dateSync && dateSync.differs && dateSync.canSync && form.pkid" label="Igualar a la fecha del pedido" icon="pi pi-calendar" severity="secondary" outlined :loading="syncing" title="Pone como fecha objetivo de la OF la de entrega del pedido. No mueve fases ni plan." @click="syncTargetDate" />
             <Button v-if="isConfirmed && form.pkid" label="Trazabilidad completa" icon="pi pi-sitemap" severity="secondary" outlined title="Fases y OT, materiales, almacén y series, historial e informe" @click="traceVisible = true" />
             <Button v-if="!isConfirmed && form.pkid" label="Planificar recursos" icon="pi pi-users" severity="secondary" outlined :disabled="saving || confirming" @click="openResourcePlan(form.pkid!)" />
             <Button v-if="!isConfirmed" label="Guardar borrador" icon="pi pi-save" severity="secondary" :loading="saving" :disabled="confirming" @click="save(false)" />
@@ -435,6 +440,34 @@ async function openNew() {
   dialogVisible.value = true;
 }
 
+interface DateSync { committedDate: string | null; differs: boolean; canSync: boolean; reason: string | null }
+const dateSync = ref<DateSync | null>(null);
+const syncing = ref(false);
+const dayLabel = (iso: string | null | undefined) => (iso ? iso.slice(8, 10) + "/" + iso.slice(5, 7) + "/" + iso.slice(0, 4) : "—");
+/** Fecha de entrega del pedido frente a la fecha objetivo de la OF (solo se consulta; el cambio lo hace una persona con el botón). */
+async function loadDateSync(id: number) {
+  dateSync.value = null;
+  try {
+    dateSync.value = (await ordGet<{ targetSync?: DateSync }>(`/WebGetManufacturingOrderOrigin/${id}`)).targetSync ?? null;
+  } catch {
+    dateSync.value = null;
+  }
+}
+async function syncTargetDate() {
+  if (!form.pkid || syncing.value) return;
+  syncing.value = true;
+  try {
+    await ordPost(`/WebSyncManufacturingOrderTargetDate/${form.pkid}`, {});
+    notify("success", "Fecha objetivo actualizada", "La OF tiene ahora la fecha de entrega del pedido.");
+    dialogVisible.value = false;
+    void refresh();
+  } catch (error) {
+    notify("error", "No se pudo igualar la fecha", ordMessage(error));
+  } finally {
+    syncing.value = false;
+  }
+}
+
 async function openEdit(id: number) {
   try {
     const data = await ordGet<ManufacturingOrder>(`/WebGetManufacturingOrder/${id}`);
@@ -444,6 +477,8 @@ async function openEdit(id: number) {
     releaseState.value = null;
     releaseError.value = "";
     if (data.status === "CONFIRMED" && data.pkid) void loadRelease(data.pkid);
+    if (data.pkid && (data.status === "DRAFT" || data.status === "CONFIRMED")) void loadDateSync(data.pkid);
+    else dateSync.value = null;
     productOptions.value = [{ pkid: data.productId, label: `${data.productCode} · ${data.productDescription ?? ""}` }];
     await loadLocations();
     // El destino de una orden confirmada puede haber dejado de ser elegible: se muestra igualmente.

@@ -905,6 +905,33 @@
       </div>
     </template>
   </Dialog>
+  <Dialog
+    v-model:visible="dateWarning.visible"
+    modal
+    header="Fabricación ya trabaja en este pedido"
+    :style="{ width: 'min(34rem, 95vw)' }"
+    :draggable="false"
+    class="kiwik-dialog"
+  >
+    <p class="date-warning-text">
+      Vas a cambiar la fecha de entrega y este pedido tiene
+      {{ dateWarning.orders.length === 1 ? "una orden de fabricación" : dateWarning.orders.length + " órdenes de fabricación" }}
+      sin terminar. Su fecha objetivo <b>no cambia sola</b>; al guardar se avisará a Fabricación.
+    </p>
+    <ul class="date-warning-list">
+      <li v-for="o in dateWarning.orders" :key="o.code">
+        <i class="pi pi-cog" aria-hidden="true"></i><b>{{ o.code }}</b>
+        <span>{{ o.status === "DRAFT" ? "Borrador" : "Confirmada" }}<template v-if="o.targetDate"> · objetivo {{ o.targetDate.slice(8, 10) + "/" + o.targetDate.slice(5, 7) + "/" + o.targetDate.slice(0, 4) }}</template></span>
+      </li>
+    </ul>
+    <template #footer>
+      <div class="maintenance-details-footer">
+        <div class="kiwik-separator" />
+        <Button label="Volver" text severity="secondary" @click="dateWarning.visible = false" />
+        <Button label="Guardar y avisar" icon="pi pi-save" @click="confirmDateChange" />
+      </div>
+    </template>
+  </Dialog>
   <PriceRecalculationDialog
     :visible="pricing.confirmVisible.value"
     :busy="pricing.batchBusy.value"
@@ -919,7 +946,7 @@
 <script setup lang="ts">
 import { HelperDates, parseCalendarDate } from "@/libs/HelperDates";
 import { backendUrl } from "@/services/backendUrl";
-import { computed, nextTick, ref, watch } from "vue";
+import { computed, nextTick, reactive, ref, watch } from "vue";
 import axios from "axios";
 import Tag from "primevue/tag";
 import OrderHeader from "@/components/shared/orders/OrderHeader.vue";
@@ -1445,6 +1472,7 @@ const open = async (pkid: number | null) => {
       await nextTick();
       createDate.value = toPickerDate(data.createDate);
       validityDate.value = toPickerDate(data.validityDate);
+      originalValidityDay.value = dayKey(validityDate.value);
       nextActionDate.value = toPickerDate(data.nextActionDate);
       applyFiscalPosition();
     } else {
@@ -1503,8 +1531,40 @@ const validate = () => {
     });
   return !Object.values(errors.value).some(Boolean);
 };
+// Fecha de entrega de un pedido confirmado: si Fabricación ya tiene OF sin terminar, se avisa antes de guardar (y el Back no deja cambiarla si alguna está en curso).
+const dayKey = (d: Date | null) => (d ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}` : "");
+const originalValidityDay = ref("");
+const dateWarning = reactive<{ visible: boolean; orders: { code: string; status: string; targetDate: string | null }[] }>({ visible: false, orders: [] });
 const save = async () => {
   if (saving.value || pricing.invalid.value || !validate()) return;
+  const confirmedOrder = isOrder.value && !!quote.value.pkid && !String(quote.value.state ?? "").startsWith("Para Aprobar");
+  if (confirmedOrder && dayKey(validityDate.value) !== originalValidityDay.value) {
+    saving.value = true;
+    try {
+      const info = (await axios.get(backendUrl(`/WebGetSalesOrderManufacturingDates/${quote.value.pkid}`))).data as { orders: typeof dateWarning.orders; blockReason: string | null };
+      if (info.blockReason) {
+        toast.add({ severity: "warn", summary: "No se puede cambiar la fecha de entrega", detail: info.blockReason, life: 9000 });
+        return;
+      }
+      if (info.orders?.length) {
+        dateWarning.orders = info.orders;
+        dateWarning.visible = true;
+        return;
+      }
+    } catch {
+      // Si no se puede consultar, se sigue: el Back vuelve a comprobarlo al guardar.
+    } finally {
+      saving.value = false;
+    }
+  }
+  await persist();
+};
+const confirmDateChange = async () => {
+  dateWarning.visible = false;
+  await persist();
+};
+const persist = async () => {
+  if (saving.value) return;
   saving.value = true;
   try {
     await axios.post(backendUrl(`/${saveEndpoint.value}`), {
@@ -1974,4 +2034,9 @@ defineExpose({ open });
   margin-bottom: 1rem;
 }
 .line-fulfilment { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+.date-warning-text { margin: 0 0 .8rem; line-height: 1.5; color: #4a5568; }
+.date-warning-list { margin: 0; padding: 0; list-style: none; display: grid; gap: .4rem; }
+.date-warning-list li { display: flex; align-items: center; gap: .55rem; padding: .5rem .75rem; border: 1px solid #e3ecc4; border-radius: 9px; background: #f8fbee; }
+.date-warning-list li i { color: #7d9e0b; }
+.date-warning-list li span { margin-left: auto; color: #6b7686; font-size: .85rem; }
 </style>
