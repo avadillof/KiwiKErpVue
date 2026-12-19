@@ -17,10 +17,10 @@
       <GenericDataTable ref="tableRef" class="delivery-table" dataKey="pkid" selectionMode="single" v-model:selection="selected" endpoint="WebGetPurchasesOrders" :params="{ state: selectedState || undefined }" :showPaginator="true" :filterable="true" :showActions="true" :requestConfig="portalConfig" @data-loaded="tableLoadError=false" @load-error="tableLoadError=true">
         <template #panelOptions><div class="delivery-filters"><Select v-model="selectedState" :options="states" optionLabel="label" optionValue="value" showClear placeholder="Estado: Todos" class="state-filter" /></div></template>
         <template #headerActions><Button icon="pi pi-refresh" text rounded title="Refrescar" @click="refresh" /></template>
-        <Column field="code" sortField="code" header="Código" sortable style="width:15%"><template #body="{ data }"><span class="delivery-code"><span :class="{'draft-code':isDraft(data.state)}">{{ data.code }}</span><span v-if="data.attachmentCount" class="attachment-count" :title="`${data.attachmentCount} documento(s)`"><i class="pi pi-paperclip"></i>{{ data.attachmentCount }}</span></span></template></Column>
+        <Column field="code" sortField="code" header="Código" sortable style="width:15%"><template #body="{ data }"><span class="delivery-code"><span class="order-code" :class="{'draft-code':isDraft(data.state)}" :title="isDraft(data.state) ? 'Borrador: pendiente de confirmar' : data.code"><i v-if="isDraft(data.state)" class="pi pi-pencil"></i>{{ String(data.code || '').replace(/^DRAFT_/, '') }}</span><span v-if="data.attachmentCount" class="attachment-count" :title="`${data.attachmentCount} documento(s)`"><i class="pi pi-paperclip"></i>{{ data.attachmentCount }}</span></span></template></Column>
         <Column field="createDate" sortField="createDate" header="Fecha" sortable style="width:13%"><template #body="{ data }">{{ formatDate(data.createDate) }}</template></Column>
-        <Column field="entityName" sortField="entityName" header="Proveedor" sortable style="width:22%" />
-        <Column field="reference" sortField="reference" header="Referencia" sortable style="width:14%"><template #body="{ data }">{{ data.reference || '-' }}</template></Column>
+        <Column field="entityName" sortField="entityName" header="Proveedor" sortable style="width:17%" />
+        <Column field="reference" sortField="reference" header="Referencia" sortable style="width:22%"><template #body="{ data }"><PurchaseReferenceCell :reference="data.reference" /></template></Column>
         <Column field="deliveryDate" sortField="deliveryDate" header="Entrega prevista" sortable style="width:12%"><template #body="{ data }">{{ formatDay(data.deliveryDate) }}</template></Column>
         <Column field="dateSend" sortField="dateSend" header="Enviado el" sortable style="width:9%"><template #body="{ data }"><span v-if="data.dateSend" class="order-sent" :title="`Último envío por correo al proveedor: ${formatDate(data.dateSend)}`"><i class="pi pi-envelope" aria-hidden="true"></i>{{ formatDate(data.dateSend) }}</span><span v-else>—</span></template></Column>
         <Column field="state" sortField="state" header="Estado" sortable style="width:10%"><template #body="{ data }"><Tag :value="stateLabel(data.state)" :severity="stateSeverity(data.state)" rounded /></template></Column>
@@ -470,6 +470,7 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
+import PurchaseReferenceCell from "./PurchaseReferenceCell.vue";
 import { useRouter } from "vue-router";
 import axios from "axios";
 import { backendUrl } from "@/services/backendUrl";
@@ -831,7 +832,9 @@ const openMenu = (event: Event, item: any) => { selected.value = item; rowMenu.v
 .delivery-code { display: inline-flex; align-items: center; gap: 0.4rem; white-space: nowrap; }
 .orders-cell { display: inline-flex; align-items: center; gap: 0.3rem; max-width: 100%; font-size: 0.78rem; }
 .invoice-code-tag { font-size: 0.72rem !important; }
-.draft-code { display: inline-block; padding: 0.25rem 0.5rem; border-radius: 5px; background: #fff3cd; color: #8a5a00; font-weight: 700; border: 1px solid #ffe08a; }
+.order-code { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.2rem 0.55rem; border-radius: 999px; background: #f1f5e4; color: #3f5208; font-weight: 700; font-size: 0.82rem; white-space: nowrap; border: 1px solid #dbe6b8; }
+.draft-code { background: #fff3cd; color: #8a5a00; border: 1px dashed #e6b422; }
+.draft-code i { font-size: 0.7rem; }
 .notes-indicator { color: #7b8f22; font-size: 0.95rem; }
 .table-error { margin: 10px 12px 0; }
 .loading { display: flex; align-items: center; justify-content: center; gap: 0.55rem; padding: 2rem; color: #687386; }
