@@ -35,6 +35,7 @@
             <Select v-model="scopeFilter" :options="scopeFilterOptions" optionLabel="label" optionValue="value" class="order-filter" />
           </template>
           <template #headerActions>
+            <Button icon="pi pi-bell" text rounded title="Enviar ahora los avisos de Fabricación (retrasos y material) a los responsables" :loading="sendingMessages" @click="sendMessagesNow" />
             <Button icon="pi pi-refresh" text rounded title="Refrescar" @click="refresh(false)" />
           </template>
           <Column field="code" header="Orden" sortable style="width: 130px"><template #body="{ data }"><span class="code-pill">{{ data.code }}</span></template></Column>
@@ -306,6 +307,21 @@ const scopeFilterOptions = [
   { value: "CHILD", label: "Solo OF hijas (componentes)" },
 ];
 const tableParams = computed(() => ({ status: statusFilter.value || undefined, scope: scopeFilter.value || undefined }));
+const sendingMessages = ref(false);
+// Lanza ahora los avisos que el sistema genera cada día a las 8:00: campana, móvil y resumen por correo. Solo informa; no cambia órdenes ni plan.
+const sendMessagesNow = async () => {
+  if (sendingMessages.value) return;
+  sendingMessages.value = true;
+  try {
+    const r = await ordPost<{ late: number; material: number; recipients: number; emails: number }>("/WebSendManufacturingMessages", {});
+    if (!r.late && !r.material) notify("info", "Sin avisos", "Ninguna OF va con retraso ni tiene material pendiente.");
+    else notify("success", "Avisos enviados", `${r.late} con retraso y ${r.material} con material pendiente · ${r.recipients} responsables · ${r.emails} correos.`);
+  } catch (error) {
+    notify("error", "No se pudieron enviar los avisos", ordMessage(error));
+  } finally {
+    sendingMessages.value = false;
+  }
+};
 const refresh = (silent = true) => { table.value?.refresh(silent); void loadStatistics(); };
 watch([statusFilter, scopeFilter], async () => {
   await nextTick();

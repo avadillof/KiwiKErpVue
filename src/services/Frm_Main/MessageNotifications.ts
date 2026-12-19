@@ -2,7 +2,7 @@ import { backendUrl } from '@/services/backendUrl';
 import { useAuthStore } from '@/stores/authStore';
 import axios from 'axios';
 
-export type NotificationType = 'quote' | 'order' | 'delivery' | 'invoice' | 'verifactu' | 'security' | 'system' | 'other';
+export type NotificationType = 'quote' | 'order' | 'delivery' | 'invoice' | 'verifactu' | 'security' | 'system' | 'manufacturing' | 'other';
 
 export interface NotificationMessage {
     pkid: number;

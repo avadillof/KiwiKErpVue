@@ -188,6 +188,7 @@ const ICONS: Record<
     bg: "#f3edfc",
   },
   security: { icon: "pi pi-shield", color: "#b42318", bg: "#fdefec" },
+  manufacturing: { icon: "pi pi-wrench", color: "#b25e09", bg: "#fdf1e2" },
   system: { icon: "pi pi-cog", color: "#475467", bg: "#eef0f3" },
   other: { icon: "pi pi-info-circle", color: "#475467", bg: "#eef0f3" },
 };
@@ -232,6 +233,7 @@ function typeLabel(type: NotificationType): string {
     invoice: "Factura",
     verifactu: "VeriFactu",
     security: "Seguridad",
+    manufacturing: "Fabricación",
     system: "Sistema",
     other: "Notificación",
   };
@@ -261,6 +263,7 @@ function linkLabel(message: NotificationMessage): string {
   if (message.type === "order") return "Ir a Pedidos";
   if (message.type === "delivery") return "Ir a Albaranes";
   if (message.type === "invoice") return "Ir a Facturas";
+  if (message.type === "manufacturing") return link.includes("ordenes") ? "Ir a Órdenes de fabricación" : "Ir al tablero de taller";
   return "Abrir en KiwiKERP";
 }
 
