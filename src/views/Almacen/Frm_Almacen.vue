@@ -276,6 +276,24 @@
                     </td>
                     <td>{{ popTotal(stockPopoverRow.totalReserved) }}</td>
                   </tr>
+                  <tr v-if="Number(stockPopoverRow.reserved) > 0" class="stock-pop-reservations">
+                    <td colspan="3">
+                      <div v-if="stockReservationsLoading" class="res-loading"><i class="pi pi-spin pi-spinner"></i> Buscando a qué está reservado…</div>
+                      <ul v-else-if="stockReservations.length" class="res-list">
+                        <li v-for="(r, i) in stockReservations" :key="i">
+                          <span class="res-qty">{{ qty(r.quantity) }}</span>
+                          <span class="res-body">
+                            <strong v-if="r.orderCode">Pedido {{ r.orderCode }}</strong>
+                            <strong v-else-if="r.manufacturingCode">OF {{ r.manufacturingCode }}</strong>
+                            <strong v-else>{{ r.sourceCode || "Reserva manual" }}</strong>
+                            <small v-if="r.customer">{{ r.customer }}</small>
+                            <small v-if="r.serialCode">Serie {{ r.serialCode }}</small>
+                          </span>
+                        </li>
+                      </ul>
+                      <div v-else class="res-loading">Reserva sin pedido asociado.</div>
+                    </td>
+                  </tr>
                   <tr class="is-strong">
                     <td><i class="pi pi-check-circle"></i> Disponible</td>
                     <td :class="stockLevelClass(stockPopoverRow)">
@@ -2264,6 +2282,26 @@ function toggleStockPopover(event: Event, row: any) {
   }
   stockPopoverRow.value = row;
   stockPopover.value?.show(event);
+  void loadStockReservations(row);
+}
+const stockReservations = ref<any[]>([]);
+const stockReservationsLoading = ref(false);
+/** A qué pedido/cliente (o OF) está reservado lo que se ve como «Reservado» en la ubicación. */
+async function loadStockReservations(row: any) {
+  stockReservations.value = [];
+  if (!(Number(row.reserved) > 0)) return;
+  stockReservationsLoading.value = true;
+  try {
+    const { data } = await axios.get(backendUrl("/WebGetWarehouseStockReservations"), {
+      params: { productId: row.productId, locationId: row.locationId, lotId: row.lotId ?? undefined },
+      ...(auth.portalRequestConfig as any),
+    });
+    if (stockPopoverRow.value?.stockKey === row.stockKey) stockReservations.value = data?.reservations ?? [];
+  } catch {
+    stockReservations.value = [];
+  } finally {
+    stockReservationsLoading.value = false;
+  }
 }
 const popTotal = (value: any) => (value == null ? "—" : qty(value));
 /** Porcentajes de la barra: disponible (verde) y reservado (ámbar) sobre el físico de la ubicación. */
@@ -4006,4 +4044,12 @@ onMounted(async () => {
 .prod-code {
   white-space: nowrap;
 }
+.stock-pop-table .stock-pop-reservations td { padding: 0 8px 8px; border-top: 0; text-align: left; }
+.res-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 5px; }
+.res-list li { display: flex; align-items: center; gap: 9px; padding: 6px 9px; border-radius: 8px; background: #fff7e6; border: 1px solid #f6e0b0; }
+.res-qty { flex: 0 0 auto; min-width: 1.8rem; text-align: center; font-weight: 800; color: #b86e00; }
+.res-body { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+.res-body strong { font-size: .82rem; color: #4a3a12; }
+.res-body small { color: #7a6a45; font-size: .74rem; overflow-wrap: anywhere; }
+.res-loading { padding: 4px 2px; color: #8a93a2; font-size: .78rem; }
 </style>
