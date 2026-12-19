@@ -52,7 +52,7 @@
 
         <!-- Detalle por línea: fabricación, fases y series -->
         <h3 class="ep-title"><i class="pi pi-list" aria-hidden="true"></i> Detalle por línea</h3>
-        <TrackingOrderLine v-for="line in order.lines" :key="line.lineId" :order="order" :line="line" :can-open="false" search="" :only-line="order.lines.length === 1" />
+        <EstadoPedidoLinea v-for="line in order.lines" :key="line.lineId" :line="line" :figures="lineFigures(line)" />
       </template>
     </div>
     <template #footer>
@@ -80,7 +80,7 @@ import Tag from "primevue/tag";
 import { backendUrl } from "@/services/backendUrl";
 import { riskLabel, type TrackingOrder, type TrackingResult } from "@/services/Ventas/trackingTypes";
 import { customerSummary, day, qty } from "@/services/Ventas/trackingPresentation";
-import TrackingOrderLine from "./TrackingOrderLine.vue";
+import EstadoPedidoLinea from "./EstadoPedidoLinea.vue";
 
 /**
  * «¿Cómo está mi pedido?»: resumen de solo lectura de un pedido de venta (lo pedido, lo entregado, lo que se puede entregar ya, lo que está en
@@ -134,24 +134,32 @@ async function reload() {
 
 const stateQty = (line: TrackingOrder["lines"][number], state: string) => line.states.filter((s) => s.state === state).reduce((n, s) => n + Number(s.quantity || 0), 0);
 
-const figures = computed(() => {
-  const o = order.value;
-  const f = { ordered: 0, delivered: 0, deliverableNow: 0, inProduction: 0, waiting: 0 };
-  if (!o) return f;
-  for (const line of o.lines) {
-    if (line.service) continue;
-    f.ordered += Number(line.ordered || 0);
-    f.delivered += Number(line.delivered || 0);
-    const pending = Number(line.pending || 0);
-    const production = stateQty(line, "IN_PRODUCTION");
-    // Entregable ya: lo que cubre el stock libre y lo reservado/fabricado (como en «Preparar albarán»), sin pasar de lo pendiente; si no hay dato, lo listo del seguimiento.
-    const covered = coverageByLine.value[line.lineId];
-    const ready = Math.min(pending, covered != null ? covered : stateQty(line, "READY"));
-    f.deliverableNow += ready;
-    f.inProduction += Math.min(Math.max(0, pending - ready), production);
-  }
-  f.waiting = Math.max(0, f.ordered - f.delivered - f.deliverableNow - f.inProduction);
+/** Reparto de una línea: entregado, entregable ya (stock libre y reservado, como en «Preparar albarán»), en fabricación y pendiente. */
+function lineFigures(line: TrackingOrder["lines"][number]) {
+  const f = { ordered: 0, delivered: 0, ready: 0, production: 0, waiting: 0 };
+  if (line.service) return f;
+  f.ordered = Number(line.ordered || 0);
+  f.delivered = Number(line.delivered || 0);
+  const pending = Number(line.pending || 0);
+  // Sin dato de «Preparar albarán» (pedido que ya no admite albarán) se usa lo listo del seguimiento.
+  const covered = coverageByLine.value[line.lineId];
+  f.ready = Math.min(pending, covered != null ? covered : stateQty(line, "READY"));
+  f.production = Math.min(Math.max(0, pending - f.ready), stateQty(line, "IN_PRODUCTION"));
+  f.waiting = Math.max(0, f.ordered - f.delivered - f.ready - f.production);
   return f;
+}
+
+const figures = computed(() => {
+  const total = { ordered: 0, delivered: 0, deliverableNow: 0, inProduction: 0, waiting: 0 };
+  for (const line of order.value?.lines ?? []) {
+    const f = lineFigures(line);
+    total.ordered += f.ordered;
+    total.delivered += f.delivered;
+    total.deliverableNow += f.ready;
+    total.inProduction += f.production;
+    total.waiting += f.waiting;
+  }
+  return total;
 });
 
 const segments = computed(() => {
@@ -167,8 +175,9 @@ const segments = computed(() => {
 const barLabel = computed(() => segments.value.map((s) => `${s.label} ${qty(s.value)}`).join(", "));
 
 const allDone = computed(() => !!order.value && figures.value.ordered > 0 && figures.value.delivered >= figures.value.ordered - 0.0001);
-const heroClass = computed(() => (allDone.value ? "done" : order.value?.atRisk ? "risk" : figures.value.deliverableNow > 0 ? "ready" : "wait"));
-const heroIcon = computed(() => (allDone.value ? "pi pi-check-circle" : order.value?.atRisk ? "pi pi-exclamation-triangle" : figures.value.deliverableNow > 0 ? "pi pi-box" : "pi pi-clock"));
+// Lo que el cliente quiere saber manda sobre el riesgo: si hay algo para recoger se ve en verde y el riesgo sale debajo como aviso.
+const heroClass = computed(() => (allDone.value ? "done" : figures.value.deliverableNow > 0 ? "ready" : order.value?.atRisk ? "risk" : "wait"));
+const heroIcon = computed(() => (allDone.value ? "pi pi-check-circle" : figures.value.deliverableNow > 0 ? "pi pi-box" : order.value?.atRisk ? "pi pi-exclamation-triangle" : "pi pi-clock"));
 const headline = computed(() => {
   const f = figures.value;
   if (!order.value) return "";
@@ -186,7 +195,7 @@ const subline = computed(() => {
   if (f.inProduction > 0) parts.push(`${qty(f.inProduction)} en fabricación`);
   if (f.waiting > 0) parts.push(`${qty(f.waiting)} pendientes de lanzar o de material`);
   const when = o.forecastFinish ? `Fin de fabricación previsto el ${day(o.forecastFinish)}.` : o.forecastMissing ? "El fin de fabricación aún no está confirmado." : "";
-  return [parts.join(" · "), when].filter(Boolean).join(" ");
+  return [parts.length ? parts.join(" · ") + "." : "", when].filter(Boolean).join(" ");
 });
 
 async function copySummary() {
