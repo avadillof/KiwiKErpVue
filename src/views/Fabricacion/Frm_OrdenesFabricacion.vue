@@ -831,8 +831,8 @@ const outputSerialList = (value?: string | null): string[] =>
 .kiwik-dialog .of-summary-facts dt { font-size: 0.72rem; color: #8a93a2; }
 .kiwik-dialog .of-summary-facts dd { margin: 0; font-weight: 600; }
 .kiwik-dialog .of-tabs { display: flex; flex-direction: column; }
-:global(.of-order-dialog.kiwik-dialog .p-dialog-content) { display: block !important; height: auto !important; min-height: 0 !important; overflow-y: auto !important; flex: 1 1 auto !important; }
-:global(.of-order-dialog.kiwik-dialog) { max-height: 92vh; }
+.of-order-dialog.kiwik-dialog .p-dialog-content { display: block !important; height: auto !important; min-height: 0 !important; overflow-y: auto !important; flex: 1 1 auto !important; }
+.of-order-dialog.kiwik-dialog { max-height: 92vh; }
 .kiwik-dialog .of-tabs :deep(.p-tabpanels) { padding: 1rem 0.25rem 0.5rem; overflow: visible; }
 .kiwik-dialog .of-tabs :deep(.p-tab) { gap: 0.45rem; }
 .kiwik-dialog .of-tabs :deep(th.text-right .p-datatable-column-header-content) { justify-content: flex-end; text-align: right; }
