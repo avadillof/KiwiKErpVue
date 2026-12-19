@@ -11,6 +11,19 @@
           Para volver a la elección automática, quita la máquina y los operarios.
         </p></div>
         <Message v-if="conflictError" severity="error" :closable="false" class="pin-conflict">{{ conflictError }}</Message>
+        <Message v-if="startMode && materialWarnings.length" severity="warn" :closable="false" icon="pi pi-exclamation-triangle" class="pin-material">
+          <div class="pin-material-body">
+            <strong>Revisa el material antes de empezar</strong>
+            <ul>
+              <li v-for="w in materialWarnings" :key="w.code">
+                <b>{{ w.code }}</b>:
+                <template v-if="w.kind === 'MISSING'">faltan {{ formatQuantity(w.missing) }} en el almacén (necesarias {{ formatQuantity(w.needed) }}, libres {{ formatQuantity(w.free) }}).</template>
+                <template v-else>hay stock, pero solo {{ formatQuantity(w.reserved) }} de {{ formatQuantity(w.needed) }} están reservadas para esta OF.</template>
+              </li>
+            </ul>
+            <small>Es solo un aviso: puedes iniciar igualmente.</small>
+          </div>
+        </Message>
         <FloatLabel variant="on" class="pin-field">
           <Select id="pinMachine" v-model="machineId" :options="info.machines" optionLabel="name" optionValue="id" filter showClear class="w-full">
             <template #option="{ option }"><span><strong>{{ option.code }}</strong> {{ option.name }} <small class="muted">· {{ option.centerName }}</small></span></template>
@@ -52,7 +65,7 @@ import Message from "primevue/message";
 import MultiSelect from "primevue/multiselect";
 import Select from "primevue/select";
 import { useToast } from "primevue/usetoast";
-import { ordGet, ordMessage, ordPost } from "@/services/Fabricacion/ordersApi";
+import { formatQuantity, ordGet, ordMessage, ordPost } from "@/services/Fabricacion/ordersApi";
 
 interface PinMachine { id: number; code: string; name: string; centerName: string }
 interface PinOperator { id: number; name: string; machineIds: string }
@@ -70,6 +83,19 @@ const toast = useToast();
 const visible = computed({ get: () => props.modelValue, set: (v: boolean) => emit("update:modelValue", v) });
 const info = ref<PinInfo | null>(null);
 const loading = ref(false);
+interface MaterialWarning { code: string; kind: "MISSING" | "UNRESERVED"; needed: number | string; reserved: number | string; free: number | string; missing: number | string }
+const materialWarnings = ref<MaterialWarning[]>([]);
+// Aviso no bloqueante: si no se puede consultar, simplemente no se muestra (iniciar no depende de él).
+async function loadMaterialWarnings(id: number) {
+  materialWarnings.value = [];
+  if (!props.startMode) return;
+  try {
+    const data = await ordGet<{ warnings: MaterialWarning[] }>(`/WebGetManufacturingWorkOrderMaterialCheck/${id}`);
+    if (props.workOrderId === id) materialWarnings.value = data.warnings ?? [];
+  } catch {
+    materialWarnings.value = [];
+  }
+}
 const saving = ref(false);
 const error = ref("");
 const suggested = ref(false);
@@ -138,7 +164,7 @@ async function save() {
   }
 }
 
-watch(() => [props.modelValue, props.workOrderId] as const, ([open, id]) => { if (open && id != null) void load(id); }, { immediate: true });
+watch(() => [props.modelValue, props.workOrderId] as const, ([open, id]) => { if (open && id != null) { void load(id); void loadMaterialWarnings(id); } }, { immediate: true });
 // Al cambiar de máquina, los operarios ya elegidos que no estén autorizados en la nueva quedan fuera de la lista (ya no
 // aparecerían como opción): hay que quitarlos también del valor seleccionado, o quedarían ocultos pero seguirían viajando
 // en el guardado.
@@ -149,6 +175,9 @@ watch(machineId, () => {
 </script>
 
 <style scoped>
+.pin-material { margin-bottom: 0.9rem; }
+.pin-material-body ul { margin: 0.35rem 0; padding-left: 1.1rem; font-size: 0.88rem; }
+.pin-material-body small { color: var(--p-text-muted-color); }
 .pin-state { padding: 1.5rem; text-align: center; color: var(--p-text-muted-color); }
 .pin-error { color: var(--p-red-500); }
 .pin-title { margin: 0 0 0.75rem; }
