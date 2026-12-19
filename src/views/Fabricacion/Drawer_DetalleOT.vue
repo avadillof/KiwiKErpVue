@@ -4,7 +4,7 @@
     position="right"
     :aria-label="job ? 'Orden de trabajo ' + job.code : 'Orden de trabajo'"
     :style="{ width: 'min(32rem, 100vw)' }"
-    :pt="{ mask: { style: { '--p-mask-background': 'rgba(24, 36, 44, .12)' } } }"
+    :pt="{ mask: { style: { '--p-mask-background': 'rgba(24, 36, 44, .12)' } }, root: { style: { boxShadow: '-12px 0 32px rgba(24, 36, 44, .22)' } } }"
     :closeButtonProps="{ 'aria-label': 'Cerrar detalle', text: true, rounded: true, severity: 'secondary' }"
     @update:visible="emit('close')"
     @after-hide="restoreFocus"
@@ -69,12 +69,14 @@
       <p v-if="share" class="note share"><i class="pi pi-link" aria-hidden="true"></i>{{ share }}</p>
 
       <div class="actions" role="group" aria-label="Acciones de la orden de trabajo">
-        <Button
-          v-for="action in actions" :key="action"
-          :label="WORK_ORDER_ACTIONS[action].label" :icon="WORK_ORDER_ACTIONS[action].icon" size="small"
-          :severity="action === 'FINISH' ? 'success' : action === 'PAUSE' ? 'warn' : 'primary'"
-          outlined @click="emit('act', job.pkid, action)"
-        />
+        <div v-if="actions.length" class="actions-main">
+          <Button
+            v-for="action in actions" :key="action" class="action-main"
+            :label="WORK_ORDER_ACTIONS[action].label" :icon="WORK_ORDER_ACTIONS[action].icon"
+            :severity="action === 'FINISH' ? 'success' : action === 'PAUSE' ? 'warn' : 'primary'"
+            @click="emit('act', job.pkid, action)"
+          />
+        </div>
         <Button v-if="job.canPin" class="action-link" icon="pi pi-wrench" text size="small"
           :label="job.pinnedMachineId || job.crewFixed ? 'Cambiar máquina y operarios' : 'Fijar máquina y operarios'"
           :severity="job.machineId ? 'secondary' : 'warn'" @click="emit('pin', job)" />
@@ -169,6 +171,9 @@ dd { font-weight: 650; }
 .share { color: #41571a; background: #eff6df; }
 .late { color: #9c2c2c; }
 .note.late { background: #fff0ef; }
+.actions-main { display: flex; flex-basis: 100%; flex-wrap: wrap; gap: .6rem; padding: .75rem; border-radius: .8rem; background: #f3f8e4; border: 1px solid #d5e4a4; }
+.action-main { flex: 1 1 8rem; min-height: 2.9rem; font-size: 1rem; font-weight: 700; justify-content: center; box-shadow: 0 4px 12px rgba(24, 36, 44, .22); }
+.action-main:hover { box-shadow: 0 6px 16px rgba(24, 36, 44, .28); }
 .action-link { justify-content: flex-start; flex-basis: 100%; text-align: left; white-space: normal; }
 .route { padding-top: 1rem; border-top: 1px solid #dfe5dc; }
 .route ol { padding: .5rem 0 0; list-style: none; }

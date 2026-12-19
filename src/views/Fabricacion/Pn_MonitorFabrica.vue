@@ -164,9 +164,11 @@
                   @mouseenter="showTip($event, 'gap', j)" @mousemove="moveTip($event, 'gap', j)" @mouseleave="hideTip"></i>
               </template>
               <button v-for="j in l.visibleJobs" :key="j.pkid" class="bar" :class="barClass(j)" :style="barStyleIn(j, l)" type="button"
-                :aria-label="jobLabel(j)" aria-haspopup="dialog"
-                @mouseenter="showTip($event, 'job', j)" @mousemove="moveTip($event, 'job', j)" @mouseleave="hideTip" @focus="showTip($event, 'job', j, 0)" @blur="hideTip" @click="hideTipNow(); pick(j)">
+                :aria-label="jobLabel(j)"
+                @click="hideTipNow(); pick(j)">
                 <span v-for="(segment, index) in barSegments(j, l)" :key="segment.x" class="bar-segment" :style="{ left: segment.x + 'px', width: segment.width + 'px' }">
+                  <span v-if="index === 0 && segment.width > 44" class="bar-info" role="button" tabindex="0" aria-haspopup="dialog" :aria-label="`Información de ${j.code}`" title="Información de la fase"
+                    @click.stop="toggleInfo($event, j)" @keydown.enter.stop.prevent="toggleInfo($event, j)" @keydown.space.stop.prevent="toggleInfo($event, j)"><i class="pi pi-info-circle"></i></span>
                   <span v-if="index === 0 && segment.width > 250" class="bar-order" :title="`Orden de fabricación ${j.orderCode}`">{{ j.orderCode }}</span>
                   <span v-if="segment.width > 28" class="bar-text">
                     <strong>{{ segment.width > 118 ? j.code : shortCode(j) }}</strong>
@@ -193,7 +195,7 @@
     <div v-else-if="!data && loading" class="monitor-empty"><i class="pi pi-spin pi-spinner"></i> Cargando el monitor…</div>
 
     <Teleport to="body">
-    <div v-if="tip && tipOpen" ref="tipBox" class="job-popover" :class="{ clickable: tip.kind === 'job' }" :style="tipStyle" @mouseenter="clearTipTimer" @mouseleave="hideTip" @click="onTipClick">
+    <div v-if="tip && tipOpen" ref="tipBox" class="job-popover" :class="{ clickable: tip.kind === 'job' }" :style="tipStyle" @mouseenter="clearTipTimer" @mouseleave="tip?.kind !== 'job' && hideTip()" @click="onTipClick">
       <div class="job-pop">
         <template v-if="tip.kind === 'job'">
           <header class="job-pop-head">
@@ -752,7 +754,28 @@ function hideTipNow() {
   clearTipTimer();
   tipOpen.value = false;
 }
-onBeforeUnmount(clearTipTimer);
+/** La ficha de una fase sale con el botón de información de la barra (no al dejar el ratón quieto); se cierra al pulsarlo otra vez, con Esc o al hacer clic fuera. */
+function toggleInfo(event: Event, job: MonitorJob) {
+  const bar = (event.currentTarget as HTMLElement).closest(".bar") as HTMLElement | null;
+  if (!bar) return;
+  if (tipOpen.value && tip.value?.kind === "job" && tip.value.job.pkid === job.pkid) { hideTipNow(); return; }
+  clearTipTimer();
+  tip.value = { kind: "job", job };
+  tipStyle.value = { ...tipStyle.value, visibility: "hidden" };
+  tipOpen.value = true;
+  void nextTick(() => placeTip(bar));
+}
+function closeTipOutside(event: Event) {
+  if (!tipOpen.value || tip.value?.kind !== "job") return;
+  const target = event.target as HTMLElement | null;
+  if (target?.closest(".job-popover, .bar-info")) return;
+  hideTipNow();
+}
+function closeTipOnEsc(event: KeyboardEvent) {
+  if (event.key === "Escape" && tipOpen.value) hideTipNow();
+}
+onMounted(() => { document.addEventListener("click", closeTipOutside, true); document.addEventListener("keydown", closeTipOnEsc); });
+onBeforeUnmount(() => { clearTipTimer(); document.removeEventListener("click", closeTipOutside, true); document.removeEventListener("keydown", closeTipOnEsc); });
 const statusSeverity = (status: string) => (status === "IN_PROGRESS" ? "success" : status === "PAUSED" ? "warn" : status === "READY" ? "info" : "secondary");
 // Aviso «misma preparación» (sólo informa; el plan no cambia): mismo artículo, operación, ruta y máquina.
 const shareNote = (j: MonitorJob): string | null => {
@@ -1271,6 +1294,10 @@ onBeforeUnmount(() => {
 .bar-text strong { font-size: .94rem; font-weight: 750; }
 .bar-text small { font-size: .85rem; }
 .bar-time { font-variant-numeric: tabular-nums; }
+.bar-info { position: absolute; right: 4px; bottom: 3px; z-index: 2; display: grid; width: 18px; height: 18px; place-items: center; border-radius: 50%; font-size: .78rem; color: inherit; background: rgba(255, 255, 255, .55); opacity: .55; cursor: pointer; transition: opacity .12s, background .12s; }
+.bar:hover .bar-info, .bar-info:focus-visible { opacity: 1; background: rgba(255, 255, 255, .9); }
+.bar-info:hover { background: #fff; box-shadow: 0 1px 4px rgba(31, 41, 55, .3); }
+.bar-info:focus-visible { outline: 2px solid #5e7c00; outline-offset: 1px; }
 .bar-order { position: absolute; top: 3px; right: 7px; font-size: .74rem; font-weight: 700; opacity: .8; pointer-events: none; }
 .bar-marks { display: grid; flex: none; gap: 2px; margin-left: auto; padding-left: 3px; }
 .bar-marks i { font-size: .83rem; }
