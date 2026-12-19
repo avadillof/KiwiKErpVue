@@ -167,6 +167,7 @@
                 :aria-label="jobLabel(j)"
                 @click="hideTipNow(); pick(j)">
                 <span v-for="(segment, index) in barSegments(j, l)" :key="segment.x" class="bar-segment" :style="{ left: segment.x + 'px', width: segment.width + 'px' }">
+                  <i v-if="index === 0 && startsBeforeAxis(j)" class="pi pi-angle-double-left bar-cut" :title="`Empezó antes de lo que se ve (${fmt(barStart(j))})`"></i>
                   <span v-if="index === 0 && segment.width > 44" class="bar-info" role="button" tabindex="0" aria-haspopup="dialog" :aria-label="`Información de ${j.code}`" title="Información de la fase"
                     @click.stop="toggleInfo($event, j)" @keydown.enter.stop.prevent="toggleInfo($event, j)" @keydown.space.stop.prevent="toggleInfo($event, j)"><i class="pi pi-info-circle"></i></span>
                   <span v-if="index === 0 && segment.width > 250" class="bar-order" :title="`Orden de fabricación ${j.orderCode}`">{{ j.orderCode }}</span>
@@ -635,11 +636,16 @@ const effectByOrder = computed(() => new Map((sim.value?.orders ?? []).map((o) =
 const differs = (a: MonitorJob, b?: MonitorJob) => !b || a.start !== b.start || a.end !== b.end || a.machineId !== b.machineId || (a.operators ?? []).join("|") !== (b.operators ?? []).join("|");
 const isMoved = (j: MonitorJob) => viewMode.value === "compare" && differs(j, baseIndex.value.get(j.pkid));
 const pickedBefore = computed(() => (picked.value && isMoved(picked.value) ? baseIndex.value.get(picked.value.pkid) ?? null : null));
+/** La fase empezó antes del inicio de lo que se ve (p. ej. una OT iniciada fuera de turno): la barra se recorta en el borde izquierdo. */
+const startsBeforeAxis = (j: MonitorJob) => {
+  const start = barStart(j);
+  return !!start && minutesToPx(t(start)) < -1;
+};
 const barClass = (j: MonitorJob) => ({
   moved: isMoved(j), better: isMoved(j) && effectByOrder.value.get(j.orderId) === "IMPROVED", worse: isMoved(j) && effectByOrder.value.get(j.orderId) === "WORSE",
   run: j.status === "IN_PROGRESS", pause: j.status === "PAUSED", ready: j.status === "READY", wait: isWaiting(j), late: late(j), selected: picked.value?.pkid === j.pkid,
   blocked: isBlocked(j), urgent: isBlocked(j) && isUrgent(j),
-  reserved: !!j.reservedDay, matched: !!query.value.trim(), hidden: !barStart(j) || barLeft(j) > width.value,
+  reserved: !!j.reservedDay, cutLeft: startsBeforeAxis(j), matched: !!query.value.trim(), hidden: !barStart(j) || barLeft(j) > width.value,
 });
 
 /** «2027-01-01» → «01/01/2027». */
@@ -1294,6 +1300,9 @@ onBeforeUnmount(() => {
 .bar-text strong { font-size: .94rem; font-weight: 750; }
 .bar-text small { font-size: .85rem; }
 .bar-time { font-variant-numeric: tabular-nums; }
+.bar.cut-left { border-top-left-radius: 0; border-bottom-left-radius: 0; border-left-width: 0; margin-left: 2px; }
+.bar-cut { position: absolute; left: 3px; top: 3px; font-size: .8rem; opacity: .75; pointer-events: none; }
+.bar.cut-left .bar-text { padding-left: 14px; }
 .bar-info { position: absolute; right: 4px; bottom: 3px; z-index: 2; display: grid; width: 18px; height: 18px; place-items: center; border-radius: 50%; font-size: .78rem; color: inherit; background: rgba(255, 255, 255, .55); opacity: .55; cursor: pointer; transition: opacity .12s, background .12s; }
 .bar:hover .bar-info, .bar-info:focus-visible { opacity: 1; background: rgba(255, 255, 255, .9); }
 .bar-info:hover { background: #fff; box-shadow: 0 1px 4px rgba(31, 41, 55, .3); }
