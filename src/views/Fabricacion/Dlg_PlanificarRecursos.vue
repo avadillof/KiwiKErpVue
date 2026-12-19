@@ -17,6 +17,12 @@
       <Message v-else severity="info" :closable="false" class="mb-3">
         La OF ya está confirmada: aquí ves lo que tiene cada fase (máquina, operarios y día reservado). Para cambiarlo usa «Planificar fases» en el Tablero de taller.
       </Message>
+      <Message v-if="info.editable && collisionList.length" severity="warn" :closable="false" class="rp-collisions">
+        <strong>Ojo: puede haber choques con otras reservas.</strong> No impiden guardar: el plan las pondrá una detrás de otra y alguna acabará más tarde de lo reservado.
+        <ul>
+          <li v-for="n in collisionList" :key="n.key"><b>Fase {{ n.sequence }} · {{ n.phaseCode }}:</b> {{ n.text }}</li>
+        </ul>
+      </Message>
       <div v-if="!rows.length" class="rp-empty">
         <i class="pi pi-sitemap"></i>
         <strong>Este artículo no tiene fases que planificar</strong>
@@ -160,6 +166,39 @@ function dayWarning(row: Row): string {
   return late ? `No puede ir antes que ${late.code} (${dayLabel(late.day)}).` : "";
 }
 const hasWarnings = computed(() => rows.value.some((r) => !!crewWarning(r) || !!dayWarning(r)));
+/** Avisos informativos de choque con otras reservas (no bloquean). Se piden al Back al cambiar máquina, operarios o día de una fase. */
+const collisions = ref<Record<number, string[]>>({});
+const collisionList = computed(() => rows.value.flatMap((r) => (collisions.value[r.phase.sequence] ?? []).map((text, i) => ({ key: r.phase.sequence + "-" + i, sequence: r.phase.sequence, phaseCode: r.phase.phaseCode, text }))));
+const collisionKey = (r: Row) => [r.machineId ?? "", r.employeeIds.join(","), toIsoDate(r.day) ?? ""].join("|");
+const collisionSeen = new Map<number, string>();
+let collisionTimer: ReturnType<typeof setTimeout> | undefined;
+async function refreshCollisions(orderId: number) {
+  for (const row of rows.value) {
+    const key = collisionKey(row);
+    if (collisionSeen.get(row.phase.sequence) === key) continue;
+    collisionSeen.set(row.phase.sequence, key);
+    const day = toIsoDate(row.day);
+    if (!day || (row.machineId == null && !row.employeeIds.length)) {
+      collisions.value = { ...collisions.value, [row.phase.sequence]: [] };
+      continue;
+    }
+    try {
+      const q = new URLSearchParams({ day, employeeIds: row.employeeIds.join(",") });
+      if (row.machineId != null) q.set("machineId", String(row.machineId));
+      const data = await ordGet<{ notes: string[] }>(`/WebGetManufacturingResourceCollisions/${orderId}?${q.toString()}`);
+      if (collisionSeen.get(row.phase.sequence) === key) collisions.value = { ...collisions.value, [row.phase.sequence]: data.notes ?? [] };
+    } catch {
+      // Es solo un aviso: si no se puede calcular, no se muestra nada y no se impide guardar.
+    }
+  }
+}
+watch(rows, () => {
+  if (!props.orderId || !info.value?.editable) return;
+  const id = props.orderId;
+  clearTimeout(collisionTimer);
+  collisionTimer = setTimeout(() => void refreshCollisions(id), 400);
+}, { deep: true });
+
 const hasContent = (row: Row) => row.machineId != null || row.employeeIds.length > 0 || row.day != null;
 const reservedCount = computed(() => rows.value.filter(hasContent).length);
 
@@ -177,6 +216,8 @@ async function load(orderId: number) {
   error.value = "";
   info.value = null;
   rows.value = [];
+  collisions.value = {};
+  collisionSeen.clear();
   try {
     const data = await ordGet<PlanInfo>(`/WebGetManufacturingOrderResourcePlan/${orderId}`);
     info.value = data;
@@ -234,6 +275,8 @@ watch(() => [props.modelValue, props.orderId] as const, ([open, id]) => { if (op
 .rp-seq { display: inline-grid; flex: none; min-width: 28px; height: 22px; margin-top: 0.1rem; padding: 0 6px; place-items: center; border-radius: 11px; color: #fff; background: #648506; font-size: 0.74rem; font-weight: 800; }
 .rp-muted { color: var(--p-text-muted-color, #8a93a2); }
 .rp-error { display: block; margin-top: 0.25rem; color: var(--p-red-600, #dc2626); font-size: 0.72rem; font-weight: 600; }
+.rp-collisions { margin-bottom: 0.8rem; }
+.rp-collisions ul { margin: 0.4rem 0 0; padding-left: 1.1rem; font-size: 0.84rem; }
 .rp-count { margin-right: auto; align-self: center; color: var(--p-text-muted-color, #6b7280); font-size: 0.82rem; }
 </style>
 <style>
