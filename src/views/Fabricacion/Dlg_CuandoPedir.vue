@@ -5,7 +5,7 @@
     <template v-else>
       <Message severity="info" :closable="false" icon="pi pi-info-circle" class="cp-note">
         Fecha límite de pedido = fecha en que se necesita − plazo de entrega del proveedor − {{ settings?.safetyDays ?? 0 }} días de margen. Cuenta lo que ya hay en stock y lo ya pedido.
-        Solo informa: no crea pedidos.
+        Solo crea borradores: nada se envía hasta que Compras los revise y los confirme.
       </Message>
       <Message v-if="settings && !settings.enabled" severity="warn" :closable="false" icon="pi pi-bell-slash" class="cp-note">
         Los avisos automáticos están desactivados: actívalos en Ajustes de Fabricación.
@@ -36,7 +36,16 @@
         <Column header="Cantidad" bodyClass="text-right" headerClass="text-right" style="width: 110px">
           <template #body="{ data }">{{ formatQuantity(data.quantity) }}<i v-if="data.minimumApplied" class="pi pi-info-circle cp-min" v-tooltip.top="'Se ha subido al pedido mínimo del proveedor'"></i></template>
         </Column>
-        <Column header="Proveedor" style="min-width: 160px"><template #body="{ data }">{{ data.supplier || "Sin proveedor habitual" }}</template></Column>
+        <Column header="Proveedor" style="min-width: 230px">
+          <template #body="{ data }">
+            <template v-if="data.supplierId">{{ data.supplier }}</template>
+            <div v-else-if="canCreate" class="cp-pick" @click.stop>
+              <SupplierLookup :modelValue="chosen[data.productId]?.id ?? null" :label="chosen[data.productId]?.name ?? ''" @selected="(sp: any) => chooseSupplier(data, sp)" @cleared="delete chosen[data.productId]" />
+              <small v-if="!chosen[data.productId]" class="cp-pick-hint"><i class="pi pi-exclamation-triangle"></i> Elige proveedor</small>
+            </div>
+            <span v-else class="muted">Sin proveedor habitual</span>
+          </template>
+        </Column>
         <Column header="Plazo" style="width: 90px" bodyClass="text-right" headerClass="text-right">
           <template #body="{ data }">{{ data.leadDays }} d<i v-if="data.leadDefaulted" class="pi pi-question-circle cp-min" v-tooltip.top="'El proveedor no indica plazo: se usa el plazo por defecto de los ajustes'"></i></template>
         </Column>
@@ -59,7 +68,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, reactive, ref, watch } from "vue";
 import Button from "primevue/button";
 import Column from "primevue/column";
 import DataTable from "primevue/datatable";
@@ -67,6 +76,7 @@ import Dialog from "primevue/dialog";
 import Message from "primevue/message";
 import SelectButton from "primevue/selectbutton";
 import Tag from "primevue/tag";
+import SupplierLookup from "@/components/shared/SupplierLookup.vue";
 import axios from "axios";
 import { useToast } from "primevue/usetoast";
 import { backendUrl } from "@/services/backendUrl";
@@ -90,6 +100,14 @@ const securityStore = useSecurityStore();
 // Crear el borrador exige poder editar pedidos a proveedor. Nunca se confirma ni se envía: queda para que Compras lo revise.
 const canCreate = computed(() => securityStore.hasPermission(PERM.PURCHASE_ORDER_EDIT));
 const picked = ref<TimingItem[]>([]);
+// Proveedor elegido aquí para los materiales que no tienen proveedor habitual. Solo vale para estos borradores: no se guarda en la ficha.
+const chosen = reactive<Record<number, { id: number; name: string }>>({});
+const supplierOf = (i: TimingItem) => i.supplierId ?? chosen[i.productId]?.id ?? null;
+const supplierName = (i: TimingItem) => i.supplier ?? chosen[i.productId]?.name ?? "";
+function chooseSupplier(item: TimingItem, supplier: any) {
+  chosen[item.productId] = { id: supplier.pkid, name: supplier.name ?? supplier.code };
+  if (!picked.value.some((p) => p.productId === item.productId)) picked.value = [...picked.value, item];
+}
 const creating = ref(false);
 const loading = ref(false);
 const error = ref("");
@@ -130,6 +148,7 @@ const rowClass = (i: TimingItem) => (i.status === "OVERDUE" ? "cp-row-late" : ""
 
 async function load() {
   picked.value = [];
+  for (const k of Object.keys(chosen)) delete chosen[Number(k)];
   diagLoaded.value = false;
   if (filter.value === "WHY") void loadDiagnosis();
   loading.value = true;
@@ -147,14 +166,15 @@ async function load() {
 
 async function createDrafts() {
   if (!picked.value.length || creating.value) return;
-  const withoutSupplier = picked.value.filter((i) => !i.supplierId);
+  const withoutSupplier = picked.value.filter((i) => !supplierOf(i));
   const bySupplier = new Map<number, TimingItem[]>();
   for (const i of picked.value) {
-    if (!i.supplierId) continue;
-    bySupplier.set(i.supplierId, [...(bySupplier.get(i.supplierId) ?? []), i]);
+    const sid = supplierOf(i);
+    if (!sid) continue;
+    bySupplier.set(sid, [...(bySupplier.get(sid) ?? []), i]);
   }
   if (withoutSupplier.length) {
-    toast.add({ severity: "warn", summary: "Sin proveedor habitual", detail: `${withoutSupplier.map((i) => i.code).join(", ")}: elige proveedor en su ficha o desde «Pedir material». No se incluyen.`, life: 8000 });
+    toast.add({ severity: "warn", summary: "Falta elegir proveedor", detail: `${withoutSupplier.map((i) => i.code).join(", ")}: elige proveedor en la columna «Proveedor». No se incluyen.`, life: 8000 });
   }
   if (!bySupplier.size) return;
   creating.value = true;
@@ -176,9 +196,9 @@ async function createDrafts() {
       };
       try {
         const res = await axios.post(backendUrl("/WebCreatePurchasesOrder"), payload, auth.portalRequestConfig());
-        created.push(String(res.data?.code ?? lines[0].supplier));
+        created.push(String(res.data?.code ?? supplierName(lines[0])));
       } catch (e: any) {
-        failed.push(`${lines[0].supplier}: ${typeof e?.response?.data === "string" ? e.response.data : "no se pudo crear"}`);
+        failed.push(`${supplierName(lines[0])}: ${typeof e?.response?.data === "string" ? e.response.data : "no se pudo crear"}`);
       }
     }
     if (failed.length) toast.add({ severity: "warn", summary: created.length ? "Algunos borradores no se crearon" : "No se creó ningún borrador", detail: failed.join(" · "), life: 9000 });
@@ -202,5 +222,7 @@ watch(visible, (open) => { if (open) void load(); });
 .cp-empty { padding: 1.2rem; text-align: center; color: var(--p-text-muted-color); }
 .cp-min { margin-left: 0.35rem; font-size: 0.75rem; color: var(--p-text-muted-color); }
 .muted { color: var(--p-text-muted-color); }
+.cp-pick { display: flex; flex-direction: column; gap: 0.2rem; min-width: 200px; }
+.cp-pick-hint { color: #b86a14; display: flex; align-items: center; gap: 0.3rem; }
 .cp-table :deep(.cp-row-late > td) { background: color-mix(in srgb, #c62828 6%, transparent); }
 </style>
