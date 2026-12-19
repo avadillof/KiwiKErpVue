@@ -12,10 +12,22 @@
       </Message>
       <div class="cp-filters">
         <SelectButton v-model="filter" :options="filterOptions" optionLabel="label" optionValue="value" :allowEmpty="false" />
-        <small class="muted">{{ shown.length }} materiales</small>
+        <small class="muted">{{ filter === "WHY" ? `${diagnosis.length} líneas de pedido` : `${shown.length} materiales` }}</small>
       </div>
-      <DataTable v-model:selection="picked" :value="shown" size="small" stripedRows dataKey="productId" class="cp-table" :rowClass="rowClass">
-        <template #empty><div class="cp-empty">Nada que pedir con este filtro: lo necesario está cubierto por stock o por pedidos ya hechos.</div></template>
+      <div v-if="filter === 'WHY'">
+        <div v-if="diagLoading" class="cp-state"><i class="pi pi-spin pi-spinner"></i> Revisando los pedidos aceptados…</div>
+        <Message v-else-if="diagError" severity="warn" :closable="false">{{ diagError }}</Message>
+        <DataTable v-else :value="diagnosis" size="small" stripedRows class="cp-table">
+          <template #empty><div class="cp-empty">No hay pedidos de venta aceptados con algo pendiente de entregar.</div></template>
+          <Column header="Pedido" style="width: 140px"><template #body="{ data }"><strong>{{ data.orderCode }}</strong></template></Column>
+          <Column header="Artículo" style="min-width: 150px"><template #body="{ data }">{{ data.productCode }}<small class="muted"> · {{ formatQuantity(data.quantity) }} uds.</small></template></Column>
+          <Column header="Entrega" style="width: 110px"><template #body="{ data }">{{ formatDate(data.date) }}</template></Column>
+          <Column header="Resultado" style="width: 170px"><template #body="{ data }"><Tag :value="diagLabel(data.status)" :severity="data.status === 'OK' ? 'success' : 'warn'" /></template></Column>
+          <Column header="Motivo" style="min-width: 320px"><template #body="{ data }"><small>{{ data.detail }}</small></template></Column>
+        </DataTable>
+      </div>
+      <DataTable v-else v-model:selection="picked" :value="shown" size="small" stripedRows dataKey="productId" class="cp-table" :rowClass="rowClass">
+        <template #empty><div class="cp-empty">Nada que pedir con este filtro: lo necesario está cubierto por stock o por pedidos ya hechos. Mira «Por qué no sale» para ver qué pedidos se han dejado fuera y el motivo.</div></template>
         <Column v-if="canCreate" selectionMode="multiple" style="width: 3rem" :exportable="false" />
         <Column header="Estado" style="width: 150px">
           <template #body="{ data }"><Tag :value="statusLabel(data)" :severity="statusSeverity(data.status)" /></template>
@@ -83,8 +95,32 @@ const loading = ref(false);
 const error = ref("");
 const items = ref<TimingItem[]>([]);
 const settings = ref<TimingSettings | null>(null);
-const filter = ref<"ACTION" | "ALL">("ACTION");
-const filterOptions = [{ label: "Pedir ya o pronto", value: "ACTION" }, { label: "Todos", value: "ALL" }];
+interface DiagLine { orderCode: string; productCode: string; quantity: number | string; date: string | null; status: string; detail: string }
+const filter = ref<"ACTION" | "ALL" | "WHY">("ACTION");
+const filterOptions = [{ label: "Pedir ya o pronto", value: "ACTION" }, { label: "Todos", value: "ALL" }, { label: "Por qué no sale", value: "WHY" }];
+const diagnosis = ref<DiagLine[]>([]);
+const diagLoading = ref(false);
+const diagError = ref("");
+const diagLoaded = ref(false);
+const DIAG_LABELS: Record<string, string> = {
+  OK: "Genera avisos", NO_STRATEGY: "Sin estrategia de fabricación", NOT_STORABLE: "No se fabrica para almacén", OTHER_UNIT: "Unidad distinta",
+  COVERED: "Cubierto o fuera de plazo", NO_BOM: "Sin lista de materiales", COMPONENTS_COVERED: "Componentes cubiertos",
+};
+const diagLabel = (s: string) => DIAG_LABELS[s] ?? s;
+async function loadDiagnosis() {
+  diagLoading.value = true;
+  diagError.value = "";
+  try {
+    const data = await ordGet<{ lines: DiagLine[] }>("/WebGetManufacturingPurchaseTimingDiagnosis");
+    diagnosis.value = data.lines ?? [];
+    diagLoaded.value = true;
+  } catch (e) {
+    diagError.value = ordMessage(e, "No se pudo revisar los pedidos aceptados. Este apartado exige permiso sobre el tablero de Fabricación.");
+  } finally {
+    diagLoading.value = false;
+  }
+}
+watch(filter, (v) => { if (v === "WHY" && !diagLoaded.value) void loadDiagnosis(); });
 const shown = computed(() => (filter.value === "ALL" ? items.value : items.value.filter((i) => i.status !== "FUTURE")));
 
 const formatDate = (iso: string) => (iso ? iso.slice(8, 10) + "/" + iso.slice(5, 7) + "/" + iso.slice(0, 4) : "—");
@@ -94,6 +130,8 @@ const rowClass = (i: TimingItem) => (i.status === "OVERDUE" ? "cp-row-late" : ""
 
 async function load() {
   picked.value = [];
+  diagLoaded.value = false;
+  if (filter.value === "WHY") void loadDiagnosis();
   loading.value = true;
   error.value = "";
   try {
