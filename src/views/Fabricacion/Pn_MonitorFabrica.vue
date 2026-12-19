@@ -175,7 +175,7 @@
                     <small v-if="segment.width > 60 && j.operation">{{ j.operation }}</small>
                     <small v-if="segment.width > 114" class="bar-time">{{ barTimes(j) }}<template v-if="segment.width > 200"> · {{ mode === 'machines' ? barWho(j) : j.resource ?? j.productCode }}</template></small>
                   </span>
-                  <span v-if="segment.width > 18 && (isBlocked(j) || late(j) || j.setupShare || j.setupShareNext || j.reservedDay)" class="bar-marks">
+                  <span v-if="segment.width > 18 && (isBlocked(j) || late(j) || j.setupShare || j.setupShareNext || j.reservedDay)" class="bar-marks" :class="{ 'has-info': index === 0 && segment.width > 44 }">
                     <i v-if="isBlocked(j)" class="pi pi-lock"></i>
                     <i v-if="j.reservedDay" class="pi pi-calendar" :title="`Reservada para el ${dayText(j.reservedDay)}`"></i>
                     <i v-if="late(j)" class="pi pi-flag-fill flag"></i>
@@ -1301,6 +1301,7 @@ onBeforeUnmount(() => {
 .bar-order { position: absolute; top: 3px; right: 7px; font-size: .74rem; font-weight: 700; opacity: .8; pointer-events: none; }
 .bar-marks { display: grid; flex: none; gap: 2px; margin-left: auto; padding-left: 3px; }
 .bar-marks i { font-size: .83rem; }
+.bar-marks.has-info { margin-right: 26px; }
 .bar-marks .flag { color: #b62032; background: #fff; border-radius: 4px; padding: 2px; }
 .job-block { margin-top: 8px; padding: 8px 10px; border: 1px solid #f1c98a; border-radius: 8px; background: #fff7e8; color: #7a4a00; font-size: 0.78rem; }
 .job-block-title { margin: 0 0 4px; font-weight: 800; }
