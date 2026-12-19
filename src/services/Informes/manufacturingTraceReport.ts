@@ -14,12 +14,22 @@ export interface TraceReportComponent {
   consumedAt: string | null;
   childOrder: string | null;
   serialCount: number;
+  serialCodes: string[];
   result: "IGUAL" | "DISTINTO" | "PENDIENTE";
+}
+
+export interface TraceReportNode {
+  componentCode: string;
+  serial: string;
+  originOrder: string | null;
+  linkedAt: string | null;
+  level: number;
+  children: TraceReportNode[];
 }
 
 export interface TraceReportUnit {
   serial: string;
-  components: { componentCode: string; serial: string; originOrder: string | null; linkedAt: string | null }[];
+  components: TraceReportNode[];
 }
 
 export interface TraceReportData {
@@ -73,16 +83,27 @@ const COMPONENT_COLUMNS: ReportColumn[] = [
   { key: "planned", header: "Previsto", align: "right" },
   { key: "consumed", header: "Real", align: "right" },
   { key: "diff", header: "Diferencia", align: "right" },
-  { key: "serials", header: "Series", align: "right" },
+  { key: "serials", header: "Series consumidas" },
   { key: "result", header: "Resultado" },
 ];
 const UNIT_COLUMNS: ReportColumn[] = [
-  { key: "unit", header: "Unidad (serie)" },
   { key: "component", header: "Pieza" },
-  { key: "serial", header: "Serie consumida" },
+  { key: "type", header: "Tipo" },
+  { key: "serial", header: "Serie" },
   { key: "origin", header: "OF de origen de la serie" },
-  { key: "linked", header: "Asignada a la unidad" },
+  { key: "linked", header: "Asignada" },
 ];
+
+const MAX_LISTED_SERIALS = 12;
+const serialList = (codes: string[]): string =>
+  codes.length <= MAX_LISTED_SERIALS ? codes.join(", ") : `${codes.slice(0, MAX_LISTED_SERIALS).join(", ")} … +${codes.length - MAX_LISTED_SERIALS} más`;
+
+/** Madre = serie hecha con otras series; hija = serie que forma parte de otra; el resto, componente directo. */
+const nodeType = (node: TraceReportNode): string => {
+  const mother = node.children.length > 0;
+  if (node.level > 1) return mother ? "Hija y madre" : "Hija";
+  return mother ? "Madre" : "Componente";
+};
 const LOOSE_COLUMNS: ReportColumn[] = [
   { key: "component", header: "Pieza" },
   { key: "serial", header: "Serie consumida" },
@@ -106,24 +127,26 @@ export async function buildTraceReportPdf(data: TraceReportData, company: Report
     planned: num(c.planned),
     consumed: num(c.consumed),
     diff: num(Number(c.consumed) - Number(c.planned)),
-    serials: c.serialCount ? String(c.serialCount) : "",
+    serials: c.serialCodes?.length ? serialList(c.serialCodes) : c.serialCount ? String(c.serialCount) : "",
     result: RESULT_LABEL[c.result] ?? c.result,
   }));
   const unitRows: ReportRow[] = [];
+  const addNode = (node: TraceReportNode) => {
+    unitRows.push({
+      component: `${"      ".repeat(Math.max(0, node.level - 1))}» ${node.componentCode}`,
+      type: nodeType(node), serial: node.serial, origin: node.originOrder ?? "", linked: stamp(node.linkedAt),
+    });
+    node.children.forEach(addNode);
+  };
   data.units.forEach((u) => {
-    if (!u.components.length) {
-      unitRows.push({ unit: u.serial, component: "Sin series de componentes", serial: "", origin: "", linked: "" });
-      return;
-    }
-    u.components.forEach((c, i) => unitRows.push({
-      unit: i === 0 ? u.serial : "", component: c.componentCode, serial: c.serial,
-      origin: c.originOrder ?? "", linked: stamp(c.linkedAt),
-    }));
+    unitRows.push({ component: data.productCode, type: "Unidad fabricada", serial: u.serial, origin: data.orderCode, linked: "" });
+    if (!u.components.length) unitRows.push({ component: "      » Sin series de componentes", type: "", serial: "", origin: "", linked: "" });
+    u.components.forEach(addNode);
   });
   const sections = [
     { title: "RESUMEN", rows: summary, columns: SUMMARY_COLUMNS, bodyFontSize: 8 },
     { title: "1. COMPONENTES: PREVISTO FRENTE A REAL", rows: components, columns: COMPONENT_COLUMNS, bodyFontSize: 7.5 },
-    ...(unitRows.length ? [{ title: "2. SERIES POR UNIDAD FABRICADA", rows: unitRows, columns: UNIT_COLUMNS, bodyFontSize: 7.5, startOnNewPage: true }] : []),
+    ...(unitRows.length ? [{ title: "2. ÁRBOL DE SERIES POR UNIDAD FABRICADA (de madres a hijas)", rows: unitRows, columns: UNIT_COLUMNS, bodyFontSize: 7.5, startOnNewPage: true }] : []),
     ...(data.unassignedSerials.length
       ? [{ title: "SERIES CONSUMIDAS AÚN SIN UNIDAD ASIGNADA", rows: data.unassignedSerials.map((s) => ({ component: s.componentCode, serial: s.serial })), columns: LOOSE_COLUMNS, bodyFontSize: 7.5 }]
       : []),
