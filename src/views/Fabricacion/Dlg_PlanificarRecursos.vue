@@ -15,7 +15,7 @@
         </p>
       </section>
       <Message v-else severity="info" :closable="false" class="mb-3">
-        La OF ya está confirmada: aquí ves lo que tiene cada fase (máquina, operarios y día reservado). Para cambiarlo usa «Planificar fases» en el Tablero de taller.
+        La OF ya está confirmada: aquí ves lo que tiene cada fase (máquina, operarios y día reservado). Para cambiar una fase, ábrela en Planificación → «Por máquina» del Tablero de taller y pulsa «Planificar».
       </Message>
       <Message v-if="info.editable && collisionList.length" severity="warn" :closable="false" class="rp-collisions">
         <strong>Ojo: puede haber choques con otras reservas.</strong> No impiden guardar: el plan las pondrá una detrás de otra y alguna acabará más tarde de lo reservado.
