@@ -213,6 +213,7 @@
               <tr><td><i class="pi pi-stopwatch"></i>Duración</td><td>{{ durationLabel(tip.job) }}</td></tr>
               <tr class="is-strong"><td><i class="pi pi-flag"></i>Fin de la OF</td><td :class="{ 'is-bad': late(tip.job) }">{{ fmt(tip.job.orderFinish) }}</td></tr>
               <tr v-if="tip.job.targetDate"><td><i class="pi pi-calendar"></i>Objetivo</td><td>{{ tip.job.targetDate.split("-").reverse().join("/") }}</td></tr>
+              <tr v-if="tip.job.reservedDay"><td><i class="pi pi-calendar-clock"></i>Planificada</td><td :class="{ 'is-bad': delayOf(tip.job) > 0 }">{{ dayText(tip.job.reservedDay) }}<template v-if="delayOf(tip.job) > 0"> · colocada {{ delayOf(tip.job) }} {{ delayOf(tip.job) === 1 ? "día" : "días" }} después</template></td></tr>
             </tbody>
           </table>
           <div v-if="tipRoute.steps.length > 1" class="job-route">
@@ -294,6 +295,7 @@
 </template>
 
 <script setup lang="ts">
+import { reservationDelayDays } from "@/services/Fabricacion/reservationDelay";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import Button from "primevue/button";
 import DatePicker from "primevue/datepicker";
@@ -638,6 +640,8 @@ const barStyleIn = (j: MonitorJob, l: Lane) => {
   return style;
 };
 /** Código corto para barras estrechas: el sufijo de la fase («OT-000034-030» → «030»). */
+/** Días de desvío entre el día planificado a mano y donde el plan ha colocado la OT (0 si cae ese día). */
+const delayOf = (j: MonitorJob) => reservationDelayDays(j.reservedDay, barStart(j));
 const shortCode = (j: MonitorJob) => j.code.substring(j.code.lastIndexOf("-") + 1);
 const late = (j: MonitorJob) => (j.lateDays ?? 0) > 0;
 const isWaiting = (j: MonitorJob) => j.status === "PENDING";
@@ -655,7 +659,8 @@ const barMarks = (j: MonitorJob, width: number) => {
   const all: { icon: string; cls: string; title: string }[] = [];
   if (isBlocked(j)) all.push({ icon: "pi pi-lock", cls: "", title: "Bloqueada" });
   if (late(j)) all.push({ icon: "pi pi-flag-fill", cls: "flag", title: "La OF acabaría después del objetivo" });
-  if (j.reservedDay) all.push({ icon: "pi pi-calendar", cls: "", title: `Reservada para el ${dayText(j.reservedDay)}` });
+  if (j.reservedDay && delayOf(j) > 0) all.push({ icon: "pi pi-calendar-clock", cls: "flag", title: `Planificada para el ${dayText(j.reservedDay)} pero colocada ${delayOf(j)} ${delayOf(j) === 1 ? "día" : "días"} después: máquina u operarios ocupados, sin turno ese día o fase previa sin terminar` });
+  else if (j.reservedDay) all.push({ icon: "pi pi-calendar", cls: "", title: `Reservada para el ${dayText(j.reservedDay)}` });
   if (j.setupShare || j.setupShareNext) all.push({ icon: "pi pi-link", cls: "", title: "Puede compartir preparación" });
   return width > 60 ? all : all.slice(0, 1);
 };
