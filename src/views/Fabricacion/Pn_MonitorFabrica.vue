@@ -176,11 +176,8 @@
                     <small v-if="segment.width > 60 && j.operation">{{ j.operation }}</small>
                     <small v-if="segment.width > 114" class="bar-time">{{ barTimes(j) }}<template v-if="segment.width > 200"> · {{ mode === 'machines' ? barWho(j) : j.resource ?? j.productCode }}</template></small>
                   </span>
-                  <span v-if="segment.width > 18 && (isBlocked(j) || late(j) || j.setupShare || j.setupShareNext || j.reservedDay)" class="bar-marks" :class="{ 'has-info': index === 0 && segment.width > 44 }">
-                    <i v-if="isBlocked(j)" class="pi pi-lock"></i>
-                    <i v-if="j.reservedDay" class="pi pi-calendar" :title="`Reservada para el ${dayText(j.reservedDay)}`"></i>
-                    <i v-if="late(j)" class="pi pi-flag-fill flag"></i>
-                    <i v-if="j.setupShare || j.setupShareNext" class="pi pi-link"></i>
+                  <span v-if="segment.width > 18 && barMarks(j, segment.width).length" class="bar-marks" :class="{ 'has-info': index === 0 && segment.width > 44 }">
+                    <i v-for="m in barMarks(j, segment.width)" :key="m.icon" :class="[m.icon, m.cls]" :title="m.title"></i>
                   </span>
                 </span>
               </button>
@@ -542,6 +539,19 @@ const barWidth = (j: MonitorJob) => {
 const barStyle = (j: MonitorJob) => ({ left: `${barLeft(j)}px`, width: `${barWidth(j)}px` });
 /** Tramos de la barra fuera de turno (sin nadie trabajando): la OT se para y continúa en la siguiente jornada. Posición relativa a la barra. */
 const gapsOf = (j: MonitorJob, lane: Lane) => {
+  const own = gapsOfPlan(j, lane);
+  // Una OT iniciada fuera de turno (p. ej. un sábado) no trabaja entre ahora y el siguiente turno: ese tramo también es hueco, aunque el plan lo dé seguido.
+  if (j.status !== "IN_PROGRESS" || !lane.windows.length || !data.value) return own;
+  const merged = [...own, ...gapsFromWindows(j, lane)].sort((a, b) => a.abs - b.abs);
+  const out: { abs: number; width: number }[] = [];
+  for (const g of merged) {
+    const last = out[out.length - 1];
+    if (last && g.abs <= last.abs + last.width) last.width = Math.max(last.width, g.abs + g.width - last.abs);
+    else out.push({ abs: g.abs, width: g.width });
+  }
+  return out;
+};
+const gapsOfPlan = (j: MonitorJob, lane: Lane) => {
   // Lo normal: los tramos exactos que calcula el plan; los huecos son lo que hay entre uno y el siguiente.
   if (j.segments?.length) {
     const exact: { abs: number; width: number }[] = [];
@@ -552,6 +562,9 @@ const gapsOf = (j: MonitorJob, lane: Lane) => {
     }
     return exact;
   }
+  return gapsFromWindows(j, lane);
+};
+const gapsFromWindows = (j: MonitorJob, lane: Lane) => {
   const start = barStart(j);
   const end = barEnd(j);
   if (!start || !end || !lane.windows.length) return [];
@@ -637,6 +650,15 @@ const differs = (a: MonitorJob, b?: MonitorJob) => !b || a.start !== b.start || 
 const isMoved = (j: MonitorJob) => viewMode.value === "compare" && differs(j, baseIndex.value.get(j.pkid));
 const pickedBefore = computed(() => (picked.value && isMoved(picked.value) ? baseIndex.value.get(picked.value.pkid) ?? null : null));
 /** La fase empezó antes del inicio de lo que se ve (p. ej. una OT iniciada fuera de turno): la barra se recorta en el borde izquierdo. */
+/** Marcas de la barra (bloqueo, día reservado, retraso, preparación compartida). En un tramo estrecho solo cabe la más importante, para que no se amontonen. */
+const barMarks = (j: MonitorJob, width: number) => {
+  const all: { icon: string; cls: string; title: string }[] = [];
+  if (isBlocked(j)) all.push({ icon: "pi pi-lock", cls: "", title: "Bloqueada" });
+  if (late(j)) all.push({ icon: "pi pi-flag-fill", cls: "flag", title: "La OF acabaría después del objetivo" });
+  if (j.reservedDay) all.push({ icon: "pi pi-calendar", cls: "", title: `Reservada para el ${dayText(j.reservedDay)}` });
+  if (j.setupShare || j.setupShareNext) all.push({ icon: "pi pi-link", cls: "", title: "Puede compartir preparación" });
+  return width > 60 ? all : all.slice(0, 1);
+};
 const startsBeforeAxis = (j: MonitorJob) => {
   const start = barStart(j);
   return !!start && minutesToPx(t(start)) < -1;
