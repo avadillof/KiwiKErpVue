@@ -18,6 +18,7 @@ export interface TraceReportComponent {
   childOrder: string | null;
   serialCount: number;
   serialCodes: string[];
+  lots?: { lot: string; quantity: number | string }[];
   result: "IGUAL" | "DISTINTO" | "PENDIENTE";
 }
 
@@ -131,8 +132,12 @@ export async function buildTraceReportPdf(data: TraceReportData, company: Report
       result: RESULT_LABEL[c.result] ?? c.result,
     };
     const serials = c.serialCodes ?? [];
-    if (!serials.length) return [main];
-    return [main, { code: "", description: `Series (${serials.length}): ${serials.join(", ")}`, child: "", planned: "", consumed: "", diff: "", result: "", sub: true }];
+    const lots = c.lots ?? [];
+    const sub = (text: string) => ({ code: "", description: text, child: "", planned: "", consumed: "", diff: "", result: "", sub: true });
+    const extra = [];
+    if (lots.length) extra.push(sub(`Lotes (${lots.length}): ${lots.map((l) => `${l.lot} (${num(l.quantity)})`).join(", ")}`));
+    if (serials.length) extra.push(sub(`Series (${serials.length}): ${serials.join(", ")}`));
+    return [main, ...extra];
   });
   const unitRows: ReportRow[] = [];
   const addNode = (node: TraceReportNode) => {

@@ -39,7 +39,7 @@ const message=(e:any)=>typeof e.response?.data==='string'?e.response.data:e.resp
 async function open(id:number){
   if(retryRequest.value){visible.value=true;return}
   orderId.value=id;lines.value=[];code.value='';error.value='';visible.value=true;loading.value=true;
-  try{const {data}=await axios.get(backendUrl(`/WebPrepareSalesOrderInvoice/${id}`));code.value=data.code;lines.value=data.lines.map((l:any)=>({...l,selectedQuantity:l.direct?l.available:0}));}catch(e){error.value=message(e)}finally{loading.value=false}
+  try{const {data}=await axios.get(backendUrl(`/WebPrepareSalesOrderInvoice/${id}`));code.value=data.code;lines.value=data.lines.map((l:any)=>{const available=Math.max(0,Number(l.available)||0);return {...l,available,selectedQuantity:l.direct?available:0};});}catch(e){error.value=message(e)}finally{loading.value=false}
 }
 async function save(){
   if(busy.value||(!retryRequest.value&&!valid.value))return;
