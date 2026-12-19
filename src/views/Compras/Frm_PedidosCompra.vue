@@ -11,7 +11,7 @@
     <section class="list-card">
       <Toolbar class="list-toolbar">
         <template #start><div class="workspace-heading"><span>Listado de pedidos</span><small>Un pedido confirmado queda bloqueado. Solo se puede anular si no tiene recepciones.</small></div></template>
-        <template #end><div class="toolbar-actions"><Button v-if="canEdit" label="Nuevo pedido" icon="pi pi-plus" size="small" @click="openNew" /></div></template>
+        <template #end><div class="toolbar-actions"><Button v-if="securityStore.isApplicationModuleEnabled('MANUFACTURING')" label="Cuándo pedir" icon="pi pi-calendar-clock" size="small" outlined severity="secondary" title="Material que hay que pedir a proveedores según los pedidos aceptados y las OF" @click="timingVisible = true" /><Button v-if="canEdit" label="Nuevo pedido" icon="pi pi-plus" size="small" @click="openNew" /></div></template>
       </Toolbar>
       <Message v-if="tableLoadError" severity="error" :closable="false" class="table-error">No se pudo cargar el listado de pedidos. Comprueba que el backend esté reiniciado y la migración aplicada.</Message>
       <GenericDataTable ref="tableRef" class="delivery-table" dataKey="pkid" selectionMode="single" v-model:selection="selected" endpoint="WebGetPurchasesOrders" :params="{ state: selectedState || undefined }" :showPaginator="true" :filterable="true" :showActions="true" :requestConfig="portalConfig" @data-loaded="tableLoadError=false" @load-error="tableLoadError=true">
@@ -35,6 +35,7 @@
     <PurchaseOrderStatistics v-if="access.read" ref="statsRef" />
     <PurchaseOrderReceiptDialog ref="receiptRef" @generated="onDeliveryGenerated" />
     <SalesTraceabilityDialog ref="traceabilityRef" mode="purchases" />
+    <DlgCuandoPedir v-model:visible="timingVisible" @created="refresh" />
 
     <Dialog
       v-model:visible="dialogVisible"
@@ -495,6 +496,7 @@ import DialogNotes from "@/components/dialogs/DialogNotes.vue";
 import PurchaseOrderProductLookup from "./PurchaseOrderProductLookup.vue";
 import PurchaseOrderStatistics from "./PurchaseOrderStatistics.vue";
 import PurchaseOrderReceiptDialog from "./PurchaseOrderReceiptDialog.vue";
+import DlgCuandoPedir from "../Fabricacion/Dlg_CuandoPedir.vue";
 import SalesTraceabilityDialog from "../Ventas/SalesTraceabilityDialog.vue";
 import OrderHeader from "@/components/shared/orders/OrderHeader.vue";
 import OrderFooter from "@/components/shared/orders/OrderFooter.vue";
@@ -562,6 +564,7 @@ const formatDay = (value?: any) => { const d = parseServerDate(value); return d 
 const isoDay = (d: Date | null) => d ? `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` : null;
 
 const statsRef = ref<any>(null);
+const timingVisible = ref(false);
 const refresh = () => { selected.value = null; tableLoadError.value = false; tableRef.value?.refresh(); statsRef.value?.refresh(); };
 
 // ---- diálogo del pedido (alta, edición de borrador y consulta) ----

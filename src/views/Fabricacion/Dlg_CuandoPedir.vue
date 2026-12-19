@@ -14,8 +14,9 @@
         <SelectButton v-model="filter" :options="filterOptions" optionLabel="label" optionValue="value" :allowEmpty="false" />
         <small class="muted">{{ shown.length }} materiales</small>
       </div>
-      <DataTable :value="shown" size="small" stripedRows dataKey="productId" class="cp-table" :rowClass="rowClass">
+      <DataTable v-model:selection="picked" :value="shown" size="small" stripedRows dataKey="productId" class="cp-table" :rowClass="rowClass">
         <template #empty><div class="cp-empty">Nada que pedir con este filtro: lo necesario está cubierto por stock o por pedidos ya hechos.</div></template>
+        <Column v-if="canCreate" selectionMode="multiple" style="width: 3rem" :exportable="false" />
         <Column header="Estado" style="width: 150px">
           <template #body="{ data }"><Tag :value="statusLabel(data)" :severity="statusSeverity(data.status)" /></template>
         </Column>
@@ -37,7 +38,8 @@
         <div class="kiwik-separator"></div>
         <div>
           <Button label="Cerrar" text severity="secondary" @click="visible = false" />
-          <Button label="Actualizar" icon="pi pi-refresh" severity="secondary" outlined :loading="loading" @click="load" />
+          <Button label="Actualizar" icon="pi pi-refresh" severity="secondary" outlined :loading="loading || creating" @click="load" />
+          <Button v-if="canCreate" :label="`Crear borrador de pedido${picked.length ? ` (${picked.length})` : ''}`" icon="pi pi-file-edit" :loading="creating" :disabled="!picked.length || loading" @click="createDrafts" />
         </div>
       </div>
     </template>
@@ -53,15 +55,30 @@ import Dialog from "primevue/dialog";
 import Message from "primevue/message";
 import SelectButton from "primevue/selectbutton";
 import Tag from "primevue/tag";
+import axios from "axios";
+import { useToast } from "primevue/usetoast";
+import { backendUrl } from "@/services/backendUrl";
+import { useAuthStore } from "@/stores/authStore";
+import { useSecurityStore } from "@/stores/securityStore";
+import { PERM } from "@/services/Frm_Main/permissions";
 import { formatQuantity, ordGet, ordMessage } from "@/services/Fabricacion/ordersApi";
 
 interface TimingItem {
   productId: number; code: string; quantity: number | string; supplier: string | null; leadDays: number; leadDefaulted: boolean;
   neededDate: string; orderByDate: string; daysToOrder: number; status: "OVERDUE" | "DUE" | "FUTURE"; minimumApplied: boolean; sources: string;
+  supplierId: number | null; price: number; tax: number; uomId: number | null; description: string;
 }
 interface TimingSettings { enabled: boolean; safetyDays: number }
 
 const visible = defineModel<boolean>("visible", { default: false });
+const emit = defineEmits<{ (e: "created", codes: string[]): void }>();
+const toast = useToast();
+const auth = useAuthStore();
+const securityStore = useSecurityStore();
+// Crear el borrador exige poder editar pedidos a proveedor. Nunca se confirma ni se envía: queda para que Compras lo revise.
+const canCreate = computed(() => securityStore.hasPermission(PERM.PURCHASE_ORDER_EDIT));
+const picked = ref<TimingItem[]>([]);
+const creating = ref(false);
 const loading = ref(false);
 const error = ref("");
 const items = ref<TimingItem[]>([]);
@@ -76,6 +93,7 @@ const statusSeverity = (s: string) => (s === "OVERDUE" ? "danger" : s === "DUE" 
 const rowClass = (i: TimingItem) => (i.status === "OVERDUE" ? "cp-row-late" : "");
 
 async function load() {
+  picked.value = [];
   loading.value = true;
   error.value = "";
   try {
@@ -86,6 +104,53 @@ async function load() {
     error.value = ordMessage(e, "No se pudo calcular cuándo pedir el material.");
   } finally {
     loading.value = false;
+  }
+}
+
+async function createDrafts() {
+  if (!picked.value.length || creating.value) return;
+  const withoutSupplier = picked.value.filter((i) => !i.supplierId);
+  const bySupplier = new Map<number, TimingItem[]>();
+  for (const i of picked.value) {
+    if (!i.supplierId) continue;
+    bySupplier.set(i.supplierId, [...(bySupplier.get(i.supplierId) ?? []), i]);
+  }
+  if (withoutSupplier.length) {
+    toast.add({ severity: "warn", summary: "Sin proveedor habitual", detail: `${withoutSupplier.map((i) => i.code).join(", ")}: elige proveedor en su ficha o desde «Pedir material». No se incluyen.`, life: 8000 });
+  }
+  if (!bySupplier.size) return;
+  creating.value = true;
+  try {
+    let tarifa: number | null = null;
+    try { tarifa = (await axios.get(backendUrl("/WebLoadSalesQuoteCatalog"))).data?.defaultTarifaId ?? null; } catch { tarifa = null; }
+    if (!tarifa) {
+      toast.add({ severity: "warn", summary: "Falta la tarifa", detail: "Configura una tarifa por defecto en Ventas → Lista de precios.", life: 5000 });
+      return;
+    }
+    const created: string[] = [];
+    const failed: string[] = [];
+    for (const [supplierId, lines] of bySupplier) {
+      const deliveryDate = lines.map((l) => l.neededDate).sort()[0];
+      const payload = {
+        userId: auth.user?.pkid ?? null, entityId: supplierId, salesTarifaId: tarifa, dateCreate: new Date().toISOString(), deliveryDate,
+        reference: `Fabricación: ${Array.from(new Set(lines.flatMap((l) => l.sources.split(", ")))).slice(0, 3).join(", ")}`.substring(0, 60),
+        lines: lines.map((l) => ({ productId: l.productId, uomId: l.uomId, description: l.description ?? l.code, quantity: Number(l.quantity), priceUnit: l.price, discount: 0, tax: l.tax })),
+      };
+      try {
+        const res = await axios.post(backendUrl("/WebCreatePurchasesOrder"), payload, auth.portalRequestConfig());
+        created.push(String(res.data?.code ?? lines[0].supplier));
+      } catch (e: any) {
+        failed.push(`${lines[0].supplier}: ${typeof e?.response?.data === "string" ? e.response.data : "no se pudo crear"}`);
+      }
+    }
+    if (failed.length) toast.add({ severity: "warn", summary: created.length ? "Algunos borradores no se crearon" : "No se creó ningún borrador", detail: failed.join(" · "), life: 9000 });
+    if (created.length) {
+      toast.add({ severity: "success", summary: "Borradores de pedido creados", detail: `${created.join(", ")}. Revísalos y confírmalos en Pedidos a proveedor.`, life: 7000 });
+      emit("created", created);
+      await load();
+    }
+  } finally {
+    creating.value = false;
   }
 }
 
