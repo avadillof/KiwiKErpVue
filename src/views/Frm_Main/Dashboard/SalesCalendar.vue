@@ -22,6 +22,7 @@
           <button v-if="availableAreaCount > 1" type="button" :class="{ active: area === 'all' }" @click="area = 'all'"><i class="pi pi-th-large"></i>Resumen</button>
           <button v-if="canSales" type="button" :class="{ active: area === 'sales' }" @click="area = 'sales'"><i class="pi pi-briefcase"></i>Ventas</button>
           <button v-if="canPurchases" type="button" :class="{ active: area === 'purchases' }" @click="area = 'purchases'"><i class="pi pi-shopping-cart"></i>Compras</button>
+          <button v-if="canManufacturing" type="button" :class="{ active: area === 'manufacturing' }" @click="area = 'manufacturing'"><i class="pi pi-wrench"></i>Fabricación</button>
         </span>
         <span v-for="areaGroup in legendAreas" :key="areaGroup.label" class="legend-area">
           <b>{{ areaGroup.label }}</b>
@@ -105,6 +106,7 @@ export default defineComponent({
       CALENDAR_AREAS.filter((area) => {
         if (area.label === 'Ventas') return calendar.canSales.value;
         if (area.label === 'Compras') return calendar.canPurchases.value;
+        if (area.label === 'Fabricación') return calendar.canManufacturing.value;
         if (area.label === 'Tareas') return calendar.canTasks.value;
         return false;
       }).map((area) => ({
@@ -116,7 +118,7 @@ export default defineComponent({
     );
     const collapsed = ref(window.localStorage.getItem('kiwik.calendarCollapsed') === '1');
     const availableAreaCount = computed(() =>
-      Number(calendar.canSales.value) + Number(calendar.canPurchases.value) + Number(calendar.canTasks.value)
+      Number(calendar.canSales.value) + Number(calendar.canPurchases.value) + Number(calendar.canManufacturing.value) + Number(calendar.canTasks.value)
     );
     function toggleCollapsed(): void {
       collapsed.value = !collapsed.value;

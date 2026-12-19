@@ -35,6 +35,7 @@
             <Select v-model="scopeFilter" :options="scopeFilterOptions" optionLabel="label" optionValue="value" class="order-filter" />
           </template>
           <template #headerActions>
+            <Button icon="pi pi-shopping-bag" text rounded title="Cuándo pedir el material a los proveedores" @click="timingVisible = true" />
             <Button icon="pi pi-bell" text rounded title="Enviar ahora los avisos de Fabricación (retrasos y material) a los responsables" :loading="sendingMessages" @click="sendMessagesNow" />
             <Button icon="pi pi-refresh" text rounded title="Refrescar" @click="refresh(false)" />
           </template>
@@ -223,6 +224,7 @@
     </Dialog>
     <DlgCoberturaMateriales v-model:visible="coverageVisible" :order="coverageOrder" />
     <TrazabilidadOF v-model="traceVisible" :orderId="form.pkid ?? null" />
+    <DlgCuandoPedir v-model:visible="timingVisible" />
     <DlgEtiquetasSerie v-model:visible="serialLabelVisible" :serials="outputSerialList(form.outputSerials)" />
     <PopOrigenOF ref="originPop" />
     <DlgAnularOF v-model:visible="cancelVisible" :order="cancelOrder" @cancelled="onCancelled" />
@@ -263,6 +265,7 @@ import DlgPlanificarRecursos from "./Dlg_PlanificarRecursos.vue";
 import DlgReservasNoCaben, { type ReservationCheck } from "./Dlg_ReservasNoCaben.vue";
 import DlgCoberturaMateriales from "./Dlg_CoberturaMateriales.vue";
 import TrazabilidadOF from "./Dlg_TrazabilidadOF.vue";
+import DlgCuandoPedir from "./Dlg_CuandoPedir.vue";
 import DlgEtiquetasSerie from "../Frm_Products/Frm_Etiquetas/Dlg_EtiquetasSerie.vue";
 import Textarea from "primevue/textarea";
 import Toolbar from "primevue/toolbar";
@@ -726,6 +729,9 @@ async function runRelease(kind: "reserve" | "release", orderId: number) {
 const serialLabelVisible = ref(false);
 const coverageVisible = ref(false);
 const traceVisible = ref(false);
+const timingVisible = ref(false);
+// Desde el calendario: ?cuandoPedir=1 abre directamente «Cuándo pedir el material».
+if (route.query.cuandoPedir) timingVisible.value = true;
 const coverageOrder = ref<{ pkid: number; code: string } | null>(null);
 function openCoverage(pkid: number, code: string) {
   coverageOrder.value = { pkid, code };

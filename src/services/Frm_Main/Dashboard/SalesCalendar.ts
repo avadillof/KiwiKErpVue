@@ -4,9 +4,10 @@ import { useRouter } from 'vue-router';
 import { backendUrl } from '@/services/backendUrl';
 import { useAuthStore } from '@/stores/authStore';
 import { useSecurityStore } from '@/stores/securityStore';
+import { PERM } from '@/services/Frm_Main/permissions';
 
 export interface SalesCalendarEvent {
-  type: 'invoice' | 'order' | 'quote' | 'delivery' | 'task' | 'purchase_invoice' | 'purchase_delivery';
+  type: 'invoice' | 'order' | 'quote' | 'delivery' | 'task' | 'purchase_invoice' | 'purchase_delivery' | 'manufacturing_buy' | 'manufacturing_order';
   pkid: number;
   code: string;
   date: string;
@@ -22,7 +23,9 @@ export const CALENDAR_TYPES: Record<string, { label: string; icon: string; color
   delivery: { label: 'Albaranes', icon: 'pi pi-box', color: '#2875b6', route: 'Albaranes' },
   purchase_invoice: { label: 'Pagos', icon: 'pi pi-wallet', color: '#b74267', route: 'FacturasCompra' },
   purchase_delivery: { label: 'Recepciones', icon: 'pi pi-truck', color: '#c96a1e', route: 'AlbaranesCompra' },
-  task: { label: 'Vencimientos', icon: 'pi pi-clipboard', color: '#648506', route: 'Tareas' }
+  task: { label: 'Vencimientos', icon: 'pi pi-clipboard', color: '#648506', route: 'Tareas' },
+  manufacturing_buy: { label: 'Pedir material', icon: 'pi pi-shopping-bag', color: '#b45309', route: 'FabricacionOrdenes' },
+  manufacturing_order: { label: 'OF objetivo', icon: 'pi pi-wrench', color: '#0f766e', route: 'FabricacionOrdenes' }
 };
 
 export const CALENDAR_WEEKDAYS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
@@ -30,11 +33,13 @@ export const CALENDAR_WEEKDAYS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'D
 export const CALENDAR_AREAS = [
   { label: 'Ventas', types: ['invoice', 'order', 'quote', 'delivery'] },
   { label: 'Compras', types: ['purchase_invoice', 'purchase_delivery'] },
+  { label: 'Fabricación', types: ['manufacturing_buy', 'manufacturing_order'] },
   { label: 'Tareas', types: ['task'] }
 ];
 
 const SALES_AREA_TYPES = ['invoice', 'order', 'quote', 'delivery'];
 const PURCHASES_AREA_TYPES = ['purchase_invoice', 'purchase_delivery'];
+const MANUFACTURING_AREA_TYPES = ['manufacturing_buy', 'manufacturing_order'];
 
 const EVENT_QUERY_KEYS: Record<SalesCalendarEvent['type'], string> = {
   quote: 'quoteId',
@@ -43,7 +48,9 @@ const EVENT_QUERY_KEYS: Record<SalesCalendarEvent['type'], string> = {
   delivery: 'deliveryId',
   purchase_invoice: 'purchaseInvoiceId',
   purchase_delivery: 'purchaseDeliveryId',
-  task: 'taskId'
+  task: 'taskId',
+  manufacturing_buy: 'cuandoPedir',
+  manufacturing_order: 'orderId'
 };
 
 function pad(value: number): string {
@@ -66,20 +73,23 @@ export function useSalesCalendar() {
   const canSales = computed(() => security.isApplicationModuleEnabled('SALES'));
   const canPurchases = computed(() => security.isApplicationModuleEnabled('PURCHASES'));
   const canTasks = computed(() => security.isApplicationModuleEnabled('TASKS'));
+  const canManufacturing = computed(() => security.isApplicationModuleEnabled('MANUFACTURING') && security.hasPermission(PERM.MANUFACTURING_ORDERS));
 
   const anchor = ref<Date>(startOfMonth(new Date()));
   const events = ref<SalesCalendarEvent[]>([]);
-  const area = ref<'all' | 'sales' | 'purchases'>('all');
+  const area = ref<'all' | 'sales' | 'purchases' | 'manufacturing'>('all');
 
   const visibleEvents = computed(() => {
     const enabledEvents = events.value.filter((item) => {
       if (SALES_AREA_TYPES.includes(item.type)) return canSales.value;
       if (PURCHASES_AREA_TYPES.includes(item.type)) return canPurchases.value;
+      if (MANUFACTURING_AREA_TYPES.includes(item.type)) return canManufacturing.value;
       if (item.type === 'task') return canTasks.value;
       return false;
     });
     if (area.value === 'sales') return enabledEvents.filter((item) => SALES_AREA_TYPES.includes(item.type) || item.type === 'task');
     if (area.value === 'purchases') return enabledEvents.filter((item) => PURCHASES_AREA_TYPES.includes(item.type) || item.type === 'task');
+    if (area.value === 'manufacturing') return enabledEvents.filter((item) => MANUFACTURING_AREA_TYPES.includes(item.type) || item.type === 'task');
     return enabledEvents;
   });
 
@@ -170,12 +180,22 @@ export function useSalesCalendar() {
         });
         commercial = Array.isArray(data?.events) ? data.events : [];
       }
-      events.value = [...commercial, ...(canTasks.value ? await loadMyTaskEvents() : [])];
+      events.value = [...commercial, ...(canManufacturing.value ? await loadManufacturingEvents(from, to) : []), ...(canTasks.value ? await loadMyTaskEvents() : [])];
     } catch (e: any) {
       events.value = [];
       error.value = typeof e.response?.data === 'string' ? e.response.data : 'No se pudo cargar el calendario comercial.';
     } finally {
       loading.value = false;
+    }
+  }
+
+  // Fabricación: fecha límite para pedir material y fecha objetivo de las OF confirmadas. Si falla, el resto del calendario se sigue viendo.
+  async function loadManufacturingEvents(from: string, to: string): Promise<SalesCalendarEvent[]> {
+    try {
+      const { data } = await axios.get(backendUrl('/WebGetManufacturingCalendarEvents'), { ...auth.portalRequestConfig(), params: { from, to } });
+      return Array.isArray(data?.events) ? data.events : [];
+    } catch {
+      return [];
     }
   }
 
@@ -239,6 +259,7 @@ export function useSalesCalendar() {
     canSales,
     canPurchases,
     canTasks,
+    canManufacturing,
     events,
     loading,
     error,
