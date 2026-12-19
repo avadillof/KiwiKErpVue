@@ -96,7 +96,7 @@
       </div>
     </section>
 
-    <Dialog v-model:visible="dialogVisible" modal :header="form.pkid ? `Orden ${form.code}` : 'Nueva orden manual'" :style="{ width: 'min(1180px, 97vw)' }" :draggable="false" class="kiwik-dialog">
+    <Dialog v-model:visible="dialogVisible" modal :header="form.pkid ? `Orden ${form.code}` : 'Nueva orden manual'" :style="{ width: 'min(1180px, 97vw)' }" :draggable="false" :contentStyle="{ maxHeight: 'calc(92vh - 9.5rem)', overflowY: 'auto' }" class="kiwik-dialog">
       <div v-if="form.pkid" class="of-summary">
         <div class="of-summary-main">
           <Tag :value="ORDER_STATUS_LABELS[form.status] ?? form.status" :severity="statusSeverity(form.status)" />
@@ -211,6 +211,7 @@
           <div class="kiwik-separator"></div>
           <div>
             <Button label="Cerrar" text severity="secondary" @click="dialogVisible = false" />
+            <Button v-if="isConfirmed && form.pkid" label="Trazabilidad completa" icon="pi pi-sitemap" severity="secondary" outlined title="Fases y OT, materiales, almacén y series, historial e informe" @click="traceVisible = true" />
             <Button v-if="!isConfirmed && form.pkid" label="Planificar recursos" icon="pi pi-users" severity="secondary" outlined :disabled="saving || confirming" @click="openResourcePlan(form.pkid!)" />
             <Button v-if="!isConfirmed" label="Guardar borrador" icon="pi pi-save" severity="secondary" :loading="saving" :disabled="confirming" @click="save(false)" />
             <Button v-if="!isConfirmed" label="Confirmar orden" icon="pi pi-check" :loading="confirming" :disabled="saving" @click="save(true)" />
@@ -219,6 +220,7 @@
       </template>
     </Dialog>
     <DlgCoberturaMateriales v-model:visible="coverageVisible" :order="coverageOrder" />
+    <TrazabilidadOF v-model="traceVisible" :orderId="form.pkid ?? null" />
     <DlgEtiquetasSerie v-model:visible="serialLabelVisible" :serials="outputSerialList(form.outputSerials)" />
     <PopOrigenOF ref="originPop" />
     <DlgAnularOF v-model:visible="cancelVisible" :order="cancelOrder" @cancelled="onCancelled" />
@@ -258,6 +260,7 @@ import DlgProblemasConfirmar, { type ConfirmProblems } from "./Dlg_ProblemasConf
 import DlgPlanificarRecursos from "./Dlg_PlanificarRecursos.vue";
 import DlgReservasNoCaben, { type ReservationCheck } from "./Dlg_ReservasNoCaben.vue";
 import DlgCoberturaMateriales from "./Dlg_CoberturaMateriales.vue";
+import TrazabilidadOF from "./Dlg_TrazabilidadOF.vue";
 import DlgEtiquetasSerie from "../Frm_Products/Frm_Etiquetas/Dlg_EtiquetasSerie.vue";
 import Textarea from "primevue/textarea";
 import Toolbar from "primevue/toolbar";
@@ -699,6 +702,7 @@ async function runRelease(kind: "reserve" | "release", orderId: number) {
 
 const serialLabelVisible = ref(false);
 const coverageVisible = ref(false);
+const traceVisible = ref(false);
 const coverageOrder = ref<{ pkid: number; code: string } | null>(null);
 function openCoverage(pkid: number, code: string) {
   coverageOrder.value = { pkid, code };
@@ -819,8 +823,8 @@ const outputSerialList = (value?: string | null): string[] =>
 .kiwik-dialog .of-summary-facts { display: flex; gap: 2rem; margin: 0; flex-wrap: wrap; }
 .kiwik-dialog .of-summary-facts dt { font-size: 0.72rem; color: #8a93a2; }
 .kiwik-dialog .of-summary-facts dd { margin: 0; font-weight: 600; }
-.kiwik-dialog .of-tabs { display: flex; flex-direction: column; height: min(520px, 58vh); }
-.kiwik-dialog .of-tabs :deep(.p-tabpanels) { flex: 1; min-height: 0; overflow: auto; padding: 1rem 0.25rem 0.5rem; }
+.kiwik-dialog .of-tabs { display: flex; flex-direction: column; }
+.kiwik-dialog .of-tabs :deep(.p-tabpanels) { padding: 1rem 0.25rem 0.5rem; overflow: visible; }
 .kiwik-dialog .of-tabs :deep(.p-tab) { gap: 0.45rem; }
 .kiwik-dialog .of-tabs :deep(th.text-right .p-datatable-column-header-content) { justify-content: flex-end; text-align: right; }
 .kiwik-dialog .of-note { margin-bottom: 0.9rem; }
