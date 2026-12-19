@@ -74,19 +74,29 @@
           </TabPanel>
 
           <TabPanel value="phases">
-            <DataTable :value="phaseRows" size="small" stripedRows dataKey="sequence" class="trace-table">
-              <Column header="Fase" style="min-width: 190px">
-                <template #body="{ data }"><b>{{ data.sequence }}</b> · {{ data.phase ?? data.phaseCode }}</template>
-              </Column>
-              <Column field="workCenter" header="Centro" />
-              <Column header="Operarios" style="width: 90px"><template #body="{ data }">{{ data.operators ?? 1 }}</template></Column>
-              <Column header="OT"><template #body="{ data }">{{ data.wo?.code ?? "—" }}</template></Column>
-              <Column header="Estado"><template #body="{ data }"><Tag v-if="data.wo" :value="WORK_ORDER_STATUS_LABELS[data.wo.status] ?? data.wo.status" :severity="workOrderSeverity(data.wo.status)" /></template></Column>
-              <Column header="Inicio"><template #body="{ data }">{{ when(data.wo?.startedAt) }}<em v-if="data.wo?.startedBy"> {{ data.wo.startedBy }}</em></template></Column>
-              <Column header="Fin"><template #body="{ data }">{{ when(data.wo?.finishedAt) }}<em v-if="data.wo?.finishedBy"> {{ data.wo.finishedBy }}</em></template></Column>
-              <Column header="Registrado" style="width: 110px"><template #body="{ data }">{{ data.wo ? `${formatQuantity(data.wo.reportedQuantity)} / ${formatQuantity(trace.quantity)}` : "—" }}<small v-if="data.wo?.reportCount"> ({{ data.wo.reportCount }} partes)</small></template></Column>
-              <Column header="Depende de" style="width: 100px"><template #body="{ data }">{{ data.predecessors?.length ? data.predecessors.join(", ") : "—" }}</template></Column>
-            </DataTable>
+            <ol class="phase-list">
+              <li v-for="row in phaseRows" :key="row.sequence" class="phase-item" :class="phaseClass(row.wo?.status)">
+                <span class="phase-marker"><i :class="phaseIcon(row.wo?.status)"></i></span>
+                <div class="phase-card">
+                  <div class="phase-head">
+                    <span class="phase-title"><b>{{ row.sequence }}</b> · {{ row.phase ?? row.phaseCode }}</span>
+                    <Tag v-if="row.wo" :value="WORK_ORDER_STATUS_LABELS[row.wo.status] ?? row.wo.status" :severity="workOrderSeverity(row.wo.status)" />
+                    <Tag v-else value="Sin OT" severity="secondary" />
+                  </div>
+                  <div class="phase-chips">
+                    <span class="phase-chip"><i class="pi pi-cog"></i>{{ row.workCenter }}</span>
+                    <span class="phase-chip"><i class="pi pi-users"></i>{{ row.operators ?? 1 }} {{ (row.operators ?? 1) === 1 ? "operario" : "operarios" }}</span>
+                    <span v-if="row.wo" class="phase-chip"><i class="pi pi-ticket"></i>{{ row.wo.code }}</span>
+                    <span v-if="row.predecessors?.length" class="phase-chip"><i class="pi pi-link"></i>Tras la fase {{ row.predecessors.join(", ") }}</span>
+                  </div>
+                  <div v-if="row.wo" class="phase-times">
+                    <span><small>Inicio</small>{{ when(row.wo.startedAt) }}<em v-if="row.wo.startedBy"> {{ row.wo.startedBy }}</em></span>
+                    <span><small>Fin</small>{{ when(row.wo.finishedAt) }}<em v-if="row.wo.finishedBy"> {{ row.wo.finishedBy }}</em></span>
+                    <span><small>Registrado</small>{{ formatQuantity(row.wo.reportedQuantity) }} / {{ formatQuantity(trace.quantity) }}<em v-if="row.wo.reportCount"> ({{ row.wo.reportCount }} partes)</em></span>
+                  </div>
+                </div>
+              </li>
+            </ol>
             <div v-if="trace.reports.length" class="trace-section">Partes registrados</div>
             <DataTable v-if="trace.reports.length" :value="trace.reports" size="small" stripedRows class="trace-table">
               <Column field="workOrder" header="OT" />
@@ -204,6 +214,8 @@ const header = computed(() => (trace.value ? `Trazabilidad · ${trace.value.code
 const phasesDone = computed(() => (trace.value?.workOrders ?? []).filter((w) => w.status === "DONE").length);
 const phasesPercent = computed(() => { const n = trace.value?.workOrders.length ?? 0; return n ? Math.round((phasesDone.value * 100) / n) : 0; });
 const timeline = computed(() => (trace.value ? buildTraceTimeline(trace.value) : []));
+const phaseClass = (status?: string) => (status === "DONE" ? "is-done" : status === "IN_PROGRESS" ? "is-active" : status === "PAUSED" ? "is-paused" : "is-pending");
+const phaseIcon = (status?: string) => (status === "DONE" ? "pi pi-check" : status === "IN_PROGRESS" ? "pi pi-play" : status === "PAUSED" ? "pi pi-pause" : "pi pi-clock");
 const phaseRows = computed(() => (trace.value?.operations ?? []).map(op => ({ ...op, wo: trace.value!.workOrders.find(w => w.sequence === op.sequence) })));
 
 const phaseOf = (sequence: number) => {
@@ -348,6 +360,25 @@ const outputSerialList = (value?: string | null): string[] =>
 .trace-sub { color: var(--p-text-muted-color); font-size: 0.85rem; }
 .trace-ok { color: var(--p-green-600); font-weight: 600; }
 .trace-serials-list { font-family: monospace; font-size: 0.8rem; white-space: nowrap; }
+.phase-list { list-style: none; margin: 0.25rem 0 1rem; padding: 0; position: relative; }
+.phase-item { display: flex; gap: 0.85rem; position: relative; padding-bottom: 0.6rem; }
+.phase-item::before { content: ""; position: absolute; left: 15px; top: 32px; bottom: -2px; width: 2px; background: var(--p-content-border-color); }
+.phase-item:last-child::before { display: none; }
+.phase-marker { flex: 0 0 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--p-surface-100); color: var(--p-text-muted-color); font-size: 0.8rem; z-index: 1; }
+.is-done .phase-marker { background: #9cc10a; color: #fff; }
+.is-done::before { background: #9cc10a; }
+.is-active .phase-marker { background: var(--p-blue-500); color: #fff; }
+.is-paused .phase-marker { background: var(--p-orange-400); color: #fff; }
+.phase-card { flex: 1; min-width: 0; border: 1px solid var(--p-content-border-color); border-radius: 10px; padding: 0.55rem 0.8rem; background: var(--p-content-background); }
+.is-active .phase-card { border-color: var(--p-blue-400); }
+.phase-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.phase-title { font-size: 0.95rem; }
+.phase-chips { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-top: 0.4rem; }
+.phase-chip { display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.78rem; padding: 0.1rem 0.5rem; border-radius: 999px; background: var(--p-surface-100); color: var(--p-text-muted-color); }
+.phase-chip i { font-size: 0.72rem; }
+.phase-times { display: flex; flex-wrap: wrap; gap: 0.4rem 1.6rem; margin-top: 0.5rem; padding-top: 0.45rem; border-top: 1px dashed var(--p-content-border-color); font-size: 0.85rem; }
+.phase-times small { display: block; font-size: 0.7rem; color: var(--p-text-muted-color); }
+.phase-times em { font-style: normal; color: var(--p-text-muted-color); font-size: 0.8rem; }
 .trace-table :deep(td), .trace-table :deep(th) { white-space: nowrap; }
 .trace-timeline { list-style: none; margin: 0.5rem 0 0; padding: 0; }
 .trace-timeline li { display: flex; gap: 0.75rem; padding: 0.45rem 0; position: relative; }
