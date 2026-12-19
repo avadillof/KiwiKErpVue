@@ -171,9 +171,9 @@ dd { font-weight: 650; }
 .share { color: #41571a; background: #eff6df; }
 .late { color: #9c2c2c; }
 .note.late { background: #fff0ef; }
-.actions-main { display: flex; flex-basis: 100%; flex-wrap: wrap; gap: .6rem; padding: .75rem; border-radius: .8rem; background: #f3f8e4; border: 1px solid #d5e4a4; }
-.action-main { flex: 1 1 8rem; min-height: 2.9rem; font-size: 1rem; font-weight: 700; justify-content: center; box-shadow: 0 4px 12px rgba(24, 36, 44, .22); }
-.action-main:hover { box-shadow: 0 6px 16px rgba(24, 36, 44, .28); }
+.actions-main { display: flex; flex-basis: 100%; flex-wrap: wrap; gap: .45rem; padding: .5rem; border-radius: .7rem; background: #f3f8e4; border: 1px solid #d5e4a4; }
+.action-main { flex: 1 1 6rem; min-height: 2.2rem; padding: .35rem .7rem; font-size: .88rem; font-weight: 700; justify-content: center; box-shadow: 0 2px 7px rgba(24, 36, 44, .2); }
+.action-main:hover { box-shadow: 0 3px 10px rgba(24, 36, 44, .26); }
 .action-link { justify-content: flex-start; flex-basis: 100%; text-align: left; white-space: normal; }
 .route { padding-top: 1rem; border-top: 1px solid #dfe5dc; }
 .route ol { padding: .5rem 0 0; list-style: none; }
