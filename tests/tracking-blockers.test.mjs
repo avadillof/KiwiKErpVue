@@ -17,7 +17,7 @@ test("el mismo bloqueo repetido en varias fases sale una sola vez", () => {
   assert.equal(s.notReleased, true);
   assert.deepEqual(s.missing.map((m) => m.code), ["TORRE-MATX-001", "SUB-PLACA-I5-001", "VENT-120-PWM", "RAT-MOU", "PSU-650W-80P"]);
   assert.equal(s.missing.find((m) => m.code === "VENT-120-PWM").missing, 24);
-  assert.deepEqual(s.waitsFor, ["la fase 10", "la OF hija OF-000112 (TORRE-MATX-001)"]);
+  assert.deepEqual(s.waitsFor, ["la OF hija OF-000112 (TORRE-MATX-001)", "la fase 10"]);
   assert.deepEqual(s.other, []);
 });
 
@@ -33,4 +33,14 @@ test("las cantidades con coma decimal se leen bien", () => {
   const s = summarizeBlockers([["Disponibilidad completa: falta TUBO-1 (faltan 2,5 de 10)"]]);
   assert.equal(s.missing[0].missing, 2.5);
   assert.equal(s.missing[0].of, 10);
+});
+
+test("sin el prefijo «Disponibilidad completa» también se reconoce y varias fases se resumen en una frase", () => {
+  const s = summarizeBlockers([
+    ["falta PSU-650W-80P (faltan 12 de 12)", "PRE-MAT-PC (10) sigue pendiente de finalizar"],
+    ["falta PSU-650W-80P (faltan 12 de 12)", "ENS-PC (20) sigue pendiente de finalizar", "MON-PC (30) sigue pendiente de finalizar"],
+  ]);
+  assert.deepEqual(s.missing.map((m) => m.code), ["PSU-650W-80P"]);
+  assert.deepEqual(s.other, []);
+  assert.deepEqual(s.waitsFor, ["las fases 10, 20 y 30"]);
 });

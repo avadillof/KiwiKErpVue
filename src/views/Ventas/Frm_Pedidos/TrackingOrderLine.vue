@@ -79,27 +79,17 @@
       {{ qty(line.delivered) }} de los albaranes confirmados.
     </p>
 
-    <TrackingTimeline :order="order" :line="line" />
-
-    <div v-if="manufacturing && manufacturing.orders.length" class="production">
-      <details class="phase-detail">
-        <summary>Detalle de las órdenes de fabricación</summary>
-        <TrackingManufacturing
-          v-for="of in manufacturing.orders"
-          :key="of.orderId"
-          :of="of"
-          :can-open="canOpen"
-          @open="emit('open', $event)"
-        />
-      </details>
+    <div v-if="manufacturing && manufacturing.orders.length" class="of-cards">
+      <TrackingOfCard v-for="of in manufacturing.orders" :key="of.orderId" :of="of" :can-open="canOpen" @open="emit('open', $event)" />
     </div>
+    <TrackingTimeline v-else :order="order" :line="line" />
   </section>
 </template>
 
 <script setup lang="ts">
 import { computed } from "vue";
 import Tag from "primevue/tag";
-import TrackingManufacturing from "./TrackingManufacturing.vue";
+import TrackingOfCard from "./TrackingOfCard.vue";
 import TrackingTimeline from "./TrackingTimeline.vue";
 import { riskLabel, stateMeta, type TrackingLine, type TrackingOrder } from "@/services/Ventas/trackingTypes";
 import {
@@ -257,5 +247,11 @@ h4 i {
   .product-line {
     padding: 0.9rem;
   }
+}
+.of-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+  margin-top: 0.9rem;
 }
 </style>

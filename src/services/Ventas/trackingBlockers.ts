@@ -16,7 +16,7 @@ export interface BlockerSummary {
 
 const num = (value: string) => Number(value.replace(",", "."))
 const PAIR = /([A-Z0-9][A-Z0-9._-]*[A-Z0-9]):\s*faltan?\s+([\d.,]+)\s+de\s+([\d.,]+)/g
-const AVAILABILITY = /^Disponibilidad completa:\s*falta\s+(\S+)\s*\(faltan?\s+([\d.,]+)\s+de\s+([\d.,]+)\)/i
+const AVAILABILITY = /^(?:Disponibilidad completa:\s*)?falta\s+(\S+)\s*\(faltan?\s+([\d.,]+)\s+de\s+([\d.,]+)\)/i
 const PHASE_WAIT = /\((\d+)\)\s+sigue pendiente de finalizar/i
 const CHILD_WAIT = /OF hija\s+(\S+)(?:\s+\(([^)]*)\))?\s+sigue pendiente de terminar/i
 
@@ -26,7 +26,8 @@ export function summarizeBlockers(reasonsByPhase: string[][]): BlockerSummary {
   const add = (code: string, miss: string, total: string) => {
     if (!missing.has(code)) missing.set(code, { code, missing: num(miss), of: num(total) })
   }
-  const waits = new Set<string>()
+  const phases: number[] = []
+  const children = new Set<string>()
   const other = new Set<string>()
   for (const reasons of reasonsByPhase) {
     for (const reason of reasons) {
@@ -44,19 +45,21 @@ export function summarizeBlockers(reasonsByPhase: string[][]): BlockerSummary {
       }
       const p = text.match(PHASE_WAIT)
       if (p) {
-        waits.add("la fase " + p[1])
+        if (!phases.includes(Number(p[1]))) phases.push(Number(p[1]))
         continue
       }
       const c = text.match(CHILD_WAIT)
       if (c) {
-        waits.add("la OF hija " + c[1] + (c[2] ? " (" + c[2] + ")" : ""))
+        children.add("la OF hija " + c[1] + (c[2] ? " (" + c[2] + ")" : ""))
         continue
       }
       other.add(text)
     }
   }
   out.missing = [...missing.values()]
-  out.waitsFor = [...waits]
+  phases.sort((a, b) => a - b)
+  const phaseText = phases.length === 1 ? "la fase " + phases[0] : phases.length > 1 ? "las fases " + phases.slice(0, -1).join(", ") + " y " + phases[phases.length - 1] : ""
+  out.waitsFor = [...children, ...(phaseText ? [phaseText] : [])]
   out.other = [...other]
   return out
 }
