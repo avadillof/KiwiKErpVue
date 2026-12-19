@@ -389,6 +389,8 @@ async function confirmDecision() {
     const done = await ordPost<ManufacturingRequest>(`/WebDecideManufacturingRequest/${decisionRow.value.pkid}`, { action: decisionAction.value, note: decisionNote.value.trim() });
     notify("success", `Solicitud ${REQUEST_STATUS_LABELS[done.status].toLowerCase()}`, done.code);
     decisionVisible.value = false;
+    // Al aprobar, el filtro pasa a «Aprobada» para ver que la solicitud ha quedado ahí.
+    if (done.status === "APPROVED") statusFilter.value = "APPROVED";
   } catch (error) {
     notify("error", "No se pudo registrar la decisión; la solicitud no ha cambiado", ordMessage(error));
   } finally {
