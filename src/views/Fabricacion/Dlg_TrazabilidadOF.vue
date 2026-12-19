@@ -4,18 +4,21 @@
     <div v-else-if="error" class="trace-state trace-error"><i class="pi pi-exclamation-triangle"></i> {{ error }}</div>
     <template v-else-if="trace">
       <div class="trace-head">
-        <div>
-          <div class="trace-product">{{ trace.productCode }} <span>{{ trace.productDescription }}</span></div>
-          <div class="trace-meta">
-            <Tag :value="ORDER_STATUS_LABELS[trace.status] ?? trace.status" :severity="trace.status === 'FINISHED' ? 'success' : trace.status === 'CONFIRMED' ? 'info' : 'secondary'" />
-            <span><b>{{ formatQuantity(trace.quantity) }}</b> uds</span>
-            <span v-if="trace.targetDate"><i class="pi pi-calendar"></i> {{ trace.targetDate }}</span>
-            <span v-if="trace.destination"><i class="pi pi-warehouse"></i> {{ trace.destination }}</span>
+        <div class="trace-head-main">
+          <span class="trace-head-icon"><i class="pi pi-box"></i></span>
+          <div>
+            <div class="trace-product">{{ trace.productCode }} <span>{{ trace.productDescription }}</span></div>
+            <div class="trace-meta">
+              <Tag :value="ORDER_STATUS_LABELS[trace.status] ?? trace.status" :severity="trace.status === 'FINISHED' ? 'success' : trace.status === 'CONFIRMED' ? 'info' : 'secondary'" />
+              <span class="trace-chip"><i class="pi pi-hashtag"></i><b>{{ formatQuantity(trace.quantity) }}</b> uds</span>
+              <span v-if="trace.targetDate" class="trace-chip"><i class="pi pi-calendar"></i>Objetivo {{ trace.targetDate }}</span>
+              <span v-if="trace.destination" class="trace-chip"><i class="pi pi-warehouse"></i>{{ trace.destination }}</span>
+            </div>
           </div>
         </div>
         <div class="trace-family" v-if="trace.family.length">
           <span class="trace-family-title">Familia de OF</span>
-          <Button v-for="f in trace.family" :key="f.pkid" size="small" text :icon="f.relation === 'PARENT' ? 'pi pi-arrow-up' : 'pi pi-arrow-down'"
+          <Button v-for="f in trace.family" :key="f.pkid" size="small" outlined severity="secondary" rounded :icon="f.relation === 'PARENT' ? 'pi pi-arrow-up' : 'pi pi-arrow-down'"
             :label="`${f.relation === 'PARENT' ? 'Madre' : 'Hija'} ${f.code} · ${ORDER_STATUS_LABELS[f.status] ?? f.status}`" @click="go(f.pkid)" />
         </div>
       </div>
@@ -30,20 +33,34 @@
         </TabList>
         <TabPanels>
           <TabPanel value="summary">
-            <div class="trace-grid">
-              <div><label>Código</label><span>{{ trace.code }}</span></div>
-              <div><label>Origen</label><span>{{ ORDER_ORIGIN_LABELS[trace.origin ?? ""] ?? trace.origin }}</span></div>
-              <div><label>Ruta</label><span>{{ trace.processCode ?? "—" }}<template v-if="trace.processRevision"> · Rev. {{ trace.processRevision }}</template></span></div>
-              <div><label>Lista de materiales</label><span>{{ trace.bomRevision ? `Rev. ${trace.bomRevision}` : "—" }}</span></div>
-              <div><label>Política de materiales</label><span>{{ trace.materialPolicy === "BY_OPERATION" ? "Por operación" : "Disponibilidad completa" }}</span></div>
-              <div><label>Prioridad</label><span>{{ trace.priority }}</span></div>
-              <div><label>Creada</label><span>{{ when(trace.createdAt) }} <em>{{ trace.createdBy }}</em></span></div>
-              <div><label>Confirmada</label><span>{{ when(trace.confirmedAt) }} <em>{{ trace.confirmedBy }}</em></span></div>
-              <div><label>Terminada</label><span>{{ when(trace.finishedAt) }}</span></div>
-              <div><label>Entrada de producto</label><span>{{ when(trace.outputAt) }}<template v-if="trace.outputQuantity"> · {{ formatQuantity(trace.outputQuantity) }} uds</template></span></div>
+            <div class="trace-cards">
+              <section class="trace-card">
+                <h4><i class="pi pi-sitemap"></i> Origen y fabricación</h4>
+                <dl class="trace-dl">
+                  <div><dt>Código</dt><dd>{{ trace.code }}</dd></div>
+                  <div><dt>Origen</dt><dd>{{ ORDER_ORIGIN_LABELS[trace.origin ?? ""] ?? trace.origin }}</dd></div>
+                  <div><dt>Ruta</dt><dd>{{ trace.processCode ?? "—" }}<template v-if="trace.processRevision"> <Tag :value="`Rev. ${trace.processRevision}`" severity="secondary" /></template></dd></div>
+                  <div><dt>Lista de materiales</dt><dd>{{ trace.bomRevision ? `Rev. ${trace.bomRevision}` : "—" }}</dd></div>
+                  <div><dt>Política de materiales</dt><dd>{{ trace.materialPolicy === "BY_OPERATION" ? "Por operación" : "Disponibilidad completa" }}</dd></div>
+                  <div><dt>Prioridad</dt><dd>{{ trace.priority }}</dd></div>
+                </dl>
+              </section>
+              <section class="trace-card">
+                <h4><i class="pi pi-clock"></i> Fechas</h4>
+                <ol class="trace-dates">
+                  <li class="is-done"><span class="trace-date-dot"></span><div><b>Creada</b><span>{{ when(trace.createdAt) }} <em>{{ trace.createdBy }}</em></span></div></li>
+                  <li :class="trace.confirmedAt ? 'is-done' : 'is-todo'"><span class="trace-date-dot"></span><div><b>Confirmada</b><span>{{ when(trace.confirmedAt) }} <em>{{ trace.confirmedBy }}</em></span></div></li>
+                  <li :class="trace.finishedAt ? 'is-done' : 'is-todo'"><span class="trace-date-dot"></span><div><b>Terminada</b><span>{{ trace.finishedAt ? when(trace.finishedAt) : "Pendiente" }}</span></div></li>
+                  <li :class="trace.outputAt ? 'is-done' : 'is-todo'"><span class="trace-date-dot"></span><div><b>Entrada de producto</b><span>{{ trace.outputAt ? when(trace.outputAt) : "Pendiente" }}<template v-if="trace.outputQuantity"> · {{ formatQuantity(trace.outputQuantity) }} uds</template></span></div></li>
+                </ol>
+              </section>
             </div>
-            <div class="trace-progress" v-if="trace.workOrders.length">
-              <span class="trace-section">Avance de las fases</span>
+            <section class="trace-card trace-progress" v-if="trace.workOrders.length">
+              <div class="trace-progress-head">
+                <h4><i class="pi pi-list-check"></i> Avance de las fases</h4>
+                <span class="trace-progress-count"><b>{{ phasesDone }}</b> de {{ trace.workOrders.length }} terminadas</span>
+              </div>
+              <ProgressBar :value="phasesPercent" :showValue="false" class="trace-bar" />
               <div class="trace-steps">
                 <div v-for="w in trace.workOrders" :key="w.pkid" class="trace-step" :class="`is-${w.status.toLowerCase()}`" :title="w.code">
                   <span class="trace-step-n">{{ w.sequence }}</span>
@@ -51,7 +68,7 @@
                   <Tag :value="WORK_ORDER_STATUS_LABELS[w.status] ?? w.status" :severity="workOrderSeverity(w.status)" />
                 </div>
               </div>
-            </div>
+            </section>
             <div v-if="trace.outputSerials" class="trace-serials"><i class="pi pi-tag"></i> Series entregadas: <b>{{ trace.outputSerials }}</b> <Button icon="pi pi-print" label="Etiquetas" text size="small" @click="serialLabelVisible = true" /></div>
             <p v-if="trace.notes" class="trace-notes"><i class="pi pi-align-left"></i> {{ trace.notes }}</p>
           </TabPanel>
@@ -158,6 +175,7 @@ import TabPanel from "primevue/tabpanel";
 import TabPanels from "primevue/tabpanels";
 import Tabs from "primevue/tabs";
 import Tag from "primevue/tag";
+import ProgressBar from "primevue/progressbar";
 import DlgEtiquetasSerie from "../Frm_Products/Frm_Etiquetas/Dlg_EtiquetasSerie.vue";
 import GenealogiaSerie from "./Dlg_GenealogiaSerie.vue";
 import AttachmentsDialog from "@/components/attachments/AttachmentsDialog.vue";
@@ -183,6 +201,8 @@ const history = ref<number[]>([]);
 let loadSeq = 0;
 
 const header = computed(() => (trace.value ? `Trazabilidad · ${trace.value.code}` : "Trazabilidad de la orden de fabricación"));
+const phasesDone = computed(() => (trace.value?.workOrders ?? []).filter((w) => w.status === "DONE").length);
+const phasesPercent = computed(() => { const n = trace.value?.workOrders.length ?? 0; return n ? Math.round((phasesDone.value * 100) / n) : 0; });
 const timeline = computed(() => (trace.value ? buildTraceTimeline(trace.value) : []));
 const phaseRows = computed(() => (trace.value?.operations ?? []).map(op => ({ ...op, wo: trace.value!.workOrders.find(w => w.sequence === op.sequence) })));
 
@@ -282,25 +302,48 @@ const outputSerialList = (value?: string | null): string[] =>
 :global(.trace-dialog.kiwik-dialog .p-dialog-content) { flex: 1 1 auto !important; min-height: 0 !important; overflow-y: auto !important; }
 .trace-state { padding: 1.5rem; text-align: center; color: var(--p-text-muted-color); }
 .trace-error { color: var(--p-red-500); }
-.trace-head { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; margin-bottom: 0.75rem; }
-.trace-product { font-size: 1.15rem; font-weight: 600; }
+.trace-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; margin-bottom: 0.9rem; padding: 0.9rem 1.1rem; border: 1px solid #dfe8c8; border-left: 5px solid #9cc10a; border-radius: 12px; background: linear-gradient(180deg, #f9fbf2 0%, #fff 100%); box-shadow: 0 3px 10px rgba(31, 41, 55, 0.06); }
+.trace-head-main { display: flex; align-items: center; gap: 0.9rem; min-width: 0; }
+.trace-head-icon { display: grid; width: 46px; height: 46px; flex: none; place-items: center; border-radius: 12px; color: #fff; font-size: 1.2rem; background: linear-gradient(135deg, #a9cf1c, #6f8d06); box-shadow: 0 5px 12px rgba(111, 141, 6, 0.3); }
+.trace-product { font-size: 1.25rem; font-weight: 700; color: #233346; }
 .trace-product span { font-weight: 400; color: var(--p-text-muted-color); font-size: 0.95rem; }
-.trace-meta { display: flex; gap: 0.9rem; align-items: center; flex-wrap: wrap; margin-top: 0.35rem; color: var(--p-text-muted-color); }
-.trace-family { display: flex; flex-wrap: wrap; gap: 0.25rem; align-items: center; }
+.trace-meta { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; margin-top: 0.4rem; color: var(--p-text-muted-color); }
+.trace-chip { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.15rem 0.6rem; border-radius: 999px; background: #eef2e4; color: #41571a; font-size: 0.85rem; }
+.trace-chip i { font-size: 0.8rem; }
+.trace-family { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; }
 .trace-family-title { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--p-text-muted-color); margin-right: 0.25rem; }
 .trace-count { margin-left: 0.35rem; font-size: 0.72rem; padding: 0 0.4rem; border-radius: 999px; background: var(--p-surface-200, #e5e7eb); }
-.trace-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 0.9rem 1.2rem; margin: 0.5rem 0 1rem; }
-.trace-grid label { display: block; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--p-text-muted-color); }
-.trace-grid em, .trace-table em { font-style: normal; color: var(--p-text-muted-color); font-size: 0.8rem; margin-left: 0.25rem; }
-.trace-section { display: block; margin: 1rem 0 0.4rem; font-weight: 600; }
-.trace-steps { display: flex; gap: 0.5rem; flex-wrap: wrap; }
-.trace-step { display: flex; flex-direction: column; gap: 0.25rem; align-items: flex-start; padding: 0.55rem 0.7rem; border: 1px solid var(--p-content-border-color, #e5e7eb); border-left-width: 4px; border-radius: 8px; min-width: 150px; }
-.trace-step.is-done { border-left-color: var(--p-green-500); }
-.trace-step.is-in_progress { border-left-color: var(--p-blue-500); }
+.trace-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 0.9rem; margin: 0.4rem 0 0.9rem; }
+.trace-card { padding: 0.9rem 1.1rem; border: 1px solid var(--p-content-border-color, #e5e7eb); border-radius: 12px; background: #fff; box-shadow: 0 2px 8px rgba(31, 41, 55, 0.05); }
+.trace-card h4 { display: flex; align-items: center; gap: 0.5rem; margin: 0 0 0.75rem; font-size: 0.98rem; color: #3b4d12; }
+.trace-card h4 i { color: #7d9e0b; }
+.trace-dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.8rem 1rem; margin: 0; }
+.trace-dl dt { font-size: 0.74rem; color: var(--p-text-muted-color); margin-bottom: 0.15rem; }
+.trace-dl dd { margin: 0; font-weight: 600; color: #233346; }
+.trace-dates { list-style: none; margin: 0; padding: 0; }
+.trace-dates li { position: relative; display: flex; gap: 0.75rem; padding: 0 0 0.7rem; }
+.trace-dates li:last-child { padding-bottom: 0; }
+.trace-dates li:not(:last-child)::before { content: ""; position: absolute; left: 6px; top: 16px; bottom: -2px; width: 2px; background: #dfe5dc; }
+.trace-date-dot { width: 14px; height: 14px; flex: none; margin-top: 3px; border-radius: 50%; border: 2px solid #c9d3bd; background: #fff; }
+.trace-dates .is-done .trace-date-dot { border-color: #7d9e0b; background: #9cc10a; }
+.trace-dates b { display: block; font-size: 0.88rem; color: #233346; }
+.trace-dates span:not(.trace-date-dot) { font-size: 0.85rem; color: #243044; }
+.trace-dates .is-todo span:not(.trace-date-dot) { color: var(--p-text-muted-color); font-style: italic; }
+.trace-dates em, .trace-table em { font-style: normal; color: var(--p-text-muted-color); font-size: 0.8rem; margin-left: 0.25rem; }
+.trace-progress-head { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
+.trace-progress-head h4 { margin-bottom: 0.5rem; }
+.trace-progress-count { color: var(--p-text-muted-color); font-size: 0.88rem; }
+.trace-progress-count b { color: #3b4d12; font-size: 1.05rem; }
+.trace-bar { height: 0.55rem; margin-bottom: 0.9rem; }
+.trace-steps { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 0.6rem; }
+.trace-step { display: flex; flex-direction: column; gap: 0.3rem; align-items: flex-start; padding: 0.6rem 0.75rem; border: 1px solid var(--p-content-border-color, #e5e7eb); border-left-width: 4px; border-radius: 10px; background: #fafbf7; }
+.trace-step.is-done { border-left-color: var(--p-green-500); background: #f3faf2; }
+.trace-step.is-in_progress { border-left-color: var(--p-blue-500); background: #eff6fe; box-shadow: 0 3px 10px rgba(59, 130, 246, 0.18); }
 .trace-step.is-paused { border-left-color: var(--p-orange-500); }
 .trace-step.is-ready { border-left-color: var(--p-cyan-500); }
-.trace-step-n { font-size: 0.72rem; color: var(--p-text-muted-color); }
-.trace-step-t { font-weight: 600; }
+.trace-step-n { display: inline-grid; min-width: 1.6rem; height: 1.6rem; place-items: center; padding: 0 0.3rem; border-radius: 999px; background: #e6ebdc; color: #41571a; font-size: 0.75rem; font-weight: 700; }
+.trace-step-t { font-weight: 600; color: #233346; line-height: 1.25; }
+.trace-section { display: block; margin: 1rem 0 0.4rem; font-weight: 600; }
 .trace-serials, .trace-notes { margin-top: 0.9rem; color: var(--p-text-muted-color); }
 .trace-sub { color: var(--p-text-muted-color); font-size: 0.85rem; }
 .trace-ok { color: var(--p-green-600); font-weight: 600; }
