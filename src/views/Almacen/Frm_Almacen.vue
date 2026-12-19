@@ -111,9 +111,9 @@
               field="productCode"
               header="Producto"
               sortable
-              style="width: 150px"
+              style="width: 190px; min-width: 190px"
               ><template #body="{ data }"
-                ><strong>{{ data.productCode }}</strong
+                ><strong class="prod-code">{{ data.productCode }}</strong
                 ><i
                   v-if="data.reviewIssue"
                   class="pi pi-exclamation-triangle review-flag"
@@ -373,10 +373,10 @@
               field="productCode"
               header="Producto"
               sortable
-              style="width: 145px"
+              style="width: 190px; min-width: 190px"
             >
               <template #body="{ data }"
-                ><span class="code-pill">{{ data.productCode }}</span></template
+                ><span class="code-pill prod-code">{{ data.productCode }}</span></template
               >
             </Column>
             <Column
@@ -500,9 +500,9 @@
                 }}</span></template
               ></Column
             >
-            <Column field="productCode" header="Producto" style="width: 135px"
+            <Column field="productCode" header="Producto" style="width: 190px; min-width: 190px"
               ><template #body="{ data }"
-                ><strong>{{ data.productCode }}</strong></template
+                ><strong class="prod-code">{{ data.productCode }}</strong></template
               ></Column
             >
             <Column
@@ -607,9 +607,9 @@
                 dateTime(data.createdAt)
               }}</template></Column
             >
-            <Column field="productCode" header="Producto" style="width: 135px"
+            <Column field="productCode" header="Producto" style="width: 190px; min-width: 190px"
               ><template #body="{ data }"
-                ><strong>{{ data.productCode }}</strong></template
+                ><strong class="prod-code">{{ data.productCode }}</strong></template
               ></Column
             >
             <Column
@@ -4002,5 +4002,8 @@ onMounted(async () => {
 }
 .warehouse-filter {
   min-width: 220px;
+}
+.prod-code {
+  white-space: nowrap;
 }
 </style>
