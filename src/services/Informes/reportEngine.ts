@@ -116,6 +116,8 @@ export interface ReportPdfInput {
   dottedRows?: boolean;
   /** Filas destacadas en rojo (p.ej. borrados). */
   redWhen?: (row: ReportRow) => boolean;
+  /** Filas de detalle bajo un registro (p.ej. sus series): letra menor y fondo suave. */
+  subRowWhen?: (row: ReportRow) => boolean;
   /** Representación visual de estructuras jerárquicas dentro de una columna. */
   hierarchy?: {
     levelKey: string;
@@ -292,6 +294,8 @@ export async function buildReportPdf(input: ReportPdfInput): Promise<string> {
       footStyles: { fillColor: [255, 255, 255], textColor: [24, 24, 24], fontStyle: 'bold', fontSize: 7 },
       columnStyles,
       tableWidth: 'auto',
+      // Con filas de detalle largas (series) una fila no se parte entre páginas.
+      rowPageBreak: input.subRowWhen ? 'avoid' : 'auto',
       margin: { top: 20, bottom: 22 },
       didParseCell: (data: any) => {
         const columnIndex = Number(data.column?.index ?? data.column?.dataKey);
@@ -300,6 +304,11 @@ export async function buildReportPdf(input: ReportPdfInput): Promise<string> {
         // sobrescribir la alineación heredada con sus headStyles.
         if (column?.align && (data.section === 'head' || data.section === 'body' || data.section === 'foot')) data.cell.styles.halign = column.align;
         if (data.section === 'body' && input.redWhen?.(section.rows[data.row.index])) data.cell.styles.fillColor = [253, 230, 230];
+        if (data.section === 'body' && input.subRowWhen?.(section.rows[data.row.index])) {
+          data.cell.styles.fillColor = [250, 252, 244];
+          data.cell.styles.textColor = [85, 95, 70];
+          data.cell.styles.fontSize = 6.6;
+        }
         if (data.section === 'body' && input.hierarchy) {
           const row = section.rows[data.row.index];
           const level = Math.max(1, Number(row[input.hierarchy.levelKey]) || 1);

@@ -83,7 +83,6 @@ const COMPONENT_COLUMNS: ReportColumn[] = [
   { key: "planned", header: "Previsto", align: "right" },
   { key: "consumed", header: "Real", align: "right" },
   { key: "diff", header: "Diferencia", align: "right" },
-  { key: "serials", header: "Series consumidas" },
   { key: "result", header: "Resultado" },
 ];
 const UNIT_COLUMNS: ReportColumn[] = [
@@ -94,9 +93,6 @@ const UNIT_COLUMNS: ReportColumn[] = [
   { key: "linked", header: "Asignada" },
 ];
 
-const MAX_LISTED_SERIALS = 12;
-const serialList = (codes: string[]): string =>
-  codes.length <= MAX_LISTED_SERIALS ? codes.join(", ") : `${codes.slice(0, MAX_LISTED_SERIALS).join(", ")} … +${codes.length - MAX_LISTED_SERIALS} más`;
 
 /** Madre = serie hecha con otras series; hija = serie que forma parte de otra; el resto, componente directo. */
 const nodeType = (node: TraceReportNode): string => {
@@ -120,16 +116,21 @@ export async function buildTraceReportPdf(data: TraceReportData, company: Report
     { label: "Entrada de producto", value: stamp(data.outputAt) },
     { label: "Proceso y lista de materiales", value: `${data.processCode ?? "—"}${data.processRevision ? ` · Rev. ${data.processRevision}` : ""} · Lista ${data.bomRevision ? `Rev. ${data.bomRevision}` : "—"}` },
   ];
-  const components: ReportRow[] = data.components.map((c) => ({
-    code: c.code,
-    description: c.description ?? "",
-    child: c.childOrder ?? "",
-    planned: num(c.planned),
-    consumed: num(c.consumed),
-    diff: num(Number(c.consumed) - Number(c.planned)),
-    serials: c.serialCodes?.length ? serialList(c.serialCodes) : c.serialCount ? String(c.serialCount) : "",
-    result: RESULT_LABEL[c.result] ?? c.result,
-  }));
+  // Cada componente con series lleva debajo una fila con todas sus series (se ajustan en varias líneas; ninguna se recorta ni se sale de la página).
+  const components: ReportRow[] = data.components.flatMap((c): ReportRow[] => {
+    const main: ReportRow = {
+      code: c.code,
+      description: c.description ?? "",
+      child: c.childOrder ?? "",
+      planned: num(c.planned),
+      consumed: num(c.consumed),
+      diff: num(Number(c.consumed) - Number(c.planned)),
+      result: RESULT_LABEL[c.result] ?? c.result,
+    };
+    const serials = c.serialCodes ?? [];
+    if (!serials.length) return [main];
+    return [main, { code: "", description: `Series (${serials.length}): ${serials.join(", ")}`, child: "", planned: "", consumed: "", diff: "", result: "", sub: true }];
+  });
   const unitRows: ReportRow[] = [];
   const addNode = (node: TraceReportNode) => {
     unitRows.push({
@@ -161,6 +162,7 @@ export async function buildTraceReportPdf(data: TraceReportData, company: Report
     sections,
     dottedRows: true,
     redWhen: (row) => row.result === RESULT_LABEL.DISTINTO,
+    subRowWhen: (row) => row.sub === true,
     company,
   });
 }
