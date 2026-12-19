@@ -96,7 +96,7 @@
         </div>
       </div>
       <div class="app-grid settings-grid">
-        <button class="app-card" type="button" aria-haspopup="dialog" @click="settingsVisible = true">
+        <button class="app-card" type="button" @click="router.push({ name: 'AjustesFabricacion' })">
           <span class="app-card-icon settings"><i class="pi pi-cog" aria-hidden="true"></i></span>
           <span class="app-card-copy">
             <strong>Ajustes de Fabricación</strong>
@@ -108,7 +108,6 @@
       </div>
     </section>
 
-    <DlgAjustesFabricacion v-model:visible="settingsVisible" />
   </main>
 </template>
 
@@ -121,12 +120,10 @@ import { backendUrl } from "@/services/backendUrl";
 import { useAuthStore } from "@/stores/authStore";
 import { useSecurityStore } from "@/stores/securityStore";
 import { PERM } from "@/services/Frm_Main/permissions";
-import DlgAjustesFabricacion from "./Dlg_AjustesFabricacion.vue";
 
 const router = useRouter();
 const auth = useAuthStore();
 const securityStore = useSecurityStore();
-const settingsVisible = ref(false);
 const stats = reactive({ manufacturingProducts: null as number | null, productsWithBom: null as number | null, activeBoms: null as number | null, draftBoms: null as number | null });
 const fmt = (value: number) => Number(value || 0).toLocaleString("es-ES", { maximumFractionDigits: 0 });
 const openProducts = () => router.push({ name: "ProductosFabricacion", query: { from: "fabricacion" } });
