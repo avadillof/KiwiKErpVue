@@ -74,7 +74,7 @@
         </Column>
         <Column header="Día" style="width: 175px">
           <template #body="{ data: row }">
-            <DatePicker v-model="row.day" dateFormat="dd/mm/yy" showIcon :minDate="minDay(row)" placeholder="Sin día" class="w-full" :disabled="!canEdit(row)" :invalid="!!dayWarning(row)" :aria-label="`Día de ${row.phase.phaseCode}`" />
+            <DatePicker v-model="row.day" dateFormat="dd/mm/yy" showIcon :minDate="minDay(row)" :disabledDates="closedDates(row)" placeholder="Sin día" class="w-full" :disabled="!canEdit(row)" :invalid="!!dayWarning(row)" :aria-label="`Día de ${row.phase.phaseCode}`" />
             <small v-if="dayWarning(row)" class="rp-error">{{ dayWarning(row) }}</small>
           </template>
         </Column>
@@ -186,6 +186,8 @@ const dayLabel = (d: Date) => d.toLocaleDateString("es-ES");
 /** Aviso si un cambio posterior en una fase previa dejó este día antes que el suyo. */
 function dayWarning(row: Row): string {
   if (!row.day) return "";
+  const closed = closedReason(row);
+  if (closed) return `No se puede planificar ese día: ${closed}.`;
   const late = previousDays(row).find((p) => row.day! < p.day);
   return late ? `No puede ir antes que ${late.code} (${dayLabel(late.day)}).` : "";
 }
@@ -218,11 +220,42 @@ async function refreshCollisions(orderId: number) {
     }
   }
 }
+/** Días no laborables (festivo o ausencia) según la máquina y los operarios elegidos de cada fase; el Back los vuelve a comprobar al guardar. */
+interface ClosedInfo { key: string; allowed: boolean; reasons: Record<string, string>; dates: Date[] }
+const closedInfo = ref<Record<number, ClosedInfo>>({});
+const closedKey = (r: Row) => [r.machineId ?? "", r.employeeIds.join(",")].join("|");
+async function refreshClosed() {
+  for (const row of rows.value) {
+    const key = closedKey(row);
+    if (closedInfo.value[row.phase.sequence]?.key === key) continue;
+    if (row.machineId == null && !row.employeeIds.length) {
+      const rest = { ...closedInfo.value };
+      delete rest[row.phase.sequence];
+      closedInfo.value = rest;
+      continue;
+    }
+    try {
+      const q = new URLSearchParams({ employeeIds: row.employeeIds.join(",") });
+      if (row.machineId != null) q.set("machineId", String(row.machineId));
+      const data = await ordGet<{ closed: Record<string, string>; allowed: boolean }>(`/WebGetManufacturingResourceClosedDays?${q.toString()}`);
+      const dates = Object.keys(data.closed ?? {}).map((d) => fromIsoDate(d)).filter((d): d is Date => !!d);
+      closedInfo.value = { ...closedInfo.value, [row.phase.sequence]: { key, allowed: !!data.allowed, reasons: data.closed ?? {}, dates } };
+    } catch {
+      // Solo ayuda visual: si falla, no se marca nada y el Back valida igualmente al guardar.
+    }
+  }
+}
+const closedDates = (row: Row): Date[] => { const c = closedInfo.value[row.phase.sequence]; return c && !c.allowed ? c.dates : []; };
+const closedReason = (row: Row): string => {
+  const c = closedInfo.value[row.phase.sequence];
+  const iso = toIsoDate(row.day);
+  return c && !c.allowed && iso ? c.reasons[iso] ?? "" : "";
+};
 watch(rows, () => {
   if (!props.orderId || !info.value?.editable) return;
   const id = props.orderId;
   clearTimeout(collisionTimer);
-  collisionTimer = setTimeout(() => void refreshCollisions(id), 400);
+  collisionTimer = setTimeout(() => { void refreshCollisions(id); void refreshClosed(); }, 400);
 }, { deep: true });
 
 const impactList = computed(() => impacts(rows.value.map((r) => ({ sequence: r.phase.sequence, phaseCode: r.phase.phaseCode, day: toIsoDate(r.day), estimatedEnd: dayViews.value[r.phase.sequence]?.estimatedEnd ?? null, predecessors: r.phase.predecessors })), info.value?.targetDate ?? null));

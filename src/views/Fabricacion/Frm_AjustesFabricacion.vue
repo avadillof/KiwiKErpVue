@@ -30,6 +30,20 @@
         <Message severity="info" :closable="false" icon="pi pi-info-circle" class="set-note">Una compra prevista o una OF hija sin terminar no habilitan la ejecución. Solo afecta a las OF que se confirmen a partir de que lo actives: las ya confirmadas y las que estén en ejecución siguen como están.</Message>
       </section>
 
+      <section class="set-card" :class="{ on: allowClosedDays }">
+        <div class="set-head">
+          <div class="set-heading">
+            <span class="set-icon"><i class="pi pi-calendar-times" aria-hidden="true"></i></span>
+            <div><label for="allowClosedDays" class="set-title">Permitir planificar en días no laborables</label><p>Por defecto, «Planificar recursos» no deja elegir un día en que los operarios tienen festivo o ausencia. Actívalo solo si algún taller trabaja en festivos.</p></div>
+          </div>
+          <div class="set-switch">
+            <Tag :value="allowClosedDays ? 'Permitido' : 'Bloqueado'" :severity="allowClosedDays ? 'warn' : 'success'" />
+            <ToggleSwitch v-model="allowClosedDays" inputId="allowClosedDays" :disabled="!canEdit || saving" />
+          </div>
+        </div>
+        <Message severity="info" :closable="false" icon="pi pi-info-circle" class="set-note">Los festivos salen del calendario laboral de cada empleado (el personal del año, si no el de su centro, si no el general). Si no hay un calendario activo y por defecto para el año, los festivos no se aplican. El plan automático y el simulador siempre respetan festivos, ausencias y turnos.</Message>
+      </section>
+
       <section class="set-card" :class="{ on: timing.enabled }">
         <div class="set-head">
           <div class="set-heading">
@@ -83,6 +97,7 @@ const loading = ref(false);
 const saving = ref(false);
 const error = ref("");
 const requireRelease = ref(false);
+const allowClosedDays = ref(false);
 interface TimingSettings { enabled: boolean; safetyDays: number; defaultLeadDays: number; noticeDays: number; consolidateDays: number; horizonDays: number; runHour: number; sendEmail: boolean; lastRun: string | null; lastAlerts: number | null }
 const timing = ref<TimingSettings>({ enabled: false, safetyDays: 5, defaultLeadDays: 14, noticeDays: 7, consolidateDays: 14, horizonDays: 365, runHour: 8, sendEmail: true, lastRun: null, lastAlerts: null });
 const timingVisible = ref(false);
@@ -104,8 +119,9 @@ async function load() {
   loading.value = true;
   error.value = "";
   try {
-    const data = await ordGet<{ requireRelease: boolean }>("/WebGetManufacturingSettings");
+    const data = await ordGet<{ requireRelease: boolean; allowClosedDays?: boolean }>("/WebGetManufacturingSettings");
     requireRelease.value = !!data.requireRelease;
+    allowClosedDays.value = !!data.allowClosedDays;
     timing.value = await ordGet<TimingSettings>("/WebGetManufacturingPurchaseTimingSettings");
   } catch (e) {
     error.value = ordMessage(e, "No se pudieron cargar los ajustes de Fabricación.");
@@ -118,7 +134,7 @@ async function load() {
 async function save() {
   saving.value = true;
   try {
-    await ordPost("/WebSaveManufacturingSettings", { requireRelease: requireRelease.value });
+    await ordPost("/WebSaveManufacturingSettings", { requireRelease: requireRelease.value, allowClosedDays: allowClosedDays.value });
     await ordPost("/WebSaveManufacturingPurchaseTimingSettings", { ...timing.value });
     toast.add({ severity: "success", summary: "Ajustes guardados", detail: requireRelease.value ? "Las OF que confirmes a partir de ahora exigirán liberación al taller." : "Las OF que confirmes a partir de ahora no exigirán liberación.", life: 4000 });
     await load();
