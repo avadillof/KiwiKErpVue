@@ -97,7 +97,7 @@
       </div>
     </section>
 
-    <Dialog v-model:visible="dialogVisible" modal :header="form.pkid ? `Orden ${form.code}` : 'Nueva orden manual'" :style="{ width: 'min(1180px, 97vw)' }" :draggable="false" :contentStyle="{ maxHeight: 'calc(92vh - 9.5rem)', overflowY: 'auto' }" class="kiwik-dialog">
+    <Dialog v-model:visible="dialogVisible" modal :header="form.pkid ? `Orden ${form.code}` : 'Nueva orden manual'" :style="{ width: 'min(1180px, 97vw)' }" :draggable="false" class="kiwik-dialog of-order-dialog">
       <div v-if="form.pkid" class="of-summary">
         <div class="of-summary-main">
           <Tag :value="ORDER_STATUS_LABELS[form.status] ?? form.status" :severity="statusSeverity(form.status)" />
@@ -831,6 +831,8 @@ const outputSerialList = (value?: string | null): string[] =>
 .kiwik-dialog .of-summary-facts dt { font-size: 0.72rem; color: #8a93a2; }
 .kiwik-dialog .of-summary-facts dd { margin: 0; font-weight: 600; }
 .kiwik-dialog .of-tabs { display: flex; flex-direction: column; }
+:global(.of-order-dialog.kiwik-dialog .p-dialog-content) { display: block !important; height: auto !important; min-height: 0 !important; overflow-y: auto !important; flex: 1 1 auto !important; }
+:global(.of-order-dialog.kiwik-dialog) { max-height: 92vh; }
 .kiwik-dialog .of-tabs :deep(.p-tabpanels) { padding: 1rem 0.25rem 0.5rem; overflow: visible; }
 .kiwik-dialog .of-tabs :deep(.p-tab) { gap: 0.45rem; }
 .kiwik-dialog .of-tabs :deep(th.text-right .p-datatable-column-header-content) { justify-content: flex-end; text-align: right; }
