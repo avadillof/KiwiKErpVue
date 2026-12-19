@@ -23,6 +23,12 @@
           <li v-for="n in collisionList" :key="n.key"><b>Fase {{ n.sequence }} · {{ n.phaseCode }}:</b> {{ n.text }}</li>
         </ul>
       </Message>
+      <Message v-if="info.editable && impactList.length" severity="info" :closable="false" class="rp-collisions">
+        <strong>Qué implica para el resto de fases</strong> (estimación con los turnos de los operarios elegidos; el plan real puede colocarlas distinto):
+        <ul>
+          <li v-for="(text, i) in impactList" :key="i">{{ text }}</li>
+        </ul>
+      </Message>
       <div v-if="!rows.length" class="rp-empty">
         <i class="pi pi-sitemap"></i>
         <strong>Este artículo no tiene fases que planificar</strong>
@@ -72,6 +78,22 @@
             <small v-if="dayWarning(row)" class="rp-error">{{ dayWarning(row) }}</small>
           </template>
         </Column>
+        <Column v-if="info.editable" header="Ese día" style="min-width: 250px">
+          <template #body="{ data: row }">
+            <div v-if="dayViews[row.phase.sequence]" class="rp-day">
+              <div v-if="dayViews[row.phase.sequence].shiftMinutes != null" class="rp-day-bar" role="img" :aria-label="dayAria(row)">
+                <span class="rp-day-reserved" :style="{ width: reservedPct(row) + '%' }"></span>
+              </div>
+              <small v-if="dayViews[row.phase.sequence].shiftMinutes != null">
+                Turno {{ hours(dayViews[row.phase.sequence].shiftMinutes) }} · ya reservado {{ hours(dayViews[row.phase.sequence].reservedMinutes) }} · <b>libre {{ hours(dayViews[row.phase.sequence].freeMinutes) }}</b>
+              </small>
+              <small v-else-if="(dayViews[row.phase.sequence].reservedMinutes ?? 0) > 0">Ya reservado {{ hours(dayViews[row.phase.sequence].reservedMinutes) }}. Elige operarios para ver el turno libre.</small>
+              <small v-else class="rp-muted">Elige operarios y día para ver la carga.</small>
+              <small v-if="dayViews[row.phase.sequence].estimatedEnd" class="rp-day-end"><i class="pi pi-flag"></i> Fin estimado {{ endLabel(row) }} · fase ≈ {{ hours(dayViews[row.phase.sequence].phaseMinutes) }}</small>
+            </div>
+            <small v-else class="rp-muted">Elige operarios y día para ver la carga.</small>
+          </template>
+        </Column>
       </DataTable>
     </template>
     <template #footer>
@@ -102,6 +124,7 @@ import Skeleton from "primevue/skeleton";
 import Tag from "primevue/tag";
 import { useToast } from "primevue/usetoast";
 import { fromIsoDate, ordGet, ordMessage, ordPost, toIsoDate } from "@/services/Fabricacion/ordersApi";
+import { impacts } from "@/services/Fabricacion/resourcePlanImpact";
 
 interface PlanOperator { id: number; name: string }
 interface PlanMachine { id: number; code: string; name: string; maxOperators: number | null; operators: PlanOperator[] }
@@ -110,7 +133,8 @@ interface PlanPhase {
   operatorsNeeded: number; workMinutes: number; predecessors: number[]; machines: PlanMachine[];
   plan: { machineId: number | null; employeeIds: number[]; day: string | null } | null;
 }
-interface PlanInfo { orderCode: string; quantity: number | string; editable: boolean; today: string; phases: PlanPhase[] }
+interface PlanInfo { orderCode: string; quantity: number | string; editable: boolean; today: string; targetDate?: string | null; phases: PlanPhase[] }
+interface DayView { notes: string[]; reservedMinutes?: number; shiftMinutes?: number | null; freeMinutes?: number | null; phaseMinutes?: number; estimatedEnd?: string | null }
 interface Row { phase: PlanPhase; machineId: number | null; employeeIds: number[]; day: Date | null }
 
 const props = defineProps<{ modelValue: boolean; orderId: number | null }>();
@@ -167,8 +191,8 @@ function dayWarning(row: Row): string {
 }
 const hasWarnings = computed(() => rows.value.some((r) => !!crewWarning(r) || !!dayWarning(r)));
 /** Avisos informativos de choque con otras reservas (no bloquean). Se piden al Back al cambiar máquina, operarios o día de una fase. */
-const collisions = ref<Record<number, string[]>>({});
-const collisionList = computed(() => rows.value.flatMap((r) => (collisions.value[r.phase.sequence] ?? []).map((text, i) => ({ key: r.phase.sequence + "-" + i, sequence: r.phase.sequence, phaseCode: r.phase.phaseCode, text }))));
+const dayViews = ref<Record<number, DayView>>({});
+const collisionList = computed(() => rows.value.flatMap((r) => (dayViews.value[r.phase.sequence]?.notes ?? []).map((text, i) => ({ key: r.phase.sequence + "-" + i, sequence: r.phase.sequence, phaseCode: r.phase.phaseCode, text }))));
 const collisionKey = (r: Row) => [r.machineId ?? "", r.employeeIds.join(","), toIsoDate(r.day) ?? ""].join("|");
 const collisionSeen = new Map<number, string>();
 let collisionTimer: ReturnType<typeof setTimeout> | undefined;
@@ -179,14 +203,16 @@ async function refreshCollisions(orderId: number) {
     collisionSeen.set(row.phase.sequence, key);
     const day = toIsoDate(row.day);
     if (!day || (row.machineId == null && !row.employeeIds.length)) {
-      collisions.value = { ...collisions.value, [row.phase.sequence]: [] };
+      const rest = { ...dayViews.value };
+      delete rest[row.phase.sequence];
+      dayViews.value = rest;
       continue;
     }
     try {
-      const q = new URLSearchParams({ day, employeeIds: row.employeeIds.join(",") });
+      const q = new URLSearchParams({ day, sequence: String(row.phase.sequence), employeeIds: row.employeeIds.join(",") });
       if (row.machineId != null) q.set("machineId", String(row.machineId));
-      const data = await ordGet<{ notes: string[] }>(`/WebGetManufacturingResourceCollisions/${orderId}?${q.toString()}`);
-      if (collisionSeen.get(row.phase.sequence) === key) collisions.value = { ...collisions.value, [row.phase.sequence]: data.notes ?? [] };
+      const data = await ordGet<DayView>(`/WebGetManufacturingResourceCollisions/${orderId}?${q.toString()}`);
+      if (collisionSeen.get(row.phase.sequence) === key) dayViews.value = { ...dayViews.value, [row.phase.sequence]: { ...data, notes: data.notes ?? [] } };
     } catch {
       // Es solo un aviso: si no se puede calcular, no se muestra nada y no se impide guardar.
     }
@@ -199,6 +225,14 @@ watch(rows, () => {
   collisionTimer = setTimeout(() => void refreshCollisions(id), 400);
 }, { deep: true });
 
+const impactList = computed(() => impacts(rows.value.map((r) => ({ sequence: r.phase.sequence, phaseCode: r.phase.phaseCode, day: toIsoDate(r.day), estimatedEnd: dayViews.value[r.phase.sequence]?.estimatedEnd ?? null, predecessors: r.phase.predecessors })), info.value?.targetDate ?? null));
+const hours = (minutes: number | null | undefined) => (minutes == null ? "—" : minutes >= 60 ? `${(minutes / 60).toFixed(minutes % 60 === 0 ? 0 : 1).replace(".", ",")} h` : `${minutes} min`);
+const reservedPct = (row: Row) => {
+  const v = dayViews.value[row.phase.sequence];
+  return v?.shiftMinutes ? Math.min(100, Math.round(((v.reservedMinutes ?? 0) / v.shiftMinutes) * 100)) : 0;
+};
+const endLabel = (row: Row) => { const d = fromIsoDate(dayViews.value[row.phase.sequence]?.estimatedEnd); return d ? dayLabel(d) : ""; };
+const dayAria = (row: Row) => `Carga del día para la fase ${row.phase.sequence}: ${reservedPct(row)} % reservado`;
 const hasContent = (row: Row) => row.machineId != null || row.employeeIds.length > 0 || row.day != null;
 const reservedCount = computed(() => rows.value.filter(hasContent).length);
 
@@ -216,7 +250,7 @@ async function load(orderId: number) {
   error.value = "";
   info.value = null;
   rows.value = [];
-  collisions.value = {};
+  dayViews.value = {};
   collisionSeen.clear();
   try {
     const data = await ordGet<PlanInfo>(`/WebGetManufacturingOrderResourcePlan/${orderId}`);
@@ -275,6 +309,12 @@ watch(() => [props.modelValue, props.orderId] as const, ([open, id]) => { if (op
 .rp-seq { display: inline-grid; flex: none; min-width: 28px; height: 22px; margin-top: 0.1rem; padding: 0 6px; place-items: center; border-radius: 11px; color: #fff; background: #648506; font-size: 0.74rem; font-weight: 800; }
 .rp-muted { color: var(--p-text-muted-color, #8a93a2); }
 .rp-error { display: block; margin-top: 0.25rem; color: var(--p-red-600, #dc2626); font-size: 0.72rem; font-weight: 600; }
+.rp-day { display: flex; flex-direction: column; gap: 0.25rem; }
+.rp-day small { color: var(--p-text-muted-color, #5b6677); font-size: 0.76rem; }
+.rp-day-bar { height: 6px; border-radius: 3px; background: #d9efc1; overflow: hidden; }
+.rp-day-reserved { display: block; height: 100%; background: #e0a100; }
+.rp-day-end { color: var(--p-text-color, #1f2937) !important; font-weight: 600; }
+.rp-day-end i { margin-right: 0.25rem; font-size: 0.7rem; color: #648506; }
 .rp-collisions { margin-bottom: 0.8rem; }
 .rp-collisions ul { margin: 0.4rem 0 0; padding-left: 1.1rem; font-size: 0.84rem; }
 .rp-count { margin-right: auto; align-self: center; color: var(--p-text-muted-color, #6b7280); font-size: 0.82rem; }
