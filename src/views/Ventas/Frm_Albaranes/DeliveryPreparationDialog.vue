@@ -1,5 +1,5 @@
 <template>
-    <Dialog v-model:visible="visible" modal maximizable header="Preparar albarán" :style="{ width: '92vw', maxWidth: '1240px' }" class="kiwik-dialog" :closable="!busy" :dismissableMask="!busy">
+    <Dialog v-model:visible="visible" modal maximizable header="Preparar albarán" :style="{ width: '92vw', maxWidth: '1240px' }" class="kiwik-dialog delivery-dialog" :closable="!busy" :dismissableMask="!busy">
         <div class="delivery-dialog-content">
         <div v-if="loading" class="delivery-loading" aria-busy="true">
             <Skeleton height="4.2rem" borderRadius="12px" class="mb-3" />
@@ -14,6 +14,7 @@
                 </div>
                 <div class="delivery-summary-stat"><b>{{ selectedOrderIds.length }}</b><span>{{ selectedOrderIds.length === 1 ? 'pedido' : 'pedidos' }}</span></div>
                 <div class="delivery-summary-stat"><b>{{ selectedLines.length }} / {{ lines.length }}</b><span>líneas a entregar</span></div>
+                <div class="delivery-summary-stat"><b>{{ fmt(unitsToDeliver) }}</b><span>uds. a entregar</span></div>
                 <Button v-if="availableCompatibleOrders.length" label="Añadir pedidos compatibles" icon="pi pi-plus" size="small" outlined @click="compatibleVisible=true" />
             </section>
             <p v-if="lines.length" class="delivery-hint"><i class="pi pi-info-circle"></i> Indica la cantidad que se entrega ahora. Lo que no entregues permanece pendiente para otro albarán.</p>
@@ -23,9 +24,9 @@
                 <span>Este pedido no tiene líneas físicas pendientes de entregar.</span>
             </div>
             <Message v-else-if="invalidLines.length" severity="error" :closable="false" class="mb-3">La cantidad a entregar no puede superar la cantidad pendiente. Corrige las líneas marcadas antes de generar el albarán.</Message>
-            <DataTable v-if="lines.length" :value="lines" size="small" scrollable scrollHeight="380px" class="delivery-table" dataKey="lineId">
+            <DataTable v-if="lines.length" :value="lines" size="small" scrollable scrollHeight="52vh" class="delivery-table" dataKey="lineId" :rowClass="rowClass">
                 <Column field="orderCode" header="Pedido" style="min-width: 110px"><template #body="{ data: line }"><span class="delivery-order">{{ line.orderCode }}</span></template></Column>
-                <Column header="Artículo" style="min-width: 250px"><template #body="{ data: line }"><div class="delivery-article"><strong>{{ line.productCode }}</strong><small>{{ line.description }}</small></div></template></Column>
+                <Column header="Artículo" style="min-width: 250px"><template #body="{ data: line }"><div class="delivery-article-wrap"><span class="delivery-article-icon"><i class="pi pi-box"></i></span><div class="delivery-article"><strong>{{ line.productCode }}</strong><small>{{ line.description }}</small></div></div></template></Column>
                 <Column v-if="hasFulfilment" header="Fabricación" style="min-width: 140px"><template #body="{ data: line }">
                     <div v-if="line.fulfilment" class="fulfilment-cell" :title="fulfilmentTitle(line.fulfilment)">
                         <Tag v-if="Number(line.fulfilment.ready) > 0" severity="success" rounded :value="`Listo ${fmt(line.fulfilment.ready)}`" />
@@ -44,6 +45,7 @@
                 <Column field="pendingQuantity" header="Pendiente" headerClass="num-col" bodyClass="num-cell" style="width: 120px"><template #body="{ data: line }"><b>{{ line.pendingQuantity }}</b> <small>{{ line.uomDescription }}</small></template></Column>
                 <Column header="A entregar" headerClass="num-col" style="min-width: 170px"><template #body="{ data: line }"><div class="deliver-cell"><InputNumber v-model="line.quantityToDeliver" :disabled="generating" :min="0" :maxFractionDigits="3" locale="de-DE" class="w-full" :class="{ 'has-quantity': Number(line.quantityToDeliver) > 0 }" :invalid="exceedsPending(line)" @input="validateDeliveryInput(line, $event.value)" /><small v-if="exceedsPending(line)" class="quantity-error">Supera el pendiente. Máximo: {{ line.pendingQuantity }} {{ line.uomDescription }}</small></div></template></Column>
             </DataTable>
+            <div v-if="lines.length" class="delivery-totalbar"><i class="pi pi-truck"></i><span>Se entregarán <b>{{ fmt(unitsToDeliver) }}</b> unidades en <b>{{ selectedLines.length }}</b> {{ selectedLines.length === 1 ? 'línea' : 'líneas' }} del albarán.</span></div>
             <Dialog v-model:visible="compatibleVisible" modal maximizable header="Añadir pedidos compatibles" :style="{ width: '42rem' }" class="kiwik-dialog"><DataTable :value="availableCompatibleOrders" v-model:selection="compatibleSelection" dataKey="pkid" selectionMode="multiple" scrollable scrollHeight="260px"><Column selectionMode="multiple" style="width:3rem" /><Column field="code" header="Pedido" /><Column field="entityName" header="Cliente" /><Column field="totalTotal" header="Total" /></DataTable><template #footer><div class="dialog-footer"><div class="kiwik-separator dialog-footer-separator"></div><div class="dialog-footer-actions"><Button label="Cancelar" severity="secondary" text @click="compatibleVisible=false" /><Button label="Añadir seleccionados" icon="pi pi-plus" :disabled="!compatibleSelection.length" @click="addCompatible" /></div></div></template></Dialog>
         </template>
         </div>
@@ -63,6 +65,8 @@ const busy = computed(() => loading.value || generating.value);
 const hasFulfilment = computed(() => lines.value.some(line => !!line.fulfilment));
 const hasCoverage = computed(() => lines.value.some(line => !!line.coverage));
 const coverageTitle = (c: any) => `Reservado para este pedido o fabricado para él: ${fmt(c.fromReserved)}. Stock libre (físico menos todo lo reservado, también lo de otros pedidos): ${fmt(c.fromFreeStock)} de ${fmt(c.freeStock)} disponibles. Sin cubrir: ${fmt(c.uncovered)}.`;
+const unitsToDeliver = computed(() => lines.value.reduce((total, line) => total + (Number(line.quantityToDeliver) > 0 ? Number(line.quantityToDeliver) : 0), 0));
+const rowClass = (line: any) => (Number(line.quantityToDeliver) > 0 ? 'delivery-row-on' : '');
 const fmt = (value: number | string) => Number(value).toLocaleString('es-ES', { maximumFractionDigits: 3 });
 const fulfilmentTitle = (f: any) => (f.orders ?? []).map((o: any) => `${o.code} (${o.status})`).join(', ');
 const availableCompatibleOrders = computed(() => compatibleOrders.value.filter(order => !selectedOrderIds.value.includes(order.pkid)));
@@ -99,7 +103,7 @@ watch(() => props.orderId, value => { if (value && visible.value) open(value); }
 </script>
 
 <style scoped>
-.delivery-dialog-content { min-height: 250px; }
+.delivery-dialog-content { min-height: min(62vh, 580px); display: flex; flex-direction: column; gap: .15rem; }
 .delivery-loading { padding: .25rem 0; }
 .delivery-summary { display: flex; align-items: center; gap: 1.25rem; padding: .85rem 1.1rem; margin-bottom: .6rem; border: 1px solid #dfe9bd; border-left: 4px solid #9cc10a; border-radius: 12px; background: linear-gradient(90deg, #f6faea, var(--p-surface-0, #fff)); }
 .delivery-summary-icon { display: inline-flex; align-items: center; justify-content: center; width: 2.6rem; height: 2.6rem; border-radius: 50%; background: #9cc10a; color: #fff; font-size: 1.15rem; flex: none; }
@@ -130,4 +134,20 @@ watch(() => props.orderId, value => { if (value && visible.value) open(value); }
 .dialog-footer { width: 100%; }.dialog-footer-separator { width: 100%; min-height: 1px; margin: 0 0 .75rem; border-top: 1px solid var(--surface-300); }.dialog-footer-actions { display: flex; justify-content: flex-end; gap: .5rem; }
 .fulfilment-cell { display:flex; flex-wrap:wrap; gap:.25rem; }
 @media (max-width: 760px) { .delivery-summary { flex-wrap: wrap; gap: .75rem; } .delivery-summary-main { flex-basis: 60%; } }
+.delivery-summary { padding: 1rem 1.2rem; box-shadow: 0 4px 14px rgba(120, 150, 10, .08); }
+.delivery-summary-icon { width: 3rem; height: 3rem; font-size: 1.3rem; box-shadow: 0 3px 8px rgba(120, 150, 10, .35); }
+.delivery-summary-stat { min-width: 5.4rem; padding: .5rem .9rem; border: 1px solid #e3ecc4; border-radius: 10px; background: #fff; }
+.delivery-order { display: inline-block; padding: .2rem .65rem; border-radius: 999px; background: #eef5d3; color: #4a6405; font-size: .82rem; }
+.delivery-article-wrap { display: flex; align-items: center; gap: .65rem; }
+.delivery-article-icon { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 2.1rem; height: 2.1rem; border-radius: 9px; background: #f1f6df; color: #7d9e0b; }
+.delivery-table :deep(.p-datatable-thead > tr > th) { background: #f4f7e8; color: #4a5a1a; font-weight: 700; font-size: .8rem; }
+.delivery-table :deep(tr.delivery-row-on > td) { background: #f8fbee; }
+.delivery-totalbar { display: flex; align-items: center; gap: .6rem; margin-top: auto; padding: .75rem 1rem; border: 1px dashed #cfe08a; border-radius: 10px; background: #f6faea; color: #4a5a1a; font-size: .9rem; }
+.delivery-totalbar i { color: #7d9e0b; font-size: 1.1rem; }
+.delivery-totalbar b { color: #3f5208; }
+</style>
+<style>
+.delivery-dialog.kiwik-dialog { height: min(88vh, 860px); }
+.delivery-dialog.kiwik-dialog.p-dialog-maximized { height: 100vh; }
+.delivery-dialog.kiwik-dialog .p-dialog-content { display: block !important; height: auto !important; min-height: 0 !important; overflow-y: auto !important; flex: 1 1 auto !important; }
 </style>
