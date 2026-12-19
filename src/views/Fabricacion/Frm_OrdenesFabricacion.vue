@@ -32,6 +32,7 @@
           :pageSize="10" :pageSizeOptions="[10, 25, 50]" @row-select="onRowSelect" @load-error="onLoadError">
           <template #panelOptions>
             <Select v-model="statusFilter" :options="statusFilterOptions" optionLabel="label" optionValue="value" placeholder="Todos los estados" class="order-filter" />
+            <Select v-model="scopeFilter" :options="scopeFilterOptions" optionLabel="label" optionValue="value" class="order-filter" />
           </template>
           <template #headerActions>
             <Button icon="pi pi-refresh" text rounded title="Refrescar" @click="refresh(false)" />
@@ -298,9 +299,15 @@ const statusFilterOptions = [
   { value: "FINISHED", label: "Terminada" },
   { value: "CANCELLED", label: "Anulada" },
 ];
-const tableParams = computed(() => ({ status: statusFilter.value || undefined }));
+const scopeFilter = ref<"" | "FINAL" | "CHILD">("");
+const scopeFilterOptions = [
+  { value: "", label: "Todas las órdenes" },
+  { value: "FINAL", label: "Solo producto final" },
+  { value: "CHILD", label: "Solo OF hijas (componentes)" },
+];
+const tableParams = computed(() => ({ status: statusFilter.value || undefined, scope: scopeFilter.value || undefined }));
 const refresh = (silent = true) => { table.value?.refresh(silent); void loadStatistics(); };
-watch(statusFilter, async () => {
+watch([statusFilter, scopeFilter], async () => {
   await nextTick();
   void table.value?.refreshFromStart(false);
 });
