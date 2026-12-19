@@ -96,6 +96,7 @@
 
         <Frm_PresupuestoForm ref="orderFormRef" document-type="order" @saved="onOrderSaved" />
         <SalesTraceabilityDialog ref="traceabilityRef" />
+        <DlgEstadoPedido ref="orderStatusRef" />
         <MaintenanceCompletionDialog ref="maintenanceDialogRef" @saved="onOrderSaved" />
         <OrderInvoiceDialog ref="orderInvoiceDialogRef" @generated="onOrderInvoiceGenerated" />
         <DeliveryPreparationDialog ref="deliveryDialogRef" :order-id="selectedOrder?.pkid" @generated="onDeliveryGenerated" />
@@ -139,6 +140,7 @@ import MaintenanceCompletionDialog from './MaintenanceCompletionDialog.vue';
 import AttachmentsDialog from '@/components/attachments/AttachmentsDialog.vue';
 import DialogNotes from '@/components/dialogs/DialogNotes.vue';
 import SalesTraceabilityDialog from '../SalesTraceabilityDialog.vue';
+import DlgEstadoPedido from './Dlg_EstadoPedido.vue';
 import { useSecurityStore } from '@/stores/securityStore';
 import { PERM } from '@/services/Frm_Main/permissions';
 
@@ -147,6 +149,7 @@ const pageViews = [{ label: 'Listado', value: 'list' }, { label: 'Seguimiento', 
 const orderInvoiceDialogRef = ref<any>();
 const maintenanceDialogRef = ref<any>();
 const traceabilityRef = ref<any>();
+const orderStatusRef = ref<any>();
 const onOrderInvoiceGenerated = (invoice:any) => { tableRef.value?.refresh(); loadOrderStatistics(); router.push({name:'Facturas',query:{invoiceId:String(invoice.pkid)}}); };
 const securityStore = useSecurityStore();
 const router = useRouter(); const route = useRoute(); const toast = useToast(); const confirm = useConfirm();
@@ -223,6 +226,7 @@ const tableMenuItems = computed(() => {
 });
 const orderMenuItems = computed(() => {
     const items: any[] = [{ label: 'Abrir pedido', icon: 'pi pi-pencil', command: () => orderFormRef.value?.open(selectedOrder.value?.pkid) }];
+    if (!isDraft(selectedOrder.value?.state)) items.push({ label: 'Estado del pedido', icon: 'pi pi-chart-bar', command: () => orderStatusRef.value?.open(selectedOrder.value?.pkid, selectedOrder.value?.entityId) });
     const canPrintOrder = securityStore.hasPermission(PERM.ORDER_PRINT) && selectedOrder.value?.state !== 'Cancelado / Canceled';
     if (canPrintOrder) {
         items.push({ separator: true }, { label: 'Imprimir pedido', icon: 'pi pi-print', command: printOrder });
