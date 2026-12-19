@@ -42,6 +42,7 @@ export interface TrackingLine {
   committedDate: string | null; committedSource: 'LINE' | 'ORDER' | null
   states: { state: TrackingState; quantity: number }[]
   draftDeliveries: string[]
+  draftDeliveryRows?: TrackingDelivery[]
   service?: { registered: boolean; performedQuantity: number; performedAt: string | null; note: string | null }
   purchase?: { linked: boolean; note: string }
   manufacturing: { orders: TrackingOf[]; requestedNotLaunched: number } | null

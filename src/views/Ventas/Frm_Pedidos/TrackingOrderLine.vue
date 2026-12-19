@@ -71,8 +71,10 @@
     </div>
     <p v-if="line.draftDeliveries.length" class="notice">
       <i class="pi pi-file-edit" aria-hidden="true"></i> Albaranes en borrador ({{
-        line.draftDeliveries.join(", ")
-      }}). No cuentan como entregas.
+        line.draftDeliveryRows?.length
+          ? line.draftDeliveryRows.map((d) => d.code + " · " + qty(d.quantity) + " uds.").join(", ")
+          : line.draftDeliveries.join(", ")
+      }}). Hasta que se confirmen no cuentan como entregas.
     </p>
     <p v-if="line.deliveredMismatch" class="notice warn">
       La línea indica {{ qty(line.deliveredStoredInLine) }} entregadas. Se muestran las

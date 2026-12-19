@@ -16,9 +16,13 @@
 
     <p v-if="line.service" class="el-service"><i class="pi pi-wrench" aria-hidden="true"></i> {{ lineStatus(line) }}</p>
 
-    <ul v-if="line.deliveries?.length" class="el-deliveries" aria-label="Albaranes de la línea">
-      <li v-for="d in line.deliveries" :key="d.code"><i class="pi pi-truck" aria-hidden="true"></i><b>{{ d.code }}</b> · {{ qty(d.quantity) }} uds. · {{ d.date ? day(d.date) : "sin fecha" }}</li>
-    </ul>
+    <div v-if="line.deliveries?.length || draftRows.length" class="el-notes">
+      <small>Albaranes de la línea</small>
+      <ul aria-label="Albaranes de la línea">
+        <li v-for="d in line.deliveries ?? []" :key="'c' + d.code" class="done"><i class="pi pi-check-circle" aria-hidden="true"></i><b>{{ d.code }}</b><span>{{ qty(d.quantity) }} uds. · {{ d.date ? day(d.date) : "sin fecha" }}</span><em>Confirmado: ya entregado</em></li>
+        <li v-for="d in draftRows" :key="'d' + d.code" class="draft"><i class="pi pi-file-edit" aria-hidden="true"></i><b>{{ d.code }}</b><span v-if="d.quantity > 0">{{ qty(d.quantity) }} uds. · {{ d.date ? day(d.date) : "sin fecha" }}</span><em>Borrador: todavía no cuenta como entregado</em></li>
+      </ul>
+    </div>
 
     <p v-if="requestedNotLaunched > 0" class="el-hint"><i class="pi pi-send" aria-hidden="true"></i> {{ qty(requestedNotLaunched) }} unidades todavía sin lanzar a fabricación.</p>
 
@@ -34,6 +38,8 @@ import TrackingOfCard from "./TrackingOfCard.vue";
 
 const props = defineProps<{ line: TrackingLine; figures: { ordered: number; delivered: number; ready: number; production: number; waiting: number } }>();
 
+// Albaranes en borrador: ya preparados pero sin confirmar. Con datos antiguos del Back solo se conocen los códigos.
+const draftRows = computed(() => props.line.draftDeliveryRows?.length ? props.line.draftDeliveryRows : (props.line.draftDeliveries ?? []).map((code) => ({ code, date: null, quantity: 0 })));
 const orders = computed<TrackingOf[]>(() => props.line.manufacturing?.orders ?? []);
 const requestedNotLaunched = computed(() => Number(props.line.manufacturing?.requestedNotLaunched ?? 0));
 </script>
@@ -52,6 +58,12 @@ const requestedNotLaunched = computed(() => Number(props.line.manufacturing?.req
 .el-figures .wait { border-color: #f4dfb8; background: #fffaf0; } .el-figures .wait dd { color: #b45309; }
 .el-service, .el-hint { margin: 0; display: flex; align-items: center; gap: .5rem; color: #5b6677; font-size: .88rem; }
 .el-hint i { color: #d97706; }
-.el-deliveries { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: .4rem; }
-.el-deliveries li { display: inline-flex; align-items: center; gap: .4rem; padding: .3rem .7rem; border-radius: 999px; background: #eef7ee; color: #2f5f33; font-size: .82rem; }
+.el-notes { display: flex; flex-direction: column; gap: .35rem; }
+.el-notes > small { color: #7a8594; font-size: .74rem; font-weight: 700; }
+.el-notes ul { margin: 0; padding: 0; list-style: none; display: grid; gap: .35rem; }
+.el-notes li { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; padding: .45rem .75rem; border-radius: 10px; border: 1px solid #e5e9ef; font-size: .86rem; }
+.el-notes li span { color: #5b6677; }
+.el-notes li em { margin-left: auto; font-style: normal; font-size: .78rem; font-weight: 700; }
+.el-notes li.done { background: #f4fbf6; border-color: #bfe3c9; } .el-notes li.done i, .el-notes li.done em { color: #15803d; }
+.el-notes li.draft { background: #fffaf0; border-color: #f4dfb8; } .el-notes li.draft i, .el-notes li.draft em { color: #b45309; }
 </style>
