@@ -1,5 +1,6 @@
 <template>
   <Dialog v-model:visible="visible" modal header="Cuándo pedir el material" :style="{ width: 'min(1100px, 97vw)' }" :draggable="false" class="kiwik-dialog cp-dialog">
+    <div class="cp-scroll">
     <div v-if="loading" class="cp-state"><i class="pi pi-spin pi-spinner"></i> Calculando fechas de pedido…</div>
     <Message v-else-if="error" severity="error" :closable="false">{{ error }}</Message>
     <template v-else>
@@ -26,7 +27,14 @@
           <Column header="Motivo" style="min-width: 320px"><template #body="{ data }"><small>{{ data.detail }}</small></template></Column>
         </DataTable>
       </div>
-      <DataTable v-else v-model:selection="picked" :value="shown" size="small" stripedRows dataKey="productId" class="cp-table" :rowClass="rowClass">
+      <template v-else>
+      <div v-if="canCreate && shown.length" class="cp-bulk">
+        <span class="cp-bulk-label"><i class="pi pi-building"></i> Pedir todo al mismo proveedor</span>
+        <div class="cp-bulk-pick"><SupplierLookup :key="bulkKey" :modelValue="null" label="" @selected="applyToAll" /></div>
+        <label class="cp-bulk-over"><Checkbox v-model="overrideHabitual" binary inputId="cp-over" /> Cambiar también los que ya tienen proveedor habitual</label>
+        <small class="muted">Se aplica a los marcados; si no hay ninguno marcado, a todos los de la lista. Solo vale para estos borradores.</small>
+      </div>
+      <DataTable v-model:selection="picked" :value="shown" size="small" stripedRows dataKey="productId" class="cp-table" :rowClass="rowClass">
         <template #empty><div class="cp-empty">Nada que pedir con este filtro: lo necesario está cubierto por stock o por pedidos ya hechos. Mira «Por qué no sale» para ver qué pedidos se han dejado fuera y el motivo.</div></template>
         <Column v-if="canCreate" selectionMode="multiple" style="width: 3rem" :exportable="false" />
         <Column header="Estado" style="width: 150px">
@@ -38,7 +46,7 @@
         </Column>
         <Column header="Proveedor" style="min-width: 230px">
           <template #body="{ data }">
-            <template v-if="data.supplierId">{{ data.supplier }}</template>
+            <template v-if="data.supplierId && !chosen[data.productId]">{{ data.supplier }}</template>
             <div v-else-if="canCreate" class="cp-pick" @click.stop>
               <SupplierLookup :modelValue="chosen[data.productId]?.id ?? null" :label="chosen[data.productId]?.name ?? ''" @selected="(sp: any) => chooseSupplier(data, sp)" @cleared="delete chosen[data.productId]" />
               <small v-if="!chosen[data.productId]" class="cp-pick-hint"><i class="pi pi-exclamation-triangle"></i> Elige proveedor</small>
@@ -53,7 +61,9 @@
         <Column header="Pedir antes del" style="width: 130px"><template #body="{ data }"><strong>{{ formatDate(data.orderByDate) }}</strong></template></Column>
         <Column header="Para" style="min-width: 150px"><template #body="{ data }"><small class="muted">{{ data.sources }}</small></template></Column>
       </DataTable>
+      </template>
     </template>
+    </div>
     <template #footer>
       <div class="dialog-footer">
         <div class="kiwik-separator"></div>
@@ -70,6 +80,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from "vue";
 import Button from "primevue/button";
+import Checkbox from "primevue/checkbox";
 import Column from "primevue/column";
 import DataTable from "primevue/datatable";
 import Dialog from "primevue/dialog";
@@ -102,11 +113,28 @@ const canCreate = computed(() => securityStore.hasPermission(PERM.PURCHASE_ORDER
 const picked = ref<TimingItem[]>([]);
 // Proveedor elegido aquí para los materiales que no tienen proveedor habitual. Solo vale para estos borradores: no se guarda en la ficha.
 const chosen = reactive<Record<number, { id: number; name: string }>>({});
-const supplierOf = (i: TimingItem) => i.supplierId ?? chosen[i.productId]?.id ?? null;
-const supplierName = (i: TimingItem) => i.supplier ?? chosen[i.productId]?.name ?? "";
+// El proveedor elegido aquí manda sobre el habitual (solo se elige uno distinto si se pide expresamente).
+const supplierOf = (i: TimingItem) => chosen[i.productId]?.id ?? i.supplierId ?? null;
+const supplierName = (i: TimingItem) => chosen[i.productId]?.name ?? i.supplier ?? "";
 function chooseSupplier(item: TimingItem, supplier: any) {
   chosen[item.productId] = { id: supplier.pkid, name: supplier.name ?? supplier.code };
   if (!picked.value.some((p) => p.productId === item.productId)) picked.value = [...picked.value, item];
+}
+const overrideHabitual = ref(false);
+const bulkKey = ref(0);
+/** Un mismo proveedor para todo: a los marcados (o, si no hay ninguno, a los de la lista). Por defecto respeta al proveedor habitual de cada material. */
+function applyToAll(supplier: any) {
+  const target = picked.value.length ? picked.value : shown.value;
+  const choice = { id: supplier.pkid, name: supplier.name ?? supplier.code };
+  let applied = 0;
+  for (const item of target) {
+    if (item.supplierId && !overrideHabitual.value) continue;
+    chosen[item.productId] = choice;
+    applied++;
+  }
+  if (!picked.value.length) picked.value = shown.value.filter((i) => !!supplierOf(i));
+  bulkKey.value++; // vacía el selector para poder elegir otro después
+  toast.add({ severity: "info", summary: `${choice.name}: ${applied} ${applied === 1 ? "material" : "materiales"}`, detail: applied < target.length ? "Los que ya tienen proveedor habitual no se han cambiado." : undefined, life: 4000 });
 }
 const creating = ref(false);
 const loading = ref(false);
@@ -216,6 +244,11 @@ watch(visible, (open) => { if (open) void load(); });
 </script>
 
 <style scoped>
+.cp-scroll { max-height: calc(100vh - 17rem); overflow-y: auto; padding-right: 0.4rem; }
+.cp-bulk { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 1rem; margin-bottom: 0.6rem; padding: 0.6rem 0.8rem; border-left: 4px solid #9cc10a; border-radius: 8px; background: var(--p-surface-50, #f8fafc); }
+.cp-bulk-label { font-weight: 650; display: flex; align-items: center; gap: 0.4rem; }
+.cp-bulk-pick { min-width: 260px; }
+.cp-bulk-over { display: flex; align-items: center; gap: 0.4rem; font-size: 0.85rem; }
 .cp-state { padding: 2rem; text-align: center; color: var(--p-text-muted-color); }
 .cp-note { margin-bottom: 0.75rem; }
 .cp-filters { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 0.6rem; }
