@@ -24,6 +24,7 @@
           </div>
         </template>
         <template #end>
+          <Button label="Necesidades de material" icon="pi pi-box" size="small" outlined severity="secondary" class="mr-2" @click="router.push({ name: 'FabricacionNecesidades' })" />
           <Button label="Descartadas" icon="pi pi-eye-slash" size="small" outlined severity="secondary" :badge="result?.dismissedLines ? String(result.dismissedLines) : undefined" class="mr-2" @click="openDismissed" />
           <Button class="new-document" label="Crear solicitudes" icon="pi pi-inbox" size="small" :disabled="!selected.length || loading" @click="openCreate" />
         </template>
