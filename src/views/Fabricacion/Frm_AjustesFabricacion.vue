@@ -34,7 +34,7 @@
         <div class="set-head">
           <div class="set-heading">
             <span class="set-icon"><i class="pi pi-calendar-times" aria-hidden="true"></i></span>
-            <div><label for="allowClosedDays" class="set-title">Permitir planificar en días no laborables</label><p>Por defecto, «Planificar recursos» no deja elegir un día en que los operarios tienen festivo o ausencia. Actívalo solo si algún taller trabaja en festivos.</p></div>
+            <div><label for="allowClosedDays" class="set-title">Permitir planificar en días no laborables</label><p>Por defecto, «Reservar recursos por fase» no deja elegir un día en que los operarios tienen festivo o ausencia. Actívalo solo si algún taller trabaja en festivos.</p></div>
           </div>
           <div class="set-switch">
             <Tag :value="allowClosedDays ? 'Permitido' : 'Bloqueado'" :severity="allowClosedDays ? 'warn' : 'success'" />

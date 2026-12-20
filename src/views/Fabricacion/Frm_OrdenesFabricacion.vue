@@ -220,7 +220,7 @@
             <Button label="Cerrar" text severity="secondary" @click="dialogVisible = false" />
             <Button v-if="dateSync && dateSync.differs && dateSync.canSync && form.pkid" label="Igualar a la fecha del pedido" icon="pi pi-calendar" severity="secondary" outlined :loading="syncing" title="Pone como fecha objetivo de la OF la de entrega del pedido. No mueve fases ni plan." @click="syncTargetDate" />
             <Button v-if="isConfirmed && form.pkid" label="Trazabilidad completa" icon="pi pi-sitemap" severity="secondary" outlined title="Fases y OT, materiales, almacén y series, historial e informe" @click="traceVisible = true" />
-            <Button v-if="!isConfirmed && form.pkid" label="Planificar recursos" icon="pi pi-users" severity="secondary" outlined :disabled="saving || confirming" @click="openResourcePlan(form.pkid!)" />
+            <Button v-if="!isConfirmed && form.pkid" label="Reservar recursos por fase" icon="pi pi-users" severity="secondary" outlined :disabled="saving || confirming" @click="openResourcePlan(form.pkid!)" />
             <Button v-if="!isConfirmed" label="Guardar borrador" icon="pi pi-save" severity="secondary" :loading="saving" :disabled="confirming" @click="save(false)" />
             <Button v-if="!isConfirmed" label="Confirmar orden" icon="pi pi-check" :loading="confirming" :disabled="saving" @click="save(true)" />
           </div>
@@ -705,7 +705,7 @@ const rowMenuItems = computed(() => {
   const busy = !!releaseActing.value;
   return [
     { label: draft ? "Editar borrador" : "Ver orden", icon: draft ? "pi pi-pencil" : "pi pi-eye", command: () => openEdit(order.pkid) },
-    { label: draft ? "Planificar recursos" : "Ver recursos planificados", icon: "pi pi-users", disabled: order.status === "CANCELLED", command: () => openResourcePlan(order.pkid) },
+    { label: draft ? "Reservar recursos por fase" : "Ver recursos reservados", icon: "pi pi-users", disabled: order.status === "CANCELLED", command: () => openResourcePlan(order.pkid) },
     { label: "Confirmar orden", icon: "pi pi-check", disabled: !draft, command: () => confirmFromList(order) },
     { label: "Borrar borrador", icon: "pi pi-trash", disabled: !draft, command: () => askDelete(order) },
     { separator: true },

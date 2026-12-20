@@ -1,5 +1,5 @@
 <template>
-  <Dialog v-model:visible="visible" modal :header="`Planificar recursos${info ? ' · ' + info.orderCode : ''}`" :style="{ width: 'min(1480px, 98vw)' }" :draggable="false" class="kiwik-dialog" :closable="!saving" :dismissableMask="!saving">
+  <Dialog v-model:visible="visible" modal :header="`Reservar recursos por fase${info ? ' · ' + info.orderCode : ''}`" :style="{ width: 'min(1480px, 98vw)' }" :draggable="false" class="kiwik-dialog" :closable="!saving" :dismissableMask="!saving">
     <div v-if="loading" class="rp-loading" aria-busy="true">
       <Skeleton height="3.4rem" borderRadius="10px" class="mb-3" />
       <Skeleton height="2.6rem" class="mb-2" /><Skeleton height="2.6rem" class="mb-2" /><Skeleton height="2.6rem" />
@@ -9,8 +9,8 @@
       <section v-if="info.editable" class="rp-intro">
         <span class="rp-intro-icon"><i class="pi pi-users"></i></span>
         <p>
-          <strong>¿Quién hará cada operación y cuándo?</strong>
-          Reserva con antelación la máquina, los operarios y el día de cada fase. Al confirmar la OF, cada OT queda con esa máquina y esos operarios;
+          <strong>Reserva previa por fase (opcional)</strong>
+          Anota con antelación la máquina, los operarios y el día de cada fase. La planificación real se hace en el Tablero de taller → Planificación, fase por fase. Al confirmar la OF, cada OT queda con esta reserva;
           lo que ya no sea válido no se aplica y lo coloca el plan. <em>El Secuenciador no coloca una fase antes de su día reservado.</em>
         </p>
       </section>
