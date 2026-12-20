@@ -289,7 +289,7 @@ const warningCount = computed(() => rows.value.filter((r) => !!crewWarning(r) ||
 
 type CardState = "empty" | "set" | "warn" | "locked";
 const cardState = (row: Row): CardState => (!canEdit(row) ? "locked" : crewWarning(row) || dayWarning(row) ? "warn" : hasContent(row) ? "set" : "empty");
-const stateLabel = (row: Row) => ({ locked: row.phase.external ? "Externa" : "Sin centro", warn: "Revisar", set: "Con reserva", empty: "La coloca el plan" })[cardState(row)];
+const stateLabel = (row: Row) => ({ locked: row.phase.external ? "Externa" : !row.phase.centerId ? "Sin centro" : "Solo lectura", warn: "Revisar", set: "Con reserva", empty: "La coloca el plan" })[cardState(row)];
 const stateSeverity = (row: Row): "secondary" | "success" | "danger" => ({ locked: "secondary", warn: "danger", set: "success", empty: "secondary" } as const)[cardState(row)];
 const stateIcon = (row: Row) => ({ locked: "pi pi-lock", warn: "pi pi-exclamation-triangle", set: "pi pi-check", empty: "pi pi-clock" })[cardState(row)];
 
