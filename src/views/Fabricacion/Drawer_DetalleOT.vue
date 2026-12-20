@@ -56,6 +56,7 @@
             <li v-for="(reason, index) in blocked.reasons" :key="index">{{ reason }}</li>
           </ul>
           <p v-if="blocked.canStartAt">Podrá iniciar el {{ fmt(blocked.canStartAt) }}</p>
+          <Button v-if="needsRelease" label="Revisar material y liberar" icon="pi pi-send" size="small" class="release-btn" @click="emit('release', job!.orderId)" />
         </div>
       </div>
       <p v-if="job.issue" class="note warning"><i class="pi pi-exclamation-triangle" aria-hidden="true"></i>{{ job.issue }}</p>
@@ -131,7 +132,11 @@ const emit = defineEmits<{
   pin: [job: MonitorJob];
   assign: [job: MonitorJob];
   "open-order": [id: number];
+  release: [orderId: number];
 }>();
+
+/** El bloqueo es el de «no liberada al taller»: se puede resolver desde aquí con el diálogo de liberar. */
+const needsRelease = computed(() => !!props.job && (props.blocked?.reasons ?? []).some((reason) => reason.includes("no está liberada al taller")));
 
 const status = computed(() => props.blocked ? "PENDING" : props.job?.status ?? "");
 const late = computed(() => (props.job?.lateDays ?? 0) > 0);
@@ -153,6 +158,7 @@ function restoreFocus() {
 </script>
 
 <style scoped>
+.release-btn { margin-top: 0.5rem; }
 .ot-title, .actions { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem; }
 .ot-title, .ot-detail { min-width: 0; color: #233346; overflow-wrap: anywhere; }
 .ot-title h2, .ot-detail :is(h3, p, dl, dd, ol) { margin: 0; }

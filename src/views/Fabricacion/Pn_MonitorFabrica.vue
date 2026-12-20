@@ -271,7 +271,8 @@
       :blocked="picked && isBlocked(picked) ? blockInfo(picked) : null" :share="picked && (reuseNote(picked) ?? shareNote(picked))"
       :duration="picked ? durationLabel(picked) : ''" :phases="picked ? jobsByOrder.get(picked.orderId) : undefined"
       :can-assign="!!picked && canAssign(picked)" :fmt="fmt" :bar-start="barStart" :bar-end="barEnd" :status-severity="statusSeverity"
-      @close="picked = null" @act="onDrawerAction" @pin="openPin" @assign="openAssign" @open-order="openOrder" />
+      @close="picked = null" @act="onDrawerAction" @pin="openPin" @assign="openAssign" @open-order="openOrder" @release="openRelease" />
+    <LiberarOF v-model="releaseVisible" :orderId="releaseOrderId" @done="onReleased" />
 
     <article v-if="unassigned.length" class="unassigned">
       <header><i class="pi pi-exclamation-circle"></i><strong>No se pueden planificar ({{ unassigned.length }})</strong><span class="unassigned-count">{{ unassignedOwn }} con problema propio · {{ unassigned.length - unassignedOwn }} esperan a otra fase</span></header>
@@ -307,6 +308,7 @@ import IconField from "primevue/iconfield";
 import InputIcon from "primevue/inputicon";
 import InputText from "primevue/inputtext";
 import DetalleOT from "./Drawer_DetalleOT.vue";
+import LiberarOF from "./Dlg_LiberarOF.vue";
 import { matchingJobIds, type SequencerFilter } from "@/services/Fabricacion/sequencerFilters";
 import { sequencerSummary } from "@/services/Fabricacion/sequencerSummary";
 import type { MonitorJob } from "@/services/Fabricacion/monitorTypes";
@@ -421,6 +423,11 @@ async function loadPickedActions() {
 }
 watch(() => [picked.value?.pkid, picked.value?.status], () => void loadPickedActions());
 // Fases bloqueadas (no se pueden iniciar todavía): se reutiliza el mismo cálculo de «Bloqueadas» del Tablero de taller.
+const releaseVisible = ref(false);
+const releaseOrderId = ref<number | null>(null);
+function openRelease(orderId: number) { releaseOrderId.value = orderId; releaseVisible.value = true; }
+/** Tras reservar o liberar, el bloqueo puede haber desaparecido: se recarga el plan y el aviso de bloqueos. */
+function onReleased() { void load(true); emit("assigned", 0); }
 interface BlockInfo { reasons: string[]; canStartAt: string | null }
 const blockedMap = ref<Map<number, BlockInfo>>(new Map());
 async function loadBlocked() {
