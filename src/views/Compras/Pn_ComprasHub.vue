@@ -237,6 +237,17 @@ const gruposCompras: Array<{
         funciones: ["Borrador y confirmación", "Entrega prevista"],
       },
       {
+        id: "seguimiento",
+        nombre: "Seguimiento de pedidos",
+        descripcion: "Qué has pedido, qué ha llegado y qué falta por llegar.",
+        icono: "pi pi-truck",
+        ruta: "SeguimientoCompras",
+        color: "#ffffff",
+        fondo: "linear-gradient(135deg, #e8a25c, #c96a1e)",
+        disponible: true,
+        funciones: ["Atrasados y pendientes", "Albaranes enlazados"],
+      },
+      {
         id: "albaranes",
         nombre: "Albaranes de compra",
         descripcion: "Registra el albarán del proveedor y su recepción de mercancía.",
@@ -285,6 +296,7 @@ const RUTA_PERM: Record<string, string> = {
   AlbaranesCompra: PERM.PURCHASE_NAV_DELIVERY,
   FacturasCompra: PERM.PURCHASE_NAV_INVOICES,
   PedidosCompra: PERM.PURCHASE_NAV_ORDERS,
+  SeguimientoCompras: PERM.PURCHASE_NAV_ORDERS,
   AjustesCompras: PERM.PURCHASE_SETTINGS,
 };
 function opcionVisible(o: OpcionCompra): boolean {
