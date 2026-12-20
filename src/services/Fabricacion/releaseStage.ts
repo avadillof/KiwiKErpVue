@@ -3,6 +3,9 @@
  * Solo presenta: las reglas y las cantidades son del Back. Cantidades en unidad de reserva (piezas en los artículos con serie).
  */
 export type ReleaseComponent = {
+  /** OF hija que fabrica este componente (null si es material de stock o de compra). */
+  childOrderCode?: string | null;
+  childOrderStatus?: string | null;
   productId: number;
   code: string;
   needed: string | number;

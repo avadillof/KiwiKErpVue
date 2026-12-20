@@ -25,3 +25,12 @@ test("veredicto: falta material, hay material, ya liberada", () => {
   const draft = releaseVerdict({ ...base, status: "DRAFT", components: [] });
   assert.match(draft.title, /no se puede liberar/);
 });
+
+test("lo que cubre una OF hija se muestra como «Se fabrica» y no como falta de compra", () => {
+  const child = { ...c("TORRE", 20, 0, 0, 20), childOrderCode: "OF-115" };
+  const rows = componentRows([child, c("RAT", 20, 0, 0, 5)]);
+  assert.deepEqual(rows.map((r) => [r.code, r.label]), [["RAT", "Falta"], ["TORRE", "Se fabrica · OF-115"]]);
+  const only = releaseVerdict({ ...base, components: [child, c("B", 5, 5, 0, 0)] });
+  assert.match(only.title, /se fabrica/);
+  assert.match(only.text, /nada que comprar/);
+});

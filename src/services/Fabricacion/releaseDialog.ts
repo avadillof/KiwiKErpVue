@@ -3,16 +3,18 @@ import type { ReleaseComponent, ReleaseState } from "./releaseStage";
 
 const num = (v: string | number | null | undefined) => Number(v) || 0;
 
-export interface ComponentRow extends ReleaseComponent { label: string; severity: "success" | "info" | "danger"; icon: string }
+export interface ComponentRow extends ReleaseComponent { label: string; severity: "success" | "info" | "warn" | "danger"; icon: string }
 
 /** Cada componente: falta (rojo), ya reservado (verde) o hay material libre que reservar (azul). Los que faltan salen primero. */
 export function componentRows(components: ReleaseComponent[]): ComponentRow[] {
   const rows = (components ?? []).map((c): ComponentRow => {
+    // Lo que cubre una OF hija se fabrica, no se compra: espera a que la hija termine.
+    if (num(c.missing) > 0 && c.childOrderCode) return { ...c, label: `Se fabrica · ${c.childOrderCode}`, severity: "warn", icon: "pi pi-cog" };
     if (num(c.missing) > 0) return { ...c, label: "Falta", severity: "danger", icon: "pi pi-times-circle" };
     if (num(c.reserved) >= num(c.needed)) return { ...c, label: "Reservado", severity: "success", icon: "pi pi-check-circle" };
     return { ...c, label: "Hay material", severity: "info", icon: "pi pi-box" };
   });
-  const rank = { danger: 0, info: 1, success: 2 } as const;
+  const rank = { danger: 0, warn: 1, info: 2, success: 3 } as const;
   return rows.sort((a, b) => rank[a.severity] - rank[b.severity] || a.code.localeCompare(b.code));
 }
 
@@ -39,6 +41,13 @@ export function releaseVerdict(state: ReleaseState | null): Verdict {
     return {
       severity: "success", icon: "pi pi-check-circle", title: "Hay material para liberar",
       text: toReserve ? `Al pulsar «Reservar y liberar» se reservan ${toReserve} ${toReserve === 1 ? "componente" : "componentes"} para esta OF y queda liberada. No se inicia nada.` : "Todo el material ya está reservado: solo falta liberarla.",
+    };
+  }
+  const buy = missing.filter((c) => !c.childOrderCode);
+  if (missing.length && !buy.length) {
+    return {
+      severity: "warn", icon: "pi pi-cog", title: `No se puede liberar todavía: ${missing.length} ${missing.length === 1 ? "componente se fabrica" : "componentes se fabrican"} en OF hijas`,
+      text: "No hay nada que comprar. La OF se podrá liberar cuando terminen las OF hijas y su producto quede reservado.",
     };
   }
   return {

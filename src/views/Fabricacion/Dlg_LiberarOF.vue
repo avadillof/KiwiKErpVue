@@ -14,12 +14,12 @@
         <Column header="Reservado" class="num"><template #body="{ data }">{{ q(data.reserved) }}</template></Column>
         <Column header="Libre ahora" class="num"><template #body="{ data }">{{ q(data.free) }}</template></Column>
         <Column header="Falta" class="num"><template #body="{ data }"><span :class="{ 'lib-miss': n(data.missing) > 0 }">{{ q(data.missing) }}</span></template></Column>
-        <Column header="Estado" style="width: 8.5rem">
+        <Column header="Estado" style="width: 12rem">
           <template #body="{ data }"><Tag :value="data.label" :severity="data.severity" :icon="data.icon" /></template>
         </Column>
       </DataTable>
 
-      <small v-if="missingCount" class="lib-hint"><i class="pi pi-info-circle" aria-hidden="true"></i> Solo cuenta el material físico que hay en stock y libre. Una compra prevista o una OF hija sin terminar no cuentan todavía. Mira «Cuándo pedir» para ver qué falta pedir.</small>
+      <small v-if="missingCount" class="lib-hint"><i class="pi pi-info-circle" aria-hidden="true"></i> Solo cuenta el material físico que hay en stock y libre. Una compra prevista o una OF hija sin terminar no cuentan todavía. Lo que «Se fabrica» espera a su OF hija y no se compra; para lo que «Falta», mira «Cuándo pedir».</small>
     </template>
     <template #footer>
       <div class="dialog-footer">
