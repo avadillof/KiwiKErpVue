@@ -34,67 +34,85 @@
         <strong>Este artículo no tiene fases que planificar</strong>
         <span>Revisa su ruta de fabricación preferente.</span>
       </div>
-      <DataTable v-else :value="rows" dataKey="sequence" size="small" scrollable scrollHeight="420px" class="rp-table">
-        <Column header="Fase" style="min-width: 230px">
-          <template #body="{ data: row }">
-            <div class="rp-phase">
-              <span class="rp-seq">{{ row.phase.sequence }}</span>
-              <div>
-                <strong>{{ row.phase.phaseCode }}</strong>
-                <small>{{ row.phase.phaseName }}</small>
-                <small class="rp-meta"><i class="pi pi-clock"></i> ≈ {{ row.phase.workMinutes }} min · {{ row.phase.operatorsNeeded }} {{ row.phase.operatorsNeeded === 1 ? "operario" : "operarios" }}</small>
+      <template v-else>
+        <section v-if="info.editable" class="rp-quick" aria-label="Atajos para planificar todas las fases">
+          <div class="rp-quick-main">
+            <div class="rp-quick-field">
+              <label for="rp-start">Día de inicio</label>
+              <DatePicker v-model="startDay" inputId="rp-start" dateFormat="dd/mm/yy" showIcon :minDate="today" placeholder="Elige un día" showClear />
+            </div>
+            <Button label="Todas ese día" icon="pi pi-calendar" size="small" outlined severity="secondary" :disabled="!startDay || saving" v-tooltip.top="'Pone el mismo día en todas las fases'" @click="setSameDay" />
+            <Button label="Una fase por día" icon="pi pi-calendar-plus" size="small" outlined severity="secondary" :disabled="!startDay || saving" v-tooltip.top="'Cada fase un día después de la anterior, saltando los días no laborables ya conocidos'" @click="setOnePerDay" />
+          </div>
+          <div class="rp-quick-progress" role="status">
+            <ProgressBar :value="Math.round((reservedCount / rows.length) * 100)" :showValue="false" class="rp-bar" />
+            <small><b>{{ reservedCount }}</b> de {{ rows.length }} {{ rows.length === 1 ? "fase" : "fases" }} con reserva<template v-if="warningCount"> · <span class="rp-error-inline">{{ warningCount }} con aviso</span></template></small>
+          </div>
+        </section>
+
+        <ol class="rp-phases" :class="{ readonly: !info.editable }">
+          <li v-for="(row, index) in rows" :key="row.phase.sequence" class="rp-card" :class="cardState(row)">
+            <header class="rp-card-head">
+              <div class="rp-phase">
+                <span class="rp-seq">{{ row.phase.sequence }}</span>
+                <div>
+                  <strong>{{ row.phase.phaseCode }}</strong>
+                  <small>{{ row.phase.phaseName }}</small>
+                </div>
+              </div>
+              <div class="rp-card-meta">
+                <span><i class="pi pi-clock"></i> ≈ {{ row.phase.workMinutes }} min</span>
+                <span><i class="pi pi-users"></i> {{ row.phase.operatorsNeeded }} {{ row.phase.operatorsNeeded === 1 ? "operario" : "operarios" }}</span>
+                <span v-if="row.phase.centerName"><i class="pi pi-building"></i> {{ row.phase.centerName }}</span>
+                <small v-else class="rp-muted">Sin centro</small>
+                <Tag v-if="row.phase.external" value="Externo" severity="secondary" rounded />
+              </div>
+              <div class="rp-card-state">
+                <Tag :value="stateLabel(row)" :severity="stateSeverity(row)" :icon="stateIcon(row)" rounded />
+                <Button v-if="info.editable && index > 0 && canEdit(row)" icon="pi pi-copy" label="Como la anterior" size="small" text severity="secondary" :disabled="saving" v-tooltip.top="'Copia máquina, operarios y día de la fase anterior (solo lo que sea válido aquí)'" @click="copyFromPrevious(row, index)" />
+              </div>
+            </header>
+
+            <div class="rp-fields">
+              <div class="rp-field">
+                <label :for="`rp-m-${row.phase.sequence}`">Máquina</label>
+                <Select v-model="row.machineId" :inputId="`rp-m-${row.phase.sequence}`" :options="row.phase.machines" optionLabel="name" optionValue="id" showClear filter placeholder="La elige el plan" class="w-full" :disabled="!canEdit(row)" @change="onMachine(row)">
+                  <template #option="{ option }"><span><strong>{{ option.code }}</strong> {{ option.name }}</span></template>
+                  <template #value="{ value }">
+                    <span v-if="machineOf(row)"><strong>{{ machineOf(row)?.code }}</strong> {{ machineOf(row)?.name }}</span>
+                    <span v-else-if="value">{{ value }}</span>
+                    <span v-else class="rp-muted">La elige el plan</span>
+                  </template>
+                </Select>
+              </div>
+              <div class="rp-field">
+                <label :for="`rp-o-${row.phase.sequence}`">Operarios</label>
+                <MultiSelect v-model="row.employeeIds" :inputId="`rp-o-${row.phase.sequence}`" :options="operatorsFor(row)" optionLabel="name" optionValue="id" display="chip" filter :showToggleAll="false" placeholder="Los elige el plan" class="w-full" :disabled="!canEdit(row)" :invalid="!!crewWarning(row)" />
+                <small v-if="crewWarning(row)" class="rp-error">{{ crewWarning(row) }}</small>
+              </div>
+              <div class="rp-field">
+                <label :for="`rp-d-${row.phase.sequence}`">Día</label>
+                <DatePicker v-model="row.day" :inputId="`rp-d-${row.phase.sequence}`" dateFormat="dd/mm/yy" showIcon :minDate="minDay(row)" :disabledDates="closedDates(row)" placeholder="Sin día" class="w-full" :disabled="!canEdit(row)" :invalid="!!dayWarning(row)" />
+                <small v-if="dayWarning(row)" class="rp-error">{{ dayWarning(row) }}</small>
               </div>
             </div>
-          </template>
-        </Column>
-        <Column header="Centro" style="min-width: 170px">
-          <template #body="{ data: row }">
-            <span v-if="row.phase.centerName">{{ row.phase.centerName }}</span>
-            <small v-else class="rp-muted">Sin centro</small>
-            <Tag v-if="row.phase.external" value="Externo" severity="secondary" rounded class="ml-2" />
-          </template>
-        </Column>
-        <Column header="Máquina" style="min-width: 260px">
-          <template #body="{ data: row }">
-            <Select v-model="row.machineId" :options="row.phase.machines" optionLabel="name" optionValue="id" showClear filter placeholder="La elige el plan" class="w-full" :disabled="!canEdit(row)" :aria-label="`Máquina de ${row.phase.phaseCode}`" @change="onMachine(row)">
-              <template #option="{ option }"><span><strong>{{ option.code }}</strong> {{ option.name }}</span></template>
-              <template #value="{ value }">
-                <span v-if="machineOf(row)"><strong>{{ machineOf(row)?.code }}</strong> {{ machineOf(row)?.name }}</span>
-                <span v-else-if="value">{{ value }}</span>
-                <span v-else class="rp-muted">La elige el plan</span>
+
+            <footer v-if="info.editable && canEdit(row)" class="rp-day">
+              <template v-if="dayViews[row.phase.sequence]">
+                <div v-if="dayViews[row.phase.sequence].shiftMinutes != null" class="rp-day-bar" role="img" :aria-label="dayAria(row)">
+                  <span class="rp-day-reserved" :style="{ width: reservedPct(row) + '%' }"></span>
+                </div>
+                <small v-if="dayViews[row.phase.sequence].shiftMinutes != null">
+                  Turno {{ hours(dayViews[row.phase.sequence].shiftMinutes) }} · ya reservado {{ hours(dayViews[row.phase.sequence].reservedMinutes) }} · <b>libre {{ hours(dayViews[row.phase.sequence].freeMinutes) }}</b>
+                </small>
+                <small v-else-if="(dayViews[row.phase.sequence].reservedMinutes ?? 0) > 0">Ya reservado {{ hours(dayViews[row.phase.sequence].reservedMinutes) }}. Elige operarios para ver el turno libre.</small>
+                <small v-if="dayViews[row.phase.sequence].estimatedEnd" class="rp-day-end"><i class="pi pi-flag"></i> Fin estimado {{ endLabel(row) }} · fase ≈ {{ hours(dayViews[row.phase.sequence].phaseMinutes) }}</small>
               </template>
-            </Select>
-          </template>
-        </Column>
-        <Column header="Operarios" style="min-width: 300px">
-          <template #body="{ data: row }">
-            <MultiSelect v-model="row.employeeIds" :options="operatorsFor(row)" optionLabel="name" optionValue="id" display="chip" filter :showToggleAll="false" placeholder="Los elige el plan" class="w-full" :disabled="!canEdit(row)" :invalid="!!crewWarning(row)" :aria-label="`Operarios de ${row.phase.phaseCode}`" />
-            <small v-if="crewWarning(row)" class="rp-error">{{ crewWarning(row) }}</small>
-          </template>
-        </Column>
-        <Column header="Día" style="width: 175px">
-          <template #body="{ data: row }">
-            <DatePicker v-model="row.day" dateFormat="dd/mm/yy" showIcon :minDate="minDay(row)" :disabledDates="closedDates(row)" placeholder="Sin día" class="w-full" :disabled="!canEdit(row)" :invalid="!!dayWarning(row)" :aria-label="`Día de ${row.phase.phaseCode}`" />
-            <small v-if="dayWarning(row)" class="rp-error">{{ dayWarning(row) }}</small>
-          </template>
-        </Column>
-        <Column v-if="info.editable" header="Ese día" style="min-width: 250px">
-          <template #body="{ data: row }">
-            <div v-if="dayViews[row.phase.sequence]" class="rp-day">
-              <div v-if="dayViews[row.phase.sequence].shiftMinutes != null" class="rp-day-bar" role="img" :aria-label="dayAria(row)">
-                <span class="rp-day-reserved" :style="{ width: reservedPct(row) + '%' }"></span>
-              </div>
-              <small v-if="dayViews[row.phase.sequence].shiftMinutes != null">
-                Turno {{ hours(dayViews[row.phase.sequence].shiftMinutes) }} · ya reservado {{ hours(dayViews[row.phase.sequence].reservedMinutes) }} · <b>libre {{ hours(dayViews[row.phase.sequence].freeMinutes) }}</b>
-              </small>
-              <small v-else-if="(dayViews[row.phase.sequence].reservedMinutes ?? 0) > 0">Ya reservado {{ hours(dayViews[row.phase.sequence].reservedMinutes) }}. Elige operarios para ver el turno libre.</small>
-              <small v-else class="rp-muted">Elige operarios y día para ver la carga.</small>
-              <small v-if="dayViews[row.phase.sequence].estimatedEnd" class="rp-day-end"><i class="pi pi-flag"></i> Fin estimado {{ endLabel(row) }} · fase ≈ {{ hours(dayViews[row.phase.sequence].phaseMinutes) }}</small>
-            </div>
-            <small v-else class="rp-muted">Elige operarios y día para ver la carga.</small>
-          </template>
-        </Column>
-      </DataTable>
+              <small v-else class="rp-muted"><i class="pi pi-info-circle"></i> Elige operarios y día para ver la carga de ese día.</small>
+            </footer>
+          </li>
+        </ol>
+      </template>
     </template>
     <template #footer>
       <div class="dialog-footer">
@@ -113,12 +131,11 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import Button from "primevue/button";
-import Column from "primevue/column";
-import DataTable from "primevue/datatable";
 import DatePicker from "primevue/datepicker";
 import Dialog from "primevue/dialog";
 import Message from "primevue/message";
 import MultiSelect from "primevue/multiselect";
+import ProgressBar from "primevue/progressbar";
 import Select from "primevue/select";
 import Skeleton from "primevue/skeleton";
 import Tag from "primevue/tag";
@@ -268,6 +285,40 @@ const endLabel = (row: Row) => { const d = fromIsoDate(dayViews.value[row.phase.
 const dayAria = (row: Row) => `Carga del día para la fase ${row.phase.sequence}: ${reservedPct(row)} % reservado`;
 const hasContent = (row: Row) => row.machineId != null || row.employeeIds.length > 0 || row.day != null;
 const reservedCount = computed(() => rows.value.filter(hasContent).length);
+const warningCount = computed(() => rows.value.filter((r) => !!crewWarning(r) || !!dayWarning(r)).length);
+
+type CardState = "empty" | "set" | "warn" | "locked";
+const cardState = (row: Row): CardState => (!canEdit(row) ? "locked" : crewWarning(row) || dayWarning(row) ? "warn" : hasContent(row) ? "set" : "empty");
+const stateLabel = (row: Row) => ({ locked: row.phase.external ? "Externa" : "Sin centro", warn: "Revisar", set: "Con reserva", empty: "La coloca el plan" })[cardState(row)];
+const stateSeverity = (row: Row): "secondary" | "success" | "danger" => ({ locked: "secondary", warn: "danger", set: "success", empty: "secondary" } as const)[cardState(row)];
+const stateIcon = (row: Row) => ({ locked: "pi pi-lock", warn: "pi pi-exclamation-triangle", set: "pi pi-check", empty: "pi pi-clock" })[cardState(row)];
+
+/** Atajos de día: solo rellenan los días de las fases editables; las validaciones (días previos, no laborables) son las de siempre. */
+const startDay = ref<Date | null>(null);
+const editableRows = () => rows.value.filter(canEdit);
+function setSameDay() {
+  if (!startDay.value) return;
+  for (const row of editableRows()) row.day = new Date(startDay.value);
+}
+const sameIso = (a: Date, b: Date) => toIsoDate(a) === toIsoDate(b);
+function setOnePerDay() {
+  if (!startDay.value) return;
+  const cursor = new Date(startDay.value);
+  for (const row of editableRows()) {
+    for (let guard = 0; guard < 60 && closedDates(row).some((c) => sameIso(c, cursor)); guard++) cursor.setDate(cursor.getDate() + 1);
+    row.day = new Date(cursor);
+    cursor.setDate(cursor.getDate() + 1);
+  }
+}
+/** «Como la anterior»: copia máquina (si esta fase la tiene), operarios (los autorizados aquí) y día de la fase anterior. */
+function copyFromPrevious(row: Row, index: number) {
+  const previous = rows.value[index - 1];
+  if (!previous) return;
+  row.machineId = previous.machineId != null && row.phase.machines.some((m) => m.id === previous.machineId) ? previous.machineId : row.machineId;
+  const allowed = new Set(operatorsFor(row).map((o) => o.id));
+  row.employeeIds = previous.employeeIds.filter((id) => allowed.has(id));
+  if (previous.day) row.day = new Date(previous.day);
+}
 
 function toRows(data: PlanInfo): Row[] {
   return data.phases.map((phase) => ({
@@ -333,7 +384,28 @@ watch(() => [props.modelValue, props.orderId] as const, ([open, id]) => { if (op
 .rp-empty { display: flex; flex-direction: column; align-items: center; gap: 0.3rem; padding: 2.2rem 1rem; text-align: center; color: var(--p-text-muted-color, #6b7280); }
 .rp-empty i { margin-bottom: 0.3rem; color: #b8c97a; font-size: 2rem; }
 .rp-empty strong { color: var(--p-text-color, #1f2937); }
-.rp-table :deep(.p-datatable-tbody > tr > td) { vertical-align: top; padding-top: 0.65rem; padding-bottom: 0.65rem; }
+.rp-quick { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 0.8rem 1.5rem; margin-bottom: 0.8rem; padding: 0.7rem 0.9rem; border: 1px solid var(--p-surface-200, #e5e7eb); border-radius: 12px; background: var(--p-surface-50, #f8fafc); }
+.rp-quick-main { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.6rem; }
+.rp-quick-field { display: flex; flex-direction: column; gap: 0.25rem; }
+.rp-quick-field label, .rp-field label { color: var(--p-text-muted-color, #5b6677); font-size: 0.74rem; font-weight: 650; }
+.rp-quick-progress { display: flex; flex-direction: column; gap: 0.3rem; min-width: 220px; }
+.rp-quick-progress small { color: var(--p-text-muted-color, #5b6677); }
+.rp-bar { height: 8px; }
+.rp-bar :deep(.p-progressbar-value) { background: #9cc10a; }
+.rp-error-inline { color: var(--p-red-600, #dc2626); font-weight: 650; }
+.rp-phases { position: relative; display: flex; flex-direction: column; gap: 0.65rem; max-height: min(560px, calc(100vh - 21rem)); margin: 0; padding: 0 0.4rem 0 0; overflow-y: auto; list-style: none; }
+.rp-card { padding: 0.75rem 0.95rem 0.8rem; border: 1px solid var(--p-surface-200, #e5e7eb); border-left: 5px solid #cbd3dc; border-radius: 12px; background: #fff; }
+.rp-card.set { border-left-color: #9cc10a; }
+.rp-card.warn { border-left-color: #d9534f; background: color-mix(in srgb, #d9534f 4%, #fff); }
+.rp-card.locked { border-left-style: dashed; background: var(--p-surface-50, #f8fafc); }
+.rp-card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1.2rem; margin-bottom: 0.6rem; }
+.rp-card-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 1rem; color: var(--p-text-muted-color, #5b6677); font-size: 0.8rem; }
+.rp-card-meta i { margin-right: 0.25rem; font-size: 0.75rem; }
+.rp-card-state { display: flex; align-items: center; gap: 0.4rem; margin-left: auto; }
+.rp-fields { display: grid; grid-template-columns: minmax(200px, 1fr) minmax(240px, 1.3fr) minmax(170px, 0.7fr); gap: 0.7rem 0.9rem; }
+.rp-field { display: flex; flex-direction: column; gap: 0.25rem; min-width: 0; }
+.rp-card .rp-day { margin-top: 0.6rem; padding-top: 0.5rem; border-top: 1px dashed var(--p-surface-200, #e5e7eb); }
+@media (max-width: 900px) { .rp-fields { grid-template-columns: 1fr; } }
 .rp-phase { display: flex; gap: 0.6rem; align-items: flex-start; }
 .rp-phase > div { display: flex; flex-direction: column; min-width: 0; }
 .rp-phase small { color: var(--p-text-muted-color, #6b7280); }
