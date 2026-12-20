@@ -135,6 +135,22 @@
                         </small>
                     </div>
 
+                    <div v-if="assigneeType === 'CONTACT'" class="col-12">
+                        <FloatLabel variant="on" class="w-full">
+                            <MultiSelect id="task-extra-contacts" v-model="form.extraContactPkids" :options="extraContactOptions"
+                                optionLabel="label" optionValue="value" class="w-full" filter display="chip"
+                                :disabled="!form.entitiePkid || !form.contactPkid" emptyMessage="No hay más contactos"
+                                emptyFilterMessage="Sin resultados" />
+                            <label for="task-extra-contacts">
+                                Otros contactos que también la realizan (opcional)
+                            </label>
+                        </FloatLabel>
+                        <small class="mail-hint">
+                            <i class="pi pi-users"></i>
+                            Reciben el mismo correo y los mismos avisos. El contacto principal sigue siendo el de arriba.
+                        </small>
+                    </div>
+
                     <div class="col-12 md:col-4">
                         <FloatLabel variant="on" class="w-full">
                             <Select id="task-priority" v-model="form.priority" :options="TASK_PRIORITIES"
@@ -572,6 +588,7 @@ import Message from 'primevue/message';
 import Panel from 'primevue/panel';
 import ProgressBar from 'primevue/progressbar';
 import Select from 'primevue/select';
+import MultiSelect from 'primevue/multiselect';
 import SelectButton from 'primevue/selectbutton';
 import Slider from 'primevue/slider';
 import Tag from 'primevue/tag';
@@ -635,6 +652,7 @@ const form = ref<TaskDTO>(emptyTask());
 const entitieLabel = ref('');
 const userOptions = ref<{ label: string; value: number }[]>([]);
 const contactOptions = ref<{ label: string; value: number }[]>([]);
+const extraContactOptions = computed(() => contactOptions.value.filter((o) => o.value !== form.value.contactPkid));
 const times = ref<TaskTimeDTO[]>([]);
 const comments = ref<TaskCommentDTO[]>([]);
 const checklist = ref<TaskChecklistItemDTO[]>([]);
@@ -873,6 +891,7 @@ async function loadContacts(entitiePkid: number) {
 function onEntitieSelected(customer: any) {
     entitieLabel.value = customer?.name ?? '';
     form.value.contactPkid = null;
+    form.value.extraContactPkids = [];
     if (form.value.entitiePkid) void loadContacts(form.value.entitiePkid);
     else contactOptions.value = [];
 }
@@ -881,6 +900,7 @@ function onEntitieInput(value: number | null) {
     if (value == null && form.value.entitiePkid == null) {
         entitieLabel.value = '';
         form.value.contactPkid = null;
+        form.value.extraContactPkids = [];
         contactOptions.value = [];
     }
 }
@@ -1109,8 +1129,13 @@ async function save() {
     saving.value = true;
     form.value.dueDate = dueDate.value ? toInputDate(dueDate.value) : null;
     form.value.startDate = startDate.value ? toInputDate(startDate.value) : null;
-    if (assigneeType.value === 'USER') form.value.contactPkid = null;
-    else form.value.userPkid = null;
+    if (assigneeType.value === 'USER') {
+        form.value.contactPkid = null;
+        form.value.extraContactPkids = [];
+    } else {
+        form.value.userPkid = null;
+        form.value.extraContactPkids = (form.value.extraContactPkids ?? []).filter((id) => id !== form.value.contactPkid);
+    }
     try {
         const saved = await saveTask(form.value);
         form.value = { ...form.value, ...saved };

@@ -28,6 +28,9 @@ export interface TaskDTO {
   entitieCode?: string;
   contactPkid: number | null;
   contactName?: string;
+  /** Contactos adicionales además del principal (solo en la tarea abierta); al guardar, undefined = no tocar. */
+  extraContactPkids?: number[];
+  extraContactNames?: string[];
   contactAuthorPkid?: number | null;
   estimatedHours: number | null;
   progress: number;
