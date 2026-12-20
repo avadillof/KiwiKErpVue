@@ -5,7 +5,7 @@ export interface MonitorJob {
   pkid: number; code: string; orderId: number; orderCode: string; productCode: string; operation: string | null;
   resource: string | null; machineId: number | null; start: string | null; end: string | null; startedAt: string | null; status: string;
   operators: string[]; operatorsNeeded: number; orderFinish: string | null; lastPhaseEnd?: string | null; finalWaitMinutes?: number; waitMinutes?: number; predecessors?: number[]; targetDate: string | null; lateDays: number | null; issue: string | null; issueInherited?: boolean;
-  canPin?: boolean; noTimes?: boolean; pinnedMachineId?: number | null; crewFixed?: boolean; reservedDay?: string | null; segments?: [string, string][];
+  canPin?: boolean; noTimes?: boolean; pinnedMachineId?: number | null; crewFixed?: boolean; reservedDay?: string | null; childFloor?: string | null; delaysParent?: string | null; segments?: [string, string][];
   productName?: string | null; salesOrders?: string[]; customer?: string | null;
   setupShare?: SetupShare; setupShareNext?: SetupShareNext; setupReuse?: SetupReuse;
   appliedPlan?: { id: number; by: string | null; at: string | null } | null;

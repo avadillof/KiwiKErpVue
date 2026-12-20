@@ -213,6 +213,8 @@
               <tr><td><i class="pi pi-stopwatch"></i>Duración</td><td>{{ durationLabel(tip.job) }}</td></tr>
               <tr class="is-strong"><td><i class="pi pi-flag"></i>Fin de la OF</td><td :class="{ 'is-bad': late(tip.job) }">{{ fmt(tip.job.orderFinish) }}</td></tr>
               <tr v-if="tip.job.targetDate"><td><i class="pi pi-calendar"></i>Objetivo</td><td>{{ tip.job.targetDate.split("-").reverse().join("/") }}</td></tr>
+              <tr v-if="tip.job.childFloor"><td><i class="pi pi-sitemap"></i>Cerca de su padre</td><td>No antes del {{ dayText(tip.job.childFloor) }}</td></tr>
+              <tr v-if="tip.job.delaysParent"><td><i class="pi pi-exclamation-triangle"></i>Aviso</td><td class="is-bad">Acaba después de que empiece su padre {{ tip.job.delaysParent }}</td></tr>
               <tr v-if="tip.job.reservedDay"><td><i class="pi pi-calendar-clock"></i>Planificada</td><td :class="{ 'is-bad': delayOf(tip.job) > 0 }">{{ dayText(tip.job.reservedDay) }}<template v-if="delayOf(tip.job) > 0"> · colocada {{ delayOf(tip.job) }} {{ delayOf(tip.job) === 1 ? "día" : "días" }} después</template></td></tr>
             </tbody>
           </table>
