@@ -170,10 +170,9 @@
                   <i v-if="index === 0 && startsBeforeAxis(j)" class="pi pi-angle-double-left bar-cut" :title="`Empezó antes de lo que se ve (${fmt(barStart(j))})`"></i>
                   <span v-if="index === 0 && segment.width > 44" class="bar-info" role="button" tabindex="0" aria-haspopup="dialog" :aria-label="`Información de ${j.code}`" title="Información de la fase"
                     @click.stop="toggleInfo($event, j)" @keydown.enter.stop.prevent="toggleInfo($event, j)" @keydown.space.stop.prevent="toggleInfo($event, j)"><i class="pi pi-info-circle"></i></span>
-                  <span v-if="index === 0 && segment.width > 250" class="bar-order" :title="`Orden de fabricación ${j.orderCode}`">{{ j.orderCode }}</span>
                   <span v-if="segment.width > 28" class="bar-text">
-                    <strong>{{ segment.width > 118 ? j.code : shortCode(j) }}</strong>
-                    <small v-if="segment.width > 60 && j.operation">{{ j.operation }}</small>
+                    <strong>{{ segment.width > 118 ? j.code : shortCode(j) }}<span v-if="index === 0 && segment.width > 250" class="bar-of" :title="`Orden de fabricación ${j.orderCode}`"> · {{ j.orderCode }}</span></strong>
+                    <small v-if="segment.width > 60 && j.operation" class="bar-desc">{{ j.operation }}</small>
                     <small v-if="segment.width > 114" class="bar-time">{{ barTimes(j) }}<template v-if="segment.width > 200"> · {{ mode === 'machines' ? barWho(j) : j.resource ?? j.productCode }}</template></small>
                   </span>
                   <span v-if="segment.width > 18 && barMarks(j, segment.width).length" class="bar-marks" :class="{ 'has-info': index === 0 && segment.width > 44 }">
@@ -1344,7 +1343,8 @@ onBeforeUnmount(() => {
 .bar:hover .bar-info, .bar-info:focus-visible { opacity: 1; background: rgba(255, 255, 255, .9); }
 .bar-info:hover { background: #fff; box-shadow: 0 1px 4px rgba(31, 41, 55, .3); }
 .bar-info:focus-visible { outline: 2px solid #5e7c00; outline-offset: 1px; }
-.bar-order { position: absolute; top: 3px; right: 7px; font-size: .74rem; font-weight: 700; opacity: .8; pointer-events: none; }
+.bar-of { font-weight: 600; opacity: .8; }
+.bar-text small.bar-desc { font-size: .92rem; font-weight: 650; }
 .bar-marks { display: grid; flex: none; gap: 2px; margin-left: auto; padding-left: 3px; }
 .bar-marks i { font-size: .83rem; }
 .bar-marks.has-info { margin-right: 26px; }
