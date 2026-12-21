@@ -599,12 +599,24 @@
             endpoint="WebGetWarehouseReservations"
             dataKey="pkid"
             :requestConfig="auth.portalRequestConfig"
+            :params="{ status: reservationStatus || undefined }"
             :showPaginator="true"
             :filterable="true"
             :showActions="true"
             :pageSize="25"
             @load-error="loadError('reservas', $event)"
           >
+            <template #panelOptions>
+              <Select
+                v-model="reservationStatus"
+                :options="reservationStatusOptions"
+                optionLabel="label"
+                optionValue="value"
+                placeholder="Todas las reservas"
+                class="warehouse-filter"
+                @change="reservationTable?.refresh(false)"
+              />
+            </template>
             <template #headerActions>
               <Button
                 icon="pi pi-refresh"
@@ -1973,6 +1985,7 @@ const stockTable = ref<any>(),
   serialTable = ref<any>(),
   movementTable = ref<any>(),
   reservationTable = ref<any>(),
+  reservationStatus = ref<string>(""),
   warehouseTable = ref<any>(),
   locationTable = ref<any>();
 const serialSelection = ref<any[]>([]),
@@ -2286,6 +2299,11 @@ function toggleStockPopover(event: Event, row: any) {
   void loadStockReservations(row);
 }
 const stockReservations = ref<any[]>([]);
+const reservationStatusOptions = [
+  { label: "Todas las reservas", value: "" },
+  { label: "Activas", value: "ACTIVE" },
+  { label: "Liberadas", value: "RELEASED" },
+];
 const stockReservationsLoading = ref(false);
 /** Las reservas del mismo pedido/OF se agrupan en una sola línea con sus series, para que la lista no crezca una línea por serie. */
 const groupedReservations = computed(() => {
