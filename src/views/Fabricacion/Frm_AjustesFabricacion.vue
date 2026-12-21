@@ -61,6 +61,20 @@
         <Message severity="info" :closable="false" icon="pi pi-info-circle" class="set-note">Solo afecta a las hijas sin día propio y a las que no han empezado. Si una hija no llega a acabar antes de que empiece su padre, el Secuenciador lo avisa. Con la padre sin día reservado no cambia nada.</Message>
       </section>
 
+      <section class="set-card" :class="{ on: processOrder }">
+        <div class="set-head">
+          <div class="set-heading">
+            <span class="set-icon"><i class="pi pi-list-check" aria-hidden="true"></i></span>
+            <div><label for="processOrder" class="set-title">Respetar el orden de las fases del proceso</label><p>Si el proceso de fabricación no define qué fase va detrás de cuál, cada fase de la OF espera a la anterior por su número (10, 20, 30…), también cuando planificas para un día futuro. Así el plan no coloca el montaje antes de la preparación.</p></div>
+          </div>
+          <div class="set-switch">
+            <Tag :value="processOrder ? 'Activado' : 'Desactivado'" :severity="processOrder ? 'success' : 'secondary'" />
+            <ToggleSwitch v-model="processOrder" inputId="processOrder" :disabled="!canEdit || saving" />
+          </div>
+        </div>
+        <Message severity="info" :closable="false" icon="pi pi-info-circle" class="set-note">Solo afecta a las OF cuyas fases no tienen ninguna dependencia definida. Si el proceso sí las define («tras 10», «tras 20»…), mandan esas y no cambia nada. No toca las fases ya empezadas ni pausadas.</Message>
+      </section>
+
       <section class="set-card" :class="{ on: reserveOnConfirm }">
         <div class="set-head">
           <div class="set-heading">
@@ -132,6 +146,7 @@ const allowClosedDays = ref(false);
 const childrenNearParent = ref(false);
 const childrenMarginDays = ref(2);
 const reserveOnConfirm = ref(false);
+const processOrder = ref(false);
 interface TimingSettings { enabled: boolean; safetyDays: number; defaultLeadDays: number; noticeDays: number; consolidateDays: number; horizonDays: number; runHour: number; sendEmail: boolean; lastRun: string | null; lastAlerts: number | null }
 const timing = ref<TimingSettings>({ enabled: false, safetyDays: 5, defaultLeadDays: 14, noticeDays: 7, consolidateDays: 14, horizonDays: 365, runHour: 8, sendEmail: true, lastRun: null, lastAlerts: null });
 const timingVisible = ref(false);
@@ -153,11 +168,12 @@ async function load() {
   loading.value = true;
   error.value = "";
   try {
-    const data = await ordGet<{ requireRelease: boolean; allowClosedDays?: boolean; childrenNearParent?: boolean; childrenMarginDays?: number; reserveOnConfirm?: boolean }>("/WebGetManufacturingSettings");
+    const data = await ordGet<{ requireRelease: boolean; allowClosedDays?: boolean; childrenNearParent?: boolean; childrenMarginDays?: number; reserveOnConfirm?: boolean; processOrder?: boolean }>("/WebGetManufacturingSettings");
     requireRelease.value = !!data.requireRelease;
     allowClosedDays.value = !!data.allowClosedDays;
     childrenNearParent.value = !!data.childrenNearParent;
     reserveOnConfirm.value = !!data.reserveOnConfirm;
+    processOrder.value = !!data.processOrder;
     childrenMarginDays.value = typeof data.childrenMarginDays === "number" ? data.childrenMarginDays : 2;
     timing.value = await ordGet<TimingSettings>("/WebGetManufacturingPurchaseTimingSettings");
   } catch (e) {
@@ -171,7 +187,7 @@ async function load() {
 async function save() {
   saving.value = true;
   try {
-    await ordPost("/WebSaveManufacturingSettings", { requireRelease: requireRelease.value, allowClosedDays: allowClosedDays.value, childrenNearParent: childrenNearParent.value, childrenMarginDays: childrenMarginDays.value ?? 2, reserveOnConfirm: reserveOnConfirm.value });
+    await ordPost("/WebSaveManufacturingSettings", { requireRelease: requireRelease.value, allowClosedDays: allowClosedDays.value, childrenNearParent: childrenNearParent.value, childrenMarginDays: childrenMarginDays.value ?? 2, reserveOnConfirm: reserveOnConfirm.value, processOrder: processOrder.value });
     await ordPost("/WebSaveManufacturingPurchaseTimingSettings", { ...timing.value });
     toast.add({ severity: "success", summary: "Ajustes guardados", detail: requireRelease.value ? "Las OF que confirmes a partir de ahora exigirán liberación al taller." : "Las OF que confirmes a partir de ahora no exigirán liberación.", life: 4000 });
     await load();
