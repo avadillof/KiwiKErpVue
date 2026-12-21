@@ -38,6 +38,7 @@
                         <Tag v-if="Number(line.coverage.fromReserved) > 0" severity="success" rounded :value="`Reservado/fabricado ${fmt(line.coverage.fromReserved)}`" />
                         <Tag v-if="Number(line.coverage.fromFreeStock) > 0" severity="info" rounded :value="`Stock libre ${fmt(line.coverage.fromFreeStock)}`" />
                         <Tag v-if="Number(line.coverage.uncovered) > 0" severity="warn" rounded :value="`Sin cubrir ${fmt(line.coverage.uncovered)}`" />
+                        <Tag v-if="Number(line.coverage.reservedByOthers) > 0" severity="secondary" rounded icon="pi pi-lock" :value="`Reservadas para otros ${fmt(line.coverage.reservedByOthers)}`" />
                     </div>
                 </template></Column>
                 <Column field="orderedQuantity" header="Pedida" headerClass="num-col" bodyClass="num-cell" style="width: 90px" />
@@ -64,7 +65,7 @@ const visible = ref(false); const loading = ref(false); const generating = ref(f
 const busy = computed(() => loading.value || generating.value);
 const hasFulfilment = computed(() => lines.value.some(line => !!line.fulfilment));
 const hasCoverage = computed(() => lines.value.some(line => !!line.coverage));
-const coverageTitle = (c: any) => `Reservado para este pedido o fabricado para él: ${fmt(c.fromReserved)}. Stock libre (físico menos todo lo reservado, también lo de otros pedidos): ${fmt(c.fromFreeStock)} de ${fmt(c.freeStock)} disponibles. Sin cubrir: ${fmt(c.uncovered)}.`;
+const coverageTitle = (c: any) => `Reservado para este pedido o fabricado para él: ${fmt(c.fromReserved)}. Stock libre (físico menos todo lo reservado, también lo de otros pedidos): ${fmt(c.fromFreeStock)} de ${fmt(c.freeStock)} disponibles. Sin cubrir: ${fmt(c.uncovered)}.${Number(c.reservedByOthers) > 0 ? ` De ${fmt(c.physicalStock ?? 0)} en almacén, ${fmt(c.reservedByOthers)} están reservadas para otros pedidos u órdenes y no se pueden entregar con este albarán.` : ''}`;
 const unitsToDeliver = computed(() => lines.value.reduce((total, line) => total + (Number(line.quantityToDeliver) > 0 ? Number(line.quantityToDeliver) : 0), 0));
 const rowClass = (line: any) => (Number(line.quantityToDeliver) > 0 ? 'delivery-row-on' : '');
 const fmt = (value: number | string) => Number(value).toLocaleString('es-ES', { maximumFractionDigits: 3 });
