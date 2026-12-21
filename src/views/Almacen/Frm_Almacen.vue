@@ -593,6 +593,30 @@
               />
             </template>
           </Toolbar>
+          <Message
+            v-if="staleTotal > 0"
+            severity="warn"
+            :closable="false"
+            class="stale-reservations-note"
+          >
+            <div class="stale-note-body">
+              <span>
+                Hay <strong>{{ staleTotal }}</strong>
+                {{ staleTotal === 1 ? "reserva activa" : "reservas activas" }}
+                que ya no parecen hacer falta (pedido cancelado o entregado,
+                línea ya servida u OF anulada o terminada). Siguen restando
+                disponible.
+              </span>
+              <Button
+                label="Revisar"
+                icon="pi pi-search"
+                size="small"
+                severity="warn"
+                outlined
+                @click="openStaleReservations"
+              />
+            </div>
+          </Message>
           <GenericDataTable
             ref="reservationTable"
             class="warehouse-data-table"
@@ -1320,6 +1344,71 @@
     </Dialog>
 
     <Dialog
+      v-model:visible="staleDialog"
+      modal
+      header="Reservas que ya no parecen hacer falta"
+      :style="{ width: 'min(960px,97vw)' }"
+      class="kiwik-dialog"
+    >
+      <div class="dialog-note warning">
+        <i class="pi pi-info-circle"></i
+        ><span
+          >Solo es un aviso: no se libera nada solo. Revisa cada reserva y,
+          si ya no hace falta, libérala desde el menú «...». El material
+          vuelve a estar disponible.</span
+        >
+      </div>
+      <DataTable
+        :value="staleItems"
+        dataKey="pkid"
+        size="small"
+        scrollable
+        scrollHeight="min(52vh, 440px)"
+        :loading="staleLoading"
+      >
+        <template #empty>No quedan reservas por revisar.</template>
+        <Column header="Producto" style="min-width: 200px"
+          ><template #body="{ data }"
+            ><strong>{{ data.productCode }}</strong
+            ><br /><small>{{ data.productDescription }}</small></template
+          ></Column
+        >
+        <Column header="Serie / cantidad" style="width: 150px"
+          ><template #body="{ data }">{{
+            data.serialCode || qty(data.quantity)
+          }}</template></Column
+        >
+        <Column header="Origen" style="width: 150px"
+          ><template #body="{ data }">{{
+            data.manufacturingCode
+              ? `OF ${data.manufacturingCode}`
+              : data.sourceCode || "—"
+          }}</template></Column
+        >
+        <Column header="Motivo" style="min-width: 220px"
+          ><template #body="{ data }"
+            ><Tag severity="warn" :value="data.reasonText" /></template
+        ></Column>
+        <Column style="width: 56px"
+          ><template #body="{ data }"
+            ><Button
+              icon="pi pi-ellipsis-v"
+              text
+              rounded
+              title="Acciones"
+              @click="openRowMenu($event, 'stale', data)" /></template
+        ></Column>
+      </DataTable>
+      <template #footer
+        ><div class="dialog-footer warehouse-dialog-footer">
+          <div class="kiwik-separator"></div>
+          <div>
+            <Button label="Cerrar" text @click="staleDialog = false" />
+          </div></div
+      ></template>
+    </Dialog>
+
+    <Dialog
       v-model:visible="regularizationDialog"
       modal
       header="Regularizar series"
@@ -1919,6 +2008,7 @@ import FloatLabel from "primevue/floatlabel";
 import InputNumber from "primevue/inputnumber";
 import InputText from "primevue/inputtext";
 import Menu from "primevue/menu";
+import Message from "primevue/message";
 import Popover from "primevue/popover";
 import Select from "primevue/select";
 import Tab from "primevue/tab";
@@ -1931,6 +2021,7 @@ import Textarea from "primevue/textarea";
 import Toast from "primevue/toast";
 import Toolbar from "primevue/toolbar";
 import { useToast } from "primevue/usetoast";
+import { useConfirm } from "primevue/useconfirm";
 import GenericDataTable from "@/components/shared/GenericDataTable.vue";
 import PopTrazaSerie from "./Pop_TrazaSerie.vue";
 import DlgEtiquetasSerie from "../Frm_Products/Frm_Etiquetas/Dlg_EtiquetasSerie.vue";
@@ -2021,7 +2112,7 @@ const tableMenu = ref<any>(),
   rowMenu = ref<any>(),
   menuTable = ref<any>(null),
   rowTarget = ref<any>(null),
-  rowKind = ref<"reservation" | "warehouse" | "location" | null>(null);
+  rowKind = ref<"reservation" | "warehouse" | "location" | "stale" | null>(null);
 const warehouseDialog = ref(false),
   locationDialog = ref(false),
   movementDialog = ref(false),
@@ -2297,6 +2388,42 @@ function toggleStockPopover(event: Event, row: any) {
   stockPopoverRow.value = row;
   stockPopover.value?.show(event);
   void loadStockReservations(row);
+}
+const confirm = useConfirm();
+const staleTotal = ref(0);
+const staleItems = ref<any[]>([]);
+const staleLoading = ref(false);
+const staleDialog = ref(false);
+async function loadStale() {
+  try {
+    const { data } = await axios.get(
+      backendUrl("/WebGetWarehouseStaleReservations"),
+      auth.portalRequestConfig(),
+    );
+    staleTotal.value = Number(data?.total || 0);
+    staleItems.value = data?.items || [];
+  } catch {
+    /* El aviso es opcional: sin él, Reservas sigue funcionando igual. */
+  }
+}
+async function openStaleReservations() {
+  staleDialog.value = true;
+  staleLoading.value = true;
+  await loadStale();
+  staleLoading.value = false;
+}
+function confirmReleaseStale(row: any) {
+  confirm.require({
+    header: "Liberar reserva",
+    message: `Se liberará la reserva de ${row.productCode}${row.serialCode ? ` (serie ${row.serialCode})` : ""}. ${row.reasonText}`,
+    icon: "pi pi-unlock",
+    acceptLabel: "Liberar",
+    rejectLabel: "Cancelar",
+    accept: async () => {
+      await releaseReservation(row);
+      if (!staleItems.value.length) staleDialog.value = false;
+    },
+  });
 }
 const stockReservations = ref<any[]>([]);
 const reservationStatusOptions = [
@@ -3068,6 +3195,7 @@ async function releaseReservation(data: any) {
     stockTable.value?.refresh(false);
     serialTable.value?.refresh(false);
     await loadStats();
+    await loadStale();
     notify(
       "success",
       "Reserva liberada",
@@ -3112,6 +3240,15 @@ const openTableMenu = (event: Event, table: any) => {
 const rowMenuItems = computed(() => {
   const row = rowTarget.value;
   if (!row) return [];
+  if (rowKind.value === "stale") {
+    return [
+      {
+        label: "Liberar reserva",
+        icon: "pi pi-unlock",
+        command: () => confirmReleaseStale(row),
+      },
+    ];
+  }
   if (rowKind.value === "reservation") {
     return [
       {
@@ -3151,7 +3288,7 @@ const rowMenuItems = computed(() => {
 });
 function openRowMenu(
   event: Event,
-  kind: "reservation" | "warehouse" | "location",
+  kind: "reservation" | "warehouse" | "location" | "stale",
   row: any,
 ) {
   rowKind.value = kind;
@@ -3160,7 +3297,7 @@ function openRowMenu(
 }
 onMounted(async () => {
   try {
-    await Promise.all([loadOptions(), loadStats(), loadSerialSettings()]);
+    await Promise.all([loadOptions(), loadStats(), loadSerialSettings(), loadStale()]);
   } catch (e) {
     loadError("la configuración de almacén", e);
   }
@@ -4089,4 +4226,14 @@ onMounted(async () => {
 .res-body strong { font-size: .82rem; color: #4a3a12; }
 .res-body small { color: #7a6a45; font-size: .74rem; overflow-wrap: anywhere; }
 .res-loading { padding: 4px 2px; color: #8a93a2; font-size: .78rem; }
+.stale-reservations-note {
+  margin: 0 0 12px;
+}
+.stale-note-body {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
 </style>
