@@ -7,7 +7,6 @@
       </div>
       <div class="actions">
         <Button label="Volver" icon="pi pi-arrow-left" text severity="secondary" @click="router.push({ name: 'Fabricacion' })" />
-        <Button v-if="canEdit" label="Guardar cambios" icon="pi pi-save" :loading="saving" :disabled="loading || !!error" @click="save" />
       </div>
     </header>
 
@@ -115,6 +114,12 @@
           <small v-if="timing.lastRun" class="set-last">Última ejecución: {{ timing.lastRun.replace("T", " ").slice(0, 16) }} · {{ timing.lastAlerts ?? 0 }} avisos</small>
         </div>
       </section>
+      <footer v-if="canEdit" class="save-bar">
+        <div class="save-line"></div>
+        <div class="save-actions">
+          <Button label="Guardar cambios" icon="pi pi-save" :loading="saving" :disabled="loading || !!error" @click="save" />
+        </div>
+      </footer>
     </template>
     <DlgCuandoPedir v-model:visible="timingVisible" />
   </main>
@@ -202,6 +207,9 @@ onMounted(() => { void load(); });
 </script>
 
 <style scoped>
+.save-bar { margin-top: 18px; }
+.save-line { height: 2px; margin-bottom: 14px; background: #9cc10a; }
+.save-actions { display: flex; justify-content: flex-end; }
 .settings-page { width: 100%; padding: 18px 16px 90px; color: #273244; }
 .page-header { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-bottom: 14px; padding: 15px 18px; border: 1px solid #e1e6eb; border-radius: 14px; background: #fff; box-shadow: 0 5px 16px rgba(31, 41, 55, .05); }
 .title-wrap { display: flex; align-items: center; gap: 12px; min-width: 0; }
