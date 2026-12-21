@@ -47,7 +47,7 @@
               <div class="cell-stack">
                 <span class="art-line"><strong>{{ data.productCode }}</strong></span>
                 <small v-if="data.productDescription" class="muted desc">{{ data.productDescription }}</small>
-                <span v-if="data.customers?.length" class="chip customer" :title="data.customers.join(', ')"><i class="pi pi-user" aria-hidden="true"></i>{{ data.customers.join(", ") }}</span>
+                <span v-if="data.customers?.length" class="chip-row" :title="data.customers.join(', ')"><span class="chip customer"><i class="pi pi-user" aria-hidden="true"></i>{{ data.customers[0] }}</span><span v-if="data.customers.length > 1" class="chip more">+{{ data.customers.length - 1 }}</span></span>
               </div>
             </template>
           </Column>
@@ -60,24 +60,24 @@
               </div>
             </template>
           </Column>
-          <Column header="Sugerencia" style="width: 190px">
+          <Column header="Sugerencia" style="width: 240px">
             <template #body="{ data }">
               <div v-if="data.launch" class="cell-stack" :title="data.launch.reasons.join('\n')">
                 <span class="advice-top">
                   <Tag :value="LAUNCH_LABEL[data.launch.level]" :severity="LAUNCH_SEVERITY[data.launch.level]" rounded />
                   <small class="muted">{{ data.launch.rank }} de {{ data.launch.of }}</small>
                 </span>
-                <small class="advice-reason">{{ data.launch.reasons[0] }}</small>
+                <small class="advice-reason">{{ prettyReason(data.launch.reasons[0]) }}</small>
               </div>
               <small v-else class="muted">—</small>
             </template>
           </Column>
           <Column header="Prioridad" style="width: 100px"><template #body="{ data }"><Tag :value="data.priorityLabel" :severity="prioritySeverity(data.priority)" rounded /></template></Column>
-          <Column header="Origen" style="width: 170px">
+          <Column header="Origen" style="width: 210px">
             <template #body="{ data }">
               <div class="cell-stack">
                 <span class="origin-line"><i :class="data.source === 'SALES' ? 'pi pi-shopping-cart' : 'pi pi-pencil'" aria-hidden="true"></i>{{ REQUEST_SOURCE_LABELS[data.source] ?? data.source }}</span>
-                <span v-if="data.salesOrders?.length" class="chip order" :title="data.salesOrders.map((o: any) => o.code).join(', ')">{{ data.salesOrders.map((o: any) => o.code).join(", ") }}</span>
+                <span v-if="data.salesOrders?.length" class="chip-row" :title="data.salesOrders.map((o: any) => o.code).join(', ')"><span v-for="o in data.salesOrders.slice(0, 2)" :key="o.code" class="chip order">{{ o.code }}</span><span v-if="data.salesOrders.length > 2" class="chip more">+{{ data.salesOrders.length - 2 }} pedidos</span></span>
               </div>
             </template>
           </Column>
@@ -112,7 +112,7 @@
           <Column header="Solicitud" style="width: 120px"><template #body="{ data }"><span class="code-pill">{{ data.code }}</span></template></Column>
           <Column header="Artículo"><template #body="{ data }"><strong>{{ data.productCode }}</strong><small class="muted"> · {{ formatQuantity(data.quantity) }} uds</small></template></Column>
           <Column header="Nivel" style="width: 130px"><template #body="{ data }"><Tag :value="LAUNCH_LABEL[data.launch.level]" :severity="LAUNCH_SEVERITY[data.launch.level]" rounded /></template></Column>
-          <Column header="Motivo"><template #body="{ data }"><small>{{ data.launch.reasons[0] }}</small></template></Column>
+          <Column header="Motivo"><template #body="{ data }"><small>{{ prettyReason(data.launch.reasons[0]) }}</small></template></Column>
           <Column header="Resultado" style="width: 150px"><template #body="{ data }"><span v-if="batchResult[data.pkid]" :class="batchResult[data.pkid].ok ? 'ok' : 'bad'">{{ batchResult[data.pkid].text }}</span></template></Column>
         </DataTable>
         <p v-if="batchPending" class="muted batch-note"><i class="pi pi-clock"></i> {{ batchPending }} {{ batchPending === 1 ? "solicitud pendiente también conviene" : "solicitudes pendientes también convienen" }} lanzarse, pero primero hay que aprobarlas: no se convierten aquí.</p>
@@ -246,6 +246,8 @@ async function loadCounts() {
   }
 }
 const summary = ref<InstanceType<typeof SolicitudesResumen> | null>(null);
+/** Solo presentación: las fechas del motivo (2026-12-18) se muestran como 18/12/2026. El texto lo sigue calculando el servidor. */
+const prettyReason = (text: string | undefined): string => (text ?? "").replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, "$3/$2/$1");
 const aiSummary = ref<InstanceType<typeof SolicitudesSugerenciaIA> | null>(null);
 const refresh = (silent = true) => {
   void loadCounts();
@@ -518,7 +520,10 @@ const rowMenuItems = computed(() => {
 .who { font-weight: 600; }
 .date-line, .origin-line { display: inline-flex; align-items: center; gap: 6px; }
 .date-line i, .origin-line i { color: #8a93a2; font-size: 0.82rem; }
-.chip { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 2px 9px; border-radius: 999px; font-size: 0.78rem; font-weight: 650; overflow-wrap: anywhere; }
+.chip { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 2px 9px; border-radius: 999px; font-size: 0.78rem; font-weight: 650; white-space: nowrap; }
+.chip-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; max-width: 100%; }
+.chip.customer { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.chip.more { color: #475569; background: #e8ecf0; }
 .chip i { font-size: 0.72rem; }
 .chip.customer { color: #475569; background: #f1f5f9; }
 .chip.order { color: #3f5a00; background: #ecf6c8; }
