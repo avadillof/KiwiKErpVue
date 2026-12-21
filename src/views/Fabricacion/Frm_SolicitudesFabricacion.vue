@@ -407,7 +407,7 @@ async function confirmDecision() {
 async function convert(row: any) {
   try {
     const done = await ordPost<ManufacturingRequest>(`/WebConvertManufacturingRequest/${row.pkid}`);
-    notify("success", `Orden ${done.orderCode} creada en borrador`, `Desde la solicitud ${done.code}. Revísala y confírmala en Órdenes de fabricación.`);
+    notify("success", `Orden ${done.orderCode} creada en borrador`, `Desde la solicitud ${done.code}. Revísala y confírmala en Órdenes de fabricación: al confirmarla se crean también las órdenes hijas que haga falta.`);
   } catch (error) {
     notify("error", "No se pudo crear la orden; la solicitud sigue aprobada", ordMessage(error));
   } finally {
@@ -472,7 +472,7 @@ const rowMenuItems = computed(() => {
   const items: any[] = [{ label: can.edit ? "Ver / editar" : "Ver", icon: "pi pi-pencil", command: () => void openEdit(row.pkid) }];
   if (can.approve) items.push({ label: "Aprobar", icon: "pi pi-check", command: () => openDecision(row, "APPROVE") });
   if (can.reject) items.push({ label: "Rechazar", icon: "pi pi-times", command: () => openDecision(row, "REJECT") });
-  if (can.convert) items.push({ label: "Crear orden de fabricación", icon: "pi pi-wrench", command: () => void convert(row) });
+  if (can.convert) items.push({ label: "Crear órdenes de fabricación", icon: "pi pi-wrench", command: () => void convert(row) });
   if (can.openOrder && row.orderId) items.push({ label: row.orderCode ? `Ver orden ${row.orderCode}` : "Ver orden", icon: "pi pi-external-link", command: () => router.push({ name: "FabricacionOrdenes", query: { abrir: String(row.orderId) } }) });
   if (can.cancel) items.push({ separator: true }, { label: "Cancelar solicitud", icon: "pi pi-ban", command: () => openDecision(row, "CANCEL") });
   return items;
