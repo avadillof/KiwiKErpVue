@@ -39,7 +39,7 @@
             <Button icon="pi pi-bell" text rounded title="Enviar ahora los avisos de Fabricación (retrasos y material) a los responsables" :loading="sendingMessages" @click="sendMessagesNow" />
             <Button icon="pi pi-refresh" text rounded title="Refrescar" @click="refresh(false)" />
           </template>
-          <Column field="code" header="Orden" sortable style="width: 130px"><template #body="{ data }"><span class="code-pill">{{ data.code }}</span></template></Column>
+          <Column field="code" header="Orden" sortable style="width: 150px"><template #body="{ data }"><span class="tree-cell" :style="{ paddingLeft: (data.depth || 0) * 22 + 'px' }"><i v-if="data.depth" class="pi pi-arrow-turn-down-right tree-branch" aria-hidden="true"></i><span class="code-pill" :class="{ 'is-child': data.depth }">{{ data.code }}</span></span></template></Column>
           <Column field="productCode" header="Artículo" sortable style="min-width: 240px">
             <template #body="{ data }"><strong>{{ data.productCode }}</strong><small v-if="data.productDescription" class="muted"> · {{ data.productDescription }}</small></template>
           </Column>
@@ -308,13 +308,14 @@ const statusFilterOptions = [
   { value: "FINISHED", label: "Terminada" },
   { value: "CANCELLED", label: "Anulada" },
 ];
-const scopeFilter = ref<"" | "FINAL" | "CHILD">("");
+const scopeFilter = ref<"" | "TREE" | "FINAL" | "CHILD">("TREE");
 const scopeFilterOptions = [
-  { value: "", label: "Todas las órdenes" },
+  { value: "TREE", label: "En árbol (cada orden con sus hijas)" },
+  { value: "", label: "Todas, en lista" },
   { value: "FINAL", label: "Solo producto final" },
   { value: "CHILD", label: "Solo OF hijas (componentes)" },
 ];
-const tableParams = computed(() => ({ status: statusFilter.value || undefined, scope: scopeFilter.value || undefined }));
+const tableParams = computed(() => ({ status: statusFilter.value || undefined, scope: scopeFilter.value && scopeFilter.value !== "TREE" ? scopeFilter.value : undefined, tree: scopeFilter.value === "TREE" ? "true" : undefined }));
 const sendingMessages = ref(false);
 // Lanza ahora los avisos que el sistema genera cada día a las 8:00: campana, móvil y resumen por correo. Solo informa; no cambia órdenes ni plan.
 const sendMessagesNow = async () => {
@@ -819,6 +820,9 @@ const outputSerialList = (value?: string | null): string[] =>
 .maintenance-toolbar :deep(.new-document) { border-color: #9cc10a; background: #9cc10a; color: #253000; }
 .table-shell { height: 650px; }
 .order-filter { width: 200px; }
+.tree-cell { display: inline-flex; align-items: center; gap: 6px; }
+.tree-branch { color: #9cc10a; font-size: 0.85rem; }
+.code-pill.is-child { color: #4b5563; background: #eef2f6; }
 .code-pill { display: inline-flex; padding: 4px 8px; border-radius: 6px; color: #315f7d; background: #e8f5fb; font-size: 0.78rem; font-weight: 800; }
 .status-tag { display: inline-flex; padding: 4px 8px; border-radius: 999px; font-size: 0.72rem; font-weight: 750; }
 .is-confirmed { color: #22774a; background: #dcf7e7; }
