@@ -279,15 +279,16 @@
                   <tr v-if="Number(stockPopoverRow.reserved) > 0" class="stock-pop-reservations">
                     <td colspan="3">
                       <div v-if="stockReservationsLoading" class="res-loading"><i class="pi pi-spin pi-spinner"></i> Buscando a qué está reservado…</div>
-                      <ul v-else-if="stockReservations.length" class="res-list">
-                        <li v-for="(r, i) in stockReservations" :key="i">
-                          <span class="res-qty">{{ qty(r.quantity) }}</span>
+                      <ul v-else-if="groupedReservations.length" class="res-list">
+                        <li v-for="g in groupedReservations" :key="g.key">
+                          <span class="res-qty">{{ qty(g.quantity) }}</span>
                           <span class="res-body">
-                            <strong v-if="r.orderCode">Pedido {{ r.orderCode }}</strong>
-                            <strong v-else-if="r.manufacturingCode">OF {{ r.manufacturingCode }}</strong>
-                            <strong v-else>{{ r.sourceCode || "Reserva manual" }}</strong>
-                            <small v-if="r.customer">{{ r.customer }}</small>
-                            <small v-if="r.serialCode">Serie {{ r.serialCode }}</small>
+                            <strong>{{ g.title }}</strong>
+                            <small v-if="g.customer">{{ g.customer }}</small>
+                            <span v-if="g.serials.length" class="res-series" :title="g.serials.join(', ')">
+                              <em v-for="s in g.serials.slice(0, 3)" :key="s">{{ s }}</em>
+                              <em v-if="g.serials.length > 3" class="res-more">+{{ g.serials.length - 3 }} más</em>
+                            </span>
                           </span>
                         </li>
                       </ul>
@@ -2286,6 +2287,19 @@ function toggleStockPopover(event: Event, row: any) {
 }
 const stockReservations = ref<any[]>([]);
 const stockReservationsLoading = ref(false);
+/** Las reservas del mismo pedido/OF se agrupan en una sola línea con sus series, para que la lista no crezca una línea por serie. */
+const groupedReservations = computed(() => {
+  const groups = new Map<string, { key: string; title: string; customer: string; quantity: number; serials: string[] }>();
+  for (const r of stockReservations.value) {
+    const title = r.orderCode ? `Pedido ${r.orderCode}` : r.manufacturingCode ? `OF ${r.manufacturingCode}` : r.sourceCode || "Reserva manual";
+    const key = `${title}|${r.customer ?? ""}`;
+    let g = groups.get(key);
+    if (!g) { g = { key, title, customer: r.customer ?? "", quantity: 0, serials: [] }; groups.set(key, g); }
+    g.quantity += Number(r.quantity) || 0;
+    if (r.serialCode) g.serials.push(String(r.serialCode));
+  }
+  return [...groups.values()];
+});
 /** A qué pedido/cliente (o OF) está reservado lo que se ve como «Reservado» en la ubicación. */
 async function loadStockReservations(row: any) {
   stockReservations.value = [];
@@ -3558,6 +3572,8 @@ onMounted(async () => {
 .stock-pop {
   min-width: 330px;
   max-width: 420px;
+  max-height: calc(100vh - 96px);
+  overflow-y: auto;
 }
 .stock-pop-head {
   display: flex;
@@ -4045,7 +4061,10 @@ onMounted(async () => {
   white-space: nowrap;
 }
 .stock-pop-table .stock-pop-reservations td { padding: 0 8px 8px; border-top: 0; text-align: left; }
-.res-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 5px; }
+.res-list { margin: 0; padding: 0 2px 0 0; list-style: none; display: grid; gap: 5px; max-height: min(36vh, 320px); overflow-y: auto; }
+.res-series { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 2px; }
+.res-series em { font-style: normal; font-size: .7rem; padding: 0 6px; border-radius: 999px; background: #fff; border: 1px solid #f0d9a2; color: #7a6a45; }
+.res-series .res-more { background: #f6e0b0; border-color: #f0d9a2; color: #4a3a12; font-weight: 700; }
 .res-list li { display: flex; align-items: center; gap: 9px; padding: 6px 9px; border-radius: 8px; background: #fff7e6; border: 1px solid #f6e0b0; }
 .res-qty { flex: 0 0 auto; min-width: 1.8rem; text-align: center; font-weight: 800; color: #b86e00; }
 .res-body { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
