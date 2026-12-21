@@ -10,6 +10,9 @@ export function componentRows(components: ReleaseComponent[]): ComponentRow[] {
   const rows = (components ?? []).map((c): ComponentRow => {
     // Lo que cubre una OF hija se fabrica, no se compra: espera a que la hija termine.
     if (num(c.missing) > 0 && c.childOrderCode) return { ...c, label: `Se fabrica · ${c.childOrderCode}`, severity: "warn", icon: "pi pi-cog" };
+    // Pedido a proveedor pero sin recibir: no es stock todavía, pero no hay nada más que pedir.
+    if (num(c.missing) > 0 && num(c.onOrder) >= num(c.missing)) return { ...c, label: "Pedido · por recibir", severity: "info", icon: "pi pi-truck" };
+    if (num(c.missing) > 0 && num(c.onOrder) > 0) return { ...c, label: "Pedido parcial", severity: "warn", icon: "pi pi-truck" };
     if (num(c.missing) > 0) return { ...c, label: "Falta", severity: "danger", icon: "pi pi-times-circle" };
     if (num(c.reserved) >= num(c.needed)) return { ...c, label: "Reservado", severity: "success", icon: "pi pi-check-circle" };
     return { ...c, label: "Hay material", severity: "info", icon: "pi pi-box" };
@@ -48,6 +51,12 @@ export function releaseVerdict(state: ReleaseState | null): Verdict {
     return {
       severity: "warn", icon: "pi pi-cog", title: `No se puede liberar todavía: ${missing.length} ${missing.length === 1 ? "componente se fabrica" : "componentes se fabrican"} en OF hijas`,
       text: "No hay nada que comprar. La OF se podrá liberar cuando terminen las OF hijas y su producto quede reservado.",
+    };
+  }
+  if (buy.length && buy.every((c) => num(c.onOrder) >= num(c.missing))) {
+    return {
+      severity: "info", icon: "pi pi-truck", title: `No se puede liberar todavía: ${buy.length} ${buy.length === 1 ? "componente está pedido" : "componentes están pedidos"} y sin recibir`,
+      text: "No hay nada más que pedir. Cuando recibas las compras, vuelve aquí y pulsa «Reservar y liberar»: recibir no reserva ni libera solo.",
     };
   }
   return {

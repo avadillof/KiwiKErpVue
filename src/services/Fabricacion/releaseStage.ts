@@ -13,6 +13,8 @@ export type ReleaseComponent = {
   free: string | number;
   canReserveNow: string | number;
   missing: string | number;
+  /** Pedido a proveedores y pendiente de recibir. Solo informa: no cuenta como material para reservar ni liberar. */
+  onOrder?: string | number;
 };
 
 export type ReleaseState = {
