@@ -60,6 +60,20 @@
         <Message severity="info" :closable="false" icon="pi pi-info-circle" class="set-note">Solo afecta a las hijas sin día propio y a las que no han empezado. Si una hija no llega a acabar antes de que empiece su padre, el Secuenciador lo avisa. Con la padre sin día reservado no cambia nada.</Message>
       </section>
 
+      <section class="set-card" :class="{ on: startedFirst }">
+        <div class="set-head">
+          <div class="set-heading">
+            <span class="set-icon"><i class="pi pi-flag" aria-hidden="true"></i></span>
+            <div><label for="startedFirst" class="set-title">Terminar antes lo ya empezado</label><p>Las órdenes que ya tienen alguna fase empezada o terminada se colocan antes que las que aún no han empezado, aunque estas tengan una fecha objetivo más cercana. Se acaba lo que está en marcha antes de abrir otra orden.</p></div>
+          </div>
+          <div class="set-switch">
+            <Tag :value="startedFirst ? 'Activado' : 'Desactivado'" :severity="startedFirst ? 'success' : 'secondary'" />
+            <ToggleSwitch v-model="startedFirst" inputId="startedFirst" :disabled="!canEdit || saving" />
+          </div>
+        </div>
+        <Message severity="info" :closable="false" icon="pi pi-info-circle" class="set-note">Solo cambia el orden entre órdenes con la misma prioridad; la prioridad que pongas a mano sigue mandando. Una orden sin empezar con fecha muy ajustada puede salir más tarde: revisa los avisos de retraso del Secuenciador.</Message>
+      </section>
+
       <section class="set-card" :class="{ on: noSplit }">
         <div class="set-head">
           <div class="set-heading">
@@ -182,6 +196,7 @@ const reserveOnConfirm = ref(false);
 const processOrder = ref(false);
 const parentWaits = ref(false);
 const noSplit = ref(false);
+const startedFirst = ref(false);
 interface TimingSettings { enabled: boolean; safetyDays: number; defaultLeadDays: number; noticeDays: number; consolidateDays: number; horizonDays: number; runHour: number; sendEmail: boolean; lastRun: string | null; lastAlerts: number | null }
 const timing = ref<TimingSettings>({ enabled: false, safetyDays: 5, defaultLeadDays: 14, noticeDays: 7, consolidateDays: 14, horizonDays: 365, runHour: 8, sendEmail: true, lastRun: null, lastAlerts: null });
 const timingVisible = ref(false);
@@ -203,7 +218,7 @@ async function load() {
   loading.value = true;
   error.value = "";
   try {
-    const data = await ordGet<{ requireRelease: boolean; allowClosedDays?: boolean; childrenNearParent?: boolean; childrenMarginDays?: number; reserveOnConfirm?: boolean; processOrder?: boolean; parentWaits?: boolean; noSplit?: boolean }>("/WebGetManufacturingSettings");
+    const data = await ordGet<{ requireRelease: boolean; allowClosedDays?: boolean; childrenNearParent?: boolean; childrenMarginDays?: number; reserveOnConfirm?: boolean; processOrder?: boolean; parentWaits?: boolean; noSplit?: boolean; startedFirst?: boolean }>("/WebGetManufacturingSettings");
     requireRelease.value = !!data.requireRelease;
     allowClosedDays.value = !!data.allowClosedDays;
     childrenNearParent.value = !!data.childrenNearParent;
@@ -211,6 +226,7 @@ async function load() {
     processOrder.value = !!data.processOrder;
     parentWaits.value = !!data.parentWaits;
     noSplit.value = !!data.noSplit;
+    startedFirst.value = !!data.startedFirst;
     childrenMarginDays.value = typeof data.childrenMarginDays === "number" ? data.childrenMarginDays : 2;
     timing.value = await ordGet<TimingSettings>("/WebGetManufacturingPurchaseTimingSettings");
   } catch (e) {
@@ -224,7 +240,7 @@ async function load() {
 async function save() {
   saving.value = true;
   try {
-    await ordPost("/WebSaveManufacturingSettings", { requireRelease: requireRelease.value, allowClosedDays: allowClosedDays.value, childrenNearParent: childrenNearParent.value, childrenMarginDays: childrenMarginDays.value ?? 2, reserveOnConfirm: reserveOnConfirm.value, processOrder: processOrder.value, parentWaits: parentWaits.value, noSplit: noSplit.value });
+    await ordPost("/WebSaveManufacturingSettings", { requireRelease: requireRelease.value, allowClosedDays: allowClosedDays.value, childrenNearParent: childrenNearParent.value, childrenMarginDays: childrenMarginDays.value ?? 2, reserveOnConfirm: reserveOnConfirm.value, processOrder: processOrder.value, parentWaits: parentWaits.value, noSplit: noSplit.value, startedFirst: startedFirst.value });
     await ordPost("/WebSaveManufacturingPurchaseTimingSettings", { ...timing.value });
     toast.add({ severity: "success", summary: "Ajustes guardados", detail: requireRelease.value ? "Las OF que confirmes a partir de ahora exigirán liberación al taller." : "Las OF que confirmes a partir de ahora no exigirán liberación.", life: 4000 });
     await load();
