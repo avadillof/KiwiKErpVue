@@ -34,8 +34,8 @@
       </Toolbar>
       <div class="table-shell">
         <GenericDataTable ref="table" endpoint="WebGetManufacturingRequests" :requestConfig="auth.portalRequestConfig" :params="tableParams"
-          selectionMode="single" v-model:selection="selected" :showPaginator="true" :filterable="true" :showActions="true"
-          :pageSize="10" :pageSizeOptions="[10, 25, 50]" @row-select="onRowSelect" @load-error="onLoadError">
+          :showPaginator="true" :filterable="true" :showActions="true"
+          :pageSize="10" :pageSizeOptions="[10, 25, 50]" @load-error="onLoadError">
           <template #panelOptions>
             <label class="suggest-toggle" title="Pone arriba lo que conviene lanzar primero: menos margen hasta la fecha que se necesita"><ToggleSwitch v-model="bySuggestion" /> Ordenar por sugerencia</label>
             <Select v-model="statusFilter" :options="statusOptions" optionLabel="label" optionValue="value" placeholder="Todos los estados" class="req-filter" />
@@ -211,7 +211,6 @@ const notify = (severity: string, summary: string, detail?: string) =>
 
 const table = ref<InstanceType<typeof GenericDataTable>>();
 const rowMenu = ref();
-const selected = ref<any>(null);
 const menuRow = ref<any>(null);
 const today = new Date();
 const formatDate = (value?: string | null) => (value ? value.substring(0, 10).split("-").reverse().join("/") : "");
@@ -363,11 +362,6 @@ async function save() {
     saving.value = false;
   }
 }
-
-const onRowSelect = (event: any) => {
-  void openEdit(event.data.pkid);
-  selected.value = null;
-};
 
 // ------------------------------------------------------------------------------------------ decisiones
 const decisionVisible = ref(false);
