@@ -39,6 +39,7 @@
           <template #panelOptions>
             <label class="suggest-toggle" title="Pone arriba lo que conviene lanzar primero: menos margen hasta la fecha que se necesita"><ToggleSwitch v-model="bySuggestion" /> Ordenar por sugerencia</label>
             <Select v-model="statusFilter" :options="statusOptions" optionLabel="label" optionValue="value" placeholder="Todos los estados" class="req-filter" />
+            <Select v-model="launchFilter" :options="launchOptions" optionLabel="label" optionValue="value" placeholder="Toda sugerencia" class="req-filter" title="Filtra por lo que el sistema sugiere hacer con la solicitud: solo las abiertas (pendientes o aprobadas) tienen sugerencia" />
           </template>
           <template #headerActions><Button icon="pi pi-refresh" text rounded title="Refrescar" @click="refresh(false)" /></template>
           <Column field="code" header="Solicitud" style="width: 120px"><template #body="{ data }"><span class="code-pill">{{ data.code }}</span></template></Column>
@@ -221,6 +222,14 @@ const STATUS_ICON: Record<string, string> = { PENDING: "pi pi-clock", APPROVED: 
 const LAUNCH_LABEL: Record<string, string> = { LATE: "Ya no llega", NOW: "Lanzar ya", SOON: "Pronto", LATER: "Sin prisa" };
 const LAUNCH_SEVERITY: Record<string, "danger" | "warn" | "info" | "secondary"> = { LATE: "danger", NOW: "warn", SOON: "info", LATER: "secondary" };
 const bySuggestion = ref(false);
+/** Filtro por sugerencia: «Aprobar ya» junta «Lanzar ya» y «Ya no llega», lo que conviene mirar primero. */
+const launchOptions = [
+  { label: "Toda sugerencia", value: "" },
+  { label: "Aprobar ya (lanzar ya o ya no llega)", value: "NOW,LATE" },
+  { label: "Pronto", value: "SOON" },
+  { label: "Sin prisa", value: "LATER" },
+];
+const launchFilter = ref<string>("");
 const prioritySeverity = (p: number) => (p <= 1 ? "danger" : p === 2 ? "warn" : "secondary");
 // Plazo de las solicitudes abiertas: la fecha es de calendario, se compara por día sin pasar por zonas horarias.
 const dueBadge = (r: { status: string; neededDate: string | null }) => {
@@ -236,7 +245,7 @@ const dueBadge = (r: { status: string; neededDate: string | null }) => {
 const counts = reactive<Record<string, number>>({});
 const statusFilter = ref<"" | RequestStatus>("PENDING");
 const statusOptions = [{ value: "", label: "Todos los estados" }, ...COUNT_ORDER.map((s) => ({ value: s, label: REQUEST_STATUS_LABELS[s] }))];
-const tableParams = computed(() => ({ status: statusFilter.value || undefined, sort: bySuggestion.value ? "launch" : undefined }));
+const tableParams = computed(() => ({ status: statusFilter.value || undefined, sort: bySuggestion.value ? "launch" : undefined, launch: launchFilter.value || undefined }));
 
 async function loadCounts() {
   try {
@@ -255,7 +264,7 @@ const refresh = (silent = true) => {
   void aiSummary.value?.load();
   return table.value?.refresh(silent);
 };
-watch([statusFilter, bySuggestion], async () => {
+watch([statusFilter, bySuggestion, launchFilter], async () => {
   await nextTick();
   void table.value?.refreshFromStart(false);
 });
