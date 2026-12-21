@@ -89,7 +89,7 @@
           </footer>
         </div>
       </Popover>
-      <span v-if="mode === 'machines'" class="legend-shift"><i class="dot shift-key"></i> Turno con operarios <i class="dot off-key"></i> Fuera de turno</span>
+      <span v-if="mode === 'machines'" class="legend-shift"><i class="dot shift-key"></i> Turno con operarios <i class="dot off-key"></i> Fuera de turno <i class="dot reserved-key"></i> Día reservado</span>
     </div>
 
     <article v-if="incidents.length" class="incidents">
@@ -1248,6 +1248,7 @@ onBeforeUnmount(() => {
 .dot.wait { background: #c9d4e4; }
 .dot.shift-key { background: #fff; border: 1px solid #b2c18f; border-top: 3px solid #94b955; }
 .dot.off-key { margin-left: 6px; background: #e3e8ec; border: 1px solid #b6c0cd; }
+.dot.reserved-key { margin-left: 6px; background: #fff; border: 2px dashed #3f6bb0; }
 
 /* Un único desplazamiento en ambos ejes mantiene sincronizadas las filas y las cabeceras. */
 .sequencer {
