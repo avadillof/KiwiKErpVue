@@ -19,6 +19,14 @@ export interface PlanStep {
   after: string[];
 }
 
+export interface PlanOrder {
+  role: "MAIN" | "CHILD";
+  productCode: string;
+  productDescription?: string;
+  quantity: number;
+  forProductCode?: string | null;
+}
+
 export interface PlanCell {
   physical: number;
   reserved: number;
@@ -55,6 +63,8 @@ export interface RoutePlan {
     useStock: boolean;
   };
   scenario: string[];
+  /** Órdenes que se crearían: la principal y cada hija, con su cantidad y a quién sirven. */
+  orders?: PlanOrder[];
   steps: PlanStep[];
   stockColumns: { code: string; description: string }[];
   stockRows: PlanRow[];
@@ -148,8 +158,8 @@ const LEGEND: { label: string; style: string }[] = [
 // ------------------------------------------------------------------------------------------------ medidas
 
 const M = 36; // margen lateral
-const HEADER_RULE_Y = 105;
-const CONTENT_TOP = 118;
+const HEADER_RULE_Y = 117;
+const CONTENT_TOP = 130;
 const FOOTER_Y_OFFSET = 22;
 const LEGEND_BAND = 20;
 
@@ -537,7 +547,12 @@ function drawHeader(canvas: SheetCanvas, plan: RoutePlan, options: SheetOptions,
   });
   canvas.text(sanitize(title), M, 68, { size: 24, bold: true, color: COLORS.ink });
   subtitle.forEach((line, i) =>
-    canvas.text(fit(canvas, line, canvas.width - 2 * M, 8.6), M, 84 + i * 12, { size: 8.6, color: COLORS.muted }),
+    canvas.text(fit(canvas, line, canvas.width - 2 * M, 8.6), M, 84 + i * 12, {
+      size: 8.6,
+      // La línea de las órdenes que se crean va en negrita y en el color de la marca: es lo primero que se quiere saber.
+      bold: i === 2,
+      color: i === 2 ? COLORS.brandDark : COLORS.muted,
+    }),
   );
   canvas.line(M, HEADER_RULE_Y, canvas.width - M, HEADER_RULE_Y, COLORS.brand, 2);
   void options;
@@ -572,6 +587,22 @@ function headerLines(plan: RoutePlan, options: SheetOptions): string[] {
     h.useStock ? "aprovechando existencias disponibles" : "simulación de fabricación completa"
   }${scenario}`;
   return [first, second];
+}
+
+/** «Se crearían 3 órdenes: …»: cuántas OF salen y para quién es cada una. Solo en la primera página. */
+function ordersLine(plan: RoutePlan, options: SheetOptions): string | null {
+  const orders = plan.orders ?? [];
+  if (!orders.length) return null;
+  // De «ALM-PRIN - Almacen Principal» basta el código para que la línea quepa.
+  const warehouse = options.warehouseName ? options.warehouseName.split(" - ")[0] : "";
+  const destination = warehouse ? `almacén ${warehouse}` : "almacén";
+  const lead = `Se crearían ${orders.length} ${orders.length === 1 ? "orden" : "órdenes"}:`;
+  const parts = orders.map((o) =>
+    o.role === "MAIN"
+      ? `${o.productCode} ×${fmtNumber(o.quantity)} para ${destination}`
+      : `${o.productCode} ×${fmtNumber(o.quantity)} para ${o.forProductCode && o.forProductCode !== plan.header.productCode ? `la OF de ${o.forProductCode}` : "la principal"}`,
+  );
+  return `${lead} ${parts.join("  ·  ")}`;
 }
 
 // ------------------------------------------------------------------------------------------------ cuadre y trazabilidad
@@ -766,7 +797,7 @@ export function drawRouteSheet(canvas: SheetCanvas, plan: RoutePlan, options: Sh
       plan,
       options,
       page === 0 ? "Hoja de ruta de fabricación" : "Hoja de ruta de fabricación (continuación)",
-      headerLines(plan, options),
+      page === 0 ? [...headerLines(plan, options), ...(ordersLine(plan, options) ? [ordersLine(plan, options) as string] : [])] : headerLines(plan, options),
     );
   }
   for (const box of layout.boxes) {
