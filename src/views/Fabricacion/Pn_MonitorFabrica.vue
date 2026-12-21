@@ -1170,7 +1170,11 @@ watch([query, filter, mode], async () => {
   el.scrollTop = 0;
   if (!filtering.value) return scrollToFirstJob();
   const starts = lanes.value.flatMap((lane) => lane.visibleJobs.map(barLeft));
-  if (starts.length) el.scrollLeft = Math.max(0, Math.min(...starts) - 40);
+  const inView = starts.filter((x) => x <= width.value);
+  if (inView.length) el.scrollLeft = Math.max(0, Math.min(...inView) - 40);
+  // Si todas las OT del filtro empiezan después de lo que se pinta, se va directamente a la fecha de la primera (hasta 30 días vista).
+  else if (beyondDate.value) goToDate(beyondDate.value);
+  else if (starts.length) el.scrollLeft = Math.max(0, Math.min(...starts) - 40);
 });
 /** Operarios que el plan asigna a la fase (todos los de la operación). */
 const barWho = (j: MonitorJob) => ((j.operators ?? []).length ? j.operators.join(", ") : "Sin operario");
