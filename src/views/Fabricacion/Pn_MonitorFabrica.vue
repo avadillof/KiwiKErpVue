@@ -14,7 +14,7 @@
           <Button icon="pi pi-search-minus" text rounded size="small" title="Alejar" aria-label="Alejar" :disabled="pph <= MIN_PPH" @click="zoomBy(1 / 1.35)" />
           <Slider v-model="zoomValue" :min="0" :max="100" class="zoom-slider" aria-label="Escala de tiempo" />
           <Button icon="pi pi-search-plus" text rounded size="small" title="Acercar" aria-label="Acercar" :disabled="pph >= MAX_PPH" @click="zoomBy(1.35)" />
-          <Button icon="pi pi-arrows-h" text rounded size="small" title="Ajustar todo el periodo al ancho" aria-label="Ajustar todo el periodo al ancho" @click="fit" />
+          <Button icon="pi pi-arrows-h" text rounded size="small" title="Ajustar al trabajo del día. Otra pulsación: todo el trabajo del periodo" aria-label="Ajustar la escala al trabajo" @click="fit" />
         </div>
         <div class="live-tools">
           <Button icon="pi pi-bullseye" text rounded title="Ir a la primera OT planificada" aria-label="Ir a la primera OT planificada" @click="scrollToFirstJob(true)" />
@@ -294,6 +294,7 @@
 </template>
 
 <script setup lang="ts">
+import { workFrames } from "@/services/Fabricacion/monitorFit";
 import { reservationDelayDays } from "@/services/Fabricacion/reservationDelay";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import Button from "primevue/button";
@@ -962,10 +963,32 @@ function setZoom(next: number, anchorPx?: number) {
   void nextTick(() => { el.scrollLeft = Math.max(0, hours * clamped - anchor); });
 }
 const zoomBy = (factor: number) => setZoom(pph.value * factor);
-function fit() {
+/** Último encuadre del día: si sigue tal cual, la siguiente pulsación encuadra todo el trabajo del periodo. */
+let dayFrame: { pph: number; left: number } | null = null;
+let pendingFit = false;
+/** Encuadra las horas con fases abiertas de lo que se ve (respeta el filtro). Sin trabajo en ningún día, el periodo completo. */
+async function fit() {
   const el = scroller.value;
-  if (el) setZoom((timelineWidth() - 2) / (days.value * 24));
-  void nextTick(() => { if (scroller.value) scroller.value.scrollLeft = 0; });
+  if (!el) return;
+  const drawn = lanes.value.flatMap((lane) => lane.visibleJobs).filter((j) => barStart(j) && barEnd(j));
+  const open = drawn.filter((j) => j.status !== "DONE" && j.status !== "CANCELLED");
+  const spans = (open.length ? open : drawn).map((j) => ({ from: barLeft(j) / pph.value, to: (t(barEnd(j)!) - origin.value) / 3_600_000 }));
+  const hours = days.value * 24;
+  const view = { from: el.scrollLeft / pph.value, to: (el.scrollLeft + timelineWidth()) / pph.value };
+  const frames = workFrames(spans, view, hours);
+  const next = spans.length ? Math.floor(Math.min(...spans.map((s) => s.from)) / 24) : 0;
+  if (!frames && next >= days.value && next < 30) {
+    // El primer trabajo cae después del periodo: se amplía hasta incluirlo y se encuadra al cargar.
+    pendingFit = true;
+    days.value = next + 1;
+    return;
+  }
+  const again = !!dayFrame && Math.abs(dayFrame.pph - pph.value) < 0.01 && Math.abs(dayFrame.left - el.scrollLeft) < 3;
+  const target = frames ? (again ? frames.all : frames.day) : { from: 0, to: hours };
+  pph.value = Math.min(MAX_PPH, Math.max(MIN_PPH, (timelineWidth() - 2) / (target.to - target.from)));
+  await nextTick();
+  el.scrollLeft = target.from * pph.value;
+  dayFrame = frames && !again ? { pph: pph.value, left: el.scrollLeft } : null;
 }
 function onWheel(event: WheelEvent) {
   if (!event.ctrlKey && !event.metaKey) return;
@@ -1028,7 +1051,10 @@ function schedule() {
 watch(days, async () => {
   await load();
   await nextTick();
-  if (pendingDay !== null) {
+  if (pendingFit) {
+    pendingFit = false;
+    void fit();
+  } else if (pendingDay !== null) {
     const day = pendingDay;
     pendingDay = null;
     scrollToDay(day);
