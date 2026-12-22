@@ -116,6 +116,7 @@ import Tag from "primevue/tag";
 import SupplierLookup from "@/components/shared/SupplierLookup.vue";
 import { useToast } from "primevue/usetoast";
 import { backendUrl } from "@/services/backendUrl";
+import { manufacturingReference } from "@/services/Compras/purchaseReference";
 import { useAuthStore } from "@/stores/authStore";
 import { formatQuantity, ordGet, ordMessage } from "@/services/Fabricacion/ordersApi";
 
@@ -202,10 +203,9 @@ async function create() {
       const lines = g.lines.filter((l) => Number(l.qty) > 0);
       const lead = leadOf(g);
       const delivery = lead > 0 ? new Date(Date.now() + lead * 86400000) : null;
-      const forOrders = Array.from(new Set(lines.flatMap((l) => l.orders))).slice(0, 3).join(", ");
       const payload = {
         userId: auth.user?.pkid ?? null, entityId: g.supplierId, salesTarifaId: tarifa, dateCreate: new Date().toISOString(),
-        deliveryDate: delivery ? isoDay(delivery) : undefined, reference: `Fabricación: ${forOrders}`.substring(0, 60),
+        deliveryDate: delivery ? isoDay(delivery) : undefined, reference: manufacturingReference(lines.flatMap((l) => l.orders)),
         lines: lines.map((l) => ({ productId: l.productId, uomId: l.uomId, description: l.description ?? l.code, quantity: Number(l.qty), priceUnit: l.price, discount: 0, tax: l.tax })),
       };
       try {

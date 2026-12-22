@@ -91,6 +91,7 @@ import SupplierLookup from "@/components/shared/SupplierLookup.vue";
 import axios from "axios";
 import { useToast } from "primevue/usetoast";
 import { backendUrl } from "@/services/backendUrl";
+import { manufacturingReference } from "@/services/Compras/purchaseReference";
 import { useAuthStore } from "@/stores/authStore";
 import { useSecurityStore } from "@/stores/securityStore";
 import { PERM } from "@/services/Frm_Main/permissions";
@@ -219,7 +220,7 @@ async function createDrafts() {
       const deliveryDate = lines.map((l) => l.neededDate).sort()[0];
       const payload = {
         userId: auth.user?.pkid ?? null, entityId: supplierId, salesTarifaId: tarifa, dateCreate: new Date().toISOString(), deliveryDate,
-        reference: `Fabricación: ${Array.from(new Set(lines.flatMap((l) => l.sources.split(", ")))).slice(0, 3).join(", ")}`.substring(0, 60),
+        reference: manufacturingReference(lines.flatMap((l) => l.sources.split(", "))),
         lines: lines.map((l) => ({ productId: l.productId, uomId: l.uomId, description: l.description ?? l.code, quantity: Number(l.quantity), priceUnit: l.price, discount: 0, tax: l.tax })),
       };
       try {
