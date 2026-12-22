@@ -296,6 +296,8 @@ export type PlanRow = {
   readyAt?: string | null;
   /** La espera de la fase es obligatoria; si no, es solo margen de planificación. */
   waitMandatory?: boolean;
+  /** Fase anterior ya terminada cuya espera todavía corre (contada desde su fin real). */
+  finishedWait?: { code: string; operation: string | null; end: string; readyAt: string; waitMinutes: number; waitMandatory: boolean } | null;
   pkid: number;
   code: string;
   orderId: number;

@@ -378,7 +378,7 @@ function waitsOf(lane: Lane) {
     const until = end.slice(0, 10) === wait.date ? `las ${end.slice(11, 16)}` : `el ${dateTime(end)}`;
     const length = `Espera ${hours(wait.minutes)}`;
     const full = `${length} · hasta ${until}`;
-    return [{ key: `${wait.row.pkid}-${wait.date}`, row: wait.row, x, width: w, top: barsHeight(lane) - 5 + wait.level * WAIT_H,
+    return [{ key: `${wait.row.code}-${wait.date}`, row: wait.row, x, width: w, top: barsHeight(lane) - 5 + wait.level * WAIT_H,
       text: w > full.length * 6.6 + 14 ? full : w > length.length * 6.6 + 14 ? length : "",
       title: `${wait.row.code} · ${wait.row.operation ?? "Fase"}: ${hours(wait.minutes)} de espera al terminar, hasta ${until}. No ocupa máquina ni operario.` }];
   });
@@ -413,7 +413,14 @@ const current = ref<PlanRow | null>(null);
 const drawer = computed({ get: () => !!current.value, set: (value: boolean) => { if (!value) current.value = null; } });
 const dependencies = computed(() => planDependencies(rows.value));
 const links = computed(() => (current.value ? dependencies.value.get(current.value.pkid) : undefined));
-const waitBefore = (id: number) => limitingWait(dependencies.value.get(id)?.previous ?? []);
+type WaitSource = { code: string; operation: string | null; end: string | null; readyAt?: string | null; waitMandatory?: boolean };
+const finishedWaits = computed(() => new Map(rows.value.flatMap((row) => (row.finishedWait ? [[row.pkid, row.finishedWait] as const] : []))));
+/** Entre las fases anteriores, abiertas o recién terminadas, la que con su espera marca la primera hora posible. */
+function waitBefore(id: number) {
+  const done = finishedWaits.value.get(id);
+  const previous: WaitSource[] = dependencies.value.get(id)?.previous ?? [];
+  return limitingWait(done ? [...previous, done] : previous);
+}
 const waitText = (id: number) => { const wait = waitBefore(id); return wait ? ` · no antes del ${dateTime(wait.readyAt)} por la espera de «${wait.operation ?? wait.code}»` : ""; };
 const currentWait = computed(() => (current.value ? waitBefore(current.value.pkid) : null));
 const currentConflict = computed(() => bars.value.some((bar) => bar.conflict && bar.row.pkid === current.value?.pkid));

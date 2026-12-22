@@ -19,6 +19,8 @@ export type TimelineRow = {
   segments?: [string, string][];
   /** Fin más la espera del proceso: cuándo pueden empezar las fases que dependen de esta. */
   readyAt?: string | null;
+  /** Fase anterior ya terminada cuya espera todavía corre. Ya no está en el plan, así que su espera se dibuja junto a la fase que la aguarda. */
+  finishedWait?: { code: string; operation: string | null; end: string; readyAt: string } | null;
   publishedAt?: string | null;
   canPin?: boolean;
 };
@@ -106,11 +108,17 @@ export function buildLanes(rows: TimelineRow[], dates: string[], by: GroupBy, na
     }
   }
   // La espera se pinta en las filas que ya tienen trabajo esos días: por sí sola no crea fila ni cuenta como carga.
-  for (const row of rows) {
+  const drawn = new Set<string>();
+  for (const row of rows.flatMap((row) => (row.finishedWait ? [row, { ...row, ...row.finishedWait }] : [row]))) {
     const minutes = waitAfter(row);
     if (!minutes) continue;
     const spans = dates.flatMap((date) => daySpans({ ...row, segments: undefined, start: row.end, end: row.readyAt! }, date).map(([from, to]) => ({ date, from, to })));
-    for (const target of lanesOf(row, by, names)) for (const span of spans) lanes.get(target.id)?.waits.push({ row, ...span, minutes, level: 0 });
+    for (const target of lanesOf(row, by, names)) for (const span of spans) {
+      const key = `${target.id} ${row.code} ${span.date}`; // dos fases que esperan a la misma no la dibujan dos veces
+      if (drawn.has(key)) continue;
+      drawn.add(key);
+      lanes.get(target.id)?.waits.push({ row, ...span, minutes, level: 0 });
+    }
   }
   for (const lane of lanes.values()) {
     lane.waits.sort((a, b) => a.date.localeCompare(b.date) || a.from - b.from || a.to - b.to);

@@ -115,3 +115,13 @@ test("solo se culpa a la espera cuando es ella la que marca la hora", () => {
   assert.equal(limitingWait([cure, { end: "2026-12-22T15:00", readyAt: "2026-12-22T15:00" }]), null);
   assert.equal(limitingWait([]), null);
 });
+
+test("la espera de una fase ya terminada se dibuja una vez, junto a las fases que la aguardan", () => {
+  const finishedWait = { code: "OT-80", operation: "Curado", end: "2026-12-22T13:40", readyAt: "2026-12-22T14:05" };
+  const a = row(1, [1], "2026-12-22T14:16", "2026-12-22T14:22", { finishedWait, readyAt: "2026-12-22T14:22" });
+  const b = row(2, [1], "2026-12-22T14:22", "2026-12-22T14:30", { finishedWait });
+  const [lane] = dayLanes([a, b], "2026-12-22", new Map());
+  assert.deepEqual(lane.waits.map((w) => [w.row.code, w.row.operation, w.from, w.to, w.minutes]), [["OT-80", "Curado", 820, 845, 25]]);
+  assert.equal(lane.phases, 2);
+  assert.equal(lane.minutes, 14);
+});
