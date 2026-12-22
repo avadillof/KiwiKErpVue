@@ -368,7 +368,7 @@ const router = useRouter();
 const route = useRoute();
 // PLAN-01: «Por fase» es la tabla de lectura de siempre; «Por operario» es la agenda nueva. Llegar desde «Planificar
 // fases» (ficha de la OF) abre directamente la agenda filtrada por esa orden.
-const planningMode = ref<"phase" | "timeline" | "operators" | "machines">("phase");
+const planningMode = ref<"phase" | "timeline" | "operators" | "machines">("timeline");
 const planningOrderId = ref<number | null>(null);
 const planningModeOptions = [{ label: "Línea de tiempo", value: "timeline" }, { label: "Por fase", value: "phase" }, { label: "Por operario", value: "operators" }, { label: "Por máquina", value: "machines" }];
 const toast = useToast();
