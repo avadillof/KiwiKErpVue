@@ -12,7 +12,7 @@
     <template #header>
       <div v-if="job" class="ot-title">
         <h2>{{ job.code }}</h2>
-        <Tag :severity="statusSeverity(status)" :value="WORK_ORDER_STATUS_LABELS[status] ?? status" />
+        <Tag :severity="readOnly ? 'warn' : statusSeverity(status)" :value="readOnly ? 'Escenario simulado' : (WORK_ORDER_STATUS_LABELS[status] ?? status)" />
       </div>
     </template>
 
@@ -59,7 +59,7 @@
             <li v-for="(reason, index) in blocked.reasons" :key="index">{{ reason }}</li>
           </ul>
           <p v-if="blocked.canStartAt">Podrá iniciar el {{ fmt(blocked.canStartAt) }}</p>
-          <Button v-if="needsRelease" label="Revisar material y liberar" icon="pi pi-send" size="small" class="release-btn" @click="emit('release', job!.orderId)" />
+          <Button v-if="needsRelease && !readOnly" label="Revisar material y liberar" icon="pi pi-send" size="small" class="release-btn" @click="emit('release', job!.orderId)" />
         </div>
       </div>
       <p v-if="job.issue" class="note warning"><i class="pi pi-exclamation-triangle" aria-hidden="true"></i>{{ job.issue }}</p>
@@ -72,7 +72,7 @@
       </p>
       <p v-if="share" class="note share"><i class="pi pi-link" aria-hidden="true"></i>{{ share }}</p>
 
-      <div class="actions" role="group" aria-label="Acciones de la orden de trabajo">
+      <div v-if="!readOnly" class="actions" role="group" aria-label="Acciones de la orden de trabajo">
         <div v-if="actions.length" class="actions-main">
           <Button
             v-for="action in actions" :key="action" class="action-main"
@@ -112,6 +112,7 @@ import type { PhaseDependencies } from "@/services/Fabricacion/planDependencies"
 import { WORK_ORDER_ACTIONS, WORK_ORDER_STATUS_LABELS, type WorkOrderAction } from "@/services/Fabricacion/ordersApi";
 
 const props = defineProps<{
+  readOnly?: boolean;
   job: MonitorJob | null;
   before: MonitorJob | null;
   actions: WorkOrderAction[];

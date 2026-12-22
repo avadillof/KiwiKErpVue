@@ -1,14 +1,24 @@
 <template>
   <Teleport to="body" :disabled="!expanded">
   <section class="monitor" :class="{ 'monitor-expanded': expanded }" aria-label="Secuenciador" @keydown.esc="onEscape">
+    <div v-if="simulationActive" class="sim-banner" role="region" aria-label="Escenario de solo lectura">
+      <i class="pi pi-compass" aria-hidden="true"></i>
+      <div>
+        <strong>Escenario simulado · Solo lectura</strong>
+        <small>{{ viewMode === "compare" ? "La línea discontinua señala la posición anterior en el plan vigente." : "Horarios calculados para los cambios del escenario." }}</small>
+      </div>
+      <SelectButton v-model="viewMode" :options="viewOptions" optionLabel="label" optionValue="value" :allowEmpty="false" aria-label="Vista del escenario" />
+      <Button label="Editar escenario" icon="pi pi-pencil" size="small" text @click="simOpen = true" />
+      <Button label="Volver al plan vigente" icon="pi pi-arrow-left" size="small" severity="secondary" outlined @click="exitSimulation" />
+      <span v-if="viewMode === 'compare'" class="sim-key"><i class="key better"></i>termina antes <i class="key worse"></i>termina después <i class="key moved"></i>cambia de sitio</span>
+    </div>
     <div class="monitor-bar">
       <div class="monitor-controls">
-        <SelectButton v-if="sim" v-model="viewMode" :options="viewOptions" optionLabel="label" optionValue="value" :allowEmpty="false" class="view-switch" aria-label="Plan que se muestra" />
         <SelectButton v-model="mode" :options="modeOptions" optionLabel="label" optionValue="value" :allowEmpty="false" class="mode-switch" aria-label="Ver por">
           <template #option="{ option }"><i :class="option.icon"></i><span>{{ option.label }}</span></template>
         </SelectButton>
         <SelectButton v-model="days" aria-label="Periodo" :options="dayOptions" optionLabel="label" optionValue="value" :allowEmpty="false" />
-        <DatePicker v-model="goDate" dateFormat="dd/mm/yy" showIcon iconDisplay="button" :minDate="goMin" :maxDate="goMax" placeholder="Ir a fecha" class="go-date" inputClass="go-date-input"
+        <DatePicker :model-value="goDate" dateFormat="dd/mm/yy" showIcon iconDisplay="button" :minDate="goMin" :maxDate="goMax" placeholder="Ir a fecha" class="go-date" inputClass="go-date-input"
           title="Ir a una fecha (hasta 30 días vista)" aria-label="Ir a una fecha" @update:modelValue="goToDate" />
         <div class="zoom" title="Escala del tiempo (también Ctrl + rueda del ratón)">
           <Button icon="pi pi-search-minus" text rounded size="small" title="Alejar" aria-label="Alejar" :disabled="pph <= MIN_PPH" @click="zoomBy(1 / 1.35)" />
@@ -27,8 +37,8 @@
       <div class="monitor-controls">
         <Button v-if="viewMode === 'actual'" label="Proponer agrupaciones" icon="pi pi-link" size="small" severity="success" outlined title="Simula un plan que acerca OT compatibles para ahorrar preparación; no cambia el plan vigente" @click="groupingVisible = true" />
         <Button v-if="viewMode === 'actual'" label="Replanificar taller" icon="pi pi-sitemap" size="small" severity="help" outlined title="Simula una replanificación de todo el trabajo pendiente y la compara con el plan vigente; no guarda ni aplica nada" @click="replanVisible = true" />
-        <Button label="Incidencia" icon="pi pi-exclamation-triangle" size="small" severity="danger" outlined @click="incidentVisible = true" />
-        <Button :label="simOpen ? 'Ocultar simulador' : 'Simulador'" icon="pi pi-compass" size="small" :outlined="!simOpen" severity="warn" @click="simOpen = !simOpen" />
+        <Button v-if="!simulationActive" label="Incidencia" icon="pi pi-exclamation-triangle" size="small" severity="danger" outlined @click="incidentVisible = true" />
+        <Button v-if="!simulationActive" label="Simular escenario" icon="pi pi-compass" size="small" outlined severity="warn" @click="simOpen = true" />
         <button ref="expandButton" type="button" class="expand-button" :title="expandLabel" :aria-label="expandLabel" :aria-pressed="expanded" @click="toggleExpanded">
           <i class="pi" :class="expanded ? 'pi-window-minimize' : 'pi-window-maximize'"></i>
         </button>
@@ -93,7 +103,7 @@
       <span v-if="mode === 'machines'" class="legend-shift"><i class="dot shift-key"></i> Turno con operarios <i class="dot off-key"></i> Fuera de turno <i class="dot reserved-key"></i> Día reservado</span>
     </div>
 
-    <article v-if="incidents.length" class="incidents">
+    <article v-if="!simulationActive && incidents.length" class="incidents">
       <header><i class="pi pi-exclamation-triangle"></i><strong>Incidencias abiertas ({{ incidents.length }})</strong><small>El plan no cuenta con estos recursos mientras estén abiertas.</small></header>
       <ul>
         <li v-for="inc in incidents" :key="inc.id">
@@ -108,12 +118,7 @@
         </li>
       </ul>
     </article>
-    <div v-if="sim && viewMode !== 'actual'" class="sim-banner">
-      <i class="pi pi-compass"></i>
-      <span><strong>Simulación:</strong> {{ viewMode === "compare" ? "se muestra el escenario; el contorno discontinuo marca dónde estaba cada fase en el plan actual." : "se muestra el plan del escenario." }} No se ha modificado nada.</span>
-      <span v-if="viewMode === 'compare'" class="sim-key"><i class="key better"></i>termina antes <i class="key worse"></i>termina después <i class="key moved"></i>cambia de sitio</span>
-    </div>
-    <Simulador v-if="simOpen" :days="7" @close="simOpen = false" @result="onSimResult" />
+    <Simulador v-model="simOpen" :days="7" @result="onSimResult" />
 
     <div v-if="error" class="monitor-error"><i class="pi pi-exclamation-triangle"></i><span>{{ error }}</span></div>
 
@@ -169,14 +174,12 @@
                 @click="hideTipNow(); pick(j)">
                 <span v-for="(segment, index) in barSegments(j, l)" :key="segment.x" class="bar-segment" :style="{ left: segment.x + 'px', width: segment.width + 'px' }">
                   <i v-if="index === 0 && startsBeforeAxis(j)" class="pi pi-angle-double-left bar-cut" :title="`Empezó antes de lo que se ve (${fmt(barStart(j))})`"></i>
-                  <span v-if="index === 0 && segment.width > 44" class="bar-info" role="button" tabindex="0" aria-haspopup="dialog" :aria-label="`Información de ${j.code}`" title="Información de la fase"
-                    @click.stop="toggleInfo($event, j)" @keydown.enter.stop.prevent="toggleInfo($event, j)" @keydown.space.stop.prevent="toggleInfo($event, j)"><i class="pi pi-info-circle"></i></span>
                   <span v-if="segment.width > 28" class="bar-text">
                     <strong>{{ segment.width > 118 ? j.code : shortCode(j) }}<span v-if="index === 0 && segment.width > 250" class="bar-of" :title="`Orden de fabricación ${j.orderCode}`"> · {{ j.orderCode }}</span></strong>
                     <small v-if="segment.width > 60 && j.operation" class="bar-desc">{{ j.operation }}</small>
                     <small v-if="segment.width > 114" class="bar-time">{{ barTimes(j) }}<template v-if="segment.width > 200"> · {{ mode === 'machines' ? barWho(j) : j.resource ?? j.productCode }}</template></small>
                   </span>
-                  <span v-if="segment.width > 18 && barMarks(j, segment.width).length" class="bar-marks" :class="{ 'has-info': index === 0 && segment.width > 44 }">
+                  <span v-if="segment.width > 18 && barMarks(j, segment.width).length" class="bar-marks">
                     <i v-for="m in barMarks(j, segment.width)" :key="m.icon" :class="[m.icon, m.cls]" :title="m.title"></i>
                   </span>
                 </span>
@@ -197,57 +200,9 @@
     <div v-else-if="!data && loading" class="monitor-empty"><i class="pi pi-spin pi-spinner"></i> Cargando el monitor…</div>
 
     <Teleport to="body">
-    <div v-if="tip && tipOpen" ref="tipBox" class="job-popover" :class="{ clickable: tip.kind === 'job' }" :style="tipStyle" @mouseenter="clearTipTimer" @mouseleave="tip?.kind !== 'job' && hideTip()" @click="onTipClick">
+    <div v-if="tip && tipOpen" ref="tipBox" class="job-popover" :style="tipStyle" @mouseenter="clearTipTimer" @mouseleave="hideTip">
       <div class="job-pop">
-        <template v-if="tip.kind === 'job'">
-          <header class="job-pop-head">
-            <div>
-              <strong>{{ tip.job.code }}</strong>
-              <small>{{ tip.job.operation ?? "Fase sin nombre" }}</small>
-            </div>
-            <Tag :severity="statusSeverity(shownStatus(tip.job))" :value="WORK_ORDER_STATUS_LABELS[shownStatus(tip.job)] ?? shownStatus(tip.job)" />
-          </header>
-          <p class="job-pop-where">{{ tip.job.orderCode }} · <span class="code-pill">{{ tip.job.productCode }}</span></p>
-          <table class="job-pop-table">
-            <tbody>
-              <tr><td><i class="pi pi-cog"></i>Máquina</td><td>{{ tip.job.resource ?? "Sin máquina" }}</td></tr>
-              <tr><td><i class="pi pi-users"></i>Operarios</td><td :class="{ 'is-warn': !(tip.job.operators ?? []).length }">{{ barWho(tip.job) }} <small>({{ (tip.job.operators ?? []).length }}/{{ tip.job.operatorsNeeded ?? 1 }})</small></td></tr>
-              <tr><td><i class="pi pi-play"></i>{{ tip.job.status === "IN_PROGRESS" ? "Inicio real" : "Inicio previsto" }}</td><td>{{ fmt(barStart(tip.job)) }}</td></tr>
-              <tr><td><i class="pi pi-stop"></i>Fin previsto</td><td>{{ fmt(barEnd(tip.job)) }}</td></tr>
-              <tr><td><i class="pi pi-stopwatch"></i>Duración</td><td>{{ durationLabel(tip.job) }}</td></tr>
-              <tr class="is-strong"><td><i class="pi pi-flag"></i>Fin de la OF</td><td :class="{ 'is-bad': late(tip.job) }">{{ fmt(tip.job.orderFinish) }}</td></tr>
-              <tr v-if="tip.job.targetDate"><td><i class="pi pi-calendar"></i>Objetivo</td><td>{{ tip.job.targetDate.split("-").reverse().join("/") }}</td></tr>
-              <tr v-if="tip.job.childFloor"><td><i class="pi pi-sitemap"></i>Cerca de su padre</td><td>No antes del {{ dayText(tip.job.childFloor) }}</td></tr>
-              <tr v-if="tip.job.delaysParent"><td><i class="pi pi-exclamation-triangle"></i>Aviso</td><td class="is-bad">Acaba después de que empiece su padre {{ tip.job.delaysParent }}</td></tr>
-              <tr v-if="tip.job.reservedDay">
-                <td><i class="pi pi-calendar-clock"></i>Día reservado</td>
-                <td :class="{ 'is-bad': delayOf(tip.job) > 0 }">
-                  {{ dayText(tip.job.reservedDay) }}
-                  <template v-if="delayOf(tip.job) > 0"> · colocada {{ delayOf(tip.job) }} {{ delayOf(tip.job) === 1 ? "día" : "días" }} después</template>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-          <DependenciasFase :dependencies="dependencies.get(tip.job.pkid)" :format-date="fmt" />
-          <p v-if="tipGap" class="job-pop-note" :title="tipGap.hint"><i class="pi pi-clock"></i> {{ tipGap.text }}</p>
-          <div v-if="isBlocked(tip.job)" class="job-block">
-            <p class="job-block-title"><i class="pi pi-lock"></i> Bloqueada: no puede empezar todavía</p>
-            <ul>
-              <li v-for="(reason, n) in blockInfo(tip.job)?.reasons ?? []" :key="n">{{ reason }}</li>
-            </ul>
-            <p v-if="blockInfo(tip.job)?.canStartAt" class="job-block-when"><i class="pi pi-clock"></i> Podrá iniciar el {{ fmt(blockInfo(tip.job)?.canStartAt) }}</p>
-          </div>
-          <p v-if="late(tip.job)" class="job-pop-note is-bad"><i class="pi pi-flag-fill"></i> La OF acabaría {{ tip.job.lateDays }} d después del objetivo.</p>
-          <p v-if="appliedNote(tip.job)" class="job-pop-note"><i class="pi pi-verified"></i> {{ appliedNote(tip.job) }}</p>
-          <p v-if="reuseNote(tip.job)" class="job-pop-note is-reuse" :class="{ 'is-confirmed': tip.job.setupReuse?.state === 'CONFIRMED' }"><i class="pi pi-replay"></i> {{ reuseNote(tip.job) }}</p>
-          <p v-if="shareNote(tip.job)" class="job-pop-note is-share"><i class="pi pi-link"></i> {{ shareNote(tip.job) }}</p>
-          <p v-if="(tip.job.finalWaitMinutes ?? 0) > 0" class="job-pop-note"><i class="pi pi-clock"></i> Espera final de la OF: {{ Math.round(tip.job.finalWaitMinutes ?? 0) }} min.</p>
-          <p v-if="tip.job.segments && tip.job.segments.length > 1" class="job-pop-note"><i class="pi pi-moon"></i> Se para fuera de turno y sigue en el siguiente.</p>
-          <p v-if="tipBefore" class="job-pop-note is-moved"><i class="pi pi-history"></i> Plan actual: {{ tipBefore.resource ?? "sin máquina" }}, {{ fmt(tipBefore.start) }} → {{ fmt(tipBefore.end) }}</p>
-          <p v-if="tip.job.issue" class="job-pop-note is-bad"><i class="pi pi-exclamation-triangle"></i> {{ tip.job.issue }}</p>
-          <footer class="job-pop-foot">Clic para ver el detalle y las acciones</footer>
-        </template>
-        <template v-else-if="tip.kind === 'ghost'">
+        <template v-if="tip.kind === 'ghost'">
           <header class="job-pop-head"><div><strong>{{ tip.job.code }}</strong><small>Posición en el plan actual</small></div></header>
           <table class="job-pop-table">
             <tbody>
@@ -265,7 +220,7 @@
     </div>
     </Teleport>
 
-    <DetalleOT :job="picked" :before="pickedBefore" :actions="pickedActions" :resume-block-reason="pickedResumeBlockReason"
+    <DetalleOT :job="picked" :before="pickedBefore" :actions="pickedActions" :resume-block-reason="pickedResumeBlockReason" :read-only="simulationActive"
       :blocked="picked && isBlocked(picked) ? blockInfo(picked) : null" :share="picked && (reuseNote(picked) ?? shareNote(picked))"
       :duration="picked ? durationLabel(picked) : ''" :dependencies="picked ? dependencies.get(picked.pkid) : undefined"
       :can-assign="!!picked && canAssign(picked)" :fmt="fmt" :bar-start="barStart" :status-severity="statusSeverity"
@@ -278,7 +233,7 @@
         <li v-for="j in unassigned" :key="j.pkid">
           <button type="button" class="unassigned-detail" aria-haspopup="dialog" @click="pick(j)"><strong>{{ j.code }}</strong> <span class="muted">{{ j.orderCode }} · {{ j.productCode }}</span>
           <small>{{ j.issue ?? (j.noTimes ? "Sin tiempos (preparación y tiempo por unidad): el plan no puede darle duración." : "Sin máquina.") }}</small></button>
-          <Button v-if="j.canPin" label="Fijar máquina y operarios" icon="pi pi-wrench" size="small" severity="warn" outlined class="assign-btn" @click.stop="openPin(j)" />
+          <Button v-if="j.canPin && !simulationActive" label="Fijar máquina y operarios" icon="pi pi-wrench" size="small" severity="warn" outlined class="assign-btn" @click.stop="openPin(j)" />
           <Button v-if="canAssign(j)" label="Asignar centro de trabajo" icon="pi pi-cog" size="small" severity="warn" outlined class="assign-btn" @click.stop="openAssign(j)" />
         </li>
       </ul>
@@ -286,7 +241,7 @@
     <ResumenSecuenciador :data="data" />
     <Incidencia v-model="incidentVisible" @created="onIncidentChanged" />
     <PropuestaAgrupacion v-model="groupingVisible" :machineNames="machineNames" />
-    <ReplanificarTaller v-model="replanVisible" @applied="load(true)" />
+    <ReplanificarTaller v-model="replanVisible" @applied="onReplanApplied" />
     <AsignarCentro v-model="assignVisible" :workOrderId="assignId" @assigned="onAssigned" />
     <FijarMaquina v-model="pinVisible" :workOrderId="pinId" @pinned="onAssigned" />
   </section>
@@ -307,7 +262,6 @@ import InputIcon from "primevue/inputicon";
 import InputText from "primevue/inputtext";
 import DetalleOT from "./Drawer_DetalleOT.vue";
 import LiberarOF from "./Dlg_LiberarOF.vue";
-import DependenciasFase from "./Pn_DependenciasFase.vue";
 import { planDependencies } from "@/services/Fabricacion/planDependencies";
 import { matchingJobIds, type SequencerFilter } from "@/services/Fabricacion/sequencerFilters";
 import { sequencerSummary } from "@/services/Fabricacion/sequencerSummary";
@@ -361,9 +315,12 @@ const live = ref<MonitorData | null>(null);
 // Simulador: con un resultado se puede ver el plan actual, el del escenario o la comparación de ambos.
 type ViewMode = "actual" | "scenario" | "compare";
 const viewMode = ref<ViewMode>("actual");
-const viewOptions = [{ label: "Actual", value: "actual" }, { label: "Escenario", value: "scenario" }, { label: "Comparar", value: "compare" }];
+const viewOptions = [{ label: "Solo escenario", value: "scenario" }, { label: "Comparar con el vigente", value: "compare" }];
 const simOpen = ref(false);
 const sim = ref<SimResult<MonitorData> | null>(null);
+const simulationActive = computed(() => !!sim.value && viewMode.value !== "actual");
+let livePosition: { days: number; left: number; top: number } | null = null;
+let restoringLive = false;
 const data = computed<MonitorData | null>(() => (sim.value && viewMode.value !== "actual" ? sim.value.scenario : live.value));
 // Incidencias abiertas (máquina averiada, operario que se marcha): se ven aquí y se cierran cuando el recurso vuelve.
 const incidents = ref<Incident[]>([]);
@@ -394,10 +351,29 @@ async function closeIncidentNow(id: number) {
     closing.value = false;
   }
 }
-function onSimResult(result: SimResult | null) {
-  sim.value = result as SimResult<MonitorData> | null;
-  viewMode.value = result ? "compare" : "actual";
+function onSimResult(result: SimResult) {
+  if (!livePosition) livePosition = { days: days.value, left: scroller.value?.scrollLeft ?? 0, top: scroller.value?.scrollTop ?? 0 };
+  sim.value = result as SimResult<MonitorData>;
+  viewMode.value = "compare";
+  pendingDay = null;
+  days.value = 7;
   picked.value = null;
+}
+async function exitSimulation() {
+  const previous = livePosition;
+  livePosition = null;
+  sim.value = null;
+  viewMode.value = "actual";
+  restoringLive = true;
+  if (previous) days.value = previous.days;
+  await nextTick();
+  restoringLive = false;
+  await load(true);
+  if (previous) scroller.value?.scrollTo({ left: previous.left, top: previous.top });
+}
+async function onReplanApplied() {
+  await load(true);
+  emit("assigned", 0);
 }
 const loading = ref(false);
 const error = ref("");
@@ -411,10 +387,10 @@ async function loadPickedActions() {
   const id = picked.value?.pkid;
   pickedActions.value = [];
   pickedResumeBlockReason.value = null;
-  if (!id) return;
+  if (!id || simulationActive.value) return;
   try {
     const row = await ordGet<WorkOrderRow>(`/WebGetManufacturingWorkOrder/${id}`);
-    if (picked.value?.pkid === id) {
+    if (picked.value?.pkid === id && !simulationActive.value) {
       pickedActions.value = row.actions ?? [];
       pickedResumeBlockReason.value = row.resumeBlockReason ?? null;
     }
@@ -427,7 +403,11 @@ watch(() => [picked.value?.pkid, picked.value?.status], () => void loadPickedAct
 // Fases bloqueadas (no se pueden iniciar todavía): se reutiliza el mismo cálculo de «Bloqueadas» del Tablero de taller.
 const releaseVisible = ref(false);
 const releaseOrderId = ref<number | null>(null);
-function openRelease(orderId: number) { releaseOrderId.value = orderId; releaseVisible.value = true; }
+function openRelease(orderId: number) {
+  if (simulationActive.value) return;
+  releaseOrderId.value = orderId;
+  releaseVisible.value = true;
+}
 /** Tras reservar o liberar, el bloqueo puede haber desaparecido: se recarga el plan y el aviso de bloqueos. */
 function onReleased() { void load(true); emit("assigned", 0); }
 interface BlockInfo { reasons: string[]; canStartAt: string | null }
@@ -505,7 +485,7 @@ const WEEKDAYS = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
 const dayCells = computed(() => {
   if (!data.value) return [];
   return Array.from({ length: days.value }, (_, i) => {
-    const d = new Date(origin.value + i * 86_400_000);
+    const d = calendarDay(i);
     return {
       key: i, x: i * 24 * pph.value, today: i === 0, weekend: d.getDay() === 0 || d.getDay() === 6,
       label: `${WEEKDAYS[d.getDay()]} ${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}`,
@@ -722,37 +702,15 @@ const durationLabel = (j: MonitorJob) => {
   const m = minutes % 60;
   return h ? (m ? `${h} h ${m} min` : `${h} h`) : `${m} min`;
 };
-// Ficha flotante al pasar el ratón por una barra (sustituye al tooltip nativo, que no cabe en trabajos cortos).
-type TipKind = "job" | "ghost" | "gap";
+// Avisos de los tramos fuera de turno y de la posición anterior en la simulación.
+type TipKind = "ghost" | "gap";
 const tipOpen = ref(false);
 const tipBox = ref<HTMLElement | null>(null);
 const tipStyle = ref<Record<string, string>>({ left: "0px", top: "0px", visibility: "hidden" });
 const tip = ref<{ kind: TipKind; job: MonitorJob } | null>(null);
-const tipBefore = computed(() => (tip.value?.kind === "job" && isMoved(tip.value.job) ? baseIndex.value.get(tip.value.job.pkid) ?? null : null));
-function routeGap(prev: MonitorJob | null, job: MonitorJob): { text: string; hint: string } | null {
-  const prevEnd = prev ? barEnd(prev) : null;
-  const start = barStart(job);
-  if (!prev || !prevEnd || !start) return null;
-  const gap = Math.round((t(start) - t(prevEnd)) / 60000);
-  if (gap < 1) return null;
-  const wait = Math.round(prev.waitMinutes ?? 0);
-  const rest = gap - wait;
-  if (wait > 0 && rest < 1) return { text: `${gap} min de espera tras «${prev.operation ?? prev.code}»`, hint: "Es el tiempo de espera definido en la ruta para la fase anterior." };
-  if (wait > 0) return { text: `${gap} min hasta empezar: ${wait} de espera de la fase anterior y ${rest} más`, hint: "Esos minutos de más son porque la máquina o los operarios estaban ocupados, o porque otra fase de la que depende acaba después." };
-  return { text: `${gap} min hasta empezar`, hint: "La fase anterior no tiene espera: es porque la máquina o los operarios estaban ocupados, o porque otra fase de la que depende acaba después." };
-}
 const dependencies = computed(() => {
   const plan = data.value;
   return planDependencies(plan ? [...plan.machines.flatMap((machine) => machine.jobs), ...plan.unassigned] : []);
-});
-const tipGap = computed(() => {
-  const job = tip.value?.kind === "job" ? tip.value.job : null;
-  if (!job) return null;
-  const previous = dependencies.value.get(job.pkid)?.previous ?? [];
-  const latest = [...previous]
-    .filter((phase) => phase.end)
-    .sort((a, b) => t(b.readyAt ?? b.end!) - t(a.readyAt ?? a.end!))[0];
-  return routeGap(latest ?? null, job);
 });
 let tipTimer: ReturnType<typeof setTimeout> | null = null;
 function clearTipTimer() {
@@ -795,38 +753,11 @@ function hideTip() {
   clearTipTimer();
   tipTimer = setTimeout(() => { tipOpen.value = false; }, 200);
 }
-/** Clic sobre la ficha: igual que clicar la barra (abre el detalle y las acciones). */
-function onTipClick() {
-  const job = tip.value?.kind === "job" ? tip.value.job : null;
-  hideTipNow();
-  if (job) pick(job);
-}
 function hideTipNow() {
   clearTipTimer();
   tipOpen.value = false;
 }
-/** La ficha de una fase sale con el botón de información de la barra (no al dejar el ratón quieto); se cierra al pulsarlo otra vez, con Esc o al hacer clic fuera. */
-function toggleInfo(event: Event, job: MonitorJob) {
-  const bar = (event.currentTarget as HTMLElement).closest(".bar") as HTMLElement | null;
-  if (!bar) return;
-  if (tipOpen.value && tip.value?.kind === "job" && tip.value.job.pkid === job.pkid) { hideTipNow(); return; }
-  clearTipTimer();
-  tip.value = { kind: "job", job };
-  tipStyle.value = { ...tipStyle.value, visibility: "hidden" };
-  tipOpen.value = true;
-  void nextTick(() => placeTip(bar));
-}
-function closeTipOutside(event: Event) {
-  if (!tipOpen.value || tip.value?.kind !== "job") return;
-  const target = event.target as HTMLElement | null;
-  if (target?.closest(".job-popover, .bar-info")) return;
-  hideTipNow();
-}
-function closeTipOnEsc(event: KeyboardEvent) {
-  if (event.key === "Escape" && tipOpen.value) hideTipNow();
-}
-onMounted(() => { document.addEventListener("click", closeTipOutside, true); document.addEventListener("keydown", closeTipOnEsc); });
-onBeforeUnmount(() => { clearTipTimer(); document.removeEventListener("click", closeTipOutside, true); document.removeEventListener("keydown", closeTipOnEsc); });
+onBeforeUnmount(clearTipTimer);
 const statusSeverity = (status: string) => (status === "IN_PROGRESS" ? "success" : status === "PAUSED" ? "warn" : status === "READY" ? "info" : "secondary");
 // Aviso «misma preparación» (sólo informa; el plan no cambia): mismo artículo, operación, ruta y máquina.
 const shareNote = (j: MonitorJob): string | null => {
@@ -849,7 +780,6 @@ const reuseNote = (j: MonitorJob): string | null => {
   return `Preparación completa: en taller se indicó que la máquina no seguía preparada${r.fromCode ? ` desde ${r.fromCode}` : ""}.`;
 };
 // Plan aplicado desde «Replanificar taller»: la secuencia y la máquina de esta OT vienen de un plan aprobado.
-const appliedNote = (j: MonitorJob): string | null => (j.appliedPlan ? `Plan aplicado por ${j.appliedPlan.by ?? "—"}${j.appliedPlan.at ? ` el ${j.appliedPlan.at.replace("T", " ")}` : ""}. Los horarios se recalculan con el reloj del taller; la secuencia y la máquina son las aprobadas.` : null);
 const reuseStats = computed(() => {
   const stats = { planned: 0, plannedMinutes: 0, confirmed: 0, confirmedMinutes: 0 };
   for (const j of (data.value?.machines ?? []).flatMap((m) => m.jobs)) {
@@ -918,6 +848,7 @@ function laneStatus(l: Lane) {
 
 const pick = (job: MonitorJob) => { picked.value = job; };
 function onDrawerAction(id: number, action: WorkOrderAction) {
+  if (simulationActive.value) return;
   picked.value = null;
   emit("act", id, action);
 }
@@ -931,16 +862,17 @@ watch(viewMode, () => { picked.value = null; hideTipNow(); });
 // Asignar el centro de trabajo de una fase que todavía no ha empezado.
 const assignVisible = ref(false);
 const assignId = ref<number | null>(null);
-const canAssign = (job: MonitorJob) => job.status === "PENDING" || job.status === "READY";
+const canAssign = (job: MonitorJob) => !simulationActive.value && (job.status === "PENDING" || job.status === "READY");
 const pinVisible = ref(false);
 const pinId = ref<number | null>(null);
-const openPin = (job: MonitorJob) => { picked.value = null; pinId.value = job.pkid; pinVisible.value = true; };
-const openAssign = (job: MonitorJob) => { picked.value = null; assignId.value = job.pkid; assignVisible.value = true; };
+const openPin = (job: MonitorJob) => { if (!simulationActive.value) { picked.value = null; pinId.value = job.pkid; pinVisible.value = true; } };
+const openAssign = (job: MonitorJob) => { if (canAssign(job)) { picked.value = null; assignId.value = job.pkid; assignVisible.value = true; } };
 const onAssigned = async (workOrderId: number) => { await load(true); emit("assigned", workOrderId); };
 
 function onScroll() {
   hideTipNow();
   hoverX.value = null;
+  updateVisibleDay();
 }
 function onMove(event: MouseEvent) {
   if (!canvas.value || !labels.value) return;
@@ -988,14 +920,16 @@ function scrollToFirstJob(smooth = false) {
     .filter((j) => barStart(j) && j.status !== "DONE" && j.status !== "CANCELLED");
   if (!jobs.length) return scrollToNow(smooth);
   const first = Math.min(...jobs.map(barLeft));
-  if (smooth && first > width.value && days.value < 30) {
+  const maxDays = simulationActive.value ? 7 : 30;
+  if (smooth && first > width.value && days.value < maxDays) {
     // Pulsado a mano: la primera fase cae más allá del periodo que se ve (p. ej. por su día reservado); se amplía hasta incluirla y se va a ella.
     const index = Math.floor(first / (24 * pph.value));
     pendingDay = index;
-    days.value = Math.min(30, Math.max(days.value, index + 1));
+    days.value = Math.min(maxDays, Math.max(days.value, index + 1));
     return;
   }
-  el.scrollTo({ left: Math.max(0, first - 140), behavior: smooth ? "smooth" : "auto" });
+  const dayStart = Math.floor(first / (24 * pph.value)) * 24 * pph.value;
+  el.scrollTo({ left: Math.max(dayStart, first - 140), behavior: smooth ? "smooth" : "auto" });
 }
 
 defineExpose({ reload: () => load(true) });
@@ -1026,7 +960,8 @@ function schedule() {
 }
 
 watch(days, async () => {
-  await load();
+  if (restoringLive) return;
+  if (!simulationActive.value) await load();
   await nextTick();
   if (pendingDay !== null) {
     const day = pendingDay;
@@ -1036,11 +971,22 @@ watch(days, async () => {
 });
 
 // Calendario para situarse en una fecha: amplía el periodo si hace falta (máx. 30 días, lo que calcula el Back) y desplaza hasta ese día.
-const goDate = ref<Date | null>(null);
+const visibleDayIndex = ref(0);
 let pendingDay: number | null = null;
 const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 const goMin = computed(() => startOfDay(data.value ? new Date(origin.value) : new Date()));
-const goMax = computed(() => new Date(goMin.value.getTime() + 29 * 86_400_000));
+function calendarDay(index: number) {
+  const day = new Date(goMin.value);
+  day.setDate(day.getDate() + index);
+  return day;
+}
+const goMax = computed(() => calendarDay(simulationActive.value ? 6 : 29));
+const goDate = computed(() => calendarDay(visibleDayIndex.value));
+function updateVisibleDay() {
+  const left = scroller.value?.scrollLeft ?? 0;
+  visibleDayIndex.value = Math.max(0, Math.min(days.value - 1, Math.floor((left + 0.5) / (24 * pph.value))));
+}
+watch([() => data.value?.from, days, pph], updateVisibleDay, { flush: "post" });
 /** Se sitúa en la primera fase abierta de ese día; si ese día no hay ninguna, a las 07:00 de ese día (no salta a un día posterior). */
 function scrollToDay(index: number) {
   const dayStart = index * 24 * pph.value;
@@ -1050,13 +996,14 @@ function scrollToDay(index: number) {
     .map(barLeft)
     .filter((x) => x >= dayStart - 1 && x < dayEnd);
   const target = (jobs.length ? Math.min(...jobs) : dayStart + 7 * pph.value) - 140;
-  scroller.value?.scrollTo({ left: Math.max(0, target), behavior: "smooth" });
+  scroller.value?.scrollTo({ left: Math.max(dayStart, target), behavior: "smooth" });
 }
 function goToDate(value: Date | Date[] | (Date | null)[] | null | undefined) {
   const date = Array.isArray(value) ? value[0] : value;
   if (!date) return;
-  const index = Math.max(0, Math.round((startOfDay(date).getTime() - goMin.value.getTime()) / 86_400_000));
-  goDate.value = null;
+  const calendarTime = (day: Date) => Date.UTC(day.getFullYear(), day.getMonth(), day.getDate());
+  const maxIndex = simulationActive.value ? 6 : 29;
+  const index = Math.max(0, Math.min(maxIndex, (calendarTime(date) - calendarTime(goMin.value)) / 86_400_000));
   const needed = Math.min(30, Math.max(days.value, index + 1));
   if (needed !== days.value) {
     pendingDay = index;
@@ -1069,7 +1016,7 @@ watch(auto, schedule);
 let prefsReady = false;
 let prefsTimer: number | undefined;
 watch([days, pph, auto, mode], () => {
-  if (!prefsReady) return;
+  if (!prefsReady || simulationActive.value) return;
   window.clearTimeout(prefsTimer);
   prefsTimer = window.setTimeout(() => void monitorPrefs.save({ days: days.value, zoom: Math.round(pph.value * 100) / 100, auto: auto.value, mode: mode.value }), 600);
 });
@@ -1214,7 +1161,10 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   window.clearInterval(timer);
   // Si se sale justo después de un cambio, no se pierde.
-  if (prefsReady) { window.clearTimeout(prefsTimer); void monitorPrefs.save({ days: days.value, zoom: Math.round(pph.value * 100) / 100, auto: auto.value, mode: mode.value }); }
+  if (prefsReady) {
+    window.clearTimeout(prefsTimer);
+    void monitorPrefs.save({ days: livePosition?.days ?? days.value, zoom: Math.round(pph.value * 100) / 100, auto: auto.value, mode: mode.value });
+  }
 });
 </script>
 
@@ -1336,6 +1286,8 @@ onBeforeUnmount(() => {
 .inc-text { flex: 1; display: grid; min-width: 220px; }
 .inc-text small { color: var(--p-text-muted-color); }
 .sim-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 8px 14px; border-radius: 12px; background: #fff3dc; border: 1px solid #f1c27a; color: #7c4a03; font-size: 0.88rem; }
+.sim-banner > div:first-of-type { flex: 1 1 17rem; }
+.sim-banner small { display: block; margin-top: 2px; }
 .sim-key { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; }
 .key { display: inline-block; width: 14px; height: 10px; border-radius: 3px; margin-left: 8px; }
 .key.better { background: #16a34a; } .key.worse { background: #dc2626; } .key.moved { background: #f59e0b; }
@@ -1374,22 +1326,11 @@ onBeforeUnmount(() => {
 .bar.cut-left { border-top-left-radius: 0; border-bottom-left-radius: 0; border-left-width: 0; margin-left: 2px; }
 .bar-cut { position: absolute; left: 3px; top: 3px; font-size: .8rem; opacity: .75; pointer-events: none; }
 .bar.cut-left .bar-text { padding-left: 14px; }
-.bar-info { position: absolute; right: 4px; bottom: 3px; z-index: 2; display: grid; width: 18px; height: 18px; place-items: center; border-radius: 50%; font-size: .78rem; color: inherit; background: rgba(255, 255, 255, .55); opacity: .55; cursor: pointer; transition: opacity .12s, background .12s; }
-.bar:hover .bar-info, .bar-info:focus-visible { opacity: 1; background: rgba(255, 255, 255, .9); }
-.bar-info:hover { background: #fff; box-shadow: 0 1px 4px rgba(31, 41, 55, .3); }
-.bar-info:focus-visible { outline: 2px solid #5e7c00; outline-offset: 1px; }
 .bar-of { font-weight: 600; opacity: .8; }
 .bar-text small.bar-desc { font-size: .92rem; font-weight: 650; }
 .bar-marks { display: grid; flex: none; gap: 2px; margin-left: auto; padding-left: 3px; }
 .bar-marks i { font-size: .83rem; }
-.bar-marks.has-info { margin-right: 26px; }
 .bar-marks .flag { color: #b62032; background: #fff; border-radius: 4px; padding: 2px; }
-.job-block { margin-top: 8px; padding: 8px 10px; border: 1px solid #f1c98a; border-radius: 8px; background: #fff7e8; color: #7a4a00; font-size: 0.78rem; }
-.job-block-title { margin: 0 0 4px; font-weight: 800; }
-.job-block-title i, .job-block-when i { margin-right: 6px; }
-.job-block ul { margin: 0; padding-left: 18px; }
-.job-block li { margin: 2px 0; }
-.job-block-when { margin: 6px 0 0; font-weight: 700; }
 .off-shift { position: absolute; height: 0; border-top: 2px dotted #8a9bb0; pointer-events: none; }
 .now, .hover { position: absolute; inset-block: 0; width: 2px; background: #bf2638; pointer-events: none; z-index: 3; }
 .hover { width: 1px; background: #26364f80; }
@@ -1426,12 +1367,10 @@ article.unassigned { padding: 12px 16px; border: 1px solid #f0d6d6; border-radiu
 }
 
 .job-popover { position: fixed; z-index: 3000; max-width: calc(100vw - 16px); overflow: auto; padding: 12px 14px; border: 1px solid #dfe6c8; border-radius: 10px; background: #fff; box-shadow: 0 12px 28px rgba(31, 41, 55, 0.22); }
-.job-popover.clickable { cursor: pointer; }
 .job-pop { width: min(380px, calc(100vw - 48px)); overflow-wrap: anywhere; }
 .job-pop-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .job-pop-head strong { display: block; font-size: 1rem; }
 .job-pop-head small { color: #778192; }
-.job-pop-where { margin: 4px 0 10px; color: #8a93a2; font-size: 0.78rem; }
 .code-pill { font-weight: 800; color: #52670b; }
 .job-pop-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .job-pop-table td { padding: 6px 8px; border-top: 1px solid #edf1e1; font-size: 0.86rem; text-align: right; }
@@ -1443,20 +1382,9 @@ article.unassigned { padding: 12px 16px; border: 1px solid #f0d6d6; border-radiu
 .job-pop-table .is-bad { color: #c13838; font-weight: 800; }
 .job-pop-note { margin: 8px 0 0; padding: 6px 8px; border-radius: 6px; background: #f4f7ea; color: #4a5568; font-size: 0.78rem; }
 .job-pop-note i { margin-right: 6px; color: #9cc10a; }
-.job-pop-note.is-bad { background: #fdecec; color: #a12d2d; }
-.job-pop-note.is-bad i { color: #c13838; }
-.job-pop-note.is-share { background: #eef8e6; color: #3f5a12; }
-.job-pop-note.is-share i { color: #6c9a0e; }
-.job-pop-note.is-reuse { background: #eaf3ff; color: #1f4f8f; }
-.job-pop-note.is-reuse i { color: #2f6fc0; }
-.job-pop-note.is-reuse.is-confirmed { background: #e3f6e8; color: #1d5c32; }
-.job-pop-note.is-reuse.is-confirmed i { color: #23924b; }
 .reuse-chip { margin-left: 10px; padding: 2px 8px; border-radius: 10px; font-size: 0.78rem; }
 .reuse-chip.planned { background: #eaf3ff; color: #1f4f8f; }
 .reuse-chip.confirmed { background: #e3f6e8; color: #1d5c32; }
-.job-pop-note.is-moved { background: #fff7e8; color: #9a5b00; }
-.job-pop-note.is-moved i { color: #b86e00; }
-.job-pop-foot { margin-top: 10px; padding-top: 8px; border-top: 1px solid #c9dc7a; color: #8a93a2; font-size: 0.72rem; text-align: right; }
 .share-pop .share-sum header { display: flex; flex-direction: column; gap: 3px; margin-bottom: 8px; }
 .share-pop .share-sum header strong { color: #3f5a12; }
 .share-pop .share-sum header strong i { margin-right: 6px; color: #6c9a0e; }

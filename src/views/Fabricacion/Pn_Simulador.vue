@@ -1,9 +1,10 @@
 <template>
+  <Dialog v-model:visible="visible" modal header="Simulador de escenarios" :style="{ width: 'min(1120px, 96vw)' }"
+    :draggable="false" class="kiwik-dialog sim-dialog" @show="loadOptions">
   <section class="sim">
     <header class="sim-head">
       <i class="pi pi-compass"></i>
-      <div><strong>Simulador de escenarios</strong><small>Cambia recursos y prioridades en memoria y compara con el plan actual. No se modifica nada.</small></div>
-      <Button icon="pi pi-times" text rounded severity="secondary" title="Cerrar el simulador" @click="emit('close')" />
+      <div><strong>Prueba cambios de recursos o prioridades</strong><small>Revisa el resultado y abre la comparación cuando lo necesites. La simulación es de solo lectura.</small></div>
     </header>
 
     <div v-if="loadError" class="sim-error"><i class="pi pi-exclamation-triangle"></i><span>{{ loadError }}</span></div>
@@ -65,7 +66,7 @@
           <div class="kpi"><small>Sin fecha calculada</small><b>{{ result.summary.base.unplanned }} → {{ result.summary.scenario.unplanned }}</b></div>
           <div class="kpi"><small>Cuello de botella</small><b class="small">{{ short(result.summary.baseBottleneck) }} → {{ short(result.summary.scenarioBottleneck) }}</b></div>
         </div>
-        <div class="loads">
+        <div v-if="loadRows.length" class="loads">
           <div v-for="m in loadRows" :key="m.id" class="load-row">
             <span class="load-name" :title="m.label">{{ short(m.label) }}</span>
             <div class="load-bars">
@@ -75,7 +76,7 @@
           </div>
           <small class="muted">Carga de los próximos 14 días: minutos de trabajo frente a los minutos con operarios presentes. Gris: actual · color: escenario.</small>
         </div>
-        <DataTable :value="changedOrders" size="small" stripedRows :paginator="changedOrders.length > 8" :rows="8" class="sim-table" emptyMessage="Ninguna OF cambia de fecha.">
+        <DataTable v-if="changedOrders.length" :value="changedOrders" size="small" stripedRows :paginator="changedOrders.length > 8" :rows="8" class="sim-table">
           <Column field="orderCode" header="OF" style="min-width: 150px"><template #body="{ data }"><strong>{{ data.orderCode }}</strong><br /><small class="muted">{{ data.productCode }}</small></template></Column>
           <Column header="Fin actual" style="width: 140px"><template #body="{ data }">{{ fmt(data.baseFinish) }}</template></Column>
           <Column header="Fin escenario" style="width: 140px"><template #body="{ data }">{{ fmt(data.scenarioFinish) }}</template></Column>
@@ -88,15 +89,26 @@
     </template>
     <div v-else class="sim-state"><i class="pi pi-spin pi-spinner"></i> Cargando recursos…</div>
   </section>
+  <template #footer>
+    <div class="dialog-footer">
+      <div class="kiwik-separator"></div>
+      <div>
+        <Button label="Cerrar" severity="secondary" text @click="visible = false" />
+        <Button label="Ver comparación en el Secuenciador" icon="pi pi-chart-bar" :disabled="!result || running" @click="showComparison" />
+      </div>
+    </div>
+  </template>
+  </Dialog>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import Button from "primevue/button";
 import Chip from "primevue/chip";
 import Column from "primevue/column";
 import DataTable from "primevue/datatable";
 import DatePicker from "primevue/datepicker";
+import Dialog from "primevue/dialog";
 import FloatLabel from "primevue/floatlabel";
 import InputNumber from "primevue/inputnumber";
 import Select from "primevue/select";
@@ -109,7 +121,8 @@ import {
 } from "@/services/Fabricacion/simulatorApi";
 
 const props = defineProps<{ days: number }>();
-const emit = defineEmits<{ (e: "close"): void; (e: "result", value: SimResult | null): void }>();
+const visible = defineModel<boolean>({ default: false });
+const emit = defineEmits<{ (e: "result", value: SimResult): void }>();
 
 const options = ref<SimOptions | null>(null);
 const loadError = ref("");
@@ -148,15 +161,25 @@ const draft = computed<SimChange | null>(() => {
 
 const add = () => { if (draft.value) { changes.value.push(draft.value); runError.value = ""; } };
 const remove = (i: number) => { changes.value.splice(i, 1); };
-const reset = () => { changes.value = []; result.value = null; runError.value = ""; emit("result", null); };
+const reset = () => { changes.value = []; result.value = null; runError.value = ""; };
+let generation = 0;
+watch(changes, () => { generation++; result.value = null; }, { deep: true, flush: "sync" });
+
+function showComparison() {
+  if (!result.value || running.value) return;
+  emit("result", result.value);
+  visible.value = false;
+}
 
 async function run() {
   if (!changes.value.length || running.value) return;
   running.value = true;
   runError.value = "";
+  result.value = null;
+  const current = generation;
   try {
-    result.value = await simulate(changes.value, props.days);
-    emit("result", result.value);
+    const simulated = await simulate([...changes.value], props.days);
+    if (current === generation) result.value = simulated;
   } catch (e) {
     runError.value = `No se pudo simular; no se ha cambiado nada. ${ordMessage(e)}`;
   } finally {
@@ -170,16 +193,21 @@ const short = (label: string | null) => (label ? label.split(" · ")[0] : "—")
 const fmt = (value: string | null) => (value ? `${value.substring(8, 10)}/${value.substring(5, 7)} ${value.substring(11, 16)}` : "Sin fecha");
 const late = (days: number | null) => (days === null || days === undefined ? "—" : days > 0 ? `${days} d` : "A tiempo");
 
-onMounted(async () => {
+async function loadOptions() {
+  loadError.value = "";
   try {
     options.value = await simOptions();
   } catch (e) {
     loadError.value = `No se pudieron cargar los recursos del simulador. ${ordMessage(e)}`;
   }
-});
+}
 </script>
 
 <style scoped>
+:global(.kiwik-dialog.sim-dialog.p-dialog) { max-height: 94dvh; }
+:global(.kiwik-dialog.sim-dialog > .p-dialog-content) { display: block !important; height: auto !important; min-height: 0; overflow: auto !important; }
+:global(.kiwik-dialog.sim-dialog > .p-dialog-header),
+:global(.kiwik-dialog.sim-dialog > .p-dialog-footer) { flex-shrink: 0; }
 .sim { border: 1px solid #f1d9a8; border-radius: 14px; background: #fffdf7; padding: 14px 16px; display: grid; gap: 12px; }
 .sim-head { display: flex; align-items: center; gap: 12px; }
 .sim-head > i { font-size: 1.4rem; color: #b45309; }

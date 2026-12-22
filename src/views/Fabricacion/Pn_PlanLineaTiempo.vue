@@ -222,7 +222,7 @@
     </Drawer>
 
     <DlgMoverOrden v-model="moveVisible" :orderId="moveOrder.id" :orderCode="moveOrder.code" @moved="onMoved" />
-    <DlgPublicarRecursos v-model="publishVisible" :workOrderIds="reviewIds" :plan-rows="rows" @published="load" />
+    <DlgPublicarRecursos v-model="publishVisible" :workOrderIds="reviewIds" :plan-rows="rows" @published="onPublished" />
   </section>
 </template>
 
@@ -243,6 +243,7 @@ import Tag from "primevue/tag";
 import { canAssign, hasSchedule, loadAgendaRows, phaseCount } from "@/services/Fabricacion/operatorAgenda";
 import { WORK_ORDER_STATUS_LABELS, ordMessage, type PlanRow } from "@/services/Fabricacion/ordersApi";
 import { planDependencies } from "@/services/Fabricacion/planDependencies";
+import type { PlanningFocus } from "@/services/Fabricacion/workshopWidgets";
 import { axisOf, buildLanes, collapseLabel, hours, kindOf, limitingWait, orderColors, tickStep, waitAfter, weekLoad, type Bar, type GroupBy, type Lane, type TimelineRow } from "@/services/Fabricacion/planTimeline";
 import { simOptions, toIsoDate } from "@/services/Fabricacion/simulatorApi";
 import { PERM } from "@/services/Frm_Main/permissions";
@@ -270,6 +271,8 @@ const machines = ref(new Map<number, string>());
 const today = ref(toIsoDate(new Date()));
 /** Día elegido (AAAA-MM-DD): lo comparten las vistas de Planificación y el informe «Plan del día». */
 const date = defineModel<string>("day", { required: true });
+const props = defineProps<{ workshopFocus?: PlanningFocus }>();
+const emit = defineEmits<{ changed: [] }>();
 const local = (iso: string) => new Date(`${iso}T12:00:00`);
 const picked = computed<Date | null>({ get: () => local(date.value), set: (value) => { if (value) date.value = toIsoDate(value); } });
 const period = ref<"day" | "week">("day");
@@ -356,6 +359,14 @@ const found = computed(() => new Set(!terms.value.length ? [] : rows.value.filte
 const isKind = (bar: Bar, kind: Only) => kind === "all" || (kind === "conflict" ? bar.conflict : bar.kind === kind);
 const colors = computed(() => orderColors(rows.value));
 const focusOrder = ref<number | null>(null);
+watch(() => props.workshopFocus, (focus) => {
+  if (!focus) return;
+  query.value = focus.query ?? "";
+  only.value = "all";
+  focusOrder.value = null;
+  period.value = "day";
+  if (focus.group) groupBy.value = focus.group;
+}, { immediate: true });
 const legend = computed(() => [...new Map(bars.value.map((bar) => [bar.row.orderId, { id: bar.row.orderId, code: bar.row.orderCode, product: bar.row.productCode }])).values()].sort((a, b) => a.code.localeCompare(b.code)));
 watch(legend, (list) => { if (!list.some((order) => order.id === focusOrder.value)) focusOrder.value = null; });
 const isDimRow = (row: TimelineRow) => (focusOrder.value !== null && row.orderId !== focusOrder.value) || (terms.value.length > 0 && !found.value.has(row.pkid));
@@ -555,6 +566,12 @@ function openMove(row: PlanRow) {
 async function onMoved(start: string | null) {
   await load();
   if (start) date.value = start.slice(0, 10);
+  emit("changed");
+}
+
+async function onPublished() {
+  await load();
+  emit("changed");
 }
 
 async function load() {

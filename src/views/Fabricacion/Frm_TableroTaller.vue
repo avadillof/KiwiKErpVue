@@ -66,7 +66,7 @@
     <FijarMaquina v-model="startPinVisible" :workOrderId="startPinId" startMode :conflictError="startPinError" :starting="startingWorkOrder" @confirmed="onStartConfirmed" />
     <MonitorFabrica v-if="view === 'monitor'" ref="monitorRef" @open-order="openTrace" @assigned="onAssigned" @act="onMonitorAct" />
 
-    <section v-if="view === 'planning'" class="data-panel plan-panel" :class="{ 'plan-agenda': operatorAgenda }">
+    <section v-if="view === 'planning'" ref="planningPanel" class="data-panel plan-panel" :class="{ 'plan-agenda': operatorAgenda }">
       <div v-if="!operatorAgenda" class="plan-intro">
         <i class="pi pi-calendar"></i>
         <p>Plan calculado con las máquinas activas, los operarios autorizados de alta, sus turnos, los calendarios con festivos y las ausencias de los próximos 60 días. Orden de colocación: primero la prioridad (la de la OF o la que fijes a mano desde «…» en las fases sin empezar, nunca saltándose a sus predecesoras); entre iguales, la que menos holgura tiene frente a su fecha objetivo (contando el trabajo que le queda detrás). Es una propuesta de lectura: no cambia órdenes ni estados.</p>
@@ -78,7 +78,7 @@
           Pulsa «Asignar» en una fase o marca varias para revisarlas juntas. Publicar fija la máquina y el equipo. Las horas son estimadas.
         </span>
       </div>
-      <PlanLineaTiempo v-if="planningMode === 'timeline'" v-model:day="planningDay" />
+      <PlanLineaTiempo v-if="planningMode === 'timeline'" v-model:day="planningDay" :workshop-focus="workshopFocus" @changed="workshopRevision++" />
       <AgendaOperarios v-else-if="planningMode === 'operators'" v-model:day="planningDay" :orderId="planningOrderId" />
       <AgendaMaquinas v-else-if="planningMode === 'machines'" v-model:day="planningDay" />
       <template v-else>
@@ -260,7 +260,8 @@
     <ConfirmDialog />
     <TrazabilidadOF v-model="traceVisible" :orderId="traceOrderId" />
     <ResumenTablero v-model="kpiVisible" :kpi="kpiOpen" :filters="filterParams" @trace="openTrace" @assign="openAssign" />
-    <ResumenTaller v-if="view !== 'monitor'" :summary="summary" />
+    <ResumenTaller v-if="view !== 'monitor'" v-model:day="planningDay" :summary="summary" :revision="workshopRevision"
+      @plan="openWorkshopPlan" @detail="openWorkshopPhase" @order="openTrace" />
 
     <InformeDia v-model="dayReportVisible" :initialDay="operatorAgenda ? planningDay : undefined" />
     <DlgEtiquetasSerie v-model:visible="serialLabelVisible" :serials="serialLabelSerials" :autoPrint="serialLabelAuto" />
@@ -354,6 +355,7 @@ import DlgEtiquetasSerie from "../Frm_Products/Frm_Etiquetas/Dlg_EtiquetasSerie.
 import GenealogiaSerie from "./Dlg_GenealogiaSerie.vue";
 import FechaRealista from "./Dlg_FechaRealista.vue";
 import ResumenTaller from "./Pn_ResumenTaller.vue";
+import type { PlanningFocus } from "@/services/Fabricacion/workshopWidgets";
 import SeriesParte from "./Pn_SeriesParte.vue";
 import LotesConsumo from "./Pn_LotesConsumo.vue";
 import LotesCierre from "./Dlg_LotesCierre.vue";
@@ -376,6 +378,17 @@ const route = useRoute();
 const planningMode = ref<"phase" | "timeline" | "operators" | "machines">("timeline");
 const planningOrderId = ref<number | null>(null);
 const planningDay = ref(toIsoDate(new Date()));
+const planningPanel = ref<HTMLElement>();
+const workshopFocus = ref<PlanningFocus>();
+const workshopRevision = ref(0);
+async function openWorkshopPlan(focus: PlanningFocus) {
+  if (focus.day) planningDay.value = focus.day;
+  planningMode.value = "timeline";
+  workshopFocus.value = focus;
+  view.value = "planning";
+  await nextTick();
+  planningPanel.value?.scrollIntoView({ block: "start" });
+}
 const planningModeOptions = [{ label: "Línea de tiempo", value: "timeline" }, { label: "Por fase", value: "phase" }, { label: "Por operario", value: "operators" }, { label: "Por máquina", value: "machines" }];
 const toast = useToast();
 const confirmService = useConfirm();
@@ -690,6 +703,7 @@ async function runAction(row: WorkOrderRow, action: WorkOrderAction, body: Recor
     if (action === "START" && body.pinned) startPinVisible.value = false;
     offerSerialLabels(done);
     if (done?.closedOrderId) void storeClosedOrderReport(done.closedOrderId);
+    workshopRevision.value++;
     await selectRow(row);
   } catch (error) {
     if (action === "START" && body.pinned) {
@@ -775,6 +789,7 @@ const planMenuItems = computed(() => {
   ];
 });
 const onAssigned = async () => {
+  workshopRevision.value++;
   void table.value?.refresh(false);
   void planTable.value?.refresh(false);
   void loadSummary();
@@ -785,6 +800,16 @@ const onAssigned = async () => {
 const detailVisible = ref(false);
 // Hora y máquina que le da el plan a la fase de la ficha; se pide al abrirla.
 const detailPlanText = ref("");
+async function openWorkshopPhase(id: number) {
+  try {
+    const row = await ordGet<WorkOrderRow>(`/WebGetManufacturingWorkOrder/${id}`);
+    current.value = row;
+    detailVisible.value = true;
+    void loadDetailPlan(row);
+  } catch (error) {
+    notify("error", "No se pudo abrir la orden de trabajo", ordMessage(error));
+  }
+}
 async function loadDetailPlan(row: WorkOrderRow) {
   detailPlanText.value = "calculando…";
   let text = "no disponible";

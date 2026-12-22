@@ -1,5 +1,6 @@
 <template>
-  <Dialog v-model:visible="visible" modal header="¿Cuándo puedo entregar?" :style="{ width: 'min(1180px, 97vw)' }" :draggable="false" class="kiwik-dialog" @show="onShow">
+  <Dialog v-model:visible="visible" modal header="¿Cuándo puedo entregar?" :style="{ width: 'min(1180px, 97vw)' }"
+    :draggable="false" class="kiwik-dialog fr-dialog" @show="onShow">
     <div class="fr-lines">
       <div v-for="(line, i) in lines" :key="line.key" class="fr-line">
         <FloatLabel variant="on" class="fr-product">
@@ -35,15 +36,27 @@
     <div v-else-if="!result" class="fr-state">Elige un artículo fabricable y la cantidad. Se simula la orden en el secuenciador, con la carga actual del taller, sin crear nada.</div>
 
     <template v-else>
-      <div v-if="result.problem" class="fr-error"><i class="pi pi-exclamation-triangle"></i><span>{{ result.problem }}</span></div>
-      <div v-else class="fr-kpis">
-        <div class="fr-kpi"><span>Lo antes posible</span><b>{{ promiseDate(result.earliestFinish, true) }}</b></div>
-        <div class="fr-kpi is-main"><span>Fecha que puedes prometer</span><b>{{ promiseDate(result.recommendedDate) }}</b><small>+{{ result.marginDays }} día(s) de margen ({{ result.marginPercent }} %)</small></div>
-        <div v-if="result.targetDate" class="fr-kpi" :class="result.meetsTarget ? 'is-ok' : 'is-bad'">
-          <span>Fecha pedida {{ promiseDate(result.targetDate) }}</span>
-          <b>{{ result.meetsTarget ? "Llegamos" : "No llegamos" }}</b>
+      <section ref="resultStart" class="fr-result" tabindex="-1" aria-label="Resultado de la simulación">
+        <div v-if="result.problem" class="fr-error"><i class="pi pi-exclamation-triangle" aria-hidden="true"></i><span>{{ result.problem }}</span></div>
+        <div v-else class="fr-kpis">
+          <div class="fr-kpi"><span>Primer fin según el taller</span><b>{{ promiseDate(result.earliestFinish, true) }}</b></div>
+          <div class="fr-kpi is-main" :class="{ 'is-conditional': materialWarnings.length }">
+            <span>{{ materialWarnings.length ? "Fecha orientativa con margen" : "Fecha recomendada" }}</span>
+            <b>{{ promiseDate(result.recommendedDate) }}</b>
+            <small>+{{ result.marginDays }} día(s) de margen ({{ result.marginPercent }} %)</small>
+          </div>
+          <div v-if="result.targetDate" class="fr-kpi" :class="!result.meetsTarget ? 'is-bad' : materialWarnings.length ? 'is-conditional' : 'is-ok'">
+            <span>Fecha pedida {{ promiseDate(result.targetDate) }}</span>
+            <b>{{ !result.meetsTarget ? "No llegamos" : materialWarnings.length ? "Pendiente de materiales" : "Llegamos" }}</b>
+          </div>
         </div>
-      </div>
+      </section>
+
+      <details v-if="materialWarnings.length" class="fr-materials">
+        <summary><i class="pi pi-box" aria-hidden="true"></i> Faltantes de materiales <Tag :value="String(materialWarnings.length)" severity="warn" /></summary>
+        <p>La simulación de taller no incluye la llegada de estos componentes. Comprueba su disponibilidad antes de comprometer la fecha.</p>
+        <ul><li v-for="warning in materialWarnings" :key="warning">{{ warning }}</li></ul>
+      </details>
 
       <div v-if="routeProblemLines.length" class="fr-stale">
         <div class="fr-section"><i class="pi pi-sitemap"></i> Ruta con fases sin centro utilizable</div>
@@ -63,7 +76,7 @@
         </div>
       </div>
 
-      <div v-for="w in result.warnings" :key="w" class="fr-warn"><i class="pi pi-info-circle"></i><span>{{ w }}</span></div>
+      <div v-for="w in otherWarnings" :key="w" class="fr-warn"><i class="pi pi-info-circle" aria-hidden="true"></i><span>{{ w }}</span></div>
 
       <template v-if="result.lines.length > 1">
         <div class="fr-section">Fecha de cada artículo</div>
@@ -75,8 +88,8 @@
       </template>
 
       <template v-if="phaseRows.length">
-        <div class="fr-section">Fases previstas</div>
-        <DataTable :value="phaseRows" size="small" stripedRows>
+        <h3 class="fr-section">Fases previstas <Tag :value="String(phaseRows.length)" severity="secondary" /></h3>
+        <DataTable :value="phaseRows" size="small" stripedRows :paginator="phaseRows.length > 10" :rows="10" :rowsPerPageOptions="[10, 25, 50]">
           <Column v-if="result.lines.length > 1" field="productCode" header="Artículo" />
           <Column field="operation" header="Operación" />
           <Column field="resource" header="Recurso" />
@@ -111,7 +124,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, nextTick, ref } from "vue";
 import Button from "primevue/button";
 import Column from "primevue/column";
 import DataTable from "primevue/datatable";
@@ -151,6 +164,12 @@ const loadingProducts = ref(false);
 const loading = ref(false);
 const error = ref("");
 const result = ref<PromiseResult | null>(null);
+const resultStart = ref<HTMLElement>();
+const allWarnings = computed(() => [...new Set(result.value?.warnings ?? [])]);
+const isMaterialWarning = (warning: string) => warning.startsWith("Faltan componentes:");
+const materialWarnings = computed(() => allWarnings.value.filter(isMaterialWarning)
+  .map((warning) => warning.replace(/^Faltan componentes: /, "").replace(/\. La fecha no incluye su llegada\.$/, "")));
+const otherWarnings = computed(() => allWarnings.value.filter((warning) => !isMaterialWarning(warning)));
 let filterTimer: number | undefined;
 
 const canCalculate = computed(() => lines.value.every((l) => !!l.productId && !!l.quantity && l.quantity > 0) && !loading.value);
@@ -240,10 +259,34 @@ async function calculate() {
   } finally {
     loading.value = false;
   }
+  if (result.value) {
+    await nextTick();
+    resultStart.value?.focus({ preventScroll: true });
+    resultStart.value?.scrollIntoView({ block: "nearest" });
+  }
 }
 </script>
 
 <style scoped>
+:global(.kiwik-dialog.fr-dialog.p-dialog) { max-height: min(94vh, 94dvh); }
+:global(.kiwik-dialog.fr-dialog > .p-dialog-content) {
+  display: block !important;
+  min-height: 0;
+  height: auto !important;
+  overflow: auto !important;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+:global(.kiwik-dialog.fr-dialog > .p-dialog-header),
+:global(.kiwik-dialog.fr-dialog > .p-dialog-footer) { flex-shrink: 0; }
+.fr-result { scroll-margin-block: 12px; }
+.fr-result:focus { outline: none; }
+.fr-materials { margin: .55rem 0 1rem; border: 1px solid #efcc89; border-radius: 8px; background: #fff8eb; color: #684908; }
+.fr-materials summary { padding: .65rem .8rem; cursor: pointer; font-weight: 650; }
+.fr-materials summary > i { margin-inline: .25rem .4rem; }
+.fr-materials p { margin: 0 .85rem .5rem; font-size: .83rem; }
+.fr-materials ul { margin: 0; padding: 0 1rem .75rem 2rem; }
+.fr-materials li { padding: .18rem 0; }
 .fr-stale { border: 1px solid #f2d9a6; background: #fff9ec; border-radius: 10px; padding: 0.6rem 0.9rem; margin: 0.6rem 0; }
 .fr-stale p { margin: 0.2rem 0 0.5rem; color: #6b5a2a; font-size: 0.82rem; }
 .fr-stale-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 0; border-top: 1px dotted #ecd9ae; }
@@ -264,8 +307,10 @@ async function calculate() {
 .fr-kpi span, .fr-kpi small { color: var(--p-text-muted-color); font-size: 0.8rem; }
 .fr-kpi b { font-size: 1.25rem; }
 .fr-kpi.is-main { border-color: var(--p-primary-color); }
+.fr-kpi.is-conditional { border-color: #efcc89; background: #fffaf0; }
+.fr-kpi.is-conditional b { color: #825308; }
 .fr-kpi.is-ok b { color: var(--p-green-600, #16a34a); }
 .fr-kpi.is-bad b { color: var(--p-red-600, #dc2626); }
-.fr-section { font-weight: 600; margin: 1rem 0 0.4rem; }
+.fr-section { font-size: .93rem; font-weight: 600; margin: 1rem 0 0.4rem; }
 @media (max-width: 760px) { .fr-form { grid-template-columns: repeat(2, minmax(0, 1fr)); } .fr-go { grid-column: 1 / -1; } .fr-line { grid-template-columns: minmax(0, 1fr) 120px auto; } }
 </style>
