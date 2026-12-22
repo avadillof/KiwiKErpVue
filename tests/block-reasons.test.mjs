@@ -6,6 +6,7 @@ test("resume el material que falta en componentes", () => {
   const [item] = summarizeBlocks(["La OF OF-000148 no está liberada al taller: falta material reservado. TORRE-MATX-001: faltan 1 de 1; VENT-120-PWM: faltan 2 de 2; RAT-MOU: faltan 1 de 1."]);
   assert.equal(item.kind, "material");
   assert.equal(item.label, "Falta material · 3");
+  assert.deepEqual(item.parts[2], { code: "RAT-MOU", missing: "1", needed: "1" });
   assert.deepEqual(item.parts[1], { code: "VENT-120-PWM", missing: "2", needed: "2" });
 });
 

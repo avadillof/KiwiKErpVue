@@ -8,7 +8,7 @@ export type MissingPart = { code: string; missing: string; needed: string };
 export type BlockItem = { kind: BlockKind; label: string; text: string; parts?: MissingPart[]; ref?: string };
 
 const MATERIAL = /no está liberada al taller:\s*falta material reservado\.?\s*(.*)$/i;
-const PART = /^\s*(.+?):\s*faltan\s+([\d.,]+)\s+de\s+([\d.,]+)/i;
+const PART = /^\s*(.+?):\s*faltan\s+(\d+(?:[.,]\d+)?)\s+de\s+(\d+(?:[.,]\d+)?)/i;
 const PHASE = /^(.+?)\s+\((\d+)\)\s+sigue pendiente de finalizar/i;
 const CHILD = /OF hija\s+(OF-\S+)\s*\(([^)]+)\)/i;
 

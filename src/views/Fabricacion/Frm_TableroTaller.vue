@@ -189,28 +189,29 @@
         <p class="foot-note">Las cifras resumen la selección actual. Una alerta no cambia el estado de ejecución.</p>
       </section>
 
-      <Popover ref="detailPop" class="detail-pop">
-        <template v-if="current">
-          <h2>{{ current.code }} <span class="muted">·</span> {{ current.operation }}</h2>
+      <Drawer v-model:visible="detailVisible" position="right" :style="{ width: 'min(440px, 96vw)' }">
+        <template #header><strong class="detail-code">{{ current?.code }}</strong></template>
+        <div v-if="current" class="detail-body">
+          <h2>{{ current.operation }}</h2>
           <p class="muted">{{ current.orderCode }} · {{ current.productCode }}<template v-if="current.productDescription"> · {{ current.productDescription }}</template></p>
           <Tag :value="WORK_ORDER_STATUS_LABELS[current.status] ?? current.status" :severity="workOrderSeverity(current.status)" />
           <Tag v-if="current.atRisk" value="En riesgo" severity="danger" class="risk-tag" />
           <div v-if="current.releaseBlocked" class="detail-block release-block">
             <strong><i class="pi pi-lock"></i> Sin liberar al taller</strong>
-            <p>{{ current.releaseBlockReason }}</p>
+            <MotivosBloqueo :reasons="current.releaseBlockReason ? [current.releaseBlockReason] : []" />
             <small class="muted">No se puede iniciar hasta que Planificación reserve el material y libere la OF. Una compra prevista no habilita el inicio.</small>
           </div>
           <div class="detail-block">
-            <strong>Bloqueos:</strong>
-            <ul v-if="otherBlockReasons(current.blockReasons, current.releaseBlockReason).length"><li v-for="reason in otherBlockReasons(current.blockReasons, current.releaseBlockReason)" :key="reason">{{ capitalize(reason) }}</li></ul>
-            <span v-else> ninguno{{ current.releaseBlocked ? " más" : "" }}.</span>
+            <strong>{{ current.releaseBlocked ? "También espera a:" : "Bloqueos:" }}</strong>
+            <MotivosBloqueo v-if="otherBlockReasons(current.blockReasons, current.releaseBlockReason).length" :reasons="otherBlockReasons(current.blockReasons, current.releaseBlockReason).map(capitalize)" class="detail-reasons" />
+            <span v-else> {{ current.releaseBlocked ? "nada más" : "ninguno" }}.</span>
           </div>
           <div v-if="current.marginNotes?.length" class="detail-block">
             <strong>Margen de planificación:</strong>
             <ul><li v-for="note in current.marginNotes" :key="note">{{ note }}</li></ul>
           </div>
           <div class="detail-block">
-            <strong>Plan:</strong> {{ current.plan }}<br />
+            <template v-if="current.status !== 'DONE' && current.status !== 'CANCELLED'"><strong>Horario previsto:</strong> {{ detailPlanText }}<br /></template>
             <strong>Recursos:</strong> {{ current.workCenter ?? "Sin centro" }}<br />
             <strong>Fecha objetivo de la OF:</strong> {{ formatDate(current.targetDate) }} · {{ current.priorityLabel }}<br />
             <strong>Cantidad de la OF:</strong> {{ formatQuantity(current.quantity) }}
@@ -242,7 +243,9 @@
           <Message v-if="current.status === 'PAUSED' && current.resumeBlockReason" severity="warn" :closable="false" class="resume-block-note">
             {{ current.resumeBlockReason }}
           </Message>
-          <div class="detail-actions">
+        </div>
+        <template #footer>
+          <div v-if="current" class="detail-actions">
             <Button label="Ver OF y trazabilidad" icon="pi pi-sitemap" text @click="openTrace(current.orderId)" />
             <Button v-if="canAssign(current)" :label="current.workCenter ? 'Cambiar centro de trabajo' : 'Asignar centro de trabajo'" icon="pi pi-cog" :severity="current.workCenter ? 'secondary' : 'warn'"
               :outlined="!!current.workCenter" class="w-full" @click="openAssign(current.pkid)" />
@@ -252,8 +255,7 @@
             <Button v-if="!current.actions.length" :label="idleLabel(current)" icon="pi pi-lock" severity="secondary" disabled class="w-full" />
           </div>
         </template>
-        <div v-else class="empty-note"><i class="pi pi-spin pi-spinner"></i></div>
-      </Popover>
+      </Drawer>
     </div>
     <ConfirmDialog />
     <TrazabilidadOF v-model="traceVisible" :orderId="traceOrderId" />
@@ -312,6 +314,8 @@
 </template>
 
 <script setup lang="ts">
+import MotivosBloqueo from "./Pn_MotivosBloqueo.vue";
+import { collapseLabel } from "@/services/Fabricacion/planTimeline";
 import { otherBlockReasons } from "@/services/Fabricacion/releaseStage";
 import { computed, nextTick, onMounted, reactive, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
@@ -356,12 +360,12 @@ import LotesCierre from "./Dlg_LotesCierre.vue";
 import type { LotPickPayload } from "@/services/Fabricacion/lotPicks";
 import ResumenTablero, { type SummaryKpi } from "./Dlg_ResumenTablero.vue";
 import { boardPrefs, type BoardPrefs } from "@/services/Fabricacion/boardPrefs";
-import Popover from "primevue/popover";
+import Drawer from "primevue/drawer";
 import { useAuthStore } from "@/stores/authStore";
 import { useCompanyStore } from "@/stores/companyStore";
 import {
   WORK_ORDER_ACTIONS, WORK_ORDER_ACTION_LABELS, checkReportQuantity, WORK_ORDER_STATUS_LABELS, formatQuantity, ordGet, ordMessage, ordPost, workOrderSeverity,
-  type WorkOrderAction, type WorkOrderRow, type WorkOrderSummary,
+  type PlanRow, type WorkOrderAction, type WorkOrderRow, type WorkOrderSummary,
 } from "@/services/Fabricacion/ordersApi";
 import { generateAndStoreTraceReport } from "@/services/Informes/manufacturingTraceReport";
 
@@ -724,7 +728,7 @@ const traceOrderId = ref<number | null>(null);
 /** Abre, sin salir del tablero, la trazabilidad completa de una OF. */
 const openTrace = (orderId: number | null | undefined) => {
   if (orderId == null) return;
-  detailPop.value?.hide();
+  detailVisible.value = false;
   traceOrderId.value = orderId;
   traceVisible.value = true;
 };
@@ -745,7 +749,7 @@ const assignVisible = ref(false);
 const assignId = ref<number | null>(null);
 const canAssign = (row: WorkOrderRow) => row.status === "PENDING" || row.status === "READY";
 const openAssign = (workOrderId: number) => {
-  detailPop.value?.hide();
+  detailVisible.value = false;
   assignId.value = workOrderId;
   assignVisible.value = true;
 };
@@ -777,11 +781,22 @@ const onAssigned = async () => {
   if (current.value) await selectRow(current.value);
 };
 
-// Ficha emergente: se abre desde «Ver detalle» en el menú «…» de la fila.
-const detailPop = ref();
-let menuAnchor: HTMLElement | null = null;
+// Ficha lateral: se abre desde «Ver detalle» en el menú «…» de la fila.
+const detailVisible = ref(false);
+// Hora y máquina que le da el plan a la fase de la ficha; se pide al abrirla.
+const detailPlanText = ref("");
+async function loadDetailPlan(row: WorkOrderRow) {
+  detailPlanText.value = "calculando…";
+  let text = "no disponible";
+  try {
+    const page = await ordGet<{ content: PlanRow[] }>("/WebGetManufacturingPlan", { page: 0, size: 5, query: row.code });
+    const found = page.content.find((item) => item.pkid === row.pkid);
+    const at = (value: string) => `${value.slice(8, 10)}/${value.slice(5, 7)} ${value.slice(11, 16)}`;
+    text = found?.start && found.end ? `${at(found.start)} – ${found.end.slice(0, 10) === found.start.slice(0, 10) ? found.end.slice(11, 16) : at(found.end)}${found.resource ? ` · ${collapseLabel(found.resource)}` : ""}` : found?.issue || "sin hueco en el plan";
+  } catch { /* La ficha sirve igual sin el horario. */ }
+  if (current.value?.pkid === row.pkid) detailPlanText.value = text;
+}
 const openRowMenu = (event: Event, row: WorkOrderRow) => {
-  menuAnchor = (event.currentTarget as HTMLElement) ?? null;
   menuRow.value = row;
   rowMenu.value?.toggle(event);
 };
@@ -789,7 +804,7 @@ const rowMenuItems = computed(() => {
   const row = menuRow.value;
   if (!row) return [];
   return [
-    { label: "Ver detalle", icon: "pi pi-eye", command: async () => { await selectRow(row); if (menuAnchor) detailPop.value?.show({ currentTarget: menuAnchor } as any, menuAnchor); } },
+    { label: "Ver detalle", icon: "pi pi-eye", command: async () => { await selectRow(row); void loadDetailPlan(row); detailVisible.value = true; } },
     ...row.actions.map((action) => ({ label: WORK_ORDER_ACTIONS[action].label, icon: WORK_ORDER_ACTIONS[action].icon, command: () => runAction(row, action) })),
     ...(canAssign(row) ? [{ label: row.workCenter ? "Cambiar centro de trabajo" : "Asignar centro de trabajo", icon: "pi pi-cog", command: () => openAssign(row.pkid) }] : []),
     { label: "Ver OF y trazabilidad", icon: "pi pi-sitemap", command: () => openTrace(row.orderId) },
@@ -933,12 +948,13 @@ onMounted(async () => {
 }
 .agenda-hint i { color: #527211; }
 .foot-note { margin: 0; padding: 8px 14px; color: #8a93a2; font-size: 0.8rem; border-top: 1px solid #e8ecf0; }
-.detail-pop { width: min(380px, 94vw); }
-.detail-pop .detail-actions { margin-top: 12px; }
-.detail-pop h2 { margin: 0 0 4px; font-size: 1.05rem; }
+.detail-code { font-size: 1.1rem; }
+.detail-body { overflow-wrap: anywhere; }
+.detail-reasons { margin-top: 6px; }
+.detail-body h2 { margin: 0 0 4px; font-size: 1.05rem; }
 .detail-block { margin-top: 14px; font-size: 0.9rem; line-height: 1.5; }
 .detail-block ul { margin: 4px 0 0; padding-left: 18px; }
-.detail-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; padding-top: 12px; border-top: 1px solid #e8ecf0; }
+.detail-actions { display: flex; flex-direction: column; gap: 8px; width: 100%; padding-top: 12px; border-top: 2px solid #9cc10a; }
 .resume-block-note { margin-top: 14px; }
 .empty-note { padding: 2rem 1rem; color: #8a93a2; text-align: center; }
 .risk-tag { margin-left: 6px; }
