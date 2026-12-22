@@ -143,6 +143,15 @@ export function axisOf(lanes: Lane[]): { from: number; to: number } {
   return { from: Math.max(0, Math.floor(from / 60) * 60), to: Math.min(1440, Math.ceil(to / 60) * 60) };
 }
 
+/** Colores para distinguir órdenes. No se usan el verde, el azul claro ni el rojo de los estados. */
+export const ORDER_COLORS = ["#7c3aed", "#ea7a0c", "#0891a6", "#d6338a", "#8a5a2b", "#1e3a8a", "#b89400", "#475569", "#a21caf", "#5b7f00"];
+
+/** Un color por orden, el mismo en todos los días y vistas. Las órdenes seguidas (una principal y sus hijas) nunca lo comparten. */
+export function orderColors(rows: Pick<TimelineRow, "orderId">[]): Map<number, string> {
+  const ids = [...new Set(rows.map((row) => row.orderId))].sort((a, b) => a - b);
+  return new Map(ids.map((id, i) => [id, ORDER_COLORS[i % ORDER_COLORS.length]]));
+}
+
 const STEPS = [5, 10, 15, 30, 60, 120, 240];
 /** Minutos entre marcas de hora: el paso más pequeño que deja al menos 56 px. Con el día entero muy lejos, solo la primera hora. */
 export function tickStep(pxPerHour: number): number {

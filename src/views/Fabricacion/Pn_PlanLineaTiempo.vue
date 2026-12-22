@@ -53,6 +53,11 @@
         </SelectButton>
       </div>
 
+      <div v-if="legend.length" class="orders" role="group" aria-label="Órdenes de fabricación que se ven; pulsa una para resaltarla">
+        <button v-for="order in legend" :key="order.id" type="button" class="order" :class="{ off: focusOrder !== null && focusOrder !== order.id }" :aria-pressed="focusOrder === order.id"
+          @click="focusOrder = focusOrder === order.id ? null : order.id"><i :style="{ background: colors.get(order.id) }" aria-hidden="true"></i><b>{{ order.code }}</b><span>{{ order.product }}</span></button>
+      </div>
+
       <div v-if="!lanes.length" class="empty">
         <i class="pi pi-calendar-times" aria-hidden="true"></i>
         <strong>{{ period === "week" ? "No hay trabajo previsto esta semana" : "No hay trabajo previsto este día" }}</strong>
@@ -62,7 +67,7 @@
         <div class="labels">
           <div class="corner"><b>{{ groupTitle }} · {{ lanes.length }}</b><small :title="periodLabel">{{ periodLabel }}</small></div>
           <div v-for="lane in lanes" :key="lane.id" class="label" :style="{ height: laneHeight(lane) + 'px' }">
-            <strong :title="lane.label">{{ lane.label }}</strong>
+            <strong :title="lane.label"><i v-if="groupBy === 'orders'" class="lane-color" :style="{ background: colors.get(lane.id) }" aria-hidden="true"></i>{{ lane.label }}</strong>
             <small v-if="lane.sub" :title="lane.sub">{{ lane.sub }}</small>
             <small>{{ phaseCount(lane.phases) }} · {{ hours(lane.minutes) }}</small>
           </div>
@@ -79,12 +84,13 @@
             <i v-for="tick in ticks" :key="tick.x" class="grid-line" :class="{ start: tick.first }" :style="{ left: tick.x + 'px' }"></i>
             <i v-for="link in linksOf(lane)" :key="link.key" class="link" :style="{ left: link.x + 'px', width: link.width + 'px', top: link.top + 'px' }"></i>
             <button v-for="(bar, i) in lane.bars" :key="`${bar.row.pkid}-${i}`" v-tooltip.top="{ value: barTitle(bar), showDelay: 250 }" type="button" class="bar"
-              :class="[bar.kind, { conflict: bar.conflict, dim: isDim(bar), tight: barWidth(bar) <= 66, same: current && current.orderId === bar.row.orderId, picked: current?.pkid === bar.row.pkid }]"
+              :class="[bar.kind, { conflict: bar.conflict, dim: isDim(bar), tight: barWidth(bar) <= 78, same: current && current.orderId === bar.row.orderId, picked: current?.pkid === bar.row.pkid }]"
               :style="{ left: xOf(bar.date, bar.from) + 'px', width: barWidth(bar) + 'px', top: PAD + bar.level * LEVEL + 'px' }"
               :aria-label="barTitle(bar)" @click="open(bar)">
-              <span v-if="barWidth(bar) > 26" class="bar-text">
-                <strong>{{ barWidth(bar) > 120 ? bar.row.code : barWidth(bar) > 66 ? shortCode(bar) : phaseNo(bar) }}</strong>
-                <span v-if="barWidth(bar) > 66">{{ bar.row.operation }}</span>
+              <i class="stripe" :style="{ background: colors.get(bar.row.orderId) }" aria-hidden="true"></i>
+              <span v-if="barWidth(bar) > 34" class="bar-text">
+                <strong>{{ barWidth(bar) > 120 ? bar.row.code : barWidth(bar) > 78 ? shortCode(bar) : phaseNo(bar) }}<em v-if="barWidth(bar) > 215"> · {{ bar.row.orderCode }}</em></strong>
+                <span v-if="barWidth(bar) > 78">{{ bar.row.operation }}</span>
                 <small v-if="barWidth(bar) > 96">{{ hhmm(bar.from) }} – {{ hhmm(bar.to) }}</small>
               </span>
               <i v-if="planRow(bar).materialBlock && barWidth(bar) > 120" class="pi pi-box mark" aria-hidden="true"></i>
@@ -167,7 +173,7 @@ import Tag from "primevue/tag";
 import { canAssign, hasSchedule, loadAgendaRows, phaseCount } from "@/services/Fabricacion/operatorAgenda";
 import { WORK_ORDER_STATUS_LABELS, ordMessage, type PlanRow } from "@/services/Fabricacion/ordersApi";
 import { planDependencies } from "@/services/Fabricacion/planDependencies";
-import { axisOf, buildLanes, collapseLabel, hours, kindOf, tickStep, weekLoad, type Bar, type GroupBy, type Lane } from "@/services/Fabricacion/planTimeline";
+import { axisOf, buildLanes, collapseLabel, hours, kindOf, orderColors, tickStep, weekLoad, type Bar, type GroupBy, type Lane } from "@/services/Fabricacion/planTimeline";
 import { simOptions, toIsoDate } from "@/services/Fabricacion/simulatorApi";
 import { PERM } from "@/services/Frm_Main/permissions";
 import { useSecurityStore } from "@/stores/securityStore";
@@ -263,7 +269,11 @@ const found = computed(() => new Set(!terms.value.length ? [] : rows.value.filte
   return terms.value.every((term) => text.includes(term));
 }).map((row) => row.pkid)));
 const isKind = (bar: Bar, kind: Only) => kind === "all" || (kind === "conflict" ? bar.conflict : bar.kind === kind);
-const isDim = (bar: Bar) => !isKind(bar, only.value) || (terms.value.length > 0 && !found.value.has(bar.row.pkid));
+const colors = computed(() => orderColors(rows.value));
+const focusOrder = ref<number | null>(null);
+const legend = computed(() => [...new Map(bars.value.map((bar) => [bar.row.orderId, { id: bar.row.orderId, code: bar.row.orderCode, product: bar.row.productCode }])).values()].sort((a, b) => a.code.localeCompare(b.code)));
+watch(legend, (list) => { if (!list.some((order) => order.id === focusOrder.value)) focusOrder.value = null; });
+const isDim = (bar: Bar) => (focusOrder.value !== null && bar.row.orderId !== focusOrder.value) || !isKind(bar, only.value) || (terms.value.length > 0 && !found.value.has(bar.row.pkid));
 const countOf = (kind: Only) => new Set(bars.value.filter((bar) => isKind(bar, kind)).map((bar) => bar.row.pkid)).size;
 const onlyOptions = computed(() => ([["all", "Todas"], ["running", "En curso"], ["assigned", "Asignadas"], ["proposal", "Propuestas"], ["conflict", "Solapes"]] as [Only, string][])
   // El solape es de personas: en las otras dos vistas no se calcula, y un 0 daría a entender que no hay.
@@ -459,6 +469,15 @@ onMounted(load);
 .kinds b { font-variant-numeric: tabular-nums; }
 .dot { width: 12px; height: 12px; border-radius: 3px; box-sizing: border-box; }
 
+.orders { display: flex; flex-wrap: wrap; gap: 6px; max-height: 5.2rem; overflow-y: auto; }
+.order { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 4px; border: 1px solid #dfe5da; border-radius: 6px; background: #fff; font: inherit; font-size: .8rem; cursor: pointer; }
+.order i { width: 6px; height: 18px; border-radius: 3px; }
+.order span { color: #56637a; }
+.order.off { opacity: .5; }
+.order:hover, .order[aria-pressed="true"] { border-color: #253549; }
+.order:focus-visible { outline: 2px solid #9cc10a; outline-offset: 1px; }
+.lane-color { display: inline-block; width: 6px; height: 14px; margin-right: 7px; border-radius: 3px; vertical-align: -2px; }
+
 .empty { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 36px 16px; border: 1px dashed #cfd8c6; border-radius: 12px; color: #56637a; }
 .empty i { font-size: 1.5rem; }
 
@@ -483,8 +502,8 @@ onMounted(load);
 .grid-line.start { background: #b9c7a5; }
 .link { position: absolute; border-top: 2px dotted #7f8ea3; }
 
-.bar { position: absolute; display: flex; align-items: center; height: 54px; padding: 0 7px; box-sizing: border-box; border: 1px solid transparent; border-radius: 6px; overflow: clip; font: inherit; text-align: left; cursor: pointer; transition: opacity .15s; }
-.bar-text { position: sticky; left: calc(var(--label-w) + 8px); display: grid; min-width: 0; line-height: 1.22; white-space: nowrap; }
+.bar { position: absolute; display: flex; align-items: center; height: 54px; padding: 0 7px 0 12px; box-sizing: border-box; border: 1px solid transparent; border-radius: 6px; overflow: clip; font: inherit; text-align: left; cursor: pointer; transition: opacity .15s; }
+.bar-text { position: sticky; left: calc(var(--label-w) + 12px); display: grid; min-width: 0; line-height: 1.22; white-space: nowrap; }
 .bar-text > * { overflow: hidden; text-overflow: ellipsis; }
 .bar-text strong { font-size: .84rem; font-weight: 700; }
 .bar-text span { font-size: .82rem; }
@@ -493,7 +512,10 @@ onMounted(load);
 .bar.assigned, .dot.assigned { background: #d7e1ef; border: 1px solid #7d9cc9; color: #263a57; }
 .bar.proposal, .dot.proposal { background: #fff; border: 1.5px dashed #3f6bb0; color: #274a80; }
 .bar.conflict, .dot.conflict { background: #ffe2dc; border: 1.5px solid #bc2638; color: #822821; }
-.bar.tight { justify-content: center; padding: 0; }
+.bar.tight { justify-content: center; padding: 0 0 0 5px; }
+/* La franja dice de qué orden es; el relleno y el borde siguen diciendo el estado. */
+.stripe { position: absolute; inset-block: 0; left: 0; width: min(6px, 60%); border-right: 1px solid #fff; }
+.bar-text em { font-style: normal; font-weight: 500; opacity: .85; }
 .bar.dim { opacity: .38; }
 .bar.same { box-shadow: 0 0 0 2px #c5dc73; }
 .bar:hover, .bar.picked, .bar:focus-visible { outline: 2px solid #253549; outline-offset: 1px; z-index: 2; }

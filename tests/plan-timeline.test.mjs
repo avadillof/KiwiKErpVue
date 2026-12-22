@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { axisOf, buildLanes, collapseLabel, daySpans, hours, kindOf, tickStep, weekLoad } from "../src/services/Fabricacion/planTimeline.ts";
+import { axisOf, buildLanes, collapseLabel, daySpans, hours, kindOf, ORDER_COLORS, orderColors, tickStep, weekLoad } from "../src/services/Fabricacion/planTimeline.ts";
 
 const dayLanes = (rows, date, operators) => buildLanes(rows, [date], "operators", { operators, machines: new Map() });
 const row = (pkid, ops, start, end, extra = {}) => ({ pkid, code: `OT-${pkid}`, orderId: 1, orderCode: "OF-1", operation: "x", operatorIds: ops, status: "PENDING", start, end, ...extra });
@@ -75,4 +75,13 @@ test("textos y paso de la escala", () => {
   assert.equal(tickStep(1600), 5);
   assert.equal(tickStep(100), 60);
   assert.equal(tickStep(5), 1440);
+});
+
+test("cada orden tiene su color, estable y distinto del de sus vecinas", () => {
+  const ids = Array.from({ length: 25 }, (_, i) => ({ orderId: 140 + i }));
+  const colors = orderColors([...ids].reverse());
+  assert.equal(colors.size, 25);
+  for (let i = 1; i < 25; i++) assert.notEqual(colors.get(140 + i), colors.get(139 + i));
+  assert.equal(new Set(ORDER_COLORS).size, ORDER_COLORS.length);
+  assert.equal(orderColors([{ orderId: 5 }, { orderId: 5 }]).size, 1);
 });
