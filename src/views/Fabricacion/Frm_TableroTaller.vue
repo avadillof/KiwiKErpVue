@@ -8,6 +8,7 @@
           <span class="breadcrumb">KiwiKERP / Fabricación</span>
           <h1>{{ view === "monitor" ? "Secuenciador" : "Tablero de taller" }}</h1>
           <p v-if="view === 'monitor'">Qué se fabrica en cada máquina y con qué operarios, hora a hora, y qué fases están bloqueadas.</p>
+          <p v-else-if="operatorAgenda && planningMode === 'timeline'">Plan en línea de tiempo. Mira la carga de la semana y el día de cada operario, y asigna las propuestas.</p>
           <p v-else-if="operatorAgenda && planningMode === 'machines'">Agenda por máquina. Mira la carga de cada día y planifica máquina, operarios y día de cada fase.</p>
           <p v-else-if="operatorAgenda">Agenda por operario. Revisa las fases y asigna la máquina y el equipo antes de empezar.</p>
           <p v-else>Cola de órdenes de trabajo: qué puede empezar, qué no y por qué.</p>
@@ -77,7 +78,8 @@
           Pulsa «Asignar» en una fase o marca varias para revisarlas juntas. Publicar fija la máquina y el equipo. Las horas son estimadas.
         </span>
       </div>
-      <AgendaOperarios v-if="planningMode === 'operators'" :orderId="planningOrderId" />
+      <PlanLineaTiempo v-if="planningMode === 'timeline'" />
+      <AgendaOperarios v-else-if="planningMode === 'operators'" :orderId="planningOrderId" />
       <AgendaMaquinas v-else-if="planningMode === 'machines'" />
       <template v-else>
       <div class="table-shell">
@@ -336,6 +338,7 @@ import Toast from "primevue/toast";
 import GenericDataTable from "@/components/shared/GenericDataTable.vue";
 import MonitorFabrica from "./Pn_MonitorFabrica.vue";
 import AgendaOperarios from "./Pn_AgendaOperarios.vue";
+import PlanLineaTiempo from "./Pn_PlanLineaTiempo.vue";
 import AgendaMaquinas from "./Pn_AgendaMaquinas.vue";
 import FijarMaquina from "./Dlg_FijarMaquina.vue";
 import TrazabilidadOF from "./Dlg_TrazabilidadOF.vue";
@@ -365,9 +368,9 @@ const router = useRouter();
 const route = useRoute();
 // PLAN-01: «Por fase» es la tabla de lectura de siempre; «Por operario» es la agenda nueva. Llegar desde «Planificar
 // fases» (ficha de la OF) abre directamente la agenda filtrada por esa orden.
-const planningMode = ref<"phase" | "operators" | "machines">("phase");
+const planningMode = ref<"phase" | "timeline" | "operators" | "machines">("phase");
 const planningOrderId = ref<number | null>(null);
-const planningModeOptions = [{ label: "Por fase", value: "phase" }, { label: "Por operario", value: "operators" }, { label: "Por máquina", value: "machines" }];
+const planningModeOptions = [{ label: "Línea de tiempo", value: "timeline" }, { label: "Por fase", value: "phase" }, { label: "Por operario", value: "operators" }, { label: "Por máquina", value: "machines" }];
 const toast = useToast();
 const confirmService = useConfirm();
 const auth = useAuthStore();
