@@ -1,6 +1,6 @@
 /**
- * Informe del plan de un día para los responsables de taller. Funciones puras: reciben lo que devuelve el monitor y las incidencias
- * abiertas, y devuelven el informe y su HTML (el mismo para la vista previa y para imprimir / guardar como PDF).
+ * Datos del plan de un día para los responsables de taller. Funciones puras: reciben lo que devuelve el monitor y las incidencias abiertas y
+ * devuelven el informe ya ordenado; el PDF lo dibuja manufacturingDayPlanPdf.
  */
 
 export interface ReportJob {
@@ -8,6 +8,7 @@ export interface ReportJob {
   start: string | null; end: string | null; status: string; operators: string[]; lateDays: number | null; issue: string | null;
   /** Tramos exactos en que se trabaja (los calcula el plan); si faltan se usa el tramo único inicio–fin. */
   segments?: [string, string][];
+  quantity?: number | null; customer?: string | null; materialBlock?: string | null;
 }
 export interface ReportMachine { id: number; label: string; operators: string[]; windows: [string, string][]; downtimes?: [string, string][]; jobs: ReportJob[] }
 export interface ReportSource { now: string; machines: ReportMachine[]; unassigned: ReportJob[] }
@@ -104,64 +105,3 @@ export function buildDayReport(source: ReportSource, incidents: ReportIncident[]
     incidents, machines, operators, unassignedJobs: source.unassigned,
   };
 }
-
-// ---------------------------------------------------------------------------------------------- HTML
-
-export const esc = (value: unknown) => String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-
-export const REPORT_CSS = `
-.rep{font-family:Arial,Helvetica,sans-serif;color:#1f2937;font-size:12px;line-height:1.35}
-.rep h1{font-size:20px;margin:0 0 2px;color:#16846e}.rep .sub{color:#6b7280;margin:0 0 12px}
-.rep h2{font-size:14px;margin:18px 0 6px;padding-bottom:3px;border-bottom:2px solid #16846e;color:#16846e}
-.rep .pills{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 6px}
-.rep .pill{border:1px solid #d6e3d0;border-radius:8px;padding:6px 10px;background:#f6faf2}.rep .pill b{display:block;font-size:16px}
-.rep .pill.bad{background:#fdecec;border-color:#f3b4b4}.rep .pill.bad b{color:#b42318}
-.rep .alert{border:1px solid #f3b4b4;background:#fff6f6;border-radius:8px;padding:8px 10px;margin:8px 0}.rep .alert li{margin:2px 0}
-.rep .block{break-inside:avoid;margin:0 0 12px}
-.rep .head{display:flex;justify-content:space-between;gap:10px;background:#eef5ea;border:1px solid #d6e3d0;border-radius:6px 6px 0 0;padding:5px 8px}
-.rep .head small{color:#6b7280}.rep .head .down{color:#b42318;font-weight:700}
-.rep table{width:100%;border-collapse:collapse;table-layout:fixed}.rep th:nth-child(1){width:105px}.rep th:nth-child(2){width:115px}.rep td{word-wrap:break-word}.rep th{text-align:left;background:#f9fafb;color:#6b7280;font-size:10px;text-transform:uppercase;padding:4px 6px;border:1px solid #e5e7eb}
-.rep td{padding:4px 6px;border:1px solid #e5e7eb;vertical-align:top}.rep td.time{font-weight:700}
-.rep .empty{padding:6px 8px;border:1px solid #e5e7eb;border-top:0;color:#6b7280}
-.rep .st{display:inline-block;padding:1px 6px;border-radius:9px;font-size:10px;font-weight:700;background:#e5e7eb}
-.rep .st.IN_PROGRESS{background:#d8f1e3;color:#166a45}.rep .st.PAUSED{background:#fde9c8;color:#92580d}.rep .st.READY{background:#dbe8fb;color:#1d4f9f}
-.rep .late{color:#b42318;font-weight:700}.rep .foot{margin-top:14px;color:#6b7280;font-size:10px}
-`;
-
-const rowHtml = (r: ReportRow, extra = "") =>
-  `<tr><td class="time">${esc(r.span)}</td><td><b>${esc(r.job.code)}</b></td><td>${esc(r.job.orderCode)}<br>${esc(r.job.productCode)}</td><td>${esc(r.job.operation ?? "—")}</td>${extra}` +
-  `<td>${esc((r.job.operators ?? []).join(", ") || "Sin operario")}</td><td><span class="st ${esc(r.job.status)}">${esc(REPORT_STATUS[r.job.status] ?? r.job.status)}</span>` +
-  `${r.late ? `<br><span class="late">OF con ${esc(r.job.lateDays)} d de retraso</span>` : ""}${r.job.issue ? `<br>${esc(r.job.issue)}` : ""}</td></tr>`;
-
-export function reportHtml(r: DayReport): string {
-  const pill = (n: number | string, label: string, bad = false) => `<div class="pill${bad ? " bad" : ""}"><b>${esc(n)}</b>${esc(label)}</div>`;
-  const parts: string[] = [];
-  parts.push(`<div class="rep"><h1>Plan de taller · ${esc(r.title)}</h1><p class="sub">Generado el ${esc(r.generatedAt)}. Propuesta calculada por el plan: puede cambiar si cambian recursos, prioridades o incidencias.</p>`);
-  parts.push(`<div class="pills">${pill(r.phases, "fases planificadas")}${pill(`${r.machinesWithWork}/${r.machinesTotal}`, "máquinas con trabajo")}${pill(r.lateOrders, "OFs que llegan tarde", r.lateOrders > 0)}${pill(r.unassigned, "sin máquina asignada", r.unassigned > 0)}${pill(r.incidents.length, "incidencias abiertas", r.incidents.length > 0)}</div>`);
-  if (r.incidents.length) {
-    parts.push(`<div class="alert"><b>Incidencias abiertas</b><ul>${r.incidents.map((i) => `<li><b>${esc(i.resource ?? (i.kind === "MACHINE" ? "Máquina" : "Operario"))}</b> ${i.kind === "MACHINE" ? "parada" : "ausente"} desde ${esc(dm(i.from))} ${esc(hhmm(i.from))}${i.to ? ` hasta ${esc(dm(i.to))} ${esc(hhmm(i.to))}` : " (sin fecha de fin conocida)"} · ${esc(i.reason)}</li>`).join("")}</ul></div>`);
-  }
-  parts.push(`<h2>Por máquina</h2>`);
-  for (const m of r.machines) {
-    parts.push(`<div class="block"><div class="head"><b>${esc(m.label)}</b><small>Turno: ${esc(m.shifts)}${m.downtime ? ` · <span class="down">Parada: ${esc(m.downtime)}</span>` : ""}</small></div>`);
-    parts.push(m.rows.length
-      ? `<table><thead><tr><th>Horario</th><th>OT</th><th>OF · Producto</th><th>Operación</th><th>Operarios</th><th>Estado</th></tr></thead><tbody>${m.rows.map((x) => rowHtml(x)).join("")}</tbody></table>`
-      : `<div class="empty">Sin trabajo planificado este día.</div>`);
-    parts.push(`</div>`);
-  }
-  if (r.operators.length) {
-    parts.push(`<h2>Por operario</h2>`);
-    for (const o of r.operators) {
-      parts.push(`<div class="block"><div class="head"><b>${esc(o.name)}</b><small>${o.rows.length} fase${o.rows.length === 1 ? "" : "s"}</small></div><table><thead><tr><th>Horario</th><th>OT</th><th>OF · Producto</th><th>Operación</th><th>Máquina</th><th>Operarios</th><th>Estado</th></tr></thead><tbody>${o.rows.map((x) => rowHtml(x, `<td>${esc(x.machine)}</td>`)).join("")}</tbody></table></div>`);
-    }
-  }
-  if (r.unassignedJobs.length) {
-    parts.push(`<h2>No se pueden planificar</h2><table><thead><tr><th>OT</th><th>OF · Producto</th><th>Operación</th><th>Motivo</th></tr></thead><tbody>${r.unassignedJobs.map((j) => `<tr><td><b>${esc(j.code)}</b></td><td>${esc(j.orderCode)}<br>${esc(j.productCode)}</td><td>${esc(j.operation ?? "—")}</td><td>${esc(j.issue ?? "Sin máquina calculada por el plan")}</td></tr>`).join("")}</tbody></table>`);
-  }
-  parts.push(`<p class="foot">KiwiKERP · Fabricación · Plan del día ${esc(r.date)}</p></div>`);
-  return parts.join("");
-}
-
-/** Documento completo para imprimir o guardar como PDF desde el navegador. */
-export const reportDocument = (r: DayReport) =>
-  `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Plan de taller ${esc(r.date)}</title><style>@page{size:A4 landscape;margin:12mm}body{margin:0}${REPORT_CSS}</style></head><body>${reportHtml(r)}</body></html>`;

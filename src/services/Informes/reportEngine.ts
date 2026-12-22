@@ -136,7 +136,7 @@ export interface ReportPdfInput {
   company: ReportCompany;
 }
 
-async function loadLogo(url: string): Promise<string | null> {
+export async function loadLogo(url: string): Promise<string | null> {
   try {
     const res = await fetch(url);
     if (!res.ok) return null;

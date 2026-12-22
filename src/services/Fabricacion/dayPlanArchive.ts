@@ -1,0 +1,28 @@
+import { backendUrl } from "@/services/backendUrl";
+import { useAuthStore } from "@/stores/authStore";
+import { ordPost } from "./ordersApi";
+
+export type ArchivedDayPlan = {
+  id: number; day: string; version: number; code: string; deliveredTo: string | null; phases: number; orders: string | null; hash: string; size: number; createdBy: string; createdAt: string;
+};
+export type PreparedDayPlan = { existing: ArchivedDayPlan | null; version: number; code: string; user: string; at: string };
+
+export const prepareDayPlan = (day: string, content: string) => ordPost<PreparedDayPlan>("/WebPrepareManufacturingDayPlan", { day, content });
+
+const toBase64 = (blob: Blob) => new Promise<string>((resolve, reject) => {
+  const reader = new FileReader();
+  reader.onload = () => resolve(String(reader.result).split(",")[1] ?? "");
+  reader.onerror = () => reject(reader.error);
+  reader.readAsDataURL(blob);
+});
+
+export async function archiveDayPlan(input: { day: string; version: number; content: string; deliveredTo: string; phases: number; orders: string[] }, pdf: Blob): Promise<ArchivedDayPlan> {
+  return ordPost<ArchivedDayPlan>("/WebArchiveManufacturingDayPlan", { ...input, pdf: await toBase64(pdf) });
+}
+
+/** El PDF tal como se archivó. */
+export async function fetchArchivedPdf(id: number): Promise<Blob> {
+  const response = await fetch(backendUrl(`/WebGetManufacturingDayPlanPdf/${id}`), { headers: { ...(useAuthStore().portalRequestConfig().headers as Record<string, string>) } });
+  if (!response.ok) throw new Error((await response.text()) || "No se pudo abrir el plan archivado.");
+  return response.blob();
+}
