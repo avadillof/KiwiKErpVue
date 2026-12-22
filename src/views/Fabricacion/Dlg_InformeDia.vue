@@ -15,10 +15,14 @@
             <Button label="Hoy" size="small" text severity="secondary" :disabled="loading || saving" @click="setOffset(0)" />
             <Button label="Mañana" size="small" text severity="secondary" :disabled="loading || saving" @click="setOffset(1)" />
             <FloatLabel variant="on" class="rep-to">
-              <InputText id="repTo" v-model="deliveredTo" maxlength="150" :disabled="saving || !!archived" fluid />
+              <Select inputId="repTo" v-model="recipient" :options="recipientOptions" optionLabel="label" filter :filterFields="['name', 'code', 'jobTitle']" filterPlaceholder="Nombre, código o puesto" showClear
+                :loading="recipientsLoading" :disabled="saving || !!archived" :invalid="!!recipientsError" fluid emptyMessage="No hay empleados en alta" emptyFilterMessage="Ningún empleado en alta coincide">
+                <template #option="{ option }"><div class="rep-person"><span>{{ option.name }}</span><small>{{ [option.code, option.jobTitle].filter(Boolean).join(" · ") }}</small></div></template>
+              </Select>
               <label for="repTo">Se entrega a (opcional)</label>
             </FloatLabel>
           </div>
+          <Message v-if="recipientsError" severity="warn" :closable="false" class="mb-2">{{ recipientsError }}</Message>
           <Message v-if="error" severity="error" :closable="false">{{ error }}</Message>
           <Message v-else-if="archived" severity="success" icon="pi pi-check-circle" :closable="false">
             <b>{{ archived.code }}</b> {{ reused ? "ya estaba archivado y el plan no ha cambiado desde entonces." : "archivado y descargado." }} Lo tienes en «Entregados a taller».
@@ -80,9 +84,9 @@ import Column from "primevue/column";
 import DatePicker from "primevue/datepicker";
 import Dialog from "primevue/dialog";
 import FloatLabel from "primevue/floatlabel";
-import InputText from "primevue/inputtext";
 import Menu from "primevue/menu";
 import Message from "primevue/message";
+import Select from "primevue/select";
 import Skeleton from "primevue/skeleton";
 import Tab from "primevue/tab";
 import TabList from "primevue/tablist";
@@ -93,7 +97,7 @@ import { useToast } from "primevue/usetoast";
 import GenericDataTable from "@/components/shared/GenericDataTable.vue";
 import { useAuthStore } from "@/stores/authStore";
 import { useCompanyStore } from "@/stores/companyStore";
-import { archiveDayPlan, fetchArchivedPdf, prepareDayPlan, type ArchivedDayPlan } from "@/services/Fabricacion/dayPlanArchive";
+import { archiveDayPlan, fetchArchivedPdf, listDayPlanRecipients, prepareDayPlan, type ArchivedDayPlan, type DayPlanRecipient } from "@/services/Fabricacion/dayPlanArchive";
 import { buildDayReport, type DayReport, type ReportSource } from "@/services/Fabricacion/dayReport";
 import { loadAgendaRows } from "@/services/Fabricacion/operatorAgenda";
 import { ordGet, ordMessage } from "@/services/Fabricacion/ordersApi";
@@ -113,7 +117,24 @@ const startOfToday = () => { const d = new Date(); d.setHours(0, 0, 0, 0); retur
 const today = ref(startOfToday());
 const maxDay = computed(() => { const d = new Date(today.value); d.setDate(d.getDate() + 13); return d; });
 const day = ref<Date>(startOfToday());
-const deliveredTo = ref("");
+const recipient = ref<DayPlanRecipient | null>(null);
+const recipients = ref<DayPlanRecipient[]>([]);
+const recipientsLoading = ref(false);
+const recipientsError = ref("");
+const recipientOptions = computed(() => recipients.value.map((person) => ({ ...person, label: person.name })));
+/** Si falla, el plan se puede archivar igual sin indicar a quién se entrega. */
+async function loadRecipients() {
+  recipientsLoading.value = true;
+  recipientsError.value = "";
+  try {
+    recipients.value = await listDayPlanRecipients();
+  } catch (e) {
+    recipients.value = [];
+    recipientsError.value = `No se han podido cargar los empleados; puedes archivar el plan sin indicar a quién se entrega. ${ordMessage(e, "")}`;
+  } finally {
+    recipientsLoading.value = false;
+  }
+}
 const loading = ref(false);
 const saving = ref(false);
 const error = ref("");
@@ -197,7 +218,7 @@ async function archive() {
   if (!current || saving.value) return;
   saving.value = true;
   error.value = "";
-  const to = deliveredTo.value.trim();
+  const to = recipient.value?.name.trim() ?? "";
   try {
     const content = dayPlanContent(current);
     const ticket = await prepareDayPlan(current.date, content);
@@ -209,7 +230,7 @@ async function archive() {
       archived.value = ticket.existing;
     } else {
       const pdf = await buildDayPlanPdf(current, company(), { code: ticket.code, version: ticket.version, user: ticket.user, at: ticket.at, deliveredTo: to });
-      const stored = await archiveDayPlan({ day: current.date, version: ticket.version, content, deliveredTo: to, phases: current.phases, orders: dayPlanOrders(current) }, pdf);
+      const stored = await archiveDayPlan({ day: current.date, version: ticket.version, content, deliveredToId: recipient.value?.id ?? null, deliveredTo: to, phases: current.phases, orders: dayPlanOrders(current) }, pdf);
       show(url, pdf);
       save(pdf, stored.code);
       reused.value = false;
@@ -258,10 +279,11 @@ watch(() => props.modelValue, (open) => {
   tab.value = "plan";
   closeViewing();
   archived.value = null;
-  deliveredTo.value = "";
+  recipient.value = null;
   today.value = startOfToday();
   day.value = openingDay();
   void load();
+  void loadRecipients();
 }, { immediate: true });
 </script>
 
@@ -269,6 +291,8 @@ watch(() => props.modelValue, (open) => {
 .rep-tabs :deep(.p-tabpanels) { padding: 14px 0 0; }
 .rep-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 12px; }
 .rep-to { flex: 1 1 260px; max-width: 420px; margin-left: auto; }
+.rep-person { display: grid; line-height: 1.3; }
+.rep-person small { color: #56637a; }
 .rep-push { margin-left: auto; }
 .rep-frame { display: block; width: 100%; height: 54vh; margin-top: 12px; border: 1px solid #dfe5cf; border-radius: 10px; background: #f4f6ef; }
 .rep-list { height: 54vh; display: flex; flex-direction: column; }
