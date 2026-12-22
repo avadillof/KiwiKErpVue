@@ -1,7 +1,11 @@
 <template>
   <section v-if="dependencies" class="phase-dependencies" aria-label="Dependencias de planificación">
-    <div v-if="dependencies.previous.length">
-      <h3><i class="pi pi-sitemap" aria-hidden="true"></i> Deben terminar antes</h3>
+    <component :is="collapsible ? 'details' : 'div'" v-if="dependencies.previous.length">
+      <component :is="collapsible ? 'summary' : 'h3'" class="phase-group-title">
+        <i class="pi pi-sitemap" aria-hidden="true"></i>
+        Deben terminar antes
+        <span v-if="collapsible" class="phase-count">{{ dependencies.previous.length }}</span>
+      </component>
       <ul>
         <li v-for="phase in dependencies.previous" :key="phase.pkid">
           <strong>{{ phase.operation ?? phase.code }}</strong>
@@ -13,9 +17,13 @@
           <small v-else>Sin fin previsto</small>
         </li>
       </ul>
-    </div>
-    <div v-if="dependencies.next.length">
-      <h3><i class="pi pi-arrow-right" aria-hidden="true"></i> Dependen de esta fase</h3>
+    </component>
+    <component :is="collapsible ? 'details' : 'div'" v-if="dependencies.next.length">
+      <component :is="collapsible ? 'summary' : 'h3'" class="phase-group-title">
+        <i class="pi pi-arrow-right" aria-hidden="true"></i>
+        Dependen de esta fase
+        <span v-if="collapsible" class="phase-count">{{ dependencies.next.length }}</span>
+      </component>
       <ul>
         <li v-for="phase in dependencies.next" :key="phase.pkid">
           <strong>{{ phase.operation ?? phase.code }}</strong>
@@ -24,7 +32,7 @@
           <small v-else>Sin inicio previsto</small>
         </li>
       </ul>
-    </div>
+    </component>
   </section>
 </template>
 
@@ -33,6 +41,7 @@ import type { MonitorJob } from "@/services/Fabricacion/monitorTypes";
 import type { PhaseDependencies } from "@/services/Fabricacion/planDependencies";
 
 defineProps<{
+  collapsible?: boolean;
   dependencies?: PhaseDependencies<MonitorJob>;
   formatDate: (value?: string | null) => string;
 }>();
@@ -47,12 +56,33 @@ defineProps<{
   border-top: 1px solid #dfe5dc;
   font-size: .82rem;
 }
-.phase-dependencies h3 {
+.phase-group-title {
   margin: 0 0 .36rem;
   color: #41571a;
   font-size: .85rem;
+  font-weight: 700;
 }
-.phase-dependencies h3 i { margin-right: .25rem; }
+.phase-group-title i { margin-right: .25rem; }
+summary.phase-group-title {
+  margin: 0;
+  padding: .55rem .65rem;
+  border: 1px solid #dfe5dc;
+  border-radius: .4rem;
+  background: #f5f8ee;
+  cursor: pointer;
+}
+summary.phase-group-title:hover { background: #eef4df; }
+summary.phase-group-title:focus-visible {
+  outline: 2px solid #526c10;
+  outline-offset: 2px;
+}
+details[open] > summary.phase-group-title { margin-bottom: .36rem; }
+.phase-count {
+  margin-left: .35rem;
+  padding: .12rem .45rem;
+  border-radius: 1rem;
+  background: #e6edda;
+}
 .phase-dependencies ul {
   display: grid;
   gap: .32rem;

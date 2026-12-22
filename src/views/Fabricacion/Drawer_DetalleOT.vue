@@ -91,7 +91,12 @@
           @click="emit('open-order', job.orderId)" />
       </div>
 
-      <DependenciasFase :dependencies="dependencies" :format-date="fmt" />
+      <DependenciasFase
+        :key="job.pkid"
+        :dependencies="dependencies"
+        :format-date="fmt"
+        collapsible
+      />
     </article>
   </Drawer>
 </template>

@@ -42,7 +42,16 @@
               <DatePicker v-model="startDay" inputId="rp-start" dateFormat="dd/mm/yy" showIcon :minDate="today" placeholder="Elige un día" showClear />
             </div>
             <Button label="Todas ese día" icon="pi pi-calendar" size="small" outlined severity="secondary" :disabled="!startDay || saving" v-tooltip.top="'Pone el mismo día en todas las fases'" @click="setSameDay" />
-            <Button label="Una fase por día" icon="pi pi-calendar-plus" size="small" outlined severity="secondary" :disabled="!startDay || saving" v-tooltip.top="'Cada fase un día después de la anterior, saltando los días no laborables ya conocidos'" @click="setOnePerDay" />
+            <Button
+              label="Una etapa por día"
+              icon="pi pi-calendar-plus"
+              size="small"
+              outlined
+              severity="secondary"
+              :disabled="!startDay || saving"
+              v-tooltip.top="'Agrupa las fases según la ruta y asigna un mismo día a las de cada etapa, saltando los días no laborables conocidos'"
+              @click="setOneStagePerDay"
+            />
           </div>
           <div class="rp-quick-progress" role="status">
             <ProgressBar :value="Math.round((reservedCount / rows.length) * 100)" :showValue="false" class="rp-bar" />
@@ -142,6 +151,7 @@ import Tag from "primevue/tag";
 import { useToast } from "primevue/usetoast";
 import { fromIsoDate, ordGet, ordMessage, ordPost, toIsoDate } from "@/services/Fabricacion/ordersApi";
 import { impacts } from "@/services/Fabricacion/resourcePlanImpact";
+import { reserveOneStagePerDay } from "@/services/Fabricacion/resourcePlanStages";
 
 interface PlanOperator { id: number; name: string }
 interface PlanMachine { id: number; code: string; name: string; maxOperators: number | null; operators: PlanOperator[] }
@@ -301,13 +311,33 @@ function setSameDay() {
   for (const row of editableRows()) row.day = new Date(startDay.value);
 }
 const sameIso = (a: Date, b: Date) => toIsoDate(a) === toIsoDate(b);
-function setOnePerDay() {
+function setOneStagePerDay() {
   if (!startDay.value) return;
-  const cursor = new Date(startDay.value);
-  for (const row of editableRows()) {
-    for (let guard = 0; guard < 60 && closedDates(row).some((c) => sameIso(c, cursor)); guard++) cursor.setDate(cursor.getDate() + 1);
-    row.day = new Date(cursor);
-    cursor.setDate(cursor.getDate() + 1);
+  const phases = rows.value.map((row) => ({
+    sequence: row.phase.sequence,
+    predecessors: row.phase.predecessors,
+    row,
+  }));
+  const result = reserveOneStagePerDay(
+    phases,
+    startDay.value,
+    ({ row }) => canEdit(row),
+    ({ row }, day) => closedDates(row).some((closed) => sameIso(closed, day)),
+  );
+  if (result.issue) {
+    toast.add({
+      severity: "warn",
+      summary: "No se pudieron repartir las etapas",
+      detail: result.issue === "route"
+        ? "Revisa las dependencias de la ruta."
+        : "No se encontró un día común para una de las etapas. Revisa los recursos o la fecha de inicio.",
+      life: 6000,
+    });
+    return;
+  }
+  for (const { row, sequence } of phases) {
+    const day = result.days.get(sequence);
+    if (day) row.day = day;
   }
 }
 /** «Como la anterior»: copia máquina (si esta fase la tiene), operarios (los autorizados aquí) y día de la fase anterior. */
