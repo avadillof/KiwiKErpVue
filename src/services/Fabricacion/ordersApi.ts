@@ -291,6 +291,9 @@ export type PlanRow = {
   lateDays: number | null;
   segments?: [string, string][];
   issueInherited?: boolean;
+  predecessors?: number[];
+  reservedDay?: string | null;
+  readyAt?: string | null;
   pkid: number;
   code: string;
   orderId: number;

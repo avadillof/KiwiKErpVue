@@ -1,0 +1,83 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { drawRouteSheet } from "../src/services/Informes/manufacturingRouteSheet.ts";
+
+class RecordingCanvas {
+  width = 841.89;
+  height = 595.28;
+  pages = [[]];
+  page = 0;
+  pageCount() { return this.pages.length; }
+  newPage() { this.page = this.pages.push([]) - 1; }
+  goToPage(index) { this.page = index; }
+  line() {}
+  polygon() {}
+  textWidth(text, size, bold) { return text.length * size * (bold ? .56 : .52); }
+  rect(x, y, width, height) {
+    assert.ok(x >= 0 && x + width <= this.width && y >= 0 && y + height <= this.height);
+  }
+  text(text, x, y, style) {
+    assert.ok(y > 0 && y < this.height);
+    this.pages[this.page].push({ text, x, y, style });
+  }
+}
+
+const operation = (sequence, phaseCode, predecessors = []) => ({
+  sequence, phaseCode, description: phaseCode, minutes: 8, predecessors,
+});
+
+function fixture(operations) {
+  const principal = {
+    role: "MAIN", stepId: "01", productCode: "PC-PRO-I5-001", productDescription: "Ordenador Kiwi Pro",
+    forProductCode: null, quantity: 1, processCode: "DEMO-PC-FINAL", processRevision: "02",
+    materialPolicy: "COMPLETE", notes: ["El conjunto de embalaje se despliega en sus componentes."], operations,
+  };
+  const module = {
+    ...principal, role: "CHILD", stepId: "02A", productCode: "SUB-PLACA-I5-001", productDescription: "Módulo de placa",
+    forProductCode: principal.productCode, processCode: "DEMO-PC-MODULO", operations: [operation(10, "PRU-POST")],
+  };
+  return {
+    header: {
+      ...principal, bomRevision: "01", bomStatus: "ACTIVE", processStatus: "ACTIVE", useStock: true,
+    },
+    orders: [principal, module],
+    steps: [
+      { id: "01", kind: "OF_MAIN", title: "Crear la OF", lines: [], after: [] },
+      { id: "02A", kind: "OF_CHILD", title: "OF hija", lines: [], after: ["01"] },
+      { id: "02B", kind: "RESERVE", title: "Reservar TORRE-MATX-001", lines: ["1 ud de almacén"], after: ["01"] },
+      { id: "06", kind: "FINISH_MAIN", title: "Entrada de producto terminado", lines: ["+1 PC-PRO-I5-001"], after: [] },
+    ],
+    scenario: [], stockColumns: [], stockRows: [], traceability: [], checks: [], warnings: [], blockedByPurchase: false,
+  };
+}
+
+test("dibuja el paralelo y la unión de montaje antes del abastecimiento", () => {
+  const plan = fixture([
+    operation(10, "PRE-MAT-PC"), operation(20, "MON-TORRE", [10]),
+    operation(30, "MON-MODULO", [10]), operation(40, "CABLEADO-PC", [20, 30]),
+  ]);
+  plan.orders[0].materialPolicy = "BY_OPERATION";
+  plan.orders[0].operations[3].requiredMaterials = ["PSU-650W-80P"];
+  const canvas = new RecordingCanvas();
+  drawRouteSheet(canvas, plan);
+  const first = canvas.pages[0];
+  const tower = first.find(({ text }) => text === "20 · MON-TORRE");
+  const board = first.find(({ text }) => text === "30 · MON-MODULO");
+  const join = first.find(({ text }) => text === "Tras 20 + 30");
+  assert.equal(tower.x, board.x);
+  assert.ok(tower.y < board.y && join.x > tower.x);
+  assert.ok(first.some(({ text, x }) => text === "Material: PSU-650W-80P" && x === join.x));
+  assert.ok(first.some(({ text }) => text === "ETAPA 2 · PARALELO"));
+  assert.ok(canvas.pages[1].some(({ text }) => text.includes("SUB-PLACA-I5-001")));
+  assert.ok(canvas.pages[2].some(({ text }) => text === "Reservar TORRE-MATX-001"));
+});
+
+test("continúa una etapa con muchas tarjetas sin perder ni duplicar fases", () => {
+  const plan = fixture(Array.from({ length: 19 }, (_, i) => operation(10 * (i + 1), `FASE-${i + 1}`)));
+  const canvas = new RecordingCanvas();
+  drawRouteSheet(canvas, plan);
+  const labels = canvas.pages.flat().filter(({ text }) => /^\d+ · FASE-\d+$/.test(text));
+  assert.equal(labels.length, 19);
+  assert.equal(new Set(labels.map(({ text }) => text)).size, 19);
+  assert.ok(canvas.pages[1].some(({ text }) => text === "INICIO · CONT."));
+});

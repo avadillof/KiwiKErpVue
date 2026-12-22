@@ -102,6 +102,7 @@
           :week="week"
           :names="names"
           :machines="machines"
+          :dependencies="dependencies"
           :selected="selected"
           @toggle="toggle"
           @review="review([$event])"
@@ -127,6 +128,7 @@
           unscheduled
           :names="names"
           :machines="machines"
+          :dependencies="dependencies"
           :selected="selected"
           @toggle="toggle"
           @review="review([$event])"
@@ -164,6 +166,7 @@ import SelectButton from "primevue/selectbutton";
 import Skeleton from "primevue/skeleton";
 import { canAssign, crewIds, loadAgendaRows, operatorSchedule, phaseCount } from "@/services/Fabricacion/operatorAgenda";
 import { ordMessage, type PlanRow } from "@/services/Fabricacion/ordersApi";
+import { planDependencies } from "@/services/Fabricacion/planDependencies";
 import { simOptions, toIsoDate } from "@/services/Fabricacion/simulatorApi";
 import DlgPublicarRecursos from "./Dlg_PublicarRecursos.vue";
 import TablaFases from "./Pn_FaseAgenda.vue";
@@ -172,6 +175,7 @@ const props = defineProps<{ orderId?: number | null }>();
 const loading = ref(false);
 const error = ref("");
 const rows = ref<PlanRow[]>([]);
+const dependencies = computed(() => planDependencies(rows.value));
 const names = ref(new Map<number, string>());
 const machines = ref(new Map<number, string>());
 const selected = ref(new Set<number>());

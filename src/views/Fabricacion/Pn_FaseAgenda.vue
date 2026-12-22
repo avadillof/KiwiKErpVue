@@ -23,12 +23,15 @@
       </template>
     </Column>
 
-    <Column v-if="!unscheduled" field="start" header="Horario de la OT" sortable style="width: 17%; min-width: 12rem">
+    <Column v-if="!unscheduled" field="start" header="Horario previsto" sortable style="width: 17%; min-width: 12rem">
       <template #body="{ data }">
         <div v-for="slot in data.slots" :key="slot.date" class="shift">
           <time v-if="week" :datetime="slot.date">{{ slot.label }}</time>
           <strong>{{ slot.time }}</strong>
         </div>
+        <small v-if="data.row.reservedDay" class="reserved-day">
+          Desde el día reservado · {{ formatDay(data.row.reservedDay) }}
+        </small>
       </template>
     </Column>
 
@@ -47,6 +50,19 @@
           <i class="pi pi-box" aria-hidden="true"></i>
           <span><b>Provisional · pendiente de material</b> — {{ data.row.materialBlock }}</span>
         </div>
+        <small v-if="unscheduled && data.row.reservedDay" class="reserved-day">
+          Desde el día reservado · {{ formatDay(data.row.reservedDay) }}
+        </small>
+        <details v-if="data.predecessors.length" class="phase-links">
+          <summary>Depende de {{ data.predecessors.length }} {{ data.predecessors.length === 1 ? "fase" : "fases" }}</summary>
+          <ul>
+            <li v-for="phase in data.predecessors" :key="phase.pkid">
+              <b>{{ phase.operation ?? phase.code }}</b> · {{ phase.orderCode }} · {{ phase.code }}
+              <small v-if="phase.readyAt || phase.end">Lista el {{ formatDateTime(phase.readyAt || phase.end) }}</small>
+              <small v-else>Sin fin previsto</small>
+            </li>
+          </ul>
+        </details>
       </template>
     </Column>
 
@@ -109,7 +125,8 @@ import Checkbox from "primevue/checkbox";
 import Column from "primevue/column";
 import Tag from "primevue/tag";
 import GenericDataTable from "@/components/shared/GenericDataTable.vue";
-import { WORK_ORDER_STATUS_LABELS } from "@/services/Fabricacion/ordersApi";
+import { WORK_ORDER_STATUS_LABELS, type PlanRow } from "@/services/Fabricacion/ordersApi";
+import type { PhaseDependencies } from "@/services/Fabricacion/planDependencies";
 import { canAssign, type AgendaEntry } from "@/services/Fabricacion/operatorAgenda";
 
 const props = defineProps<{
@@ -118,12 +135,15 @@ const props = defineProps<{
   unscheduled?: boolean;
   names: Map<number, string>;
   machines: Map<number, string>;
+  dependencies: Map<number, PhaseDependencies<PlanRow>>;
   selected: Set<number>;
 }>();
 const emit = defineEmits<{ toggle: [id: number]; review: [id: number] }>();
 
 const machineName = (id: number | null) => id == null ? "Sin máquina" : props.machines.get(id) || `Máquina ${id}`;
 const crewNames = (ids: number[]) => ids.map((id) => props.names.get(id) || `Operario ${id}`).join(", ");
+const formatDay = (day: string) => day.slice(0, 10).split("-").reverse().join("/");
+const formatDateTime = (value: string) => `${formatDay(value)} a las ${value.slice(11, 16)}`;
 
 function assignmentTag(published: boolean, changed: boolean, executing: boolean, fixed: boolean) {
   if (published && !changed) return { value: "Publicada", icon: "pi pi-check-circle", severity: "success" };
@@ -151,6 +171,7 @@ const items = computed(() => props.entries.map(({ row, slots }) => {
   return {
     row,
     slots,
+    predecessors: props.dependencies.get(row.pkid)?.previous ?? [],
     start: slots.length ? `${slots[0].date}T${slots[0].time}` : "",
     operation: row.operation || "Fase sin nombre",
     machine: row.resource || machineName(row.pinnedMachineId ?? row.machineId),
@@ -203,6 +224,11 @@ const picked = computed(() => items.value.filter(({ row }) => props.selected.has
 .shift { display: flex; flex-wrap: wrap; column-gap: .5rem; font-variant-numeric: tabular-nums; }
 .shift + .shift { margin-top: .25rem; }
 .shift time { color: #305f87; font-weight: 600; }
+.reserved-day { display: block; margin-top: .25rem; color: #526379; }
+.phase-links { margin-top: .35rem; color: #40571a; font-size: .88rem; }
+.phase-links summary { cursor: pointer; font-weight: 600; }
+.phase-links ul { margin: .25rem 0; padding-left: 1.2rem; }
+.phase-links small { display: block; color: #526379; }
 .operation { color: #182b41; font-size: 1.06rem; }
 .references { display: flex; flex-wrap: wrap; gap: .1rem .7rem; color: #526379; font-size: .91rem; margin-top: .2rem; }
 .references b { color: #36506b; }

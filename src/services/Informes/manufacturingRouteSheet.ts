@@ -5,8 +5,7 @@
  * el Back y llega ya resuelto; este módulo sólo lo dibuja y no conoce ningún artículo concreto. Dibuja contra la
  * interfaz `SheetCanvas`, de modo que el mismo código sirve para jsPDF y para vistas previas de prueba.
  *
- * Diseño de referencia (KiwiKERP_SEN-TRAF_Ruta_Fabricacion_y_Stock): bloques redondeados por color con conectores en
- * bus, cuadre de almacén físico/reservado/disponible, tarjetas de trazabilidad y comprobaciones.
+ * La ruta de cada orden se lee por etapas. El abastecimiento, los movimientos y la trazabilidad se consultan aparte.
  */
 
 // ------------------------------------------------------------------------------------------------ datos del plan
@@ -46,6 +45,25 @@ export interface TraceCard {
   tone: string;
   title: string;
   lines: string[];
+}
+
+interface RouteOperation {
+  sequence: number;
+  phaseCode: string | null;
+  description: string;
+  minutes: number;
+  predecessors: number[];
+  requiredMaterials?: string[];
+}
+
+interface RouteOrder extends PlanOrder {
+  stepId: string;
+  productDescription: string;
+  processCode: string;
+  processRevision: string;
+  materialPolicy: "COMPLETE" | "BY_OPERATION";
+  notes: string[];
+  operations: RouteOperation[];
 }
 
 export interface RoutePlan {
@@ -256,7 +274,7 @@ function boxHeight(box: Box): number {
 }
 
 /** Capa de cada bloque: la más larga de sus precedentes más uno. */
-function computeLayers(steps: PlanStep[]): Map<string, number> {
+function computeLayers(steps: Pick<PlanStep, "id" | "after">[]): Map<string, number> {
   const layer = new Map<string, number>();
   const known = new Set(steps.map((s) => s.id));
   steps.forEach((s) => layer.set(s.id, 0));
@@ -605,6 +623,212 @@ function ordersLine(plan: RoutePlan, options: SheetOptions): string | null {
   return `${lead} ${parts.join("  ·  ")}`;
 }
 
+// ------------------------------------------------------------------------------------------------ ruta por etapas
+
+function operationStages(operations: RouteOperation[]): RouteOperation[][] {
+  const stages = new Map<number, RouteOperation[]>();
+  const levels = computeLayers(operations.map((operation) => ({
+    id: String(operation.sequence),
+    after: operation.predecessors.map(String),
+  })));
+  for (const operation of [...operations].sort((a, b) => a.sequence - b.sequence)) {
+    const level = levels.get(String(operation.sequence)) ?? 0;
+    const stage = stages.get(level) ?? [];
+    stage.push(operation);
+    stages.set(level, stage);
+  }
+  return [...stages.entries()].sort(([a], [b]) => a - b).map(([, stage]) => stage);
+}
+
+function drawOrderRoutes(canvas: SheetCanvas, plan: RoutePlan, orders: RouteOrder[], options: SheetOptions): void {
+  const width = canvas.width - 2 * M;
+  const gap = 9;
+  const columnWidth = (width - 3 * gap) / 4;
+  const bottom = canvas.height - 44;
+  const date = formatDate(options.date ?? new Date());
+
+  for (const order of orders) {
+    const main = order.role === "MAIN";
+    let firstPage = true;
+    function startPage() {
+      if (!main || !firstPage) canvas.newPage();
+      const title = main && firstPage ? "Hoja de ruta de fabricación" : main ? "Ruta de la OF principal" : "Ruta de la OF hija";
+      const process = `Proceso ${order.processCode} · Rev. ${order.processRevision} · ${fmtNumber(order.quantity)} ud · ${date}`;
+      const parent = order.forProductCode ? ` · Para ${order.forProductCode}` : " · OF principal";
+      const overview = main && firstPage ? ordersLine(plan, options) : null;
+      drawHeader(canvas, plan, options, title, [
+        `${order.productCode} - ${order.productDescription}${parent}`,
+        process,
+        ...(overview ? [overview] : []),
+      ]);
+      let y = CONTENT_TOP;
+      if (firstPage) {
+        const note = order.materialPolicy === "BY_OPERATION"
+          ? "Disponibilidad por operación. Consulta el abastecimiento previsto en el detalle de la simulación."
+          : "Disponibilidad completa. Los materiales se comprueban y reservan antes de iniciar la orden.";
+        const reading = "Las fases de una misma etapa pueden ir en paralelo. «Tras 20 + 30» exige terminar ambas.";
+        canvas.rect(M, y, width, 39, { fill: COLORS.rowA, radius: 5 });
+        canvas.text(note, M + 11, y + 15, { size: 9.5, bold: true, color: COLORS.brandDark });
+        canvas.text(reading, M + 11, y + 29, { size: 9.5, color: COLORS.body });
+        y += 52;
+      }
+      firstPage = false;
+      return y;
+    }
+
+    let y = startPage();
+    const stages = operationStages(order.operations);
+    for (let first = 0; first < stages.length; first += 4) {
+      const columns = stages.slice(first, first + 4).map((stage, offset) => ({
+        index: first + offset,
+        next: 0,
+        cards: stage.map((operation) => {
+          const label = `${operation.sequence}${operation.phaseCode ? ` · ${operation.phaseCode}` : ""}`;
+          const title = wrapText(canvas, label, columnWidth - 20, 10.8, true);
+          const body = wrapText(canvas, operation.description, columnWidth - 20, 10, false);
+          const depends = operation.predecessors.length
+            ? `Tras ${operation.predecessors.join(" + ")}`
+            : "Sin fases previas";
+          const conditions = wrapText(canvas, depends, columnWidth - 20, 9.3, true);
+          const materials = operation.requiredMaterials?.length
+            ? wrapText(canvas, `Material: ${operation.requiredMaterials.join(", ")}`, columnWidth - 20, 9.3, true)
+            : [];
+          return {
+            title,
+            body,
+            conditions,
+            materials,
+            timing: operation.minutes > 0 ? `${fmtNumber(operation.minutes)} min previstos` : "Tiempo sin definir",
+            height: 27 + title.length * 13 + body.length * 12 + (conditions.length + materials.length) * 11,
+          };
+        }),
+      }));
+
+      while (columns.some((column) => column.next < column.cards.length)) {
+        const active = columns.filter((column) => column.next < column.cards.length);
+        const tallestFirst = Math.max(...active.map((column) => column.cards[column.next].height));
+        if (y + 17 + tallestFirst > bottom) y = startPage();
+        let nextRow = y;
+        for (const column of active) {
+          const x = M + (column.index - first) * (columnWidth + gap);
+          const label = column.index === 0 ? "INICIO" : `ETAPA ${column.index + 1}`;
+          const qualifier = column.next > 0 ? " · CONT." : column.cards.length > 1 ? " · PARALELO" : "";
+          canvas.text(label + qualifier, x, y + 9, { size: 9.2, bold: true, color: COLORS.brandDark });
+          let cardTop = y + 17;
+          do {
+            const card = column.cards[column.next];
+            canvas.rect(x, cardTop, columnWidth, card.height, { fill: "#f9fbf4", stroke: "#d1dfae", radius: 5 });
+            canvas.line(x + 2, cardTop + 6, x + 2, cardTop + card.height - 6, COLORS.brand, 2.4);
+            let baseline = cardTop + 15;
+            function lines(values: string[], size: number, bold: boolean, color: string, leading: number) {
+              for (const line of values) {
+                canvas.text(line, x + 10, baseline, { size, bold, color });
+                baseline += leading;
+              }
+            }
+            lines(card.title, 10.8, true, COLORS.ink, 13);
+            lines(card.body, 10, false, COLORS.body, 12);
+            lines(card.conditions, 9.3, true, COLORS.brandDark, 11);
+            lines(card.materials, 9.3, true, COLORS.warn, 11);
+            lines([card.timing], 8.6, false, COLORS.muted, 10);
+            cardTop += card.height + 6;
+            column.next++;
+          } while (column.next < column.cards.length && cardTop + column.cards[column.next].height <= bottom);
+          nextRow = Math.max(nextRow, cardTop);
+        }
+        y = nextRow + 9;
+      }
+    }
+  }
+}
+
+function drawSupplyDetails(canvas: SheetCanvas, plan: RoutePlan, orders: RouteOrder[], options: SheetOptions): void {
+  const width = canvas.width - 2 * M;
+  const bottom = canvas.height - 43;
+  const orderByStep = new Map(orders.map((order) => [order.stepId, order]));
+  let page = 0;
+  let section = "";
+  let sectionPending = false;
+  function startPage() {
+    canvas.newPage();
+    drawHeader(canvas, plan, options, page++ ? "Abastecimiento y cierre (continuación)" : "Abastecimiento y cierre", [
+      `${plan.header.productCode}${options.warehouseName ? ` · Almacén ${options.warehouseName}` : ""}`,
+      plan.blockedByPurchase
+        ? "Hay compras pendientes. Para usar esos componentes será necesario recibirlos y reservarlos."
+        : "Detalle de las reservas, consumos y entradas previstos en la simulación.",
+    ]);
+    return CONTENT_TOP;
+  }
+  let y = startPage();
+  function heading(label: string, continued = false) {
+    const text = continued ? `${label} (continuación)` : label;
+    canvas.text(fit(canvas, text, width, 13, true), M, y + 13, { size: 13, bold: true, color: COLORS.ink });
+    y += 22;
+  }
+  function entry(kind: string, title: string, body: string[]) {
+    const style = kindStyle(kind);
+    const lines = body.flatMap((line) => wrapText(canvas, line, width - 26, 9.5, false));
+    const titleLines = wrapText(canvas, title, width - 26, 10.4, true);
+    const titleHeight = 15 + titleLines.length * 13;
+    const maxLines = Math.floor((bottom - CONTENT_TOP - 22 - titleHeight) / 12);
+    for (let first = 0; first < Math.max(1, lines.length); first += Math.max(1, maxLines)) {
+      const bodyLines = lines.slice(first, first + Math.max(1, maxLines));
+      const size = titleHeight + bodyLines.length * 12;
+      if (y + size + (sectionPending ? 22 : 0) > bottom) {
+        y = startPage();
+        if (!sectionPending) heading(section, true);
+      }
+      if (sectionPending) {
+        heading(section);
+        sectionPending = false;
+      }
+      canvas.rect(M, y, width, size, { fill: style.fill, radius: 4 });
+      canvas.line(M + 2, y + 4, M + 2, y + size - 4, style.stroke, 2.5);
+      let baseline = y + 15;
+      for (const line of titleLines) {
+        canvas.text(line, M + 12, baseline, { size: 10.4, bold: true, color: style.title });
+        baseline += 13;
+      }
+      for (const line of bodyLines) {
+        canvas.text(line, M + 12, baseline, { size: 9.5, color: COLORS.body });
+        baseline += 12;
+      }
+      y += size + 6;
+    }
+  }
+
+  function startSection(label: string) {
+    section = label;
+    sectionPending = true;
+  }
+  for (const order of orders) {
+    const direct = plan.steps.filter((step) => step.after[0] === order.stepId);
+    const supplies = direct.filter((step) => ["RESERVE", "PURCHASE", "OF_CHILD", "INFO"].includes(step.kind));
+    if (!supplies.length && !order.notes.length) continue;
+    startSection(`Materiales para ${order.productCode}`);
+    for (const step of supplies) {
+      const child = orderByStep.get(step.id);
+      if (child) {
+        entry(step.kind, `Fabricar ${child.productCode}`, [
+          `${fmtNumber(child.quantity)} ud en una OF hija · Proceso ${child.processCode} · Rev. ${child.processRevision}.`,
+        ]);
+      } else {
+        entry(step.kind, step.title, step.lines);
+      }
+    }
+    for (const note of order.notes) entry("INFO", "Información de materiales", [note]);
+    y += 8;
+  }
+
+  startSection("Condiciones, consumos y entradas");
+  for (const step of plan.steps) {
+    if (!["GATE", "CONSUME", "FINISH", "FINISH_MAIN"].includes(step.kind)) continue;
+    const child = step.kind === "FINISH" ? orderByStep.get(step.after[0]) : undefined;
+    const title = child ? `${child.productCode} · ${step.title}` : step.title;
+    entry(step.kind, title, step.lines);
+  }
+}
+
 // ------------------------------------------------------------------------------------------------ cuadre y trazabilidad
 
 /**
@@ -788,6 +1012,16 @@ function drawStockSection(canvas: SheetCanvas, plan: RoutePlan, options: SheetOp
 
 /** Dibuja la hoja de ruta completa en el lienzo (diagrama paginado, cuadre de almacén y trazabilidad). */
 export function drawRouteSheet(canvas: SheetCanvas, plan: RoutePlan, options: SheetOptions = {}): void {
+  const hasRoute = (order: PlanOrder): order is RouteOrder =>
+    "operations" in order && Array.isArray(order.operations) && order.operations.length > 0;
+  if (plan.orders?.length && plan.orders.every(hasRoute)) {
+    drawOrderRoutes(canvas, plan, plan.orders, options);
+    drawSupplyDetails(canvas, plan, plan.orders, options);
+    drawStockSection(canvas, plan, options);
+    drawFooters(canvas, plan);
+    return;
+  }
+
   const diagramBottom = canvas.height - 46 - LEGEND_BAND;
   const layout = layoutDiagram(canvas, plan.steps, CONTENT_TOP, diagramBottom + LEGEND_BAND - 4);
   for (let page = 0; page < layout.pages; page++) {

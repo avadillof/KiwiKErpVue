@@ -207,32 +207,24 @@
             <tbody>
               <tr><td><i class="pi pi-cog"></i>Máquina</td><td>{{ tip.job.resource ?? "Sin máquina" }}</td></tr>
               <tr><td><i class="pi pi-users"></i>Operarios</td><td :class="{ 'is-warn': !(tip.job.operators ?? []).length }">{{ barWho(tip.job) }} <small>({{ (tip.job.operators ?? []).length }}/{{ tip.job.operatorsNeeded ?? 1 }})</small></td></tr>
-              <tr><td><i class="pi pi-play"></i>{{ tip.job.status === "IN_PROGRESS" ? "Inicio real" : "Inicio" }}</td><td>{{ fmt(barStart(tip.job)) }}</td></tr>
+              <tr><td><i class="pi pi-play"></i>{{ tip.job.status === "IN_PROGRESS" ? "Inicio real" : "Inicio previsto" }}</td><td>{{ fmt(barStart(tip.job)) }}</td></tr>
               <tr><td><i class="pi pi-stop"></i>Fin previsto</td><td>{{ fmt(barEnd(tip.job)) }}</td></tr>
               <tr><td><i class="pi pi-stopwatch"></i>Duración</td><td>{{ durationLabel(tip.job) }}</td></tr>
               <tr class="is-strong"><td><i class="pi pi-flag"></i>Fin de la OF</td><td :class="{ 'is-bad': late(tip.job) }">{{ fmt(tip.job.orderFinish) }}</td></tr>
               <tr v-if="tip.job.targetDate"><td><i class="pi pi-calendar"></i>Objetivo</td><td>{{ tip.job.targetDate.split("-").reverse().join("/") }}</td></tr>
               <tr v-if="tip.job.childFloor"><td><i class="pi pi-sitemap"></i>Cerca de su padre</td><td>No antes del {{ dayText(tip.job.childFloor) }}</td></tr>
               <tr v-if="tip.job.delaysParent"><td><i class="pi pi-exclamation-triangle"></i>Aviso</td><td class="is-bad">Acaba después de que empiece su padre {{ tip.job.delaysParent }}</td></tr>
-              <tr v-if="tip.job.reservedDay"><td><i class="pi pi-calendar-clock"></i>Planificada</td><td :class="{ 'is-bad': delayOf(tip.job) > 0 }">{{ dayText(tip.job.reservedDay) }}<template v-if="delayOf(tip.job) > 0"> · colocada {{ delayOf(tip.job) }} {{ delayOf(tip.job) === 1 ? "día" : "días" }} después</template></td></tr>
+              <tr v-if="tip.job.reservedDay">
+                <td><i class="pi pi-calendar-clock"></i>Día reservado</td>
+                <td :class="{ 'is-bad': delayOf(tip.job) > 0 }">
+                  {{ dayText(tip.job.reservedDay) }}
+                  <template v-if="delayOf(tip.job) > 0"> · colocada {{ delayOf(tip.job) }} {{ delayOf(tip.job) === 1 ? "día" : "días" }} después</template>
+                </td>
+              </tr>
             </tbody>
           </table>
-          <div v-if="tipRoute.steps.length > 1" class="job-route">
-            <p class="job-route-title"><i class="pi pi-sitemap"></i> Camino de la OF <small>fase {{ tipRoute.index + 1 }} de {{ tipRoute.total }}</small></p>
-            <ol>
-              <li v-if="tipRoute.hiddenBefore" class="route-more">… {{ tipRoute.hiddenBefore }} fase(s) anteriores</li>
-              <li v-for="step in tipRoute.steps" :key="step.job.pkid" :class="['route-step', step.rel, `st-${step.job.status.toLowerCase()}`]">
-                <i class="route-dot"></i>
-                <div class="route-body">
-                  <strong>{{ step.job.operation ?? step.job.code }}<em v-if="step.rel === 'before'">viene de</em><em v-else-if="step.rel === 'after'">sigue</em><em v-else>esta fase</em></strong>
-                  <small v-if="step.gap" class="route-gap" :title="step.gap.hint"><i class="pi pi-clock"></i> {{ step.gap.text }}</small>
-                  <small>{{ step.job.resource ?? "Sin máquina" }} · {{ fmt(barStart(step.job)) }} → {{ (barEnd(step.job) ?? "").substring(11, 16) || "—" }}</small>
-                </div>
-              </li>
-              <li v-if="tipRoute.hiddenAfter" class="route-more">… {{ tipRoute.hiddenAfter }} fase(s) posteriores</li>
-              <li class="route-end" :class="{ 'is-bad': late(tip.job) }"><i class="pi pi-flag-fill"></i> Fin de la OF · {{ fmt(tip.job.orderFinish) }}</li>
-            </ol>
-          </div>
+          <DependenciasFase :dependencies="dependencies.get(tip.job.pkid)" :format-date="fmt" />
+          <p v-if="tipGap" class="job-pop-note" :title="tipGap.hint"><i class="pi pi-clock"></i> {{ tipGap.text }}</p>
           <div v-if="isBlocked(tip.job)" class="job-block">
             <p class="job-block-title"><i class="pi pi-lock"></i> Bloqueada: no puede empezar todavía</p>
             <ul>
@@ -270,8 +262,8 @@
 
     <DetalleOT :job="picked" :before="pickedBefore" :actions="pickedActions" :resume-block-reason="pickedResumeBlockReason"
       :blocked="picked && isBlocked(picked) ? blockInfo(picked) : null" :share="picked && (reuseNote(picked) ?? shareNote(picked))"
-      :duration="picked ? durationLabel(picked) : ''" :phases="picked ? jobsByOrder.get(picked.orderId) : undefined"
-      :can-assign="!!picked && canAssign(picked)" :fmt="fmt" :bar-start="barStart" :bar-end="barEnd" :status-severity="statusSeverity"
+      :duration="picked ? durationLabel(picked) : ''" :dependencies="picked ? dependencies.get(picked.pkid) : undefined"
+      :can-assign="!!picked && canAssign(picked)" :fmt="fmt" :bar-start="barStart" :status-severity="statusSeverity"
       @close="picked = null" @act="onDrawerAction" @pin="openPin" @assign="openAssign" @open-order="openOrder" @release="openRelease" />
     <LiberarOF v-model="releaseVisible" :orderId="releaseOrderId" @done="onReleased" />
 
@@ -310,6 +302,8 @@ import InputIcon from "primevue/inputicon";
 import InputText from "primevue/inputtext";
 import DetalleOT from "./Drawer_DetalleOT.vue";
 import LiberarOF from "./Dlg_LiberarOF.vue";
+import DependenciasFase from "./Pn_DependenciasFase.vue";
+import { planDependencies } from "@/services/Fabricacion/planDependencies";
 import { matchingJobIds, type SequencerFilter } from "@/services/Fabricacion/sequencerFilters";
 import { sequencerSummary } from "@/services/Fabricacion/sequencerSummary";
 import type { MonitorJob } from "@/services/Fabricacion/monitorTypes";
@@ -597,7 +591,7 @@ const gapsFromWindows = (j: MonitorJob, lane: Lane) => {
   if (cursor < to) push(cursor, to);
   return gaps;
 };
-/** Fila (0, 1, …) de cada barra dentro de su línea: las que coinciden en el tiempo (máquina con varios operarios) se apilan en vez de taparse. */
+/** Empaqueta el ancho dibujado, incluido el ancho mínimo de una fase corta. */
 const rowsOf = (jobs: MonitorJob[]) => {
   // Se empaqueta en píxeles (lo que se ve), no en minutos: una fase muy corta ocupa un ancho mínimo y no debe taparse con la siguiente.
   // Las ramas paralelas de una misma OF no comparten fila aunque no se solapen (ver laneRows.ts).
@@ -703,18 +697,6 @@ const tipBox = ref<HTMLElement | null>(null);
 const tipStyle = ref<Record<string, string>>({ left: "0px", top: "0px", visibility: "hidden" });
 const tip = ref<{ kind: TipKind; job: MonitorJob } | null>(null);
 const tipBefore = computed(() => (tip.value?.kind === "job" && isMoved(tip.value.job) ? baseIndex.value.get(tip.value.job.pkid) ?? null : null));
-const jobsByOrder = computed(() => {
-  const map = new Map<number, MonitorJob[]>();
-  const d = data.value;
-  for (const j of d ? [...d.machines.flatMap((m) => m.jobs), ...d.unassigned] : []) {
-    const list = map.get(j.orderId);
-    if (list) list.push(j); else map.set(j.orderId, [j]);
-  }
-  for (const list of map.values()) list.sort((a, b) => (a.start ? t(a.start) : Infinity) - (b.start ? t(b.start) : Infinity) || a.pkid - b.pkid);
-  return map;
-});
-/** Camino de la OF de la fase señalada: las fases anteriores y posteriores (hasta 2 de cada lado) con su máquina y horas. */
-/** Hueco entre el fin de la fase anterior y el inicio de ésta: la espera propia de la fase anterior (secado, reposo…) y, si sobra, el resto. */
 function routeGap(prev: MonitorJob | null, job: MonitorJob): { text: string; hint: string } | null {
   const prevEnd = prev ? barEnd(prev) : null;
   const start = barStart(job);
@@ -727,22 +709,18 @@ function routeGap(prev: MonitorJob | null, job: MonitorJob): { text: string; hin
   if (wait > 0) return { text: `${gap} min hasta empezar: ${wait} de espera de la fase anterior y ${rest} más`, hint: "Esos minutos de más son porque la máquina o los operarios estaban ocupados, o porque otra fase de la que depende acaba después." };
   return { text: `${gap} min hasta empezar`, hint: "La fase anterior no tiene espera: es porque la máquina o los operarios estaban ocupados, o porque otra fase de la que depende acaba después." };
 }
-const tipRoute = computed(() => {
-  const empty = { steps: [] as { job: MonitorJob; rel: "before" | "current" | "after"; gap: { text: string; hint: string } | null }[], index: 0, total: 0, hiddenBefore: 0, hiddenAfter: 0 };
-  const cur = tip.value?.kind === "job" ? tip.value.job : null;
-  if (!cur) return empty;
-  const list = jobsByOrder.value.get(cur.orderId) ?? [];
-  const index = list.findIndex((j) => j.pkid === cur.pkid);
-  if (index < 0 || list.length < 2) return empty;
-  const from = Math.max(0, index - 2);
-  const to = Math.min(list.length, index + 3);
-  return {
-    steps: list.slice(from, to).map((job, n) => ({
-      job, rel: (from + n < index ? "before" : from + n > index ? "after" : "current") as "before" | "current" | "after",
-      gap: routeGap(from + n > 0 ? list[from + n - 1] : null, job),
-    })),
-    index, total: list.length, hiddenBefore: from, hiddenAfter: list.length - to,
-  };
+const dependencies = computed(() => {
+  const plan = data.value;
+  return planDependencies(plan ? [...plan.machines.flatMap((machine) => machine.jobs), ...plan.unassigned] : []);
+});
+const tipGap = computed(() => {
+  const job = tip.value?.kind === "job" ? tip.value.job : null;
+  if (!job) return null;
+  const previous = dependencies.value.get(job.pkid)?.previous ?? [];
+  const latest = [...previous]
+    .filter((phase) => phase.end)
+    .sort((a, b) => t(b.readyAt ?? b.end!) - t(a.readyAt ?? a.end!))[0];
+  return routeGap(latest ?? null, job);
 });
 let tipTimer: ReturnType<typeof setTimeout> | null = null;
 function clearTipTimer() {
@@ -1426,31 +1404,6 @@ article.unassigned { padding: 12px 16px; border: 1px solid #f0d6d6; border-radiu
 .reuse-chip.confirmed { background: #e3f6e8; color: #1d5c32; }
 .job-pop-note.is-moved { background: #fff7e8; color: #9a5b00; }
 .job-pop-note.is-moved i { color: #b86e00; }
-.job-route { margin-top: 10px; padding-top: 8px; border-top: 1px solid #edf1e1; }
-.job-route-title { margin: 0 0 6px; font-size: 0.74rem; font-weight: 750; color: #8a93a2; text-transform: uppercase; }
-.job-route-title i { margin-right: 6px; color: #9cc10a; }
-.job-route-title small { margin-left: 4px; text-transform: none; font-weight: 600; }
-.job-route ol { list-style: none; margin: 0; padding: 0 0 0 4px; }
-.job-route li { position: relative; display: flex; gap: 10px; padding: 0 0 9px 0; font-size: 0.8rem; }
-.job-route li::before { content: ""; position: absolute; left: 5px; top: 14px; bottom: -2px; width: 2px; background: #dfe6c8; }
-.job-route li.route-end::before { display: none; }
-.route-dot { flex: 0 0 12px; width: 12px; height: 12px; margin-top: 3px; border-radius: 50%; background: #fff; border: 2px solid #b9c6dd; z-index: 1; }
-.route-step.before .route-dot { border-color: #9cc10a; background: #eef5d9; }
-.route-step.current .route-dot { border-color: #52670b; background: #9cc10a; box-shadow: 0 0 0 3px rgba(156, 193, 10, 0.25); }
-.route-step.st-in_progress .route-dot { border-color: #2f9e6b; background: #3bb07a; }
-.route-body { display: flex; flex-direction: column; min-width: 0; }
-.route-body strong { font-size: 0.82rem; color: #4a5568; font-weight: 650; }
-.route-step.current .route-body strong { color: #2f3b0a; font-weight: 800; }
-.route-body strong em { margin-left: 8px; padding: 1px 6px; border-radius: 8px; background: #f0f3e6; color: #778192; font-size: 0.66rem; font-style: normal; font-weight: 700; text-transform: uppercase; }
-.route-step.current .route-body strong em { background: #9cc10a; color: #fff; }
-.route-body small { color: #8a93a2; font-variant-numeric: tabular-nums; }
-.route-gap { color: #9a6a12 !important; font-weight: 650; }
-.route-gap i { font-size: 0.68rem; margin-right: 2px; }
-.route-more { color: #a0a8b6; font-size: 0.72rem; padding-bottom: 6px !important; padding-left: 22px; }
-.route-more::before { display: none; }
-.route-end { align-items: center; padding: 0 !important; color: #4a5568; font-weight: 700; }
-.route-end i { flex: 0 0 12px; color: #9cc10a; font-size: 0.8rem; margin-top: 0; }
-.route-end.is-bad, .route-end.is-bad i { color: #c13838; }
 .job-pop-foot { margin-top: 10px; padding-top: 8px; border-top: 1px solid #c9dc7a; color: #8a93a2; font-size: 0.72rem; text-align: right; }
 .share-pop .share-sum header { display: flex; flex-direction: column; gap: 3px; margin-bottom: 8px; }
 .share-pop .share-sum header strong { color: #3f5a12; }
