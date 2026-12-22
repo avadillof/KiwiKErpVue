@@ -1,8 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { axisOf, dayLanes, daySpans, kindOf, weekLoad } from "../src/services/Fabricacion/planTimeline.ts";
+import { axisOf, buildLanes, collapseLabel, daySpans, hours, kindOf, tickStep, weekLoad } from "../src/services/Fabricacion/planTimeline.ts";
 
-const row = (pkid, ops, start, end, extra = {}) => ({ pkid, code: `OT-${pkid}`, orderCode: "OF-1", operation: "x", operatorIds: ops, status: "PENDING", start, end, ...extra });
+const dayLanes = (rows, date, operators) => buildLanes(rows, [date], "operators", { operators, machines: new Map() });
+const row = (pkid, ops, start, end, extra = {}) => ({ pkid, code: `OT-${pkid}`, orderId: 1, orderCode: "OF-1", operation: "x", operatorIds: ops, status: "PENDING", start, end, ...extra });
 
 test("recorta los tramos al día y descarta los hitos sin duración", () => {
   assert.deepEqual(daySpans(row(1, [1], "2026-12-21T18:41", "2026-12-22T07:17"), "2026-12-22"), [[0, 437]]);
@@ -42,4 +43,36 @@ test("la carga semanal suma los minutos de cada operario por día", () => {
   assert.equal(load.get(1).get("2026-12-22"), 60);
   assert.equal(load.get(1).get("2026-12-23"), 30);
   assert.equal(load.get(1).get("2026-12-24"), undefined);
+});
+
+test("apila lo que coincide, también cuando una fase partida deja huecos en medio", () => {
+  const split = row(1, [1], null, null, { segments: [["2026-12-22T08:00", "2026-12-22T08:10"], ["2026-12-22T09:00", "2026-12-22T09:10"]] });
+  const between = row(2, [1], "2026-12-22T08:20", "2026-12-22T08:40");
+  const after = row(3, [1], "2026-12-22T09:10", "2026-12-22T09:30");
+  const [lane] = dayLanes([split, between, after], "2026-12-22", new Map());
+  assert.equal(lane.levels, 2);
+  assert.deepEqual(lane.bars.map((b) => [b.row.pkid, b.level, b.conflict]), [[1, 0, false], [2, 1, false], [1, 0, false], [3, 0, false]]);
+});
+
+test("detecta el solape con una fase larga aunque haya otra corta en medio", () => {
+  const rows = [row(1, [1], "2026-12-22T08:00", "2026-12-22T10:00"), row(2, [1], "2026-12-22T08:10", "2026-12-22T08:20"), row(3, [1], "2026-12-22T09:00", "2026-12-22T09:30")];
+  assert.deepEqual(dayLanes(rows, "2026-12-22", new Map())[0].bars.map((b) => b.conflict), [true, true, true]);
+});
+
+test("agrupa por orden y por máquina sin avisar de solapes de personas", () => {
+  const names = { operators: new Map(), machines: new Map([[5, "M-1 · M-1"]]) };
+  const rows = [row(1, [1], "2026-12-22T09:00", "2026-12-22T10:00", { orderId: 20, orderCode: "OF-20", machineId: 5 }), row(2, [1], "2026-12-23T08:00", "2026-12-23T09:00", { orderId: 10, orderCode: "OF-10", machineId: 5 }), row(3, [], "2026-12-22T09:00", "2026-12-22T10:00", { orderId: 20, orderCode: "OF-20" })];
+  const orders = buildLanes(rows, ["2026-12-22", "2026-12-23"], "orders", names);
+  assert.deepEqual(orders.map((l) => [l.label, l.phases, l.levels]), [["OF-20", 2, 2], ["OF-10", 1, 1]]);
+  assert.ok(orders.every((l) => l.bars.every((b) => !b.conflict)));
+  assert.deepEqual(buildLanes(rows, ["2026-12-22", "2026-12-23"], "machines", names).map((l) => l.label), ["M-1", "Sin máquina"]);
+});
+
+test("textos y paso de la escala", () => {
+  assert.equal(hours(36), "36 min");
+  assert.equal(hours(208), "3 h 28 min");
+  assert.equal(collapseLabel("A · B"), "A · B");
+  assert.equal(tickStep(1600), 5);
+  assert.equal(tickStep(100), 60);
+  assert.equal(tickStep(5), 1440);
 });

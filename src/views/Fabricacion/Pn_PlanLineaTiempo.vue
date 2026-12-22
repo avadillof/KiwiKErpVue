@@ -1,223 +1,398 @@
 <template>
   <section class="timeline" aria-label="Plan en línea de tiempo">
-    <div class="bar-top">
-      <div class="nav">
-        <Button icon="pi pi-chevron-left" text rounded severity="secondary" aria-label="Semana anterior" @click="shift(-7)" />
-        <Button icon="pi pi-chevron-right" text rounded severity="secondary" aria-label="Semana siguiente" @click="shift(7)" />
-        <DatePicker v-model="picked" dateFormat="dd/mm/yy" showIcon iconDisplay="input" class="picker" aria-label="Elegir día" @update:modelValue="onPick" />
-        <Button label="Hoy" text severity="secondary" size="small" @click="goTo(today)" />
+    <div class="tools">
+      <div class="tool-group">
+        <SelectButton v-model="groupBy" :options="groupOptions" optionLabel="label" optionValue="value" :allowEmpty="false" aria-label="Agrupar por">
+          <template #option="{ option }"><i :class="option.icon" aria-hidden="true"></i><span>{{ option.label }}</span></template>
+        </SelectButton>
+        <SelectButton v-model="period" :options="periodOptions" optionLabel="label" optionValue="value" :allowEmpty="false" aria-label="Periodo" />
+        <div class="date-nav">
+          <Button icon="pi pi-chevron-left" text rounded size="small" severity="secondary" :aria-label="period === 'week' ? 'Semana anterior' : 'Día anterior'" @click="shift(-1)" />
+          <DatePicker v-model="picked" dateFormat="dd/mm/yy" showIcon iconDisplay="input" class="picker" aria-label="Elegir día" />
+          <Button icon="pi pi-chevron-right" text rounded size="small" severity="secondary" :aria-label="period === 'week' ? 'Semana siguiente' : 'Día siguiente'" @click="shift(1)" />
+          <Button label="Hoy" text size="small" severity="secondary" :disabled="date === today" @click="date = today" />
+        </div>
       </div>
-      <Button icon="pi pi-refresh" text rounded severity="secondary" aria-label="Recargar el plan" :loading="loading" @click="load" />
+      <div class="tool-group">
+        <div class="zoom" title="Escala del tiempo (también Ctrl + rueda del ratón)">
+          <Button icon="pi pi-search-minus" text rounded size="small" aria-label="Alejar" :disabled="pph <= MIN_PPH" @click="setZoom(pph / 1.35)" />
+          <Slider v-model="zoomValue" :min="0" :max="100" class="zoom-slider" aria-label="Escala de tiempo" />
+          <Button icon="pi pi-search-plus" text rounded size="small" aria-label="Acercar" :disabled="pph >= MAX_PPH" @click="setZoom(pph * 1.35)" />
+          <Button v-tooltip.bottom="'Ajustar al trabajo'" icon="pi pi-arrows-h" text rounded size="small" aria-label="Ajustar la escala al trabajo previsto" @click="fitWork" />
+          <Button v-tooltip.bottom="'Ver la jornada completa'" icon="pi pi-calendar" text rounded size="small" aria-label="Ver la jornada completa" @click="fitAll" />
+        </div>
+        <Button v-tooltip.bottom="'Actualizar'" icon="pi pi-refresh" text rounded size="small" severity="secondary" aria-label="Actualizar el plan" :loading="loading" @click="load" />
+      </div>
     </div>
 
     <Message v-if="error" severity="error" :closable="false">{{ error }}</Message>
-    <div v-else-if="loading && !rows.length" class="loading"><Skeleton height="9rem" /><Skeleton height="12rem" /></div>
+    <div v-else-if="loading && !rows.length" class="loading"><Skeleton height="6rem" /><Skeleton height="16rem" /></div>
     <template v-else>
-      <div class="block">
-        <h3 class="title"><i class="pi pi-calendar" aria-hidden="true"></i> Semana del {{ weekLabel }} <small>trabajo previsto de cada operario</small></h3>
-        <div v-if="!people.length" class="empty">No hay trabajo previsto esta semana.</div>
-        <div v-else class="matrix" :style="{ gridTemplateColumns: `minmax(9rem, 12rem) repeat(${week.length}, minmax(0, 1fr))` }">
+      <Panel v-if="people.length" toggleable class="week-panel">
+        <template #header>
+          <span class="week-title"><i class="pi pi-calendar" aria-hidden="true"></i><b>Semana del {{ weekLabel }}</b><small>trabajo previsto por operario; pulsa un día para verlo</small></span>
+        </template>
+        <div class="matrix">
           <span></span>
           <span v-for="day in week" :key="day.date" class="head" :class="{ today: day.date === today }">{{ day.label }}</span>
           <template v-for="person in people" :key="person.id">
-            <span class="person">{{ person.name }}</span>
-            <button
-              v-for="day in week"
-              :key="day.date"
-              type="button"
-              class="cell"
-              :class="[cellClass(person.id, day.date), { selected: day.date === date }]"
-              :title="cellTitle(person.id, day.date)"
-              @click="goTo(day.date)"
-            >{{ cellText(person.id, day.date) }}</button>
+            <span class="person" :title="person.name">{{ person.name }}</span>
+            <button v-for="day in week" :key="day.date" type="button" class="cell" :class="[loadTone(person.id, day.date), { selected: day.date === date }]"
+              :aria-label="`${person.name}, ${day.label}: ${loadText(person.id, day.date)}`" @click="openDay(day.date)">{{ loadText(person.id, day.date) }}</button>
           </template>
         </div>
+      </Panel>
+
+      <div class="filters">
+        <IconField class="search">
+          <InputIcon class="pi pi-search" />
+          <InputText v-model="query" type="search" placeholder="OT, OF, fase, pieza, máquina u operario" aria-label="Buscar fases" />
+        </IconField>
+        <SelectButton v-model="only" :options="onlyOptions" optionLabel="label" optionValue="value" optionDisabled="none" :allowEmpty="false" class="kinds" aria-label="Resaltar fases">
+          <template #option="{ option }"><i v-if="option.value !== 'all'" class="dot" :class="option.value" aria-hidden="true"></i><span>{{ option.label }}</span><b>{{ option.count }}</b></template>
+        </SelectButton>
       </div>
 
-      <div class="block">
-        <h3 class="title">
-          <i class="pi pi-clock" aria-hidden="true"></i> {{ dayLabel }}
-          <small>pulsa una fase para asignarla</small>
-        </h3>
-        <div v-if="!lanes.length" class="empty">No hay trabajo previsto este día.</div>
-        <div v-else class="board">
-          <div class="hours" :style="{ gridTemplateColumns: `${LABEL_W}px 1fr` }">
-            <span></span>
-            <div class="scale"><span v-for="h in hourMarks" :key="h" :style="{ left: pct(h * 60) + '%' }">{{ pad(h) }}:00</span></div>
+      <div v-if="!lanes.length" class="empty">
+        <i class="pi pi-calendar-times" aria-hidden="true"></i>
+        <strong>{{ period === "week" ? "No hay trabajo previsto esta semana" : "No hay trabajo previsto este día" }}</strong>
+        <Button v-if="nextDate" :label="`Ir al ${longDate(nextDate)}`" icon="pi pi-arrow-right" iconPos="right" text size="small" @click="date = nextDate" />
+      </div>
+      <div v-else ref="scroller" class="board" tabindex="0" role="region" :aria-label="`Fases de ${periodLabel}`" @wheel="onWheel" @mousemove="onMove" @mouseleave="hoverX = null">
+        <div class="labels">
+          <div class="corner"><b>{{ groupTitle }} · {{ lanes.length }}</b><small :title="periodLabel">{{ periodLabel }}</small></div>
+          <div v-for="lane in lanes" :key="lane.id" class="label" :style="{ height: laneHeight(lane) + 'px' }">
+            <strong :title="lane.label">{{ lane.label }}</strong>
+            <small v-if="lane.sub" :title="lane.sub">{{ lane.sub }}</small>
+            <small>{{ phaseCount(lane.phases) }} · {{ hours(lane.minutes) }}</small>
           </div>
-          <div v-for="lane in lanes" :key="lane.id" class="lane-row" :style="{ gridTemplateColumns: `${LABEL_W}px 1fr` }">
-            <div class="who"><b>{{ names.get(lane.id) ?? "Sin operario asignado" }}</b><small>{{ phaseCount(laneCount(lane)) }} · {{ hours(lane.minutes) }}</small></div>
-            <div class="lane">
-              <i v-for="h in hourMarks" :key="h" class="grid" :style="{ left: pct(h * 60) + '%' }"></i>
-              <i v-if="nowPct !== null" class="now" :style="{ left: nowPct + '%' }" title="Ahora"></i>
-              <button
-                v-for="(bar, i) in lane.bars"
-                :key="bar.row.pkid + '-' + i"
-                type="button"
-                class="bar"
-                :class="[bar.kind, { conflict: bar.conflict, locked: !canOpen(bar) }]"
-                :style="{ left: pct(bar.from) + '%', width: Math.max(pctWidth(bar.from, bar.to), 1.2) + '%' }"
-                :title="barTitle(bar)"
-                :aria-label="barTitle(bar)"
-                @click="open(bar)"
-              ><span>{{ bar.row.code.replace(/^OT-0*/, "") }}</span></button>
+        </div>
+        <div class="canvas" :style="{ width: width + 'px' }">
+          <div class="axis" :style="{ width: width + 'px' }">
+            <div v-for="(day, i) in shownDays" :key="day" class="day" :class="{ today: day === today }" :style="{ left: i * dayWidth + 'px', width: dayWidth + 'px' }">
+              <span>{{ shortDay(day) }}</span>
             </div>
+            <span v-for="tick in ticks" :key="tick.x" class="tick" :class="{ first: tick.first }" :style="{ left: tick.x + 'px' }">{{ tick.label }}</span>
+            <span v-if="hover" class="hover-time" :style="{ left: Math.min(width - 24, Math.max(24, hover.x)) + 'px' }">{{ hover.label }}</span>
           </div>
-        </div>
-
-        <div class="legend">
-          <span><i class="sw running"></i>En curso</span>
-          <span><i class="sw assigned"></i>Asignada</span>
-          <span><i class="sw proposal"></i>Propuesta</span>
-          <span><i class="sw conflict"></i>Se solapa</span>
-          <span><i class="sw now"></i>Ahora</span>
-        </div>
-
-        <div v-if="lanes.length" class="action-bar">
-          <span>
-            <Tag :value="`${proposalIds.length} ${proposalIds.length === 1 ? 'propuesta' : 'propuestas'}`" :severity="proposalIds.length ? 'info' : 'secondary'" />
-            <Tag v-if="conflictCount" :value="`${conflictCount} ${conflictCount === 1 ? 'solape' : 'solapes'}`" severity="danger" />
-            <small>sin asignar este día</small>
-          </span>
-          <Button label="Asignar las propuestas del día" icon="pi pi-user-edit" size="small" :disabled="!proposalIds.length" @click="review(proposalIds)" />
-        </div>
-      </div>
-
-      <div v-if="unscheduled.length" class="block">
-        <h3 class="title"><i class="pi pi-exclamation-triangle" aria-hidden="true"></i> {{ phaseCount(unscheduled.length) }} sin horario <small>esperan material u otras fases</small></h3>
-        <div class="chips">
-          <Tag v-for="row in unscheduled" :key="row.pkid" severity="secondary" :title="row.issue || row.materialBlock || ''">
-            <b>{{ row.code }}</b>&nbsp;{{ row.operation }}
-          </Tag>
+          <div v-for="lane in lanes" :key="lane.id" class="lane" :style="{ height: laneHeight(lane) + 'px' }">
+            <i v-for="tick in ticks" :key="tick.x" class="grid-line" :class="{ start: tick.first }" :style="{ left: tick.x + 'px' }"></i>
+            <i v-for="link in linksOf(lane)" :key="link.key" class="link" :style="{ left: link.x + 'px', width: link.width + 'px', top: link.top + 'px' }"></i>
+            <button v-for="(bar, i) in lane.bars" :key="`${bar.row.pkid}-${i}`" v-tooltip.top="{ value: barTitle(bar), showDelay: 250 }" type="button" class="bar"
+              :class="[bar.kind, { conflict: bar.conflict, dim: isDim(bar), tight: barWidth(bar) <= 66, same: current && current.orderId === bar.row.orderId, picked: current?.pkid === bar.row.pkid }]"
+              :style="{ left: xOf(bar.date, bar.from) + 'px', width: barWidth(bar) + 'px', top: PAD + bar.level * LEVEL + 'px' }"
+              :aria-label="barTitle(bar)" @click="open(bar)">
+              <span v-if="barWidth(bar) > 26" class="bar-text">
+                <strong>{{ barWidth(bar) > 120 ? bar.row.code : barWidth(bar) > 66 ? shortCode(bar) : phaseNo(bar) }}</strong>
+                <span v-if="barWidth(bar) > 66">{{ bar.row.operation }}</span>
+                <small v-if="barWidth(bar) > 96">{{ hhmm(bar.from) }} – {{ hhmm(bar.to) }}</small>
+              </span>
+              <i v-if="planRow(bar).materialBlock && barWidth(bar) > 120" class="pi pi-box mark" aria-hidden="true"></i>
+            </button>
+          </div>
+          <i v-if="nowX !== null" class="now" :style="{ left: nowX + 'px' }"></i>
+          <i v-if="hover" class="hover-line" :style="{ left: hover.x + 'px' }"></i>
         </div>
       </div>
+
+      <div v-if="proposalIds.length" class="assign-bar">
+        <span><Tag :value="proposalIds.length === 1 ? '1 propuesta' : `${proposalIds.length} propuestas`" severity="info" /> sin asignar · {{ periodLabel }}</span>
+        <Button :label="period === 'week' ? 'Asignar las de la semana' : 'Asignar las del día'" icon="pi pi-user-edit" size="small" @click="review(proposalIds)" />
+      </div>
+
+      <Panel v-if="unscheduled.length" toggleable collapsed class="week-panel">
+        <template #header>
+          <span class="week-title"><i class="pi pi-exclamation-triangle warn" aria-hidden="true"></i><b>{{ phaseCount(unscheduled.length) }} sin horario</b><small>sin hueco en el plan</small></span>
+        </template>
+        <ul class="pending">
+          <li v-for="row in unscheduled" :key="row.pkid"><b>{{ row.code }}</b><span>{{ row.operation }}</span><small>{{ row.issue || row.materialBlock || "Sin motivo indicado" }}</small></li>
+        </ul>
+      </Panel>
     </template>
 
-    <DlgPublicarRecursos v-model="publishVisible" :workOrderIds="reviewIds" :plan-rows="rows" @published="onPublished" />
+    <Drawer v-model:visible="drawer" position="right" :style="{ width: 'min(420px, 96vw)' }">
+      <template #header>
+        <div v-if="current" class="d-head"><strong>{{ current.code }}</strong><Tag :value="KIND_LABEL[kindOf(current)]" :severity="KIND_SEVERITY[kindOf(current)]" /></div>
+      </template>
+      <div v-if="current" class="detail">
+        <div class="d-title"><strong>{{ current.operation ?? "Fase" }}</strong><small>{{ current.orderCode }} · {{ current.productCode }}</small></div>
+        <Message v-if="current.materialBlock" severity="warn" icon="pi pi-box" :closable="false">Horario provisional, pendiente de material. {{ current.materialBlock }}</Message>
+        <Message v-if="currentConflict" severity="error" icon="pi pi-exclamation-triangle" :closable="false">Se solapa con otra fase del mismo operario.</Message>
+        <dl>
+          <div><dt>Inicio</dt><dd>{{ dateTime(current.start) }}</dd></div>
+          <div><dt>Fin previsto</dt><dd>{{ dateTime(current.end) }}</dd></div>
+          <div class="wide"><dt>Máquina</dt><dd>{{ current.resource ? collapseLabel(current.resource) : "Sin máquina" }}</dd></div>
+          <div class="wide"><dt>Operarios (necesarios {{ current.operatorsNeeded }})</dt><dd>{{ current.operators.join(", ") || "Sin operario asignado" }}</dd></div>
+          <div class="wide"><dt>Estado de la OT</dt><dd>{{ WORK_ORDER_STATUS_LABELS[current.status] ?? current.status }}</dd></div>
+        </dl>
+        <section v-if="links?.previous.length" class="d-links"><h4>Deben terminar antes</h4>
+          <button v-for="phase in links.previous" :key="phase.pkid" type="button" @click="current = phase"><b>{{ phase.operation ?? phase.code }}</b><small>{{ phase.code }} · fin {{ dateTime(phase.end) }}</small></button>
+        </section>
+        <section v-if="links?.next.length" class="d-links"><h4>Esperan a esta fase</h4>
+          <button v-for="phase in links.next" :key="phase.pkid" type="button" @click="current = phase"><b>{{ phase.operation ?? phase.code }}</b><small>{{ phase.code }} · inicio {{ dateTime(phase.start) }}</small></button>
+        </section>
+      </div>
+      <template #footer>
+        <div v-if="current" class="d-foot">
+          <div class="d-line"></div>
+          <small v-if="!canAssign(current)">Esta fase ya no admite cambios de máquina ni de equipo.</small>
+          <div class="d-actions">
+            <Button v-if="orderIds.length > 1" :label="`Asignar toda la OF (${orderIds.length})`" icon="pi pi-users" size="small" severity="secondary" outlined @click="review(orderIds)" />
+            <Button v-if="canAssign(current)" :label="kindOf(current) === 'assigned' ? 'Cambiar asignación' : 'Asignar'" icon="pi pi-user-edit" size="small" @click="review([current.pkid])" />
+          </div>
+        </div>
+      </template>
+    </Drawer>
+
+    <DlgPublicarRecursos v-model="publishVisible" :workOrderIds="reviewIds" :plan-rows="rows" @published="load" />
   </section>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import Button from "primevue/button";
 import DatePicker from "primevue/datepicker";
+import Drawer from "primevue/drawer";
+import IconField from "primevue/iconfield";
+import InputIcon from "primevue/inputicon";
+import InputText from "primevue/inputtext";
 import Message from "primevue/message";
+import Panel from "primevue/panel";
+import SelectButton from "primevue/selectbutton";
 import Skeleton from "primevue/skeleton";
+import Slider from "primevue/slider";
 import Tag from "primevue/tag";
 import { canAssign, hasSchedule, loadAgendaRows, phaseCount } from "@/services/Fabricacion/operatorAgenda";
-import { ordMessage, type PlanRow } from "@/services/Fabricacion/ordersApi";
-import { axisOf, dayLanes, hours, weekLoad, type Bar, type Lane } from "@/services/Fabricacion/planTimeline";
+import { WORK_ORDER_STATUS_LABELS, ordMessage, type PlanRow } from "@/services/Fabricacion/ordersApi";
+import { planDependencies } from "@/services/Fabricacion/planDependencies";
+import { axisOf, buildLanes, collapseLabel, hours, kindOf, tickStep, weekLoad, type Bar, type GroupBy, type Lane } from "@/services/Fabricacion/planTimeline";
 import { simOptions, toIsoDate } from "@/services/Fabricacion/simulatorApi";
 import DlgPublicarRecursos from "./Dlg_PublicarRecursos.vue";
 
-const LABEL_W = 170;
-const OVERLOAD_MIN = 8 * 60;
-const BUSY_MIN = 6 * 60;
+const LEVEL = 60;
+const BAR_H = 54;
+const PAD = 8;
+const MIN_PPH = 8;
+/** Mismo tope que el Secuenciador: una fase de 5 minutos se lee entera. */
+const MAX_PPH = 1600;
 
 const loading = ref(false);
 const error = ref("");
 const rows = ref<PlanRow[]>([]);
-const names = ref(new Map<number, string>());
+const operators = ref(new Map<number, string>());
+const machines = ref(new Map<number, string>());
+
+// ------------------------------------------------------------------ periodo
 const today = ref(toIsoDate(new Date()));
 const date = ref(today.value);
-const picked = ref<Date | null>(new Date());
-const reviewIds = ref<number[]>([]);
-const publishVisible = ref(false);
-
-const pad = (n: number) => String(n).padStart(2, "0");
 const local = (iso: string) => new Date(`${iso}T12:00:00`);
-const dayLabel = computed(() => local(date.value).toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long", year: "numeric" }).replace(/^./, (c) => c.toUpperCase()));
-
+const picked = computed<Date | null>({ get: () => local(date.value), set: (value) => { if (value) date.value = toIsoDate(value); } });
+const period = ref<"day" | "week">("day");
+const periodOptions = [{ label: "Día", value: "day" }, { label: "Semana", value: "week" }];
+const groupBy = ref<GroupBy>("operators");
+const groupOptions = [
+  { label: "Operarios", value: "operators", icon: "pi pi-users" },
+  { label: "Máquinas", value: "machines", icon: "pi pi-cog" },
+  { label: "Órdenes", value: "orders", icon: "pi pi-sitemap" },
+];
+const groupTitle = computed(() => groupOptions.find((option) => option.value === groupBy.value)!.label);
 const week = computed(() => {
   const d = local(date.value);
   d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
   return Array.from({ length: 7 }, () => {
-    const iso = toIsoDate(d);
-    const label = d.toLocaleDateString("es-ES", { weekday: "short", day: "numeric" });
+    const day = { date: toIsoDate(d), label: d.toLocaleDateString("es-ES", { weekday: "short", day: "numeric" }), weekend: d.getDay() % 6 === 0 };
     d.setDate(d.getDate() + 1);
-    return { date: iso, label };
+    return day;
   });
 });
-const weekLabel = computed(() => new Intl.DateTimeFormat("es-ES", { day: "numeric", month: "short" }).formatRange(local(week.value[0].date), local(week.value[6].date)));
+const weekLabel = computed(() => new Intl.DateTimeFormat("es-ES", { day: "numeric", month: "long" }).formatRange(local(week.value[0].date), local(week.value[6].date)));
+const longDate = (iso: string) => local(iso).toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long" });
+const shortDay = (iso: string) => local(iso).toLocaleDateString("es-ES", { weekday: "short", day: "2-digit", month: "2-digit" });
+const periodLabel = computed(() => (period.value === "week" ? `semana del ${weekLabel.value}` : longDate(date.value)));
+function shift(step: number) {
+  const d = local(date.value);
+  d.setDate(d.getDate() + step * (period.value === "week" ? 7 : 1));
+  date.value = toIsoDate(d);
+}
+function openDay(day: string) {
+  period.value = "day";
+  date.value = day;
+}
 
+// ------------------------------------------------------------------ datos
 const scheduled = computed(() => rows.value.filter(hasSchedule));
 const unscheduled = computed(() => rows.value.filter((row) => !hasSchedule(row)));
-
-const loadByPerson = computed(() => weekLoad(scheduled.value, week.value.map((d) => d.date)));
+const names = computed(() => ({ operators: operators.value, machines: machines.value }));
+const loadByPerson = computed(() => weekLoad(scheduled.value, week.value.map((day) => day.date)));
 const people = computed(() => [...loadByPerson.value.keys()]
-  .map((id) => ({ id, name: names.value.get(id) ?? "Sin operario asignado" }))
+  .map((id) => ({ id, name: id ? operators.value.get(id) ?? `Operario ${id}` : "Sin operario asignado" }))
   .sort((a, b) => Number(!a.id) - Number(!b.id) || a.name.localeCompare(b.name, "es")));
 const minutesOf = (id: number, day: string) => loadByPerson.value.get(id)?.get(day) ?? 0;
-const cellText = (id: number, day: string) => (minutesOf(id, day) ? hours(minutesOf(id, day)) : "–");
-const cellTitle = (id: number, day: string) => (minutesOf(id, day) > OVERLOAD_MIN ? "Más de 8 h de trabajo previsto" : minutesOf(id, day) ? "Trabajo previsto" : "Sin trabajo previsto");
-function cellClass(id: number, day: string) {
-  const m = minutesOf(id, day);
-  return m > OVERLOAD_MIN ? "high" : m >= BUSY_MIN ? "mid" : m ? "ok" : "none";
-}
+const loadText = (id: number, day: string) => (minutesOf(id, day) ? hours(minutesOf(id, day)) : "–");
+const loadTone = (id: number, day: string) => { const m = minutesOf(id, day); return m > 480 ? "high" : m >= 360 ? "mid" : m ? "ok" : "none"; };
 
-const lanes = computed<Lane[]>(() => dayLanes(scheduled.value, date.value, names.value));
+/** En la semana, el sábado y el domingo solo se dibujan si hay trabajo. */
+const shownDays = computed(() => {
+  if (period.value === "day") return [date.value];
+  const busy = new Set([...loadByPerson.value.values()].flatMap((days) => [...days.keys()]));
+  return week.value.filter((day) => !day.weekend || busy.has(day.date)).map((day) => day.date);
+});
+const lanes = computed<Lane[]>(() => buildLanes(scheduled.value, shownDays.value, groupBy.value, names.value));
+const bars = computed(() => lanes.value.flatMap((lane) => lane.bars));
+const planRow = (bar: Bar) => bar.row as PlanRow;
+const nextDate = computed(() => {
+  const last = shownDays.value[shownDays.value.length - 1];
+  const starts = scheduled.value.flatMap((row) => (row.segments?.length ? row.segments.map(([start]) => start) : [row.start ?? ""]));
+  return starts.map((start) => start.slice(0, 10)).filter((day) => day > last).sort()[0] ?? "";
+});
+
+// ------------------------------------------------------------------ resaltar: lo que no coincide se atenúa, no desaparece
+type Only = "all" | "running" | "assigned" | "proposal" | "conflict";
+const only = ref<Only>("all");
+const query = ref("");
+const normalize = (s: string) => s.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
+const terms = computed(() => normalize(query.value).split(/\s+/).filter(Boolean));
+const found = computed(() => new Set(!terms.value.length ? [] : rows.value.filter((row) => {
+  const text = normalize([row.code, row.orderCode, row.operation, row.resource, row.productCode, ...row.operators].join(" "));
+  return terms.value.every((term) => text.includes(term));
+}).map((row) => row.pkid)));
+const isKind = (bar: Bar, kind: Only) => kind === "all" || (kind === "conflict" ? bar.conflict : bar.kind === kind);
+const isDim = (bar: Bar) => !isKind(bar, only.value) || (terms.value.length > 0 && !found.value.has(bar.row.pkid));
+const countOf = (kind: Only) => new Set(bars.value.filter((bar) => isKind(bar, kind)).map((bar) => bar.row.pkid)).size;
+const onlyOptions = computed(() => ([["all", "Todas"], ["running", "En curso"], ["assigned", "Asignadas"], ["proposal", "Propuestas"], ["conflict", "Solapes"]] as [Only, string][])
+  // El solape es de personas: en las otras dos vistas no se calcula, y un 0 daría a entender que no hay.
+  .filter(([value]) => value !== "conflict" || groupBy.value === "operators")
+  .map(([value, label]) => ({ value, label, count: countOf(value), none: value !== "all" && value !== only.value && !countOf(value) })));
+
+// ------------------------------------------------------------------ escala: píxeles por hora, igual que el Secuenciador
+const scroller = ref<HTMLElement>();
+const pph = ref(160);
 const axis = computed(() => axisOf(lanes.value));
-const hourMarks = computed(() => {
-  const marks: number[] = [];
-  for (let h = axis.value.from / 60; h < axis.value.to / 60; h++) marks.push(h);
-  return marks;
+const dayWidth = computed(() => ((axis.value.to - axis.value.from) / 60) * pph.value);
+const width = computed(() => dayWidth.value * shownDays.value.length);
+const xOf = (day: string, minute: number) => shownDays.value.indexOf(day) * dayWidth.value + ((minute - axis.value.from) / 60) * pph.value;
+const barWidth = (bar: Bar) => Math.max(3, ((bar.to - bar.from) / 60) * pph.value - 2);
+const laneHeight = (lane: Lane) => Math.max(72, PAD * 2 + lane.levels * LEVEL - (LEVEL - BAR_H));
+const pad = (n: number) => String(n).padStart(2, "0");
+const hhmm = (minute: number) => `${pad(Math.floor(minute / 60))}:${pad(Math.floor(minute % 60))}`;
+const ticks = computed(() => {
+  const step = tickStep(pph.value);
+  return shownDays.value.flatMap((day) => {
+    const out: { x: number; label: string; first: boolean }[] = [];
+    for (let m = axis.value.from; m < axis.value.to; m += step) out.push({ x: xOf(day, m), label: hhmm(m), first: m === axis.value.from });
+    return out;
+  });
 });
-const span = computed(() => axis.value.to - axis.value.from);
-const pct = (minute: number) => ((minute - axis.value.from) / span.value) * 100;
-const pctWidth = (from: number, to: number) => ((to - from) / span.value) * 100;
-const nowPct = computed(() => {
-  if (date.value !== today.value) return null;
-  const n = new Date();
-  const minute = n.getHours() * 60 + n.getMinutes();
-  return minute >= axis.value.from && minute <= axis.value.to ? pct(minute) : null;
+const zoomValue = computed({
+  get: () => Math.round((Math.log(pph.value / MIN_PPH) / Math.log(MAX_PPH / MIN_PPH)) * 100),
+  set: (value: number) => setZoom(MIN_PPH * Math.pow(MAX_PPH / MIN_PPH, value / 100)),
 });
-const laneCount = (lane: Lane) => new Set(lane.bars.map((b) => b.row.pkid)).size;
-const conflictCount = computed(() => new Set(lanes.value.flatMap((l) => l.bars.filter((b) => b.conflict).map((b) => b.row.pkid))).size);
-const proposalIds = computed(() => [...new Set(lanes.value.flatMap((l) => l.bars.filter((b) => b.kind === "proposal" && canAssign(b.row as PlanRow)).map((b) => b.row.pkid)))]);
-
-const canOpen = (bar: Bar) => canAssign(bar.row as PlanRow);
-const hh = (minute: number) => `${pad(Math.floor(minute / 60) % 24)}:${pad(minute % 60)}`;
-const KIND_LABEL = { running: "En curso", assigned: "Asignada", proposal: "Propuesta" } as const;
-const barTitle = (bar: Bar) => `${bar.row.code} · ${bar.row.operation ?? "Fase"} · ${bar.row.orderCode} · ${hh(bar.from)}–${hh(bar.to)} · ${KIND_LABEL[bar.kind]}${bar.conflict ? " · se solapa con otra fase del mismo operario" : ""}${canOpen(bar) ? "" : " · ya no admite cambios"}`;
-
-function open(bar: Bar) {
-  if (canOpen(bar)) review([bar.row.pkid]);
+const labelWidth = () => scroller.value?.querySelector<HTMLElement>(".labels")?.offsetWidth ?? 0;
+const viewWidth = () => (scroller.value?.clientWidth ?? 0) - labelWidth();
+/** Cambia la escala sin mover la hora que está bajo el ratón (o en el centro). */
+function setZoom(next: number, anchor = viewWidth() / 2) {
+  const el = scroller.value;
+  const clamped = Math.min(MAX_PPH, Math.max(MIN_PPH, next));
+  if (!el || Math.abs(clamped - pph.value) < 0.01) return;
+  const at = (el.scrollLeft + anchor) / pph.value;
+  pph.value = clamped;
+  void nextTick(() => { el.scrollLeft = Math.max(0, at * clamped - anchor); });
 }
+function onWheel(event: WheelEvent) {
+  if (!event.ctrlKey && !event.metaKey) return;
+  event.preventDefault();
+  const x = event.clientX - (scroller.value?.getBoundingClientRect().left ?? 0) - labelWidth();
+  setZoom(pph.value * (event.deltaY < 0 ? 1.15 : 1 / 1.15), x > 0 ? x : undefined);
+}
+function fitAll() {
+  if (viewWidth() <= 0) return;
+  pph.value = Math.min(MAX_PPH, Math.max(MIN_PPH, (viewWidth() - 2) / (((axis.value.to - axis.value.from) / 60) * shownDays.value.length)));
+  void nextTick(() => { if (scroller.value) scroller.value.scrollLeft = 0; });
+}
+/** Llena el ancho con el trabajo previsto: 36 minutos no se quedan en una esquina de la jornada. */
+function fitWork() {
+  if (!bars.value.length || viewWidth() <= 0) return;
+  const at = (day: string, minute: number) => shownDays.value.indexOf(day) * (axis.value.to - axis.value.from) + minute - axis.value.from;
+  const from = Math.min(...bars.value.map((bar) => at(bar.date, bar.from)));
+  const to = Math.max(...bars.value.map((bar) => at(bar.date, bar.to)));
+  pph.value = Math.min(MAX_PPH, Math.max(MIN_PPH, (viewWidth() - 48) / ((to - from) / 60)));
+  void nextTick(() => { if (scroller.value) scroller.value.scrollLeft = Math.max(0, (from / 60) * pph.value - 24); });
+}
+watch([date, period], () => void nextTick(fitWork));
+watch(groupBy, () => { if (only.value === "conflict") only.value = "all"; });
+watch([terms, only], () => void nextTick(() => {
+  const hits = bars.value.filter((bar) => !isDim(bar)).map((bar) => xOf(bar.date, bar.from));
+  if (hits.length && (terms.value.length || only.value !== "all")) scroller.value?.scrollTo({ left: Math.max(0, Math.min(...hits) - 40), behavior: "smooth" });
+}));
+
+/** Une con puntos los tramos de una fase que el plan reparte en varios huecos. */
+function linksOf(lane: Lane) {
+  const last = new Map<number, Bar>();
+  const out: { key: string; x: number; width: number; top: number }[] = [];
+  for (const bar of lane.bars) {
+    const prev = last.get(bar.row.pkid);
+    if (prev) {
+      const x = xOf(prev.date, prev.to);
+      out.push({ key: `${bar.row.pkid}-${x}`, x, width: Math.max(0, xOf(bar.date, bar.from) - x), top: PAD + bar.level * LEVEL + BAR_H / 2 });
+    }
+    last.set(bar.row.pkid, bar);
+  }
+  return out;
+}
+
+const clock = ref(new Date());
+const timer = window.setInterval(() => { clock.value = new Date(); }, 30_000);
+onBeforeUnmount(() => window.clearInterval(timer));
+const nowX = computed(() => {
+  const minute = clock.value.getHours() * 60 + clock.value.getMinutes();
+  const day = toIsoDate(clock.value);
+  return shownDays.value.includes(day) && minute >= axis.value.from && minute <= axis.value.to ? xOf(day, minute) : null;
+});
+const hoverX = ref<number | null>(null);
+function onMove(event: MouseEvent) {
+  const el = scroller.value;
+  if (!el) return;
+  const x = event.clientX - el.getBoundingClientRect().left - labelWidth();
+  hoverX.value = x < 0 ? null : x + el.scrollLeft;
+}
+const hover = computed(() => (hoverX.value === null || hoverX.value >= width.value ? null
+  : { x: hoverX.value, label: hhmm(axis.value.from + ((hoverX.value % dayWidth.value) / pph.value) * 60) }));
+
+// ------------------------------------------------------------------ detalle y asignación
+const KIND_LABEL = { running: "En curso", assigned: "Asignada", proposal: "Propuesta" } as const;
+const KIND_SEVERITY = { running: "success", assigned: "info", proposal: "secondary" } as const;
+const shortCode = (bar: Bar) => bar.row.code.replace(/^OT-0*/, "");
+const phaseNo = (bar: Bar) => bar.row.code.split("-").pop() ?? "";
+const barTitle = (bar: Bar) => `${bar.row.code} · ${bar.row.operation ?? "Fase"} · ${bar.row.orderCode} · ${hhmm(bar.from)} – ${hhmm(bar.to)} · ${KIND_LABEL[bar.kind]}${bar.conflict ? " · se solapa" : ""}`;
+const dateTime = (value?: string | null) => (value ? `${value.slice(8, 10)}/${value.slice(5, 7)} ${value.slice(11, 16)}` : "sin hora");
+const current = ref<PlanRow | null>(null);
+const drawer = computed({ get: () => !!current.value, set: (value: boolean) => { if (!value) current.value = null; } });
+const dependencies = computed(() => planDependencies(rows.value));
+const links = computed(() => (current.value ? dependencies.value.get(current.value.pkid) : undefined));
+const currentConflict = computed(() => bars.value.some((bar) => bar.conflict && bar.row.pkid === current.value?.pkid));
+const open = (bar: Bar) => { current.value = planRow(bar); };
+const pendingOf = (list: PlanRow[]) => [...new Set(list.filter((row) => kindOf(row) === "proposal" && canAssign(row)).map((row) => row.pkid))];
+const proposalIds = computed(() => pendingOf(bars.value.map(planRow)));
+const orderIds = computed(() => pendingOf(scheduled.value.filter((row) => row.orderId === current.value?.orderId)));
+const reviewIds = ref<number[]>([]);
+const publishVisible = ref(false);
 function review(ids: number[]) {
   reviewIds.value = ids;
+  current.value = null;
   publishVisible.value = true;
-}
-function onPublished() {
-  void load();
-}
-function goTo(day: string) {
-  date.value = day;
-  picked.value = local(day);
-}
-function shift(days: number) {
-  const d = local(date.value);
-  d.setDate(d.getDate() + days);
-  goTo(toIsoDate(d));
-}
-function onPick(value: Date | Date[] | (Date | null)[] | null | undefined) {
-  const d = Array.isArray(value) ? value[0] : value;
-  if (d) date.value = toIsoDate(d);
 }
 
 async function load() {
   if (loading.value) return;
+  const first = !rows.value.length;
   loading.value = true;
   error.value = "";
   try {
     const [plan, options] = await Promise.all([loadAgendaRows(), simOptions()]);
-    const people = new Map(options.operators.map((person) => [person.id, person.name]));
-    for (const row of plan) {
-      row.operatorIds.forEach((id, i) => {
-        if (!people.has(id)) people.set(id, row.operators[i] || `Operario ${id}`);
-      });
-    }
-    people.set(0, "Sin operario asignado");
-    names.value = people;
+    const known = new Map(options.operators.map((person) => [person.id, person.name]));
+    for (const row of plan) row.operatorIds.forEach((id, i) => { if (!known.has(id)) known.set(id, row.operators[i] || `Operario ${id}`); });
+    operators.value = known;
+    machines.value = new Map(options.machines.map((machine) => [machine.id, machine.label]));
     rows.value = plan;
     today.value = toIsoDate(new Date());
   } catch (e) {
@@ -225,64 +400,107 @@ async function load() {
   } finally {
     loading.value = false;
   }
+  if (first) void nextTick(fitWork);
 }
 onMounted(load);
 </script>
 
 <style scoped>
-.timeline { display: flex; flex-direction: column; gap: 1rem; }
-.bar-top { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
-.nav { display: flex; align-items: center; gap: 0.25rem; }
-.picker { width: 10.5rem; }
-.block { background: var(--p-content-background); border: 1px solid var(--p-content-border-color); border-radius: 12px; padding: 0.9rem 1rem; }
-.title { display: flex; align-items: baseline; gap: 0.5rem; margin: 0 0 0.75rem; font-size: 1rem; font-weight: 600; color: var(--p-text-color); }
-.title small { font-weight: 400; color: var(--p-text-muted-color); font-size: 0.8rem; }
-.title i { color: var(--p-primary-color); align-self: center; }
-.empty { color: var(--p-text-muted-color); padding: 0.75rem 0; }
-.loading { display: flex; flex-direction: column; gap: 1rem; }
+.timeline { --label-w: 210px; --rule: #dce3db; display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 0 14px 14px; }
+.tools, .tool-group, .filters, .date-nav { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.tools { justify-content: space-between; }
+.date-nav { gap: 2px; }
+.picker { width: 9.5rem; }
+.zoom { display: inline-flex; align-items: center; gap: 2px; padding: 0 4px; border: 1px solid #e3e8d4; border-radius: 999px; background: #fbfdf6; }
+.zoom-slider { width: clamp(80px, 9vw, 140px); margin: 0 8px; }
+.loading { display: grid; gap: 12px; }
 
-.matrix { display: grid; gap: 4px; font-size: 0.85rem; }
-.head { text-align: center; color: var(--p-text-muted-color); padding: 0.25rem 0; text-transform: capitalize; }
-.head.today { color: var(--p-primary-color); font-weight: 600; }
-.person { display: flex; align-items: center; font-weight: 500; color: var(--p-text-color); padding: 0 0.25rem; }
-.cell { border: 1px solid var(--p-content-border-color); border-radius: 6px; padding: 0.45rem 0.4rem; text-align: center; cursor: pointer; background: var(--p-surface-50); color: var(--p-text-muted-color); font: inherit; }
-.cell.ok { background: var(--p-green-50); color: var(--p-green-800); border-color: var(--p-green-200); }
-.cell.mid { background: var(--p-yellow-50); color: var(--p-yellow-800); border-color: var(--p-yellow-200); }
-.cell.high { background: var(--p-red-50); color: var(--p-red-800); border-color: var(--p-red-200); font-weight: 600; }
-.cell.selected { outline: 2px solid var(--p-primary-color); outline-offset: 1px; }
-.cell:focus-visible { outline: 2px solid var(--p-primary-color); outline-offset: 1px; }
+.week-panel :deep(.p-panel-header) { padding: 8px 14px; }
+.week-panel :deep(.p-panel-content) { padding: 0 14px 12px; }
+.week-title { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; }
+.week-title i { align-self: center; color: var(--p-primary-color); }
+.week-title i.warn { color: #b86e00; }
+.week-title small { color: #56637a; }
+.matrix { display: grid; grid-template-columns: minmax(8rem, 13rem) repeat(7, minmax(4.6rem, 1fr)); gap: 4px; overflow-x: auto; padding: 3px; font-size: .84rem; }
+.head { text-align: center; color: #56637a; text-transform: capitalize; }
+.head.today { color: #4d6a00; font-weight: 700; }
+.person { align-self: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.cell { padding: 5px 4px; border: 1px solid #e3e7e4; border-radius: 6px; background: #f7f8f8; color: #5d6878; font: inherit; font-variant-numeric: tabular-nums; cursor: pointer; }
+.cell.ok { background: #edf7e4; border-color: #cfe5b8; color: #2f5a1c; }
+.cell.mid { background: #fff4d9; border-color: #f0d794; color: #6d4a00; }
+.cell.high { background: #ffe2dc; border-color: #f3b8ad; color: #822821; font-weight: 700; }
+.cell.selected, .cell:focus-visible { outline: 2px solid #9cc10a; }
+.cell:hover { filter: brightness(.97); }
 
-.board { border: 1px solid var(--p-content-border-color); border-radius: 8px; overflow: hidden; }
-.hours, .lane-row { display: grid; }
-.hours { border-bottom: 1px solid var(--p-content-border-color); background: var(--p-surface-50); font-size: 0.72rem; color: var(--p-text-muted-color); }
-.scale { position: relative; height: 1.6rem; }
-.scale span { position: absolute; top: 0.3rem; padding-left: 4px; border-left: 1px solid var(--p-content-border-color); height: 1.3rem; }
-.lane-row { border-bottom: 1px solid var(--p-content-border-color); min-height: 3rem; }
-.lane-row:last-child { border-bottom: 0; }
-.who { padding: 0.5rem 0.6rem; display: flex; flex-direction: column; justify-content: center; gap: 2px; min-width: 0; }
-.who b { font-weight: 600; font-size: 0.85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.who small { color: var(--p-text-muted-color); font-size: 0.72rem; }
-.lane { position: relative; min-height: 3rem; }
-.grid { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--p-content-border-color); opacity: 0.6; }
-.now { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--p-red-500); z-index: 3; }
-.bar { position: absolute; top: 0.5rem; height: 2rem; border-radius: 4px; border: 1px solid transparent; padding: 0 0.35rem; font: inherit; font-size: 0.72rem; font-weight: 600; cursor: pointer; overflow: hidden; white-space: nowrap; z-index: 2; box-sizing: border-box; text-align: left; }
-.bar.locked { cursor: default; }
-.bar.running { background: var(--p-green-600); color: #fff; }
-.bar.assigned { background: var(--p-blue-50); border-color: var(--p-blue-500); color: var(--p-blue-800); }
-.bar.proposal { background: var(--p-content-background); border: 1.5px dashed var(--p-blue-500); color: var(--p-blue-700); }
-.bar.conflict { background: var(--p-red-50); border: 1.5px solid var(--p-red-500); color: var(--p-red-700); }
-.bar:not(.locked):hover { filter: brightness(0.96); }
-.bar:focus-visible { outline: 2px solid var(--p-primary-color); outline-offset: 1px; }
+.search { flex: 0 1 340px; }
+.search :deep(input) { width: 100%; }
+.kinds :deep(.p-togglebutton-content) { gap: 6px; }
+.kinds b { font-variant-numeric: tabular-nums; }
+.dot { width: 12px; height: 12px; border-radius: 3px; box-sizing: border-box; }
 
-.legend { display: flex; gap: 1rem; flex-wrap: wrap; margin-top: 0.75rem; font-size: 0.78rem; color: var(--p-text-muted-color); }
-.sw { display: inline-block; width: 14px; height: 10px; border-radius: 2px; margin-right: 5px; box-sizing: border-box; }
-.sw.running { background: var(--p-green-600); }
-.sw.assigned { background: var(--p-blue-50); border: 1px solid var(--p-blue-500); }
-.sw.proposal { border: 1.5px dashed var(--p-blue-500); }
-.sw.conflict { background: var(--p-red-50); border: 1px solid var(--p-red-500); }
-.sw.now { background: var(--p-red-500); width: 3px; }
-.action-bar { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; margin-top: 0.75rem; padding: 0.6rem 0.8rem; background: var(--p-surface-50); border: 1px solid var(--p-content-border-color); border-radius: 8px; }
-.action-bar > span { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
-.action-bar small { color: var(--p-text-muted-color); }
-.chips { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.empty { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 36px 16px; border: 1px dashed #cfd8c6; border-radius: 12px; color: #56637a; }
+.empty i { font-size: 1.5rem; }
+
+.board { position: relative; display: flex; max-height: 62vh; overflow: auto; border: 1px solid #cfd8c6; border-radius: 12px; background: #fff; }
+.board:focus-visible { outline: 2px solid #9cc10a; outline-offset: 1px; }
+.labels { position: sticky; left: 0; z-index: 6; flex: 0 0 var(--label-w); width: var(--label-w); height: max-content; box-sizing: border-box; background: #fff; border-right: 1px solid #cfd8c6; }
+.corner { position: sticky; top: 0; z-index: 7; display: flex; flex-direction: column; justify-content: center; height: 54px; padding: 0 12px; box-sizing: border-box; background: #f3f8e6; border-bottom: 1px solid #cfd8c6; }
+.corner small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #56637a; }
+.label { display: flex; flex-direction: column; justify-content: center; gap: 1px; padding: 0 12px; box-sizing: border-box; border-bottom: 1px solid var(--rule); overflow: hidden; }
+.label strong, .label small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.label strong { font-size: .92rem; }
+.label small { color: #56637a; font-size: .8rem; }
+.canvas { position: relative; flex: none; height: max-content; }
+.axis { position: sticky; top: 0; z-index: 5; height: 54px; box-sizing: border-box; background: #f8fbf1; border-bottom: 1px solid #cfd8c6; }
+.day { position: absolute; top: 0; height: 26px; box-sizing: border-box; border-left: 1px solid #b9c7a5; }
+.day span { position: sticky; left: calc(var(--label-w) + 4px); display: inline-block; padding: 4px 8px; color: #35502a; font-size: .84rem; font-weight: 700; text-transform: capitalize; white-space: nowrap; }
+.day.today { background: #e7f2c4; }
+.tick { position: absolute; bottom: 5px; transform: translateX(-50%); color: #445369; font-size: .8rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.tick.first { transform: translateX(5px); }
+.lane { position: relative; box-sizing: border-box; border-bottom: 1px solid var(--rule); }
+.grid-line { position: absolute; inset-block: 0; width: 1px; background: #64748b1f; }
+.grid-line.start { background: #b9c7a5; }
+.link { position: absolute; border-top: 2px dotted #7f8ea3; }
+
+.bar { position: absolute; display: flex; align-items: center; height: 54px; padding: 0 7px; box-sizing: border-box; border: 1px solid transparent; border-radius: 6px; overflow: clip; font: inherit; text-align: left; cursor: pointer; transition: opacity .15s; }
+.bar-text { position: sticky; left: calc(var(--label-w) + 8px); display: grid; min-width: 0; line-height: 1.22; white-space: nowrap; }
+.bar-text > * { overflow: hidden; text-overflow: ellipsis; }
+.bar-text strong { font-size: .84rem; font-weight: 700; }
+.bar-text span { font-size: .82rem; }
+.bar-text small { font-size: .76rem; font-variant-numeric: tabular-nums; }
+.bar.running, .dot.running { background: #147452; color: #fff; }
+.bar.assigned, .dot.assigned { background: #d7e1ef; border: 1px solid #7d9cc9; color: #263a57; }
+.bar.proposal, .dot.proposal { background: #fff; border: 1.5px dashed #3f6bb0; color: #274a80; }
+.bar.conflict, .dot.conflict { background: #ffe2dc; border: 1.5px solid #bc2638; color: #822821; }
+.bar.tight { justify-content: center; padding: 0; }
+.bar.dim { opacity: .38; }
+.bar.same { box-shadow: 0 0 0 2px #c5dc73; }
+.bar:hover, .bar.picked, .bar:focus-visible { outline: 2px solid #253549; outline-offset: 1px; z-index: 2; }
+.mark { position: absolute; right: 6px; top: 6px; color: #b86e00; font-size: .78rem; }
+.now, .hover-line { position: absolute; top: 54px; bottom: 0; pointer-events: none; }
+.now { z-index: 4; width: 2px; background: #bf2638; }
+.hover-line { z-index: 3; width: 1px; background: #55637a; }
+.hover-time { position: absolute; bottom: 3px; z-index: 1; transform: translateX(-50%); padding: 2px 7px; border-radius: 6px; background: #253549; color: #fff; font-size: .78rem; font-weight: 700; font-variant-numeric: tabular-nums; pointer-events: none; }
+
+.assign-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; padding: 8px 12px; border: 1px solid #e3e8d4; border-radius: 10px; background: #fbfdf6; }
+.pending { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; font-size: .86rem; }
+.pending li { display: flex; flex-wrap: wrap; gap: 2px 10px; }
+.pending small { color: #56637a; }
+
+.d-head { display: flex; align-items: center; gap: 10px; font-size: 1.1rem; }
+.detail { display: grid; gap: 14px; }
+.d-title strong { display: block; font-size: 1.05rem; }
+.d-title small, .detail dt, .d-links small { color: #56637a; }
+.detail dl { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 0; padding: 14px; border-radius: 10px; background: #f5f8ef; }
+.detail dl .wide { grid-column: 1 / -1; }
+.detail dt { font-size: .8rem; }
+.detail dd { margin: 0; font-weight: 600; }
+.d-links { display: grid; gap: 6px; }
+.d-links h4 { margin: 0; font-size: .88rem; }
+.d-links button { display: grid; padding: 8px 10px; border: 1px solid #e3e7e4; border-radius: 8px; background: #fff; font: inherit; text-align: left; cursor: pointer; }
+.d-links button:hover { border-color: #9cc10a; }
+.d-foot { display: grid; gap: 10px; width: 100%; }
+.d-line { height: 2px; background: #9cc10a; }
+.d-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+@media (max-width: 720px) { .timeline { --label-w: 130px; } }
 </style>

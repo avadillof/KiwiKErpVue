@@ -6,7 +6,11 @@
 export type TimelineRow = {
   pkid: number;
   code: string;
+  orderId: number;
   orderCode: string;
+  productCode?: string;
+  machineId?: number | null;
+  resource?: string | null;
   operation: string | null;
   operatorIds: number[];
   status: string;
@@ -18,8 +22,11 @@ export type TimelineRow = {
 };
 
 export type BarKind = "running" | "assigned" | "proposal";
-export type Bar = { row: TimelineRow; from: number; to: number; kind: BarKind; conflict: boolean };
-export type Lane = { id: number; bars: Bar[]; minutes: number };
+export type GroupBy = "operators" | "machines" | "orders";
+/** Un tramo de trabajo. `level` es la altura dentro de la fila: las fases que coinciden en el tiempo se apilan. */
+export type Bar = { row: TimelineRow; date: string; from: number; to: number; kind: BarKind; conflict: boolean; level: number };
+export type Lane = { id: number; label: string; sub: string; bars: Bar[]; minutes: number; phases: number; levels: number };
+export type LaneNames = { operators: Map<number, string>; machines: Map<number, string> };
 
 const pad = (n: number) => String(n).padStart(2, "0");
 export const nextDay = (date: string) => {
@@ -47,37 +54,83 @@ export function kindOf(row: TimelineRow): BarKind {
   return row.publishedAt ? "assigned" : "proposal";
 }
 
-/** Una barra por operario con trabajo ese día; si dos barras del mismo operario se pisan, las dos se marcan como conflicto. */
-export function dayLanes(rows: TimelineRow[], date: string, names: Map<number, string>): Lane[] {
+function lanesOf(row: TimelineRow, by: GroupBy, names: LaneNames): { id: number; label: string; sub: string }[] {
+  if (by === "orders") return [{ id: row.orderId, label: row.orderCode, sub: row.productCode ?? "" }];
+  if (by === "machines") {
+    if (row.machineId == null) return [{ id: 0, label: "Sin máquina", sub: "" }];
+    return [{ id: row.machineId, label: collapseLabel(names.machines.get(row.machineId) ?? row.resource ?? `Máquina ${row.machineId}`), sub: "" }];
+  }
+  const ids = row.operatorIds.length ? row.operatorIds : [0];
+  return ids.map((id) => ({ id, label: id ? names.operators.get(id) ?? `Operario ${id}` : "Sin operario asignado", sub: "" }));
+}
+
+/** «MAQUINA-A-1 · MAQUINA-A-1» se dice una sola vez cuando código y nombre coinciden. */
+export function collapseLabel(label: string): string {
+  const parts = label.split(" · ");
+  return parts.length === 2 && parts[0].trim() === parts[1].trim() ? parts[0].trim() : label;
+}
+
+/** Filas con las fases que trabajan en los días indicados. Solo por operario tiene sentido avisar de solape: nadie está en dos sitios a la vez. */
+export function buildLanes(rows: TimelineRow[], dates: string[], by: GroupBy, names: LaneNames): Lane[] {
   const lanes = new Map<number, Lane>();
   for (const row of rows) {
-    const spans = daySpans(row, date);
+    const spans = dates.flatMap((date) => daySpans(row, date).map(([from, to]) => ({ date, from, to })));
     if (!spans.length) continue;
-    const ids = row.operatorIds.length ? row.operatorIds : [0];
-    for (const id of ids) {
-      const lane = lanes.get(id) ?? { id, bars: [], minutes: 0 };
-      for (const [from, to] of spans) {
-        lane.bars.push({ row, from, to, kind: kindOf(row), conflict: false });
-        lane.minutes += to - from;
+    for (const target of lanesOf(row, by, names)) {
+      const lane = lanes.get(target.id) ?? { ...target, bars: [], minutes: 0, phases: 0, levels: 1 };
+      for (const span of spans) {
+        lane.bars.push({ row, ...span, kind: kindOf(row), conflict: false, level: 0 });
+        lane.minutes += span.to - span.from;
       }
-      lanes.set(id, lane);
+      lane.phases++;
+      lanes.set(target.id, lane);
     }
   }
   for (const lane of lanes.values()) {
-    lane.bars.sort((a, b) => a.from - b.from || a.to - b.to);
-    for (let i = 1; i < lane.bars.length; i++) {
-      const prev = lane.bars[i - 1];
-      const bar = lane.bars[i];
-      if (bar.from < prev.to && bar.row.pkid !== prev.row.pkid) {
-        prev.conflict = true;
-        bar.conflict = true;
-      }
-    }
+    lane.bars.sort((a, b) => a.date.localeCompare(b.date) || a.from - b.from || a.to - b.to);
+    if (by === "operators" && lane.id) markConflicts(lane.bars);
+    lane.levels = stack(lane.bars);
   }
-  return [...lanes.values()].sort((a, b) => Number(!a.id) - Number(!b.id) || (names.get(a.id) ?? "").localeCompare(names.get(b.id) ?? "", "es"));
+  const first = (lane: Lane) => `${lane.bars[0].date} ${pad(Math.floor(lane.bars[0].from / 60))}${pad(lane.bars[0].from % 60)}`;
+  return [...lanes.values()].sort((a, b) => Number(!a.id) - Number(!b.id)
+    || (by === "orders" ? first(a).localeCompare(first(b)) : 0) || a.label.localeCompare(b.label, "es"));
 }
 
-/** Tramo de horas que se dibuja: el del trabajo del día con un margen, y como mínimo de 07:00 a 15:00. Horas enteras. */
+function markConflicts(bars: Bar[]) {
+  let widest: Bar | null = null;
+  for (const bar of bars) {
+    if (widest && widest.date === bar.date && bar.from < widest.to && bar.row.pkid !== widest.row.pkid) {
+      widest.conflict = true;
+      bar.conflict = true;
+    }
+    if (!widest || widest.date !== bar.date || bar.to > widest.to) widest = bar;
+  }
+}
+
+/** Reparte las fases en alturas. Cada fase ocupa de su primer a su último tramo, para que la línea que los une no pase por debajo de otra. */
+function stack(bars: Bar[]): number {
+  const at = (date: string, minute: number) => `${date} ${String(minute).padStart(4, "0")}`;
+  const jobs = new Map<number, { start: string; end: string }>();
+  for (const bar of bars) {
+    const start = at(bar.date, bar.from);
+    const end = at(bar.date, bar.to);
+    const job = jobs.get(bar.row.pkid);
+    if (!job) jobs.set(bar.row.pkid, { start, end });
+    else if (end > job.end) job.end = end;
+  }
+  const free: string[] = [];
+  const level = new Map<number, number>();
+  for (const [id, job] of jobs) {
+    let n = free.findIndex((end) => end <= job.start);
+    if (n < 0) n = free.length;
+    free[n] = job.end;
+    level.set(id, n);
+  }
+  for (const bar of bars) bar.level = level.get(bar.row.pkid) ?? 0;
+  return Math.max(1, free.length);
+}
+
+/** Horas que se dibujan de cada día: las del trabajo, y como mínimo de 07:00 a 15:00. Horas enteras; la noche no ocupa pantalla. */
 export function axisOf(lanes: Lane[]): { from: number; to: number } {
   let from = 7 * 60;
   let to = 15 * 60;
@@ -90,11 +143,17 @@ export function axisOf(lanes: Lane[]): { from: number; to: number } {
   return { from: Math.max(0, Math.floor(from / 60) * 60), to: Math.min(1440, Math.ceil(to / 60) * 60) };
 }
 
+const STEPS = [5, 10, 15, 30, 60, 120, 240];
+/** Minutos entre marcas de hora: el paso más pequeño que deja al menos 56 px. Con el día entero muy lejos, solo la primera hora. */
+export function tickStep(pxPerHour: number): number {
+  return STEPS.find((step) => (step / 60) * pxPerHour >= 56) ?? 1440;
+}
+
 /** Minutos de trabajo previstos de cada operario en cada día (la OT cuenta una vez por persona que la hace). */
 export function weekLoad(rows: TimelineRow[], dates: string[]): Map<number, Map<string, number>> {
   const out = new Map<number, Map<string, number>>();
   for (const date of dates) {
-    for (const lane of dayLanes(rows, date, new Map())) {
+    for (const lane of buildLanes(rows, [date], "operators", { operators: new Map(), machines: new Map() })) {
       const byDay = out.get(lane.id) ?? new Map<string, number>();
       byDay.set(date, lane.minutes);
       out.set(lane.id, byDay);
@@ -106,5 +165,6 @@ export function weekLoad(rows: TimelineRow[], dates: string[]): Map<number, Map<
 export function hours(minutes: number): string {
   const h = Math.floor(minutes / 60);
   const m = Math.round(minutes % 60);
+  if (!h) return `${m} min`;
   return m ? `${h} h ${m} min` : `${h} h`;
 }
