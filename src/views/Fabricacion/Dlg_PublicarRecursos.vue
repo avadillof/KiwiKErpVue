@@ -14,6 +14,7 @@
     </div>
     <div v-else class="pr-review">
       <p v-if="editableCount" class="pr-intro">
+        Ya viene elegido lo que propone el plan; cámbialo si hace falta.
         Al publicar, se fijan la máquina y los operarios sin iniciar el trabajo.
         El horario es estimado y puede cambiar.
         <span v-if="editableCount > 1">Si falla una fase del lote, no se guarda ninguna.</span>
@@ -139,6 +140,7 @@ import {
   type PlanRow,
   type PublishBatchItem,
 } from "@/services/Fabricacion/ordersApi";
+import { suggestAssignment } from "@/services/Fabricacion/assignmentSuggestion";
 
 interface PinMachine {
   id: number;
@@ -235,7 +237,7 @@ async function load(isCurrent: () => boolean) {
   items.value = [];
   failedToLoad.value = [];
   const ids = [...new Set(props.workOrderIds)];
-  // La agenda es una referencia visual. Los valores para validar la publicación vienen del detalle de cada OT.
+  // La agenda da la propuesta inicial. Los valores para validar la publicación vienen del detalle de cada OT.
   const planById = new Map((props.planRows ?? []).map((row) => [row.pkid, row]));
   const results = await Promise.allSettled(
     ids.map((id) => ordGet<PinInfo>(`/WebGetManufacturingWorkOrderMachines/${id}`)),
@@ -250,23 +252,15 @@ async function load(isCurrent: () => boolean) {
       return;
     }
     const data = result.value;
-    let machineId = data.pinnedMachineId ?? null;
-    let crewIds = [...(data.crewIds ?? [])];
-    if (
-      machineId == null &&
-      data.plannedMachineId != null &&
-      data.machines.some((machine) => machine.id === data.plannedMachineId)
-    ) {
-      machineId = data.plannedMachineId;
-      if (!crewIds.length) {
-        const allowed = new Set(
-          data.operators
-            .filter((operator) => operator.machineIds.split(",").includes(String(data.plannedMachineId)))
-            .map((operator) => operator.id),
-        );
-        crewIds = (data.plannedCrewIds ?? []).filter((c) => allowed.has(c));
-      }
-    }
+    // Lo que no esté fijado se rellena con lo que propone el plan, que es lo mismo que se ve en «En la agenda».
+    const { machineId, crewIds } = suggestAssignment({
+      pinnedMachineId: data.pinnedMachineId ?? null,
+      crewIds: data.crewIds ?? [],
+      machines: data.machines,
+      operators: data.operators,
+      plannedMachineId: data.plannedMachineId ?? plan?.machineId,
+      plannedCrewIds: data.plannedCrewIds?.length ? data.plannedCrewIds : plan?.operatorIds,
+    });
     items.value.push({
       workOrderId: id,
       plan,
