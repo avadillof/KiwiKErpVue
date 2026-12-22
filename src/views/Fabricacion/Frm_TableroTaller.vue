@@ -838,8 +838,7 @@ onMounted(async () => {
   }
   await nextTick();
   prefsReady = true;
-  // Llegada desde «Planificar fases» en la ficha de la OF: abre la pestaña Planificación en la agenda por operario,
-  // filtrada por esa orden, por encima de lo que el usuario tuviera guardado a su gusto.
+  // El acceso desde una OF abre su agenda de operarios en Planificación.
   const orderIdParam = Number(route.query.orderId);
   if (route.query.tab === "planning" && orderIdParam > 0) {
     view.value = "planning";

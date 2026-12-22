@@ -1,3 +1,5 @@
+import type { FinishedWait } from "./planTimeline";
+
 interface SetupShare { afterId: number; afterCode: string; savingMinutes: number; between: number; consecutive: boolean }
 interface SetupShareNext { nextId: number; nextCode: string; savingMinutes: number; between: number; consecutive: boolean }
 interface SetupReuse { state: "PLANNED" | "CONFIRMED" | "DECLINED"; fromId: number | null; fromCode: string | null; minutes: number; fullWorkMinutes?: number }
@@ -10,4 +12,5 @@ export interface MonitorJob {
   setupShare?: SetupShare; setupShareNext?: SetupShareNext; setupReuse?: SetupReuse;
   appliedPlan?: { id: number; by: string | null; at: string | null } | null;
   readyAt?: string | null;
+  finishedWait?: FinishedWait | null;
 }

@@ -24,7 +24,7 @@
             <Button icon="pi pi-search-minus" text rounded size="small" aria-label="Alejar" :disabled="pph <= MIN_PPH" @click="setZoom(pph / 1.35)" />
             <Slider v-model="zoomValue" :min="0" :max="100" class="zoom-slider" aria-label="Escala de tiempo" />
             <Button icon="pi pi-search-plus" text rounded size="small" aria-label="Acercar" :disabled="pph >= MAX_PPH" @click="setZoom(pph * 1.35)" />
-            <Button v-tooltip.bottom="'Ajustar al trabajo'" icon="pi pi-arrows-h" text rounded size="small" aria-label="Ajustar la escala al trabajo previsto" @click="fitWork" />
+            <Button v-tooltip.bottom="'Ajustar al trabajo'" icon="pi pi-arrows-h" text rounded size="small" aria-label="Ajustar la escala al trabajo previsto" @click="fitWork(true)" />
             <Button v-tooltip.bottom="'Ver la jornada completa'" icon="pi pi-calendar" text rounded size="small" aria-label="Ver la jornada completa" @click="fitAll" />
           </div>
           <Button v-tooltip.bottom="'Actualizar'" icon="pi pi-refresh" text rounded size="small" severity="secondary" aria-label="Actualizar el plan" :loading="loading" @click="load" />
@@ -77,6 +77,18 @@
               <i v-if="minutesOf(person.id, day.date)" class="load-dot" aria-hidden="true"></i>
               {{ loadText(person.id, day.date) }}
             </button>
+          </template>
+          <template v-if="people.length">
+            <hr class="matrix-divider" />
+            <strong class="matrix-total-label">Total diario</strong>
+            <span
+              v-for="day in week"
+              :key="`total-${day.date}`"
+              class="matrix-total"
+              :class="{ 'has-load': dailyTotals.get(day.date) }"
+            >
+              {{ hours(dailyTotals.get(day.date) ?? 0) }}
+            </span>
           </template>
         </div>
       </Panel>
@@ -246,6 +258,7 @@ const WAIT_H = 22;
 const MIN_PPH = 8;
 /** Mismo tope que el Secuenciador: una fase de 5 minutos se lee entera. */
 const MAX_PPH = 1600;
+const ZOOM_KEY = "kiwik.fabricacion.plan-timeline.zoom.v1";
 
 const loading = ref(false);
 const error = ref("");
@@ -301,6 +314,13 @@ const scheduled = computed(() => rows.value.filter(hasSchedule));
 const unscheduled = computed(() => rows.value.filter((row) => !hasSchedule(row)));
 const names = computed(() => ({ operators: operators.value, machines: machines.value }));
 const loadByPerson = computed(() => weekLoad(scheduled.value, week.value.map((day) => day.date)));
+const dailyTotals = computed(() => {
+  const totals = new Map<string, number>();
+  for (const days of loadByPerson.value.values()) {
+    for (const [day, minutes] of days) totals.set(day, (totals.get(day) ?? 0) + minutes);
+  }
+  return totals;
+});
 const people = computed(() => [...loadByPerson.value.keys()]
   .map((id) => ({ id, name: id ? operators.value.get(id) ?? `Operario ${id}` : "Sin operario asignado" }))
   .sort((a, b) => Number(!a.id) - Number(!b.id) || a.name.localeCompare(b.name, "es")));
@@ -348,7 +368,18 @@ const onlyOptions = computed(() => ([["all", "Todas"], ["running", "En curso"], 
 
 // ------------------------------------------------------------------ escala: píxeles por hora, igual que el Secuenciador
 const scroller = ref<HTMLElement>();
-const pph = ref(160);
+function savedZoom() {
+  try {
+    const zoom = Number(window.localStorage.getItem(ZOOM_KEY));
+    if (zoom >= MIN_PPH && zoom <= MAX_PPH) return zoom;
+  } catch {
+    // La escala sigue funcionando durante la sesión si el navegador restringe el almacenamiento.
+  }
+  return null;
+}
+
+const chosenZoom = ref(savedZoom());
+const pph = ref(chosenZoom.value ?? 160);
 const axis = computed(() => axisOf(lanes.value));
 const dayWidth = computed(() => ((axis.value.to - axis.value.from) / 60) * pph.value);
 const width = computed(() => dayWidth.value * shownDays.value.length);
@@ -372,36 +403,54 @@ const zoomValue = computed({
 });
 const labelWidth = () => scroller.value?.querySelector<HTMLElement>(".labels")?.offsetWidth ?? 0;
 const viewWidth = () => (scroller.value?.clientWidth ?? 0) - labelWidth();
+function applyZoom(next: number, remember: boolean) {
+  pph.value = Math.min(MAX_PPH, Math.max(MIN_PPH, next));
+  if (!remember) return;
+  chosenZoom.value = pph.value;
+  try {
+    window.localStorage.setItem(ZOOM_KEY, String(pph.value));
+  } catch {
+    // El valor elegido permanece en memoria mientras se usa la vista.
+  }
+}
+
 /** Cambia la escala sin mover la hora que está bajo el ratón (o en el centro). */
 function setZoom(next: number, anchor = viewWidth() / 2) {
   const el = scroller.value;
-  const clamped = Math.min(MAX_PPH, Math.max(MIN_PPH, next));
-  if (!el || Math.abs(clamped - pph.value) < 0.01) return;
-  const at = (el.scrollLeft + anchor) / pph.value;
-  pph.value = clamped;
-  void nextTick(() => { el.scrollLeft = Math.max(0, at * clamped - anchor); });
+  const previous = pph.value;
+  const at = ((el?.scrollLeft ?? 0) + anchor) / previous;
+  applyZoom(next, true);
+  if (!el || previous === pph.value) return;
+  void nextTick(() => {
+    if (scroller.value === el) el.scrollLeft = Math.max(0, at * pph.value - anchor);
+  });
 }
 function onWheel(event: WheelEvent) {
   if (!event.ctrlKey && !event.metaKey) return;
   event.preventDefault();
+  if (!event.deltaY) return;
   const x = event.clientX - (scroller.value?.getBoundingClientRect().left ?? 0) - labelWidth();
   setZoom(pph.value * (event.deltaY < 0 ? 1.15 : 1 / 1.15), x > 0 ? x : undefined);
 }
 function fitAll() {
   if (viewWidth() <= 0) return;
-  pph.value = Math.min(MAX_PPH, Math.max(MIN_PPH, (viewWidth() - 2) / (((axis.value.to - axis.value.from) / 60) * shownDays.value.length)));
+  applyZoom((viewWidth() - 2) / (((axis.value.to - axis.value.from) / 60) * shownDays.value.length), true);
   void nextTick(() => { if (scroller.value) scroller.value.scrollLeft = 0; });
 }
 /** Llena el ancho con el trabajo previsto: 36 minutos no se quedan en una esquina de la jornada. */
-function fitWork() {
+function fitWork(explicit = false) {
   if (!bars.value.length || viewWidth() <= 0) return;
   const at = (day: string, minute: number) => shownDays.value.indexOf(day) * (axis.value.to - axis.value.from) + minute - axis.value.from;
-  const from = Math.min(...bars.value.map((bar) => at(bar.date, bar.from)));
-  const to = Math.max(...bars.value.map((bar) => at(bar.date, bar.to)));
-  pph.value = Math.min(MAX_PPH, Math.max(MIN_PPH, (viewWidth() - 48) / ((to - from) / 60)));
+  let from = Infinity;
+  let to = -Infinity;
+  for (const bar of bars.value) {
+    from = Math.min(from, at(bar.date, bar.from));
+    to = Math.max(to, at(bar.date, bar.to));
+  }
+  if (explicit || chosenZoom.value === null) applyZoom((viewWidth() - 48) / ((to - from) / 60), explicit);
   void nextTick(() => { if (scroller.value) scroller.value.scrollLeft = Math.max(0, (from / 60) * pph.value - 24); });
 }
-watch([date, period], () => void nextTick(fitWork));
+watch([date, period], () => void nextTick(() => fitWork()));
 watch(groupBy, () => { if (only.value === "conflict") only.value = "all"; });
 watch([terms, only], () => void nextTick(() => {
   const hits = bars.value.filter((bar) => !isDim(bar)).map((bar) => xOf(bar.date, bar.from));
@@ -526,7 +575,7 @@ async function load() {
   } finally {
     loading.value = false;
   }
-  if (first) void nextTick(fitWork);
+  if (first) void nextTick(() => fitWork());
 }
 onMounted(load);
 </script>
@@ -649,6 +698,11 @@ onMounted(load);
 .cell.high { background: #ffe2dc; border-color: #f3b8ad; color: #822821; font-weight: 700; }
 .load-dot { flex: 0 0 5px; height: 5px; border-radius: 50%; background: currentColor; }
 .cell.selected { border-color: var(--selected-day); box-shadow: inset 0 0 0 1px var(--selected-day); }
+.matrix-divider { grid-column: 1 / -1; margin: 3px 0 0; border: 0; border-top: 1px solid #cbd9b7; }
+.matrix-total-label, .matrix-total { align-self: center; padding: 5px 8px; white-space: nowrap; }
+.matrix-total-label { color: var(--heading); }
+.matrix-total { padding-inline: 0; text-align: center; color: #5d6878; font-variant-numeric: tabular-nums; }
+.matrix-total.has-load { color: #31541d; font-weight: 700; }
 .head:hover, .cell:hover { filter: brightness(.96); }
 .head:focus-visible, .cell:focus-visible { outline: 2px solid #526c10; outline-offset: 1px; }
 

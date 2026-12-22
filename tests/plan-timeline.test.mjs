@@ -1,9 +1,25 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { axisOf, buildLanes, collapseLabel, daySpans, hours, kindOf, limitingWait, ORDER_COLORS, orderColors, tickStep, waitAfter, weekLoad } from "../src/services/Fabricacion/planTimeline.ts";
+import { axisOf, buildLanes, collapseLabel, daySpans, hours, kindOf, limitingWait, ORDER_COLORS, orderColors, sequencerWaits, tickStep, waitAfter, weekLoad } from "../src/services/Fabricacion/planTimeline.ts";
 
 const dayLanes = (rows, date, operators) => buildLanes(rows, [date], "operators", { operators, machines: new Map() });
 const row = (pkid, ops, start, end, extra = {}) => ({ pkid, code: `OT-${pkid}`, orderId: 1, orderCode: "OF-1", operation: "x", operatorIds: ops, status: "PENDING", start, end, ...extra });
+
+test("el Secuenciador recorta, deduplica y apila esperas del proceso", () => {
+  const time = (hhmm) => `2026-12-22T${hhmm}:00Z`;
+  const finishedWait = { code: "OT-1", operation: "Curado", end: time("08:49"), readyAt: time("09:14") };
+  const rows = [
+    row(2, [1], time("08:58"), time("09:03"), { readyAt: time("09:18"), finishedWait }),
+    row(3, [1], time("09:22"), time("09:25"), { finishedWait }),
+    row(4, [1], time("09:25"), time("09:27"), { readyAt: time("09:32") }),
+  ];
+  const { waits, levels } = sequencerWaits(rows, Date.parse(time("09:00")), Date.parse(time("09:16")), Date.parse);
+  assert.equal(levels, 2);
+  assert.deepEqual(waits.map(({ row, from, to, minutes, level }) => [row.code, from, to, minutes, level]), [
+    ["OT-1", Date.parse(time("09:00")), Date.parse(time("09:14")), 25, 0],
+    ["OT-2", Date.parse(time("09:03")), Date.parse(time("09:16")), 15, 1],
+  ]);
+});
 
 test("recorta los tramos al día y descarta los hitos sin duración", () => {
   assert.deepEqual(daySpans(row(1, [1], "2026-12-21T18:41", "2026-12-22T07:17"), "2026-12-22"), [[0, 437]]);

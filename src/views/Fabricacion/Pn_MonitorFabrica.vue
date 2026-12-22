@@ -49,7 +49,7 @@
       </button>
       <button v-if="filtering" class="clear-filters" type="button" @click="clearFilters"><i class="pi pi-times"></i> Limpiar</button>
     </div>
-    <div v-if="shareStats.pairs || reuseStats.planned || reuseStats.confirmed || filtering || mode === 'machines'" class="plan-key">
+    <div v-if="shareStats.pairs || reuseStats.planned || reuseStats.confirmed || filtering || mode === 'machines' || hasProcessWaits" class="plan-key">
       <span v-if="filtering" aria-live="polite"><strong>{{ matches.size }} {{ matches.size === 1 ? 'OT coincidente' : 'OT coincidentes' }}</strong> · Los huecos pueden contener OT ocultas por el filtro.</span>
       <span v-if="filtering && beyondHorizon.length" class="beyond" role="status">
         <i class="pi pi-calendar"></i> {{ beyondHorizon.length === 1 ? 'Una OT empieza' : `${beyondHorizon.length} OT empiezan` }} el {{ beyondFirst }}, fuera de lo que se ve ahora.
@@ -89,6 +89,7 @@
           </footer>
         </div>
       </Popover>
+      <span v-if="hasProcessWaits" class="wait-key"><i class="dot wait-pattern" aria-hidden="true"></i> Espera del proceso · sin ocupar recursos</span>
       <span v-if="mode === 'machines'" class="legend-shift"><i class="dot shift-key"></i> Turno con operarios <i class="dot off-key"></i> Fuera de turno <i class="dot reserved-key"></i> Día reservado</span>
     </div>
 
@@ -180,6 +181,10 @@
                   </span>
                 </span>
               </button>
+              <div v-for="wait in processWaits.get(l.id)?.waits" :key="wait.key" class="process-wait wait-pattern"
+                :style="processWaitStyle(wait, l)" role="img" :aria-label="processWaitTitle(wait)" :title="processWaitTitle(wait)">
+                {{ processWaitLabel(wait) }}
+              </div>
             </div>
           </div>
 
@@ -307,6 +312,7 @@ import { planDependencies } from "@/services/Fabricacion/planDependencies";
 import { matchingJobIds, type SequencerFilter } from "@/services/Fabricacion/sequencerFilters";
 import { sequencerSummary } from "@/services/Fabricacion/sequencerSummary";
 import type { MonitorJob } from "@/services/Fabricacion/monitorTypes";
+import { sequencerWaits } from "@/services/Fabricacion/planTimeline";
 import { sharePairs, type SharePair } from "@/services/Fabricacion/setupSharePairs";
 import { jobContextText } from "@/services/Fabricacion/groupingTypes";
 import AsignarCentro from "./Dlg_AsignarCentro.vue";
@@ -349,6 +355,7 @@ const zoomValue = computed({
 });
 const axisHeight = 54;
 const laneHeight = 76;
+const waitHeight = 22;
 
 const live = ref<MonitorData | null>(null);
 // Simulador: con un resultado se puede ver el plan actual, el del escenario o la comparación de ambos.
@@ -604,7 +611,32 @@ const ancestors = computed(() => {
   return ancestorsOf(direct);
 });
 const packing = computed(() => new Map(lanes.value.map((l) => [l.id, rowsOf(l.visibleJobs)] as const)));
-const laneHeightOf = (l: Lane) => laneHeight * (packing.value.get(l.id)?.count ?? 1);
+const workHeight = (l: Lane) => laneHeight * (packing.value.get(l.id)?.count ?? 1);
+const processWaits = computed(() => {
+  const end = origin.value + days.value * 24 * 3_600_000;
+  return new Map(lanes.value.map((lane) => [lane.id, sequencerWaits(lane.visibleJobs, origin.value, end, t)] as const));
+});
+const hasProcessWaits = computed(() => [...processWaits.value.values()].some(({ levels }) => levels > 0));
+const laneHeightOf = (l: Lane) => workHeight(l) + waitHeight * (processWaits.value.get(l.id)?.levels ?? 0);
+
+type ProcessWait = ReturnType<typeof sequencerWaits>["waits"][number];
+function processWaitStyle(wait: ProcessWait, lane: Lane) {
+  const left = minutesToPx(wait.from);
+  return {
+    left: `${left}px`,
+    width: `${minutesToPx(wait.to) - left}px`,
+    top: `${workHeight(lane) + wait.level * waitHeight - 3}px`,
+  };
+}
+function processWaitLabel(wait: ProcessWait) {
+  const readyAt = wait.row.readyAt;
+  const limit = wait.row.end?.slice(0, 10) === readyAt?.slice(0, 10)
+    ? `las ${readyAt?.slice(11, 16)}` : `el ${fmt(readyAt)}`;
+  return `Espera ${wait.minutes} min · hasta ${limit}`;
+}
+function processWaitTitle(wait: ProcessWait) {
+  return `${wait.row.code}${wait.row.operation ? " · " + wait.row.operation : ""} · Espera ${wait.minutes} min · Hasta el ${fmt(wait.row.readyAt)}`;
+}
 /** Los textos caben dentro de cada tramo trabajado, sin invadir el hueco entre turnos. */
 const barSegments = (job: MonitorJob, lane: Lane) => {
   const segments: { x: number; width: number }[] = [];
@@ -1231,6 +1263,26 @@ onBeforeUnmount(() => {
 .dot.shift-key { background: #fff; border: 1px solid #b2c18f; border-top: 3px solid #94b955; }
 .dot.off-key { margin-left: 6px; background: #e3e8ec; border: 1px solid #b6c0cd; }
 .dot.reserved-key { margin-left: 6px; background: #fff; border: 2px dashed #3f6bb0; }
+.wait-key { display: inline-flex; align-items: center; gap: 6px; }
+.wait-pattern {
+  border: 1px solid #c9d4e4;
+  border-left: 3px solid #d97706;
+  background: repeating-linear-gradient(-45deg, #fff 0 4px, #e8edf4 4px 8px);
+}
+.process-wait {
+  position: absolute;
+  z-index: 1;
+  box-sizing: border-box;
+  height: 18px;
+  border-radius: 4px;
+  overflow: hidden;
+  padding-inline: 5px;
+  color: #233346;
+  font-size: .73rem;
+  line-height: 16px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 
 /* Un único desplazamiento en ambos ejes mantiene sincronizadas las filas y las cabeceras. */
 .sequencer {

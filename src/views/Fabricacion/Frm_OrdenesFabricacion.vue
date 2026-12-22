@@ -121,7 +121,7 @@
         </TabList>
         <TabPanels>
           <TabPanel value="data">
-            <Message v-if="!isConfirmed" severity="info" :closable="false" icon="pi pi-info-circle" class="of-note">El borrador se puede cambiar o borrar. Al confirmar se fijan la lista de materiales y la ruta activas, se crean las órdenes de trabajo y, por cada componente fabricable que el stock no cubra, una OF hija. Si falta una revisión activa la orden sigue en borrador y se te explica qué falta.</Message>
+            <Message v-if="!isConfirmed" severity="info" :closable="false" icon="pi pi-info-circle" class="of-note">Al confirmar se fijan la lista de materiales y la ruta activas, y se crean las órdenes de trabajo y las OF hijas necesarias. Después puedes asignar recursos y fechas desde el Planificador. Si falta una revisión activa, la orden sigue en borrador.</Message>
             <Message v-else-if="form.status !== 'CANCELLED'" severity="success" :closable="false" icon="pi pi-lock" class="of-note">Orden confirmada el {{ formatDateTime(form.confirmedAt) }} por {{ form.confirmedBy }}.<template v-if="form.parentCode"> Es hija de {{ form.parentCode }}.</template> Lista {{ form.bomRevision }} · Ruta {{ form.processCode }} rev. {{ form.processRevision }}. Ya no cambia aunque se publiquen revisiones nuevas.</Message>
             <Message v-if="dateSync && dateSync.differs && form.pkid && ['DRAFT', 'CONFIRMED'].includes(String(form.status))" :severity="dateSync.canSync ? 'warn' : 'secondary'" :closable="false" icon="pi pi-calendar" class="of-note">
               El pedido que atiende esta orden se entrega el {{ dayLabel(dateSync.committedDate) }} y su fecha objetivo es el {{ dayLabel(form.targetDate) }}; la fecha de la OF no cambia sola.
@@ -220,7 +220,6 @@
             <Button label="Cerrar" text severity="secondary" @click="dialogVisible = false" />
             <Button v-if="dateSync && dateSync.differs && dateSync.canSync && form.pkid" label="Igualar a la fecha del pedido" icon="pi pi-calendar" severity="secondary" outlined :loading="syncing" title="Pone como fecha objetivo de la OF la de entrega del pedido. No mueve fases ni plan." @click="syncTargetDate" />
             <Button v-if="isConfirmed && form.pkid" label="Trazabilidad completa" icon="pi pi-sitemap" severity="secondary" outlined title="Fases y OT, materiales, almacén y series, historial e informe" @click="traceVisible = true" />
-            <Button v-if="!isConfirmed && form.pkid" label="Reservar recursos por fase" icon="pi pi-users" severity="secondary" outlined :disabled="saving || confirming" @click="openResourcePlan(form.pkid!)" />
             <Button v-if="!isConfirmed" label="Guardar borrador" icon="pi pi-save" severity="secondary" :loading="saving" :disabled="confirming" @click="save(false)" />
             <Button v-if="!isConfirmed" label="Confirmar orden" icon="pi pi-check" :loading="confirming" :disabled="saving" @click="save(true)" />
           </div>
@@ -575,7 +574,7 @@ async function confirmFromList(order: any) {
   }
 }
 
-// Planificar recursos por adelantado (máquina, operarios y día por fase) en una OF en borrador.
+// Permite revisar reservas anteriores si la comprobación al confirmar detecta incompatibilidades.
 const resourceVisible = ref(false);
 const resourceOrderId = ref<number | null>(null);
 function openResourcePlan(orderId: number) {
@@ -706,13 +705,12 @@ const rowMenuItems = computed(() => {
   const busy = !!releaseActing.value;
   return [
     { label: draft ? "Editar borrador" : "Ver orden", icon: draft ? "pi pi-pencil" : "pi pi-eye", command: () => openEdit(order.pkid) },
-    { label: draft ? "Reservar recursos por fase" : "Ver recursos reservados", icon: "pi pi-users", disabled: order.status === "CANCELLED", command: () => openResourcePlan(order.pkid) },
     { label: "Confirmar orden", icon: "pi pi-check", disabled: !draft, command: () => confirmFromList(order) },
     { label: "Borrar borrador", icon: "pi pi-trash", disabled: !draft, command: () => askDelete(order) },
     { separator: true },
     { label: "Reservar lo disponible", icon: "pi pi-bookmark", disabled: !confirmed || !canManageRelease.value || busy, command: () => runRelease("reserve", order.pkid) },
     { label: "Liberar al taller", icon: "pi pi-send", disabled: !confirmed || !canManageRelease.value || busy, command: () => runRelease("release", order.pkid) },
-    { label: "Planificar fases", icon: "pi pi-calendar", disabled: !confirmed, command: () => planPhases(order.pkid) },
+    ...(confirmed ? [{ label: "Abrir en el Planificador", icon: "pi pi-calendar", command: () => openPlanner(order.pkid) }] : []),
     { label: "Ver cobertura de materiales", icon: "pi pi-chart-bar", disabled: !confirmed, command: () => openCoverage(order.pkid, order.code) },
     { label: "Actualizar a la revisión vigente", icon: "pi pi-refresh", disabled: !confirmed, command: () => askRefresh(order) },
     { separator: true },
@@ -792,9 +790,7 @@ function onCancelled(cancelled: ManufacturingOrder) {
   }
   void refresh();
 }
-// PLAN-01: abre el Tablero de taller en Planificación → agenda por operario, filtrada por esta OF, para publicar
-// máquina y operarios de sus fases pendientes por adelantado.
-function planPhases(pkid: number) {
+function openPlanner(pkid: number) {
   router.push({ name: "FabricacionTablero", query: { tab: "planning", orderId: String(pkid) } });
 }
 const outputSerialList = (value?: string | null): string[] =>

@@ -3,6 +3,8 @@
  * Solo lee lo que ya calcula el plan; no decide nada ni cambia datos.
  */
 
+export type FinishedWait = { code: string; operation: string | null; end: string; readyAt: string };
+
 export type TimelineRow = {
   pkid: number;
   code: string;
@@ -20,7 +22,7 @@ export type TimelineRow = {
   /** Fin más la espera del proceso: cuándo pueden empezar las fases que dependen de esta. */
   readyAt?: string | null;
   /** Fase anterior ya terminada cuya espera todavía corre. Ya no está en el plan, así que su espera se dibuja junto a la fase que la aguarda. */
-  finishedWait?: { code: string; operation: string | null; end: string; readyAt: string } | null;
+  finishedWait?: FinishedWait | null;
   publishedAt?: string | null;
   canPin?: boolean;
 };
@@ -60,6 +62,35 @@ export function waitAfter(row: Pick<TimelineRow, "end" | "readyAt">): number {
   if (!row.end || !row.readyAt || row.readyAt <= row.end) return 0;
   const utc = (iso: string) => Date.parse(`${iso.slice(0, 16)}:00Z`);
   return Math.round((utc(row.readyAt) - utc(row.end)) / 60_000);
+}
+
+type WaitSource = Pick<TimelineRow, "code" | "operation" | "end" | "readyAt" | "finishedWait">;
+
+function waitSources<T extends WaitSource>(rows: readonly T[]): T[] {
+  return rows.flatMap((row) => row.finishedWait ? [row, { ...row, ...row.finishedWait }] : [row]);
+}
+
+/** Esperas visibles en un carril del Secuenciador, apiladas aparte del trabajo. */
+export function sequencerWaits(rows: readonly WaitSource[], start: number, end: number, timeOf: (iso: string) => number) {
+  const seen = new Set<string>();
+  const spans = waitSources(rows).flatMap((row) => {
+    const minutes = waitAfter(row);
+    if (!minutes || !row.end || !row.readyAt) return [];
+    const from = Math.max(start, timeOf(row.end));
+    const to = Math.min(end, timeOf(row.readyAt));
+    const key = `${row.code} ${row.end} ${row.readyAt}`;
+    if (!(to > from) || seen.has(key)) return [];
+    seen.add(key);
+    return [{ key, row, from, to, minutes }];
+  });
+  const ends: number[] = [];
+  const waits = spans.sort((a, b) => a.from - b.from || a.to - b.to).map((span) => {
+    const firstFree = ends.findIndex((previousEnd) => previousEnd <= span.from);
+    const level = firstFree < 0 ? ends.length : firstFree;
+    ends[level] = span.to;
+    return { ...span, level };
+  });
+  return { waits, levels: ends.length };
 }
 
 /** La fase anterior cuya espera marca la primera hora posible de esta. Nada si lo que manda es el fin de otra fase sin espera. */
@@ -109,7 +140,7 @@ export function buildLanes(rows: TimelineRow[], dates: string[], by: GroupBy, na
   }
   // La espera se pinta en las filas que ya tienen trabajo esos días: por sí sola no crea fila ni cuenta como carga.
   const drawn = new Set<string>();
-  for (const row of rows.flatMap((row) => (row.finishedWait ? [row, { ...row, ...row.finishedWait }] : [row]))) {
+  for (const row of waitSources(rows)) {
     const minutes = waitAfter(row);
     if (!minutes) continue;
     const spans = dates.flatMap((date) => daySpans({ ...row, segments: undefined, start: row.end, end: row.readyAt! }, date).map(([from, to]) => ({ date, from, to })));
