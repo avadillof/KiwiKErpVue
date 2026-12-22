@@ -184,7 +184,8 @@ const machines = ref(new Map<number, string>());
 
 // ------------------------------------------------------------------ periodo
 const today = ref(toIsoDate(new Date()));
-const date = ref(today.value);
+/** Día elegido (AAAA-MM-DD): lo comparten las vistas de Planificación y el informe «Plan del día». */
+const date = defineModel<string>("day", { required: true });
 const local = (iso: string) => new Date(`${iso}T12:00:00`);
 const picked = computed<Date | null>({ get: () => local(date.value), set: (value) => { if (value) date.value = toIsoDate(value); } });
 const period = ref<"day" | "week">("day");

@@ -35,7 +35,7 @@ import { ordGet, ordMessage } from "@/services/Fabricacion/ordersApi";
 import { listIncidents, toIsoDate } from "@/services/Fabricacion/simulatorApi";
 import { REPORT_CSS, buildDayReport, reportDocument, reportHtml, type DayReport, type ReportSource } from "@/services/Fabricacion/dayReport";
 
-const props = defineProps<{ modelValue: boolean }>();
+const props = defineProps<{ modelValue: boolean; initialDay?: string }>();
 const emit = defineEmits<{ (e: "update:modelValue", value: boolean): void }>();
 
 const toast = useToast();
@@ -52,6 +52,12 @@ let source: ReportSource | null = null;
 let incidents: Awaited<ReturnType<typeof listIncidents>> = [];
 
 const longDate = (d: Date) => d.toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+
+/** Se abre con el día que se está mirando; si queda fuera de lo consultable, con el más cercano. */
+function openingDay() {
+  const asked = props.initialDay ? new Date(`${props.initialDay}T00:00:00`) : today.value;
+  return new Date(Math.min(maxDay.value.getTime(), Math.max(today.value.getTime(), asked.getTime())));
+}
 
 function rebuild() {
   if (!source || !day.value) return;
@@ -93,7 +99,7 @@ function print() {
 watch(() => props.modelValue, (open) => {
   if (!open) return;
   today.value = startOfToday();
-  day.value = startOfToday();
+  day.value = openingDay();
   void load();
 }, { immediate: true });
 </script>

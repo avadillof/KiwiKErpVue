@@ -78,9 +78,9 @@
           Pulsa «Asignar» en una fase o marca varias para revisarlas juntas. Publicar fija la máquina y el equipo. Las horas son estimadas.
         </span>
       </div>
-      <PlanLineaTiempo v-if="planningMode === 'timeline'" />
-      <AgendaOperarios v-else-if="planningMode === 'operators'" :orderId="planningOrderId" />
-      <AgendaMaquinas v-else-if="planningMode === 'machines'" />
+      <PlanLineaTiempo v-if="planningMode === 'timeline'" v-model:day="planningDay" />
+      <AgendaOperarios v-else-if="planningMode === 'operators'" v-model:day="planningDay" :orderId="planningOrderId" />
+      <AgendaMaquinas v-else-if="planningMode === 'machines'" v-model:day="planningDay" />
       <template v-else>
       <div class="table-shell">
         <GenericDataTable ref="planTable" endpoint="WebGetManufacturingPlan" :requestConfig="auth.portalRequestConfig" :showPaginator="true" :filterable="true"
@@ -260,7 +260,7 @@
     <ResumenTablero v-model="kpiVisible" :kpi="kpiOpen" :filters="filterParams" @trace="openTrace" @assign="openAssign" />
     <ResumenTaller v-if="view !== 'monitor'" :summary="summary" />
 
-    <InformeDia v-model="dayReportVisible" />
+    <InformeDia v-model="dayReportVisible" :initialDay="operatorAgenda ? planningDay : undefined" />
     <DlgEtiquetasSerie v-model:visible="serialLabelVisible" :serials="serialLabelSerials" :autoPrint="serialLabelAuto" />
     <GenealogiaSerie v-model="genVisible" :serial="genSerial" />
     <FechaRealista v-model="promiseVisible" />
@@ -337,6 +337,7 @@ import Tag from "primevue/tag";
 import Toast from "primevue/toast";
 import GenericDataTable from "@/components/shared/GenericDataTable.vue";
 import MonitorFabrica from "./Pn_MonitorFabrica.vue";
+import { toIsoDate } from "@/services/Fabricacion/simulatorApi";
 import AgendaOperarios from "./Pn_AgendaOperarios.vue";
 import PlanLineaTiempo from "./Pn_PlanLineaTiempo.vue";
 import AgendaMaquinas from "./Pn_AgendaMaquinas.vue";
@@ -370,6 +371,7 @@ const route = useRoute();
 // fases» (ficha de la OF) abre directamente la agenda filtrada por esa orden.
 const planningMode = ref<"phase" | "timeline" | "operators" | "machines">("timeline");
 const planningOrderId = ref<number | null>(null);
+const planningDay = ref(toIsoDate(new Date()));
 const planningModeOptions = [{ label: "Línea de tiempo", value: "timeline" }, { label: "Por fase", value: "phase" }, { label: "Por operario", value: "operators" }, { label: "Por máquina", value: "machines" }];
 const toast = useToast();
 const confirmService = useConfirm();

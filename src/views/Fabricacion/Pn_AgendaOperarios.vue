@@ -187,8 +187,10 @@ const rangeOptions = [{ label: "Día", value: "day" }, { label: "Semana", value:
 const rangeMode = ref<"day" | "week">("day");
 const week = computed(() => rangeMode.value === "week");
 const calendar = ref<InstanceType<typeof Popover>>();
-const anchor = ref(new Date());
-const today = ref(toIsoDate(anchor.value));
+/** Día elegido (AAAA-MM-DD): lo comparten las vistas de Planificación y el informe «Plan del día». */
+const day = defineModel<string>("day", { required: true });
+const anchor = computed({ get: () => new Date(`${day.value}T12:00:00`), set: (value: Date) => { day.value = toIsoDate(value); } });
+const today = ref(toIsoDate(new Date()));
 const localDate = (date: string) => new Date(`${date}T12:00:00`);
 const formatDate = (date: string) => localDate(date).toLocaleDateString("es-ES", {
   weekday: "long", day: "numeric", month: "long", year: "numeric",

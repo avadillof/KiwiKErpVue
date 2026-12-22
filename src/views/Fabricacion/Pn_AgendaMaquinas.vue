@@ -105,7 +105,9 @@ const machines = ref<WeekMachine[]>([]);
 const unassigned = ref<WeekJob[]>([]);
 const loadedDays = ref(0);
 const query = ref("");
-const anchor = ref(new Date());
+/** Día elegido (AAAA-MM-DD): lo comparten las vistas de Planificación y el informe «Plan del día». */
+const day = defineModel<string>("day", { required: true });
+const anchor = computed({ get: () => new Date(`${day.value}T12:00:00`), set: (value: Date) => { day.value = iso(value); } });
 const today = ref(iso(new Date()));
 const calendar = ref<InstanceType<typeof Popover>>();
 const expanded = ref(new Set<string>());
