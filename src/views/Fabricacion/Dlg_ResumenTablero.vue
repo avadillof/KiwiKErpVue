@@ -26,9 +26,17 @@
           <template #body="{ data }">
             <Tag :value="WORK_ORDER_STATUS_LABELS[data.status] ?? data.status" :severity="workOrderSeverity(data.status)" />
             <Tag v-if="data.atRisk" value="En riesgo" severity="danger" class="sum-risk" />
-            <ul v-if="data.blockReasons?.length && (kpi === 'BLOCKED' || data.blocked)" class="sum-reasons">
-              <li v-for="reason in data.blockReasons" :key="reason"><i class="pi pi-lock"></i>{{ reason }}</li>
-            </ul>
+            <div v-if="data.blockReasons?.length && (kpi === 'BLOCKED' || data.blocked)" class="blk">
+              <div v-for="(item, i) in summarizeBlocks(data.blockReasons)" :key="i" class="blk-item">
+                <Tag v-if="item.kind !== 'other'" :value="item.label" :icon="BLOCK_ICON[item.kind]" :severity="item.kind === 'material' ? 'warn' : 'info'" />
+                <span v-else class="blk-other" :title="item.text"><i class="pi pi-lock"></i>{{ item.label }}</span>
+                <span v-if="item.parts?.length" class="blk-chips">
+                  <span v-for="part in item.parts.slice(0, 3)" :key="part.code" class="blk-chip">{{ part.code }} <b>×{{ part.missing }}</b></span>
+                  <button v-if="item.parts.length > 3" type="button" class="blk-more" @click.stop="showParts($event, item.parts)">+{{ item.parts.length - 3 }} más</button>
+                </span>
+                <small v-else-if="item.ref" class="muted">{{ item.ref }}</small>
+              </div>
+            </div>
             <small v-else-if="data.alert" class="muted sum-alert">{{ data.alert }}</small>
           </template>
         </Column>
@@ -38,6 +46,12 @@
         </Column>
       </GenericDataTable>
       <Menu ref="menu" :model="menuItems" popup />
+      <Popover ref="partsPop">
+        <div class="parts-pop">
+          <strong>Material que falta</strong>
+          <ul><li v-for="part in partsShown" :key="part.code"><b>{{ part.code }}</b><span>faltan {{ part.missing }} de {{ part.needed }}</span></li></ul>
+        </div>
+      </Popover>
       <PedirMaterial v-model="orderVisible" />
     </div>
 
@@ -59,9 +73,11 @@ import Button from "primevue/button";
 import Column from "primevue/column";
 import Dialog from "primevue/dialog";
 import Menu from "primevue/menu";
+import Popover from "primevue/popover";
 import Tag from "primevue/tag";
 import GenericDataTable from "@/components/shared/GenericDataTable.vue";
 import PedirMaterial from "./Dlg_PedirMaterial.vue";
+import { summarizeBlocks, type BlockKind, type MissingPart } from "@/services/Fabricacion/blockReasons";
 import { useAuthStore } from "@/stores/authStore";
 import { WORK_ORDER_STATUS_LABELS, formatQuantity, workOrderSeverity, type WorkOrderRow } from "@/services/Fabricacion/ordersApi";
 
@@ -83,6 +99,11 @@ const meta = computed(() => (props.kpi ? META[props.kpi] : { title: "Resumen", i
 const params = computed(() => ({ ...props.filters, kpi: props.kpi ?? undefined }));
 
 const formatDate = (value?: string | null) => (value ? value.substring(0, 10).split("-").reverse().join("/") : "");
+
+const BLOCK_ICON: Record<BlockKind, string> = { material: "pi pi-box", phase: "pi pi-link", child: "pi pi-sitemap", other: "pi pi-lock" };
+const partsPop = ref();
+const partsShown = ref<MissingPart[]>([]);
+const showParts = (event: Event, parts: MissingPart[]) => { partsShown.value = parts; partsPop.value?.toggle(event); };
 
 const orderVisible = ref(false);
 const menu = ref();
@@ -114,8 +135,17 @@ const menuItems = computed(() => {
 .sum-body > :deep(.table-container) { flex: 1 1 auto; min-height: 0; height: auto; }
 .muted { color: var(--p-text-muted-color); }
 .sum-risk { margin-left: 6px; }
-.sum-reasons { display: grid; gap: 4px; margin: 8px 0 0; padding: 0; list-style: none; }
-.sum-reasons li { display: flex; align-items: flex-start; gap: 7px; color: #8a5a14; font-size: 0.82rem; }
-.sum-reasons i { margin-top: 3px; font-size: 0.72rem; }
+.blk { display: grid; gap: 8px; margin-top: 8px; }
+.blk-item { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; }
+.blk-chips { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+.blk-chip { padding: 1px 8px; border-radius: 999px; font-size: 0.74rem; color: var(--p-text-color); background: var(--p-surface-100); border: 1px solid var(--p-content-border-color); white-space: nowrap; }
+.blk-chip b { font-weight: 600; }
+.blk-more { border: 0; background: transparent; padding: 1px 4px; font: inherit; font-size: 0.76rem; color: var(--p-primary-color); cursor: pointer; text-decoration: underline; }
+.blk-other { display: inline-flex; gap: 6px; font-size: 0.8rem; color: #8a5a14; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.blk-other i { margin-top: 3px; font-size: 0.72rem; }
+.parts-pop { min-width: 16rem; max-height: 18rem; overflow: auto; }
+.parts-pop ul { list-style: none; margin: 0.5rem 0 0; padding: 0; display: grid; gap: 4px; }
+.parts-pop li { display: flex; justify-content: space-between; gap: 1rem; font-size: 0.85rem; }
+.parts-pop li span { color: var(--p-text-muted-color); }
 .sum-alert { display: block; margin-top: 6px; }
 </style>
