@@ -137,6 +137,7 @@
           <div class="d-line"></div>
           <small v-if="!canAssign(current)">Esta fase ya no admite cambios de máquina ni de equipo.</small>
           <div class="d-actions">
+            <Button v-if="canOrders && canAssign(current)" label="Mover la orden" icon="pi pi-calendar-clock" size="small" severity="secondary" outlined @click="openMove(current)" />
             <Button v-if="orderIds.length > 1" :label="`Asignar toda la OF (${orderIds.length})`" icon="pi pi-users" size="small" severity="secondary" outlined @click="review(orderIds)" />
             <Button v-if="canAssign(current)" :label="kindOf(current) === 'assigned' ? 'Cambiar asignación' : 'Asignar'" icon="pi pi-user-edit" size="small" @click="review([current.pkid])" />
           </div>
@@ -144,6 +145,7 @@
       </template>
     </Drawer>
 
+    <DlgMoverOrden v-model="moveVisible" :orderId="moveOrder.id" :orderCode="moveOrder.code" @moved="onMoved" />
     <DlgPublicarRecursos v-model="publishVisible" :workOrderIds="reviewIds" :plan-rows="rows" @published="load" />
   </section>
 </template>
@@ -167,6 +169,9 @@ import { WORK_ORDER_STATUS_LABELS, ordMessage, type PlanRow } from "@/services/F
 import { planDependencies } from "@/services/Fabricacion/planDependencies";
 import { axisOf, buildLanes, collapseLabel, hours, kindOf, tickStep, weekLoad, type Bar, type GroupBy, type Lane } from "@/services/Fabricacion/planTimeline";
 import { simOptions, toIsoDate } from "@/services/Fabricacion/simulatorApi";
+import { PERM } from "@/services/Frm_Main/permissions";
+import { useSecurityStore } from "@/stores/securityStore";
+import DlgMoverOrden from "./Dlg_MoverOrden.vue";
 import DlgPublicarRecursos from "./Dlg_PublicarRecursos.vue";
 
 const LEVEL = 60;
@@ -381,6 +386,21 @@ function review(ids: number[]) {
   reviewIds.value = ids;
   current.value = null;
   publishVisible.value = true;
+}
+
+// Mover la orden completa: lo calcula y lo guarda el Back; aquí solo se abre y, al terminar, se va al día donde ha quedado.
+const securityStore = useSecurityStore();
+const canOrders = computed(() => securityStore.hasPermission(PERM.MANUFACTURING_ORDERS));
+const moveVisible = ref(false);
+const moveOrder = ref<{ id: number | null; code: string }>({ id: null, code: "" });
+function openMove(row: PlanRow) {
+  moveOrder.value = { id: row.orderId, code: row.orderCode };
+  current.value = null;
+  moveVisible.value = true;
+}
+async function onMoved(start: string | null) {
+  await load();
+  if (start) date.value = start.slice(0, 10);
 }
 
 async function load() {
