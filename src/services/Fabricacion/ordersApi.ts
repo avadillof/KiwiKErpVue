@@ -294,6 +294,8 @@ export type PlanRow = {
   predecessors?: number[];
   reservedDay?: string | null;
   readyAt?: string | null;
+  /** La espera de la fase es obligatoria; si no, es solo margen de planificación. */
+  waitMandatory?: boolean;
   pkid: number;
   code: string;
   orderId: number;

@@ -95,6 +95,10 @@
               </span>
               <i v-if="planRow(bar).materialBlock && barWidth(bar) > 120" class="pi pi-box mark" aria-hidden="true"></i>
             </button>
+            <div v-for="wait in waitsOf(lane)" :key="wait.key" v-tooltip.bottom="{ value: wait.title, showDelay: 250 }" class="wait" :class="{ dim: isDimRow(wait.row) }"
+              :style="{ left: wait.x + 'px', width: wait.width + 'px', top: wait.top + 'px', '--order': colors.get(wait.row.orderId) }" role="img" :aria-label="wait.title">
+              <span v-if="wait.text">{{ wait.text }}</span>
+            </div>
           </div>
           <i v-if="nowX !== null" class="now" :style="{ left: nowX + 'px' }"></i>
           <i v-if="hover" class="hover-line" :style="{ left: hover.x + 'px' }"></i>
@@ -123,16 +127,18 @@
       <div v-if="current" class="detail">
         <div class="d-title"><strong>{{ current.operation ?? "Fase" }}</strong><small>{{ current.orderCode }} · {{ current.productCode }}</small></div>
         <Message v-if="current.materialBlock" severity="warn" icon="pi pi-box" :closable="false">Horario provisional, pendiente de material. {{ current.materialBlock }}</Message>
+        <Message v-if="currentWait" severity="info" icon="pi pi-hourglass" :closable="false">{{ currentWait.waitMandatory ? "No puede empezar" : "El plan no la coloca" }} antes del {{ dateTime(currentWait.readyAt) }}: «{{ currentWait.operation ?? currentWait.code }}» tiene {{ hours(waitAfter(currentWait)) }} de espera {{ currentWait.waitMandatory ? "obligatoria" : "prevista" }} al terminar.</Message>
         <Message v-if="currentConflict" severity="error" icon="pi pi-exclamation-triangle" :closable="false">Se solapa con otra fase del mismo operario.</Message>
         <dl>
           <div><dt>Inicio</dt><dd>{{ dateTime(current.start) }}</dd></div>
           <div><dt>Fin previsto</dt><dd>{{ dateTime(current.end) }}</dd></div>
+          <div v-if="waitAfter(current)" class="wide"><dt>Espera al terminar</dt><dd>{{ hours(waitAfter(current)) }}, hasta el {{ dateTime(current.readyAt) }}</dd></div>
           <div class="wide"><dt>Máquina</dt><dd>{{ current.resource ? collapseLabel(current.resource) : "Sin máquina" }}</dd></div>
           <div class="wide"><dt>Operarios (necesarios {{ current.operatorsNeeded }})</dt><dd>{{ current.operators.join(", ") || "Sin operario asignado" }}</dd></div>
           <div class="wide"><dt>Estado de la OT</dt><dd>{{ WORK_ORDER_STATUS_LABELS[current.status] ?? current.status }}</dd></div>
         </dl>
         <section v-if="links?.previous.length" class="d-links"><h4>Deben terminar antes</h4>
-          <button v-for="phase in links.previous" :key="phase.pkid" type="button" @click="current = phase"><b>{{ phase.operation ?? phase.code }}</b><small>{{ phase.code }} · fin {{ dateTime(phase.end) }}</small></button>
+          <button v-for="phase in links.previous" :key="phase.pkid" type="button" @click="current = phase"><b>{{ phase.operation ?? phase.code }}</b><small>{{ phase.code }} · fin {{ dateTime(phase.end) }}<template v-if="waitAfter(phase)"> + {{ hours(waitAfter(phase)) }} de espera</template></small></button>
         </section>
         <section v-if="links?.next.length" class="d-links"><h4>Esperan a esta fase</h4>
           <button v-for="phase in links.next" :key="phase.pkid" type="button" @click="current = phase"><b>{{ phase.operation ?? phase.code }}</b><small>{{ phase.code }} · inicio {{ dateTime(phase.start) }}</small></button>
@@ -173,7 +179,7 @@ import Tag from "primevue/tag";
 import { canAssign, hasSchedule, loadAgendaRows, phaseCount } from "@/services/Fabricacion/operatorAgenda";
 import { WORK_ORDER_STATUS_LABELS, ordMessage, type PlanRow } from "@/services/Fabricacion/ordersApi";
 import { planDependencies } from "@/services/Fabricacion/planDependencies";
-import { axisOf, buildLanes, collapseLabel, hours, kindOf, orderColors, tickStep, weekLoad, type Bar, type GroupBy, type Lane } from "@/services/Fabricacion/planTimeline";
+import { axisOf, buildLanes, collapseLabel, hours, kindOf, limitingWait, orderColors, tickStep, waitAfter, weekLoad, type Bar, type GroupBy, type Lane, type TimelineRow } from "@/services/Fabricacion/planTimeline";
 import { simOptions, toIsoDate } from "@/services/Fabricacion/simulatorApi";
 import { PERM } from "@/services/Frm_Main/permissions";
 import { useSecurityStore } from "@/stores/securityStore";
@@ -183,6 +189,8 @@ import DlgPublicarRecursos from "./Dlg_PublicarRecursos.vue";
 const LEVEL = 60;
 const BAR_H = 54;
 const PAD = 8;
+/** Alto de cada línea de esperas, debajo de las fases. */
+const WAIT_H = 22;
 const MIN_PPH = 8;
 /** Mismo tope que el Secuenciador: una fase de 5 minutos se lee entera. */
 const MAX_PPH = 1600;
@@ -273,7 +281,8 @@ const colors = computed(() => orderColors(rows.value));
 const focusOrder = ref<number | null>(null);
 const legend = computed(() => [...new Map(bars.value.map((bar) => [bar.row.orderId, { id: bar.row.orderId, code: bar.row.orderCode, product: bar.row.productCode }])).values()].sort((a, b) => a.code.localeCompare(b.code)));
 watch(legend, (list) => { if (!list.some((order) => order.id === focusOrder.value)) focusOrder.value = null; });
-const isDim = (bar: Bar) => (focusOrder.value !== null && bar.row.orderId !== focusOrder.value) || !isKind(bar, only.value) || (terms.value.length > 0 && !found.value.has(bar.row.pkid));
+const isDimRow = (row: TimelineRow) => (focusOrder.value !== null && row.orderId !== focusOrder.value) || (terms.value.length > 0 && !found.value.has(row.pkid));
+const isDim = (bar: Bar) => isDimRow(bar.row) || !isKind(bar, only.value);
 const countOf = (kind: Only) => new Set(bars.value.filter((bar) => isKind(bar, kind)).map((bar) => bar.row.pkid)).size;
 const onlyOptions = computed(() => ([["all", "Todas"], ["running", "En curso"], ["assigned", "Asignadas"], ["proposal", "Propuestas"], ["conflict", "Solapes"]] as [Only, string][])
   // El solape es de personas: en las otras dos vistas no se calcula, y un 0 daría a entender que no hay.
@@ -288,7 +297,8 @@ const dayWidth = computed(() => ((axis.value.to - axis.value.from) / 60) * pph.v
 const width = computed(() => dayWidth.value * shownDays.value.length);
 const xOf = (day: string, minute: number) => shownDays.value.indexOf(day) * dayWidth.value + ((minute - axis.value.from) / 60) * pph.value;
 const barWidth = (bar: Bar) => Math.max(3, ((bar.to - bar.from) / 60) * pph.value - 2);
-const laneHeight = (lane: Lane) => Math.max(72, PAD * 2 + lane.levels * LEVEL - (LEVEL - BAR_H));
+const barsHeight = (lane: Lane) => PAD * 2 + lane.levels * LEVEL - (LEVEL - BAR_H);
+const laneHeight = (lane: Lane) => Math.max(72, barsHeight(lane) + lane.waitLevels * WAIT_H);
 const pad = (n: number) => String(n).padStart(2, "0");
 const hhmm = (minute: number) => `${pad(Math.floor(minute / 60))}:${pad(Math.floor(minute % 60))}`;
 const ticks = computed(() => {
@@ -356,6 +366,24 @@ function linksOf(lane: Lane) {
   return out;
 }
 
+/** Esperas del proceso de la fila, recortadas a las horas que se dibujan. El texto dice siempre la hora real en que acaban. */
+function waitsOf(lane: Lane) {
+  return lane.waits.flatMap((wait) => {
+    const from = Math.max(wait.from, axis.value.from);
+    const to = Math.min(wait.to, axis.value.to);
+    if (to <= from) return [];
+    const x = xOf(wait.date, from);
+    const w = Math.max(3, xOf(wait.date, to) - x - 2);
+    const end = wait.row.readyAt!;
+    const until = end.slice(0, 10) === wait.date ? `las ${end.slice(11, 16)}` : `el ${dateTime(end)}`;
+    const length = `Espera ${hours(wait.minutes)}`;
+    const full = `${length} · hasta ${until}`;
+    return [{ key: `${wait.row.pkid}-${wait.date}`, row: wait.row, x, width: w, top: barsHeight(lane) - 5 + wait.level * WAIT_H,
+      text: w > full.length * 6.6 + 14 ? full : w > length.length * 6.6 + 14 ? length : "",
+      title: `${wait.row.code} · ${wait.row.operation ?? "Fase"}: ${hours(wait.minutes)} de espera al terminar, hasta ${until}. No ocupa máquina ni operario.` }];
+  });
+}
+
 const clock = ref(new Date());
 const timer = window.setInterval(() => { clock.value = new Date(); }, 30_000);
 onBeforeUnmount(() => window.clearInterval(timer));
@@ -379,12 +407,15 @@ const KIND_LABEL = { running: "En curso", assigned: "Asignada", proposal: "Propu
 const KIND_SEVERITY = { running: "success", assigned: "info", proposal: "secondary" } as const;
 const shortCode = (bar: Bar) => bar.row.code.replace(/^OT-0*/, "");
 const phaseNo = (bar: Bar) => bar.row.code.split("-").pop() ?? "";
-const barTitle = (bar: Bar) => `${bar.row.code} · ${bar.row.operation ?? "Fase"} · ${bar.row.orderCode} · ${hhmm(bar.from)} – ${hhmm(bar.to)} · ${KIND_LABEL[bar.kind]}${bar.conflict ? " · se solapa" : ""}`;
+const barTitle = (bar: Bar) => `${bar.row.code} · ${bar.row.operation ?? "Fase"} · ${bar.row.orderCode} · ${hhmm(bar.from)} – ${hhmm(bar.to)} · ${KIND_LABEL[bar.kind]}${bar.conflict ? " · se solapa" : ""}${waitText(bar.row.pkid)}`;
 const dateTime = (value?: string | null) => (value ? `${value.slice(8, 10)}/${value.slice(5, 7)} ${value.slice(11, 16)}` : "sin hora");
 const current = ref<PlanRow | null>(null);
 const drawer = computed({ get: () => !!current.value, set: (value: boolean) => { if (!value) current.value = null; } });
 const dependencies = computed(() => planDependencies(rows.value));
 const links = computed(() => (current.value ? dependencies.value.get(current.value.pkid) : undefined));
+const waitBefore = (id: number) => limitingWait(dependencies.value.get(id)?.previous ?? []);
+const waitText = (id: number) => { const wait = waitBefore(id); return wait ? ` · no antes del ${dateTime(wait.readyAt)} por la espera de «${wait.operation ?? wait.code}»` : ""; };
+const currentWait = computed(() => (current.value ? waitBefore(current.value.pkid) : null));
 const currentConflict = computed(() => bars.value.some((bar) => bar.conflict && bar.row.pkid === current.value?.pkid));
 const open = (bar: Bar) => { current.value = planRow(bar); };
 const pendingOf = (list: PlanRow[]) => [...new Set(list.filter((row) => kindOf(row) === "proposal" && canAssign(row)).map((row) => row.pkid))];
@@ -519,6 +550,10 @@ onMounted(load);
 .bar.dim { opacity: .38; }
 .bar.same { box-shadow: 0 0 0 2px #c5dc73; }
 .bar:hover, .bar.picked, .bar:focus-visible { outline: 2px solid #253549; outline-offset: 1px; z-index: 2; }
+/* Espera del proceso: rayada y sin aspecto de botón, porque no es trabajo. El borde lleva el color de su orden. */
+.wait { position: absolute; display: flex; align-items: center; height: 18px; padding: 0 6px; box-sizing: border-box; border: 1px solid #c3cbd6; border-left: 4px solid var(--order); border-radius: 4px; background: repeating-linear-gradient(135deg, #eef1f5 0 5px, #fff 5px 10px); color: #3c4a5e; font-size: .74rem; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: clip; }
+.wait span { position: sticky; left: calc(var(--label-w) + 8px); padding: 0 3px; border-radius: 3px; background: #ffffffd9; }
+.wait.dim { opacity: .38; }
 .mark { position: absolute; right: 6px; top: 6px; color: #b86e00; font-size: .78rem; }
 .now, .hover-line { position: absolute; top: 54px; bottom: 0; pointer-events: none; }
 .now { z-index: 4; width: 2px; background: #bf2638; }

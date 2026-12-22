@@ -17,6 +17,8 @@ export type TimelineRow = {
   start: string | null;
   end: string | null;
   segments?: [string, string][];
+  /** Fin más la espera del proceso: cuándo pueden empezar las fases que dependen de esta. */
+  readyAt?: string | null;
   publishedAt?: string | null;
   canPin?: boolean;
 };
@@ -25,7 +27,9 @@ export type BarKind = "running" | "assigned" | "proposal";
 export type GroupBy = "operators" | "machines" | "orders";
 /** Un tramo de trabajo. `level` es la altura dentro de la fila: las fases que coinciden en el tiempo se apilan. */
 export type Bar = { row: TimelineRow; date: string; from: number; to: number; kind: BarKind; conflict: boolean; level: number };
-export type Lane = { id: number; label: string; sub: string; bars: Bar[]; minutes: number; phases: number; levels: number };
+/** Espera del proceso (secado, curado, trabajo externo) que corre al acabar una fase, sin ocupar máquina ni operario. */
+export type Wait = { row: TimelineRow; date: string; from: number; to: number; minutes: number; level: number };
+export type Lane = { id: number; label: string; sub: string; bars: Bar[]; waits: Wait[]; waitLevels: number; minutes: number; phases: number; levels: number };
 export type LaneNames = { operators: Map<number, string>; machines: Map<number, string> };
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -47,6 +51,21 @@ export function daySpans(row: TimelineRow, date: string): [number, number][] {
     if (to > from) out.push([from, to]);
   }
   return out;
+}
+
+/** Minutos de espera del proceso tras la fase; 0 si no tiene o si aún no hay horario. */
+export function waitAfter(row: Pick<TimelineRow, "end" | "readyAt">): number {
+  if (!row.end || !row.readyAt || row.readyAt <= row.end) return 0;
+  const utc = (iso: string) => Date.parse(`${iso.slice(0, 16)}:00Z`);
+  return Math.round((utc(row.readyAt) - utc(row.end)) / 60_000);
+}
+
+/** La fase anterior cuya espera marca la primera hora posible de esta. Nada si lo que manda es el fin de otra fase sin espera. */
+export function limitingWait<T extends Pick<TimelineRow, "end" | "readyAt">>(previous: readonly T[]): T | null {
+  let last: T | null = null;
+  const ready = (row: T) => row.readyAt ?? row.end ?? "";
+  for (const row of previous) if (!last || ready(row) > ready(last)) last = row;
+  return last && waitAfter(last) > 0 ? last : null;
 }
 
 export function kindOf(row: TimelineRow): BarKind {
@@ -77,7 +96,7 @@ export function buildLanes(rows: TimelineRow[], dates: string[], by: GroupBy, na
     const spans = dates.flatMap((date) => daySpans(row, date).map(([from, to]) => ({ date, from, to })));
     if (!spans.length) continue;
     for (const target of lanesOf(row, by, names)) {
-      const lane = lanes.get(target.id) ?? { ...target, bars: [], minutes: 0, phases: 0, levels: 1 };
+      const lane = lanes.get(target.id) ?? { ...target, bars: [], waits: [], waitLevels: 0, minutes: 0, phases: 0, levels: 1 };
       for (const span of spans) {
         lane.bars.push({ row, ...span, kind: kindOf(row), conflict: false, level: 0 });
         lane.minutes += span.to - span.from;
@@ -86,7 +105,16 @@ export function buildLanes(rows: TimelineRow[], dates: string[], by: GroupBy, na
       lanes.set(target.id, lane);
     }
   }
+  // La espera se pinta en las filas que ya tienen trabajo esos días: por sí sola no crea fila ni cuenta como carga.
+  for (const row of rows) {
+    const minutes = waitAfter(row);
+    if (!minutes) continue;
+    const spans = dates.flatMap((date) => daySpans({ ...row, segments: undefined, start: row.end, end: row.readyAt! }, date).map(([from, to]) => ({ date, from, to })));
+    for (const target of lanesOf(row, by, names)) for (const span of spans) lanes.get(target.id)?.waits.push({ row, ...span, minutes, level: 0 });
+  }
   for (const lane of lanes.values()) {
+    lane.waits.sort((a, b) => a.date.localeCompare(b.date) || a.from - b.from || a.to - b.to);
+    lane.waitLevels = stack(lane.waits);
     lane.bars.sort((a, b) => a.date.localeCompare(b.date) || a.from - b.from || a.to - b.to);
     if (by === "operators" && lane.id) markConflicts(lane.bars);
     lane.levels = stack(lane.bars);
@@ -108,7 +136,8 @@ function markConflicts(bars: Bar[]) {
 }
 
 /** Reparte las fases en alturas. Cada fase ocupa de su primer a su último tramo, para que la línea que los une no pase por debajo de otra. */
-function stack(bars: Bar[]): number {
+function stack(bars: (Bar | Wait)[]): number {
+  if (!bars.length) return 0;
   const at = (date: string, minute: number) => `${date} ${String(minute).padStart(4, "0")}`;
   const jobs = new Map<number, { start: string; end: string }>();
   for (const bar of bars) {

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { axisOf, buildLanes, collapseLabel, daySpans, hours, kindOf, ORDER_COLORS, orderColors, tickStep, weekLoad } from "../src/services/Fabricacion/planTimeline.ts";
+import { axisOf, buildLanes, collapseLabel, daySpans, hours, kindOf, limitingWait, ORDER_COLORS, orderColors, tickStep, waitAfter, weekLoad } from "../src/services/Fabricacion/planTimeline.ts";
 
 const dayLanes = (rows, date, operators) => buildLanes(rows, [date], "operators", { operators, machines: new Map() });
 const row = (pkid, ops, start, end, extra = {}) => ({ pkid, code: `OT-${pkid}`, orderId: 1, orderCode: "OF-1", operation: "x", operatorIds: ops, status: "PENDING", start, end, ...extra });
@@ -84,4 +84,34 @@ test("cada orden tiene su color, estable y distinto del de sus vecinas", () => {
   for (let i = 1; i < 25; i++) assert.notEqual(colors.get(140 + i), colors.get(139 + i));
   assert.equal(new Set(ORDER_COLORS).size, ORDER_COLORS.length);
   assert.equal(orderColors([{ orderId: 5 }, { orderId: 5 }]).size, 1);
+});
+
+test("la espera del proceso se ve en la fila de la fase, pero no es trabajo ni solape", () => {
+  const cure = row(1, [1], "2026-12-22T13:33", "2026-12-22T13:40", { readyAt: "2026-12-22T14:05" });
+  const other = row(2, [1], "2026-12-22T13:40", "2026-12-22T13:48", { readyAt: "2026-12-22T13:48" });
+  const [lane] = dayLanes([cure, other], "2026-12-22", new Map());
+  assert.deepEqual(lane.waits.map((w) => [w.row.pkid, w.from, w.to, w.minutes, w.level]), [[1, 820, 845, 25, 0]]);
+  assert.equal(lane.minutes, 15);
+  assert.equal(lane.levels, 1);
+  assert.equal(lane.waitLevels, 1);
+  assert.ok(lane.bars.every((b) => !b.conflict));
+});
+
+test("una espera larga sigue al día siguiente solo en filas con trabajo, y dos a la vez se apilan", () => {
+  const long = row(1, [1], "2026-12-22T13:00", "2026-12-22T14:00", { readyAt: "2026-12-23T10:00" });
+  const short = row(2, [1], "2026-12-22T14:00", "2026-12-22T14:10", { readyAt: "2026-12-22T14:30" });
+  const [lane] = dayLanes([long, short], "2026-12-22", new Map());
+  assert.deepEqual(lane.waits.map((w) => [w.from, w.to, w.level]), [[840, 1440, 0], [850, 870, 1]]);
+  assert.equal(dayLanes([long, short], "2026-12-23", new Map()).length, 0);
+  const next = dayLanes([long, row(3, [1], "2026-12-23T10:00", "2026-12-23T11:00")], "2026-12-23", new Map())[0];
+  assert.deepEqual(next.waits.map((w) => [w.from, w.to, w.minutes]), [[0, 600, 1200]]);
+});
+
+test("solo se culpa a la espera cuando es ella la que marca la hora", () => {
+  const cure = { end: "2026-12-22T13:40", readyAt: "2026-12-22T14:05" };
+  assert.equal(waitAfter(cure), 25);
+  assert.equal(waitAfter({ end: "2026-12-22T13:40", readyAt: null }), 0);
+  assert.equal(limitingWait([{ end: "2026-12-22T13:50", readyAt: "2026-12-22T13:50" }, cure]), cure);
+  assert.equal(limitingWait([cure, { end: "2026-12-22T15:00", readyAt: "2026-12-22T15:00" }]), null);
+  assert.equal(limitingWait([]), null);
 });
