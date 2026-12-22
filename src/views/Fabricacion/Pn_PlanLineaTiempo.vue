@@ -1,54 +1,96 @@
 <template>
   <section class="timeline" aria-label="Plan en línea de tiempo">
     <div class="tools">
-      <div class="tool-group">
-        <SelectButton v-model="groupBy" :options="groupOptions" optionLabel="label" optionValue="value" :allowEmpty="false" aria-label="Agrupar por">
-          <template #option="{ option }"><i :class="option.icon" aria-hidden="true"></i><span>{{ option.label }}</span></template>
-        </SelectButton>
-        <SelectButton v-model="period" :options="periodOptions" optionLabel="label" optionValue="value" :allowEmpty="false" aria-label="Periodo" />
+      <div class="toolbar-field">
+        <span class="tool-label">Fecha y periodo</span>
         <div class="date-nav">
           <Button icon="pi pi-chevron-left" text rounded size="small" severity="secondary" :aria-label="period === 'week' ? 'Semana anterior' : 'Día anterior'" @click="shift(-1)" />
           <DatePicker v-model="picked" dateFormat="dd/mm/yy" showIcon iconDisplay="input" class="picker" aria-label="Elegir día" />
           <Button icon="pi pi-chevron-right" text rounded size="small" severity="secondary" :aria-label="period === 'week' ? 'Semana siguiente' : 'Día siguiente'" @click="shift(1)" />
           <Button label="Hoy" text size="small" severity="secondary" :disabled="date === today" @click="date = today" />
+          <SelectButton v-model="period" :options="periodOptions" optionLabel="label" optionValue="value" :allowEmpty="false" aria-label="Periodo" />
         </div>
       </div>
-      <div class="tool-group">
-        <div class="zoom" title="Escala del tiempo (también Ctrl + rueda del ratón)">
-          <Button icon="pi pi-search-minus" text rounded size="small" aria-label="Alejar" :disabled="pph <= MIN_PPH" @click="setZoom(pph / 1.35)" />
-          <Slider v-model="zoomValue" :min="0" :max="100" class="zoom-slider" aria-label="Escala de tiempo" />
-          <Button icon="pi pi-search-plus" text rounded size="small" aria-label="Acercar" :disabled="pph >= MAX_PPH" @click="setZoom(pph * 1.35)" />
-          <Button v-tooltip.bottom="'Ajustar al trabajo'" icon="pi pi-arrows-h" text rounded size="small" aria-label="Ajustar la escala al trabajo previsto" @click="fitWork" />
-          <Button v-tooltip.bottom="'Ver la jornada completa'" icon="pi pi-calendar" text rounded size="small" aria-label="Ver la jornada completa" @click="fitAll" />
+      <div class="toolbar-field">
+        <span class="tool-label">Agrupar por</span>
+        <SelectButton v-model="groupBy" :options="groupOptions" optionLabel="label" optionValue="value" :allowEmpty="false" aria-label="Agrupar por">
+          <template #option="{ option }"><i :class="option.icon" aria-hidden="true"></i><span>{{ option.label }}</span></template>
+        </SelectButton>
+      </div>
+      <div class="toolbar-field toolbar-scale">
+        <span class="tool-label">Escala y actualización</span>
+        <div class="tool-group">
+          <div class="zoom" title="Escala del tiempo (también Ctrl + rueda del ratón)">
+            <Button icon="pi pi-search-minus" text rounded size="small" aria-label="Alejar" :disabled="pph <= MIN_PPH" @click="setZoom(pph / 1.35)" />
+            <Slider v-model="zoomValue" :min="0" :max="100" class="zoom-slider" aria-label="Escala de tiempo" />
+            <Button icon="pi pi-search-plus" text rounded size="small" aria-label="Acercar" :disabled="pph >= MAX_PPH" @click="setZoom(pph * 1.35)" />
+            <Button v-tooltip.bottom="'Ajustar al trabajo'" icon="pi pi-arrows-h" text rounded size="small" aria-label="Ajustar la escala al trabajo previsto" @click="fitWork" />
+            <Button v-tooltip.bottom="'Ver la jornada completa'" icon="pi pi-calendar" text rounded size="small" aria-label="Ver la jornada completa" @click="fitAll" />
+          </div>
+          <Button v-tooltip.bottom="'Actualizar'" icon="pi pi-refresh" text rounded size="small" severity="secondary" aria-label="Actualizar el plan" :loading="loading" @click="load" />
         </div>
-        <Button v-tooltip.bottom="'Actualizar'" icon="pi pi-refresh" text rounded size="small" severity="secondary" aria-label="Actualizar el plan" :loading="loading" @click="load" />
       </div>
     </div>
 
     <Message v-if="error" severity="error" :closable="false">{{ error }}</Message>
     <div v-else-if="loading && !rows.length" class="loading"><Skeleton height="6rem" /><Skeleton height="16rem" /></div>
     <template v-else>
-      <Panel v-if="people.length" toggleable class="week-panel">
+      <Panel v-if="people.length" toggleable class="week-panel workload-panel">
         <template #header>
-          <span class="week-title"><i class="pi pi-calendar" aria-hidden="true"></i><b>Semana del {{ weekLabel }}</b><small>trabajo previsto por operario; pulsa un día para verlo</small></span>
+          <span class="workload-heading">
+            <i class="pi pi-calendar" aria-hidden="true"></i>
+            <span><b>Carga semanal por operario</b><small>{{ weekLabel }}</small></span>
+          </span>
         </template>
-        <div class="matrix">
-          <span></span>
-          <span v-for="day in week" :key="day.date" class="head" :class="{ today: day.date === today }">{{ day.label }}</span>
+        <div class="matrix" role="group" aria-label="Carga por día">
+          <span class="matrix-label">Operario</span>
+          <button
+            v-for="day in week"
+            :key="day.date"
+            type="button"
+            class="head"
+            :class="{ today: day.date === today, selected: day.date === date, weekend: day.weekend }"
+            :aria-label="longDate(day.date)"
+            :aria-current="day.date === today ? 'date' : undefined"
+            :aria-pressed="day.date === date"
+            @click="openDay(day.date)"
+          >
+            <span>{{ day.weekday }}</span>
+            <strong>{{ day.number }}</strong>
+            <small v-if="day.date === today">Hoy</small>
+          </button>
           <template v-for="person in people" :key="person.id">
-            <span class="person" :title="person.name">{{ person.name }}</span>
-            <button v-for="day in week" :key="day.date" type="button" class="cell" :class="[loadTone(person.id, day.date), { selected: day.date === date }]"
-              :aria-label="`${person.name}, ${day.label}: ${loadText(person.id, day.date)}`" @click="openDay(day.date)">{{ loadText(person.id, day.date) }}</button>
+            <span class="person">
+              <i :class="person.id ? 'pi pi-user' : 'pi pi-user-minus'" aria-hidden="true"></i>
+              <span :title="person.name">{{ person.name }}</span>
+            </span>
+            <button
+              v-for="day in week"
+              :key="day.date"
+              type="button"
+              class="cell"
+              :class="[loadTone(person.id, day.date), { selected: day.date === date, weekend: day.weekend }]"
+              :aria-label="`${person.name}, ${longDate(day.date)}, ${minutesOf(person.id, day.date) ? loadText(person.id, day.date) : 'sin trabajo previsto'}`"
+              :aria-pressed="day.date === date"
+              @click="openDay(day.date)"
+            >
+              <i v-if="minutesOf(person.id, day.date)" class="load-dot" aria-hidden="true"></i>
+              {{ loadText(person.id, day.date) }}
+            </button>
           </template>
         </div>
       </Panel>
 
-      <div class="filters">
+      <div class="schedule-heading">
+        <h2>Horario previsto</h2>
+        <p aria-live="polite">{{ periodLabel }}</p>
+      </div>
+      <div v-if="bars.length || query" class="filters">
         <IconField class="search">
           <InputIcon class="pi pi-search" />
           <InputText v-model="query" type="search" placeholder="OT, OF, fase, pieza, máquina u operario" aria-label="Buscar fases" />
         </IconField>
-        <SelectButton v-model="only" :options="onlyOptions" optionLabel="label" optionValue="value" optionDisabled="none" :allowEmpty="false" class="kinds" aria-label="Resaltar fases">
+        <SelectButton v-if="bars.length" v-model="only" :options="onlyOptions" optionLabel="label" optionValue="value" optionDisabled="none" :allowEmpty="false" class="kinds" aria-label="Resaltar fases">
           <template #option="{ option }"><i v-if="option.value !== 'all'" class="dot" :class="option.value" aria-hidden="true"></i><span>{{ option.label }}</span><b>{{ option.count }}</b></template>
         </SelectButton>
       </div>
@@ -60,8 +102,18 @@
 
       <div v-if="!lanes.length" class="empty">
         <i class="pi pi-calendar-times" aria-hidden="true"></i>
-        <strong>{{ period === "week" ? "No hay trabajo previsto esta semana" : "No hay trabajo previsto este día" }}</strong>
-        <Button v-if="nextDate" :label="`Ir al ${longDate(nextDate)}`" icon="pi pi-arrow-right" iconPos="right" text size="small" @click="date = nextDate" />
+        <div class="empty-message">
+          <strong>{{ period === "week" ? "No hay trabajo previsto esta semana" : "No hay trabajo previsto este día" }}</strong>
+          <small v-if="nextDate">Próximo día con trabajo · {{ longDate(nextDate) }}</small>
+        </div>
+        <Button
+          v-if="nextDate"
+          :label="period === 'week' ? 'Ver esa semana' : 'Ver ese día'"
+          icon="pi pi-arrow-right"
+          iconPos="right"
+          size="small"
+          @click="date = nextDate"
+        />
       </div>
       <div v-else ref="scroller" class="board" tabindex="0" role="region" :aria-label="`Fases de ${periodLabel}`" @wheel="onWheel" @mousemove="onMove" @mouseleave="hoverX = null">
         <div class="labels">
@@ -220,7 +272,12 @@ const week = computed(() => {
   const d = local(date.value);
   d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
   return Array.from({ length: 7 }, () => {
-    const day = { date: toIsoDate(d), label: d.toLocaleDateString("es-ES", { weekday: "short", day: "numeric" }), weekend: d.getDay() % 6 === 0 };
+    const day = {
+      date: toIsoDate(d),
+      weekday: d.toLocaleDateString("es-ES", { weekday: "short" }),
+      number: d.getDate(),
+      weekend: d.getDay() % 6 === 0,
+    };
     d.setDate(d.getDate() + 1);
     return day;
   });
@@ -475,10 +532,32 @@ onMounted(load);
 </script>
 
 <style scoped>
-.timeline { --label-w: 210px; --rule: #dce3db; display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 0 14px 14px; }
+.timeline {
+  --label-w: 210px;
+  --rule: #dce3db;
+  --heading: #1c3041;
+  --olive: #41571a;
+  --selected-day: #708d1a;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  padding: 0 14px 14px;
+}
 .tools, .tool-group, .filters, .date-nav { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-.tools { justify-content: space-between; }
-.date-nav { gap: 2px; }
+.tools {
+  align-items: flex-end;
+  gap: 12px 20px;
+  padding: 11px 14px;
+  border: 1px solid #dfe7d7;
+  border-radius: 12px;
+  background: #f9fbf5;
+}
+.toolbar-field { display: grid; justify-items: start; gap: 5px; min-width: 0; }
+.toolbar-scale { margin-inline-start: auto; }
+.tool-label { color: #485d3c; font-size: .75rem; font-weight: 700; }
+.date-nav { gap: 4px; }
+.date-nav > :deep(.p-selectbutton) { margin-inline-start: .2rem; }
 .picker { width: 9.5rem; }
 .zoom { display: inline-flex; align-items: center; gap: 2px; padding: 0 4px; border: 1px solid #e3e8d4; border-radius: 999px; background: #fbfdf6; }
 .zoom-slider { width: clamp(80px, 9vw, 140px); margin: 0 8px; }
@@ -490,17 +569,99 @@ onMounted(load);
 .week-title i { align-self: center; color: var(--p-primary-color); }
 .week-title i.warn { color: #b86e00; }
 .week-title small { color: #56637a; }
-.matrix { display: grid; grid-template-columns: minmax(8rem, 13rem) repeat(7, minmax(4.6rem, 1fr)); gap: 4px; overflow-x: auto; padding: 3px; font-size: .84rem; }
-.head { text-align: center; color: #56637a; text-transform: capitalize; }
-.head.today { color: #4d6a00; font-weight: 700; }
-.person { align-self: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-.cell { padding: 5px 4px; border: 1px solid #e3e7e4; border-radius: 6px; background: #f7f8f8; color: #5d6878; font: inherit; font-variant-numeric: tabular-nums; cursor: pointer; }
-.cell.ok { background: #edf7e4; border-color: #cfe5b8; color: #2f5a1c; }
-.cell.mid { background: #fff4d9; border-color: #f0d794; color: #6d4a00; }
+.workload-panel {
+  overflow: hidden;
+  border-color: #dfe7d7;
+  border-radius: 12px;
+  box-shadow: 0 3px 12px #25300008;
+}
+.workload-panel :deep(.p-panel-header) { padding: 11px 14px; }
+.workload-heading { display: flex; align-items: center; gap: 10px; color: var(--heading); }
+.workload-heading > i {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  background: #edf4da;
+  color: var(--olive);
+}
+.workload-heading > span { display: grid; gap: 2px; }
+.workload-heading b { font-size: .98rem; }
+.workload-heading small { color: #56637a; font-size: .79rem; }
+.matrix {
+  display: grid;
+  grid-template-columns: minmax(9rem, 13rem) repeat(7, minmax(5.15rem, 1fr));
+  gap: 5px;
+  overflow-x: auto;
+  padding: 2px 3px 5px;
+  font-size: .84rem;
+}
+.matrix-label { align-self: end; padding: 0 8px 7px; color: #56637a; font-size: .76rem; font-weight: 650; }
+.head, .cell {
+  min-width: 0;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .3rem;
+  padding: 7px 4px;
+  background: #f0f4eb;
+  color: #43574a;
+}
+.head span { font-size: .77rem; text-transform: capitalize; }
+.head strong { font-size: 1rem; line-height: 1; }
+.head small { color: var(--olive); font-size: .67rem; font-weight: 650; }
+.head.weekend { background: #f5f6f5; color: #56637a; }
+.head.today { color: var(--olive); }
+.head.selected { border-color: #b9cd89; background: #e8f1d4; color: #344a13; }
+.person {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 8px;
+  color: var(--heading);
+  font-weight: 650;
+}
+.person i { color: #657f51; font-size: .82rem; }
+.person span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .33rem;
+  min-height: 36px;
+  padding: 5px 4px;
+  border-color: #e5e9e3;
+  background: #f7f9f6;
+  color: #5d6878;
+  white-space: nowrap;
+}
+.cell.none.weekend { background: #fafbfa; }
+.cell.ok { background: #eaf5df; border-color: #cfdfbd; color: #31541d; font-weight: 650; }
+.cell.mid { background: #fff4d9; border-color: #f0d794; color: #6d4a00; font-weight: 650; }
 .cell.high { background: #ffe2dc; border-color: #f3b8ad; color: #822821; font-weight: 700; }
-.cell.selected, .cell:focus-visible { outline: 2px solid #9cc10a; }
-.cell:hover { filter: brightness(.97); }
+.load-dot { flex: 0 0 5px; height: 5px; border-radius: 50%; background: currentColor; }
+.cell.selected { border-color: var(--selected-day); box-shadow: inset 0 0 0 1px var(--selected-day); }
+.head:hover, .cell:hover { filter: brightness(.96); }
+.head:focus-visible, .cell:focus-visible { outline: 2px solid #526c10; outline-offset: 1px; }
 
+.schedule-heading {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  padding: 1px 3px 0;
+}
+.schedule-heading h2 { margin: 0; color: var(--heading); font-size: 1.05rem; }
+.schedule-heading p { margin: 0; color: #56637a; font-size: .85rem; }
+.schedule-heading p::first-letter { text-transform: uppercase; }
 .search { flex: 0 1 340px; }
 .search :deep(input) { width: 100%; }
 .kinds :deep(.p-togglebutton-content) { gap: 6px; }
@@ -516,8 +677,29 @@ onMounted(load);
 .order:focus-visible { outline: 2px solid #9cc10a; outline-offset: 1px; }
 .lane-color { display: inline-block; width: 6px; height: 14px; margin-right: 7px; border-radius: 3px; vertical-align: -2px; }
 
-.empty { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 36px 16px; border: 1px dashed #cfd8c6; border-radius: 12px; color: #56637a; }
-.empty i { font-size: 1.5rem; }
+.empty {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: 22px;
+  border: 1px solid #dce6d0;
+  border-radius: 12px;
+  background: #f6f9f0;
+}
+.empty > i {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid #e0e9ce;
+  border-radius: 11px;
+  background: #edf4df;
+  color: var(--olive);
+  font-size: 1.2rem;
+}
+.empty-message { flex: 1 1 15rem; display: grid; gap: 4px; color: var(--heading); }
+.empty-message small { color: #56637a; }
 
 .board { position: relative; display: flex; max-height: 62vh; overflow: auto; border: 1px solid #cfd8c6; border-radius: 12px; background: #fff; }
 .board:focus-visible { outline: 2px solid #9cc10a; outline-offset: 1px; }
@@ -528,6 +710,7 @@ onMounted(load);
 .label strong, .label small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .label strong { font-size: .92rem; }
 .label small { color: #56637a; font-size: .8rem; }
+.label:nth-child(odd), .lane:nth-child(odd) { background: #f7faf6; }
 .canvas { position: relative; flex: none; height: max-content; }
 .axis { position: sticky; top: 0; z-index: 5; height: 54px; box-sizing: border-box; background: #f8fbf1; border-bottom: 1px solid #cfd8c6; }
 .day { position: absolute; top: 0; height: 26px; box-sizing: border-box; border-left: 1px solid #b9c7a5; }
@@ -587,5 +770,11 @@ onMounted(load);
 .d-foot { display: grid; gap: 10px; width: 100%; }
 .d-line { height: 2px; background: #9cc10a; }
 .d-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
-@media (max-width: 720px) { .timeline { --label-w: 130px; } }
+@media (max-width: 720px) {
+  .timeline { --label-w: 130px; padding-inline: 8px; }
+  .tools { padding: 10px; }
+  .toolbar-scale { margin-inline-start: 0; }
+  .matrix { grid-template-columns: minmax(8rem, 10rem) repeat(7, 5.15rem); }
+  .empty { padding: 14px; }
+}
 </style>
