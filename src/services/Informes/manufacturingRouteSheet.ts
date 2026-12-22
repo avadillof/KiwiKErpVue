@@ -640,6 +640,17 @@ function operationStages(operations: RouteOperation[]): RouteOperation[][] {
   return [...stages.entries()].sort(([a], [b]) => a - b).map(([, stage]) => stage);
 }
 
+/** «Orden de fabricación 1 de 3 · Principal · PC-PRO-I5-001 ×1» y con qué otras órdenes se relaciona. */
+function orderIdentity(orders: RouteOrder[], order: RouteOrder): { title: string; relation: string } {
+  const main = order.role === "MAIN";
+  const children = orders.filter((other) => other !== order && other.forProductCode === order.productCode).map((other) => `${other.productCode} ×${fmtNumber(other.quantity)}`);
+  const relation = [
+    main ? "" : `Fabrica un componente para la OF de ${order.forProductCode ?? "la principal"}.`,
+    children.length ? `Necesita lo que fabrican sus OF hijas: ${children.join(", ")}.` : main ? "No necesita órdenes hijas." : "",
+  ].filter(Boolean).join(" ");
+  return { title: `Orden de fabricación ${orders.indexOf(order) + 1} de ${orders.length} · ${main ? "Principal" : "Hija"} · ${order.productCode} ×${fmtNumber(order.quantity)}`, relation };
+}
+
 function drawOrderRoutes(canvas: SheetCanvas, plan: RoutePlan, orders: RouteOrder[], options: SheetOptions): void {
   const width = canvas.width - 2 * M;
   const gap = 9;
@@ -667,10 +678,18 @@ function drawOrderRoutes(canvas: SheetCanvas, plan: RoutePlan, orders: RouteOrde
           ? "Disponibilidad por operación. Consulta el abastecimiento previsto en el detalle de la simulación."
           : "Disponibilidad completa. Los materiales se comprueban y reservan antes de iniciar la orden.";
         const reading = "Las fases de una misma etapa pueden ir en paralelo. «Tras 20 + 30» exige terminar ambas.";
-        canvas.rect(M, y, width, 39, { fill: COLORS.rowA, radius: 5 });
-        canvas.text(note, M + 11, y + 15, { size: 9.5, bold: true, color: COLORS.brandDark });
-        canvas.text(reading, M + 11, y + 29, { size: 9.5, color: COLORS.body });
-        y += 52;
+        const identity = orderIdentity(orders, order);
+        canvas.rect(M, y, width, 68, { fill: COLORS.rowA, radius: 5 });
+        // El número no existe hasta crear las órdenes: se deja sitio para anotarlo a mano.
+        const slot = 190;
+        canvas.text("N.º de OF:", canvas.width - M - slot, y + 18, { size: 10, bold: true, color: COLORS.brandDark });
+        canvas.line(canvas.width - M - slot + 56, y + 20, canvas.width - M - 11, y + 20, COLORS.muted, 0.8);
+        canvas.text("Se asigna al crear la orden", canvas.width - M - slot + 56, y + 31, { size: 7.5, color: COLORS.muted });
+        canvas.text(fit(canvas, identity.title, width - slot - 24, 11.5, true), M + 11, y + 17, { size: 11.5, bold: true, color: COLORS.ink });
+        canvas.text(fit(canvas, identity.relation, width - slot - 24, 9.5), M + 11, y + 31, { size: 9.5, color: COLORS.body });
+        canvas.text(note, M + 11, y + 46, { size: 9.5, bold: true, color: COLORS.brandDark });
+        canvas.text(reading, M + 11, y + 60, { size: 9.5, color: COLORS.body });
+        y += 81;
       }
       firstPage = false;
       return y;

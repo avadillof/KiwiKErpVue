@@ -81,3 +81,14 @@ test("continúa una etapa con muchas tarjetas sin perder ni duplicar fases", () 
   assert.equal(new Set(labels.map(({ text }) => text)).size, 19);
   assert.ok(canvas.pages[1].some(({ text }) => text === "INICIO · CONT."));
 });
+
+test("cada ruta dice qué orden de fabricación es y deja sitio para su número", () => {
+  const canvas = new RecordingCanvas();
+  drawRouteSheet(canvas, fixture([operation(10, "PRE-MAT-PC")]));
+  const has = (page, text) => canvas.pages[page].some((item) => item.text === text);
+  assert.ok(has(0, "Orden de fabricación 1 de 2 · Principal · PC-PRO-I5-001 ×1"));
+  assert.ok(has(0, "Necesita lo que fabrican sus OF hijas: SUB-PLACA-I5-001 ×1."));
+  assert.ok(has(1, "Orden de fabricación 2 de 2 · Hija · SUB-PLACA-I5-001 ×1"));
+  assert.ok(has(1, "Fabrica un componente para la OF de PC-PRO-I5-001."));
+  assert.ok(has(0, "N.º de OF:") && has(1, "N.º de OF:"));
+});
