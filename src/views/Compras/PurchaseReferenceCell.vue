@@ -14,7 +14,8 @@
         <ul class="pr-list">
           <li v-for="row in rows" :key="row.code">
             <div class="pr-line">
-              <strong>{{ row.code }}</strong>
+              <Button v-if="canOpen && row.brief?.pkid" v-tooltip.top="'Abrir la ficha de la orden'" :label="row.code" icon="pi pi-external-link" iconPos="right" link size="small" class="pr-open" :aria-label="`Abrir la ficha de ${row.code}`" @click="open(row.brief.pkid)" />
+              <strong v-else>{{ row.code }}</strong>
               <Tag v-if="row.brief" :value="ORDER_STATUS_LABELS[row.brief.status] ?? row.brief.status" :severity="row.brief.status === 'CONFIRMED' ? 'info' : 'secondary'" />
               <small v-else-if="!failed">Sin más datos</small>
             </div>
@@ -34,21 +35,34 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
+import { useRouter } from "vue-router";
+import Button from "primevue/button";
 import Message from "primevue/message";
 import Popover from "primevue/popover";
 import Skeleton from "primevue/skeleton";
 import Tag from "primevue/tag";
 import { parseManufacturingReference } from "@/services/Compras/purchaseReference";
 import { formatQuantity, ordGet, ORDER_STATUS_LABELS } from "@/services/Fabricacion/ordersApi";
+import { PERM } from "@/services/Frm_Main/permissions";
 import { day } from "@/services/Ventas/trackingPresentation";
+import { useSecurityStore } from "@/stores/securityStore";
 
-interface Brief { code: string; status: string; productCode: string; productDescription: string | null; quantity: number | string; targetDate: string | null; sales: { orderCode: string; customer: string | null }[] }
+interface Brief { pkid?: number; code: string; status: string; productCode: string; productDescription: string | null; quantity: number | string; targetDate: string | null; sales: { orderCode: string; customer: string | null }[] }
 
 const props = defineProps<{ reference: string | null | undefined }>();
 
 const parsed = computed(() => parseManufacturingReference(props.reference));
 const total = computed(() => (parsed.value ? parsed.value.orders.length + parsed.value.more : 0));
 const label = computed(() => (total.value === 1 ? parsed.value!.orders[0] : `${total.value} órdenes`));
+
+const router = useRouter();
+const security = useSecurityStore();
+/** Mismas condiciones que la pantalla de órdenes: sin permiso, la lista solo informa. */
+const canOpen = computed(() => security.isApplicationModuleEnabled("MANUFACTURING") && security.hasPermission(PERM.MANUFACTURING_ORDERS));
+function open(id: number) {
+  pop.value?.hide();
+  void router.push({ name: "FabricacionOrdenes", query: { abrir: String(id) } });
+}
 
 const pop = ref<InstanceType<typeof Popover> | null>(null);
 const briefs = ref<Map<string, Brief> | null>(null);
@@ -89,6 +103,8 @@ async function load() {
 .pr-list { display: flex; flex-direction: column; gap: 0.45rem; max-height: 320px; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
 .pr-list li { display: flex; flex-direction: column; gap: 0.1rem; padding: 0.5rem 0.65rem; border: 1px solid #e5e9dd; border-radius: 8px; }
 .pr-line { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; }
+.pr-open { padding: 0; }
+.pr-open :deep(.p-button-label) { font-weight: 700; }
 .pr-product { font-size: 0.84rem; }
 .pr-sale { display: flex; align-items: center; gap: 0.35rem; }
 .pr-sale i { color: #5a8a2c; font-size: 0.75rem; }
