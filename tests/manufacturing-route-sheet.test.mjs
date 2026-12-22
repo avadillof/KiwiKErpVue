@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { drawRouteSheet } from "../src/services/Informes/manufacturingRouteSheet.ts";
+import { drawRouteSheet, supplyRow } from "../src/services/Informes/manufacturingRouteSheet.ts";
 
 class RecordingCanvas {
   width = 841.89;
@@ -69,7 +69,8 @@ test("dibuja el paralelo y la unión de montaje antes del abastecimiento", () =>
   assert.ok(first.some(({ text, x }) => text === "Material: PSU-650W-80P" && x === join.x));
   assert.ok(first.some(({ text }) => text === "ETAPA 2 · PARALELO"));
   assert.ok(canvas.pages[1].some(({ text }) => text.includes("SUB-PLACA-I5-001")));
-  assert.ok(canvas.pages[2].some(({ text }) => text === "Reservar TORRE-MATX-001"));
+  assert.ok(canvas.pages[2].some(({ text }) => text === "TORRE-MATX-001"));
+  assert.ok(canvas.pages[2].some(({ text }) => text === "Reservar de almacén"));
 });
 
 test("continúa una etapa con muchas tarjetas sin perder ni duplicar fases", () => {
@@ -91,4 +92,20 @@ test("cada ruta dice qué orden de fabricación es y deja sitio para su número"
   assert.ok(has(1, "Orden de fabricación 2 de 2 · Hija · SUB-PLACA-I5-001 ×1"));
   assert.ok(has(1, "Fabrica un componente para la OF de PC-PRO-I5-001."));
   assert.ok(has(0, "N.º de OF:") && has(1, "N.º de OF:"));
+});
+
+test("el material se resume en una fila: cantidad, qué hacer y solo lo que no es rutina", () => {
+  assert.deepEqual(supplyRow({ id: "a", kind: "PURCHASE", title: "Comprar CHAPA-ACERO-08", after: [], lines: ["Faltan 3.2 CHAPA-ACERO-08: generar necesidad de compra.", "La fabricación sigue bloqueada hasta la recepción y la reserva."] }),
+    { code: "CHAPA-ACERO-08", quantity: "3,2", action: "Comprar", note: "", order: 0 });
+  assert.deepEqual(supplyRow({ id: "b", kind: "RESERVE", title: "Reservar RAT-MOU", after: [], lines: ["1 RAT-MOU desde almacén.", "Stock físico: sin cambio.", "Disponible -1; reservado +1.", "Reservar series existentes de RAT-MOU."] }),
+    { code: "RAT-MOU", quantity: "1", action: "Reservar de almacén", note: "Reservar series existentes de RAT-MOU.", order: 2 });
+  assert.equal(supplyRow({ id: "c", kind: "OF_CHILD", title: "OF hija", after: [], lines: [] }, { productCode: "TORRE", quantity: 2 }).action, "Fabricar en OF hija");
+});
+
+test("una orden sin fases se avisa y no vuelve al diagrama antiguo", () => {
+  const canvas = new RecordingCanvas();
+  drawRouteSheet(canvas, fixture([]));
+  const all = canvas.pages.flat().map(({ text }) => text);
+  assert.ok(all.includes("Esta orden no tiene fases definidas en su proceso de fabricación."));
+  assert.ok(!all.some((text) => text.startsWith("sigue en")));
 });

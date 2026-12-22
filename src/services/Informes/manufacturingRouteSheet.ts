@@ -612,7 +612,7 @@ function ordersLine(plan: RoutePlan, options: SheetOptions): string | null {
   const orders = plan.orders ?? [];
   if (!orders.length) return null;
   // De «ALM-PRIN - Almacen Principal» basta el código para que la línea quepa.
-  const warehouse = options.warehouseName ? options.warehouseName.split(" - ")[0] : "";
+  const warehouse = options.warehouseName ? options.warehouseName.split(/\s+[-–—]\s+/)[0] : "";
   const destination = warehouse ? `almacén ${warehouse}` : "almacén";
   const lead = `Se crearían ${orders.length} ${orders.length === 1 ? "orden" : "órdenes"}:`;
   const parts = orders.map((o) =>
@@ -697,6 +697,7 @@ function drawOrderRoutes(canvas: SheetCanvas, plan: RoutePlan, orders: RouteOrde
 
     let y = startPage();
     const stages = operationStages(order.operations);
+    if (!stages.length) canvas.text("Esta orden no tiene fases definidas en su proceso de fabricación.", M, y + 12, { size: 10.5, bold: true, color: COLORS.warn });
     for (let first = 0; first < stages.length; first += 4) {
       const columns = stages.slice(first, first + 4).map((stage, offset) => ({
         index: first + offset,
@@ -761,90 +762,94 @@ function drawOrderRoutes(canvas: SheetCanvas, plan: RoutePlan, orders: RouteOrde
   }
 }
 
+interface SheetCell { text: string; bold?: boolean; color?: string }
+
+const SUPPLY_ACTIONS: Record<string, { label: string; order: number }> = {
+  PURCHASE: { label: "Comprar", order: 0 },
+  OF_CHILD: { label: "Fabricar en OF hija", order: 1 },
+  RESERVE: { label: "Reservar de almacén", order: 2 },
+};
+/** Frases que se repiten en todos los componentes: en la tabla ya las dice la columna «Qué hacer». */
+const ROUTINE_LINE = /^(Stock físico: sin cambio|Disponible\s|La fabricación sigue bloqueada)/;
+
+/** Fila de material a partir del paso del plan: código, cantidad, qué hacer y solo lo que se sale de lo normal. */
+export function supplyRow(step: PlanStep, child?: Pick<PlanOrder, "productCode" | "quantity">): { code: string; quantity: string; action: string; note: string; order: number } {
+  const action = SUPPLY_ACTIONS[step.kind] ?? { label: step.title, order: 3 };
+  if (child) return { code: child.productCode, quantity: fmtNumber(child.quantity), action: action.label, note: "Ver su ruta en esta misma hoja", order: action.order };
+  const code = step.title.replace(/^(Reservar|Comprar)\s+/, "");
+  const [first = "", ...rest] = step.lines;
+  const amount = first.match(/^(?:Faltan\s+)?(\d+(?:[.,]\d+)?)\s/);
+  const known = step.kind === "RESERVE" || step.kind === "PURCHASE";
+  const note = [...(amount && known ? [] : [first]), ...rest].filter((line) => line && !ROUTINE_LINE.test(line)).join(" ");
+  return { code: known ? code : step.title, quantity: amount && known ? amount[1].replace(".", ",") : "", action: known ? action.label : "Información", note, order: action.order };
+}
+
 function drawSupplyDetails(canvas: SheetCanvas, plan: RoutePlan, orders: RouteOrder[], options: SheetOptions): void {
   const width = canvas.width - 2 * M;
   const bottom = canvas.height - 43;
   const orderByStep = new Map(orders.map((order) => [order.stepId, order]));
   let page = 0;
-  let section = "";
-  let sectionPending = false;
   function startPage() {
     canvas.newPage();
-    drawHeader(canvas, plan, options, page++ ? "Abastecimiento y cierre (continuación)" : "Abastecimiento y cierre", [
+    drawHeader(canvas, plan, options, page++ ? "Materiales y cierre (continuación)" : "Materiales y cierre", [
       `${plan.header.productCode}${options.warehouseName ? ` · Almacén ${options.warehouseName}` : ""}`,
       plan.blockedByPurchase
-        ? "Hay compras pendientes. Para usar esos componentes será necesario recibirlos y reservarlos."
-        : "Detalle de las reservas, consumos y entradas previstos en la simulación.",
+        ? "Hay componentes que comprar: esas órdenes no pueden empezar hasta recibirlos y reservarlos."
+        : "Qué necesita cada orden y de dónde sale.",
     ]);
     return CONTENT_TOP;
   }
   let y = startPage();
-  function heading(label: string, continued = false) {
-    const text = continued ? `${label} (continuación)` : label;
-    canvas.text(fit(canvas, text, width, 13, true), M, y + 13, { size: 13, bold: true, color: COLORS.ink });
-    y += 22;
-  }
-  function entry(kind: string, title: string, body: string[]) {
-    const style = kindStyle(kind);
-    const lines = body.flatMap((line) => wrapText(canvas, line, width - 26, 9.5, false));
-    const titleLines = wrapText(canvas, title, width - 26, 10.4, true);
-    const titleHeight = 15 + titleLines.length * 13;
-    const maxLines = Math.floor((bottom - CONTENT_TOP - 22 - titleHeight) / 12);
-    for (let first = 0; first < Math.max(1, lines.length); first += Math.max(1, maxLines)) {
-      const bodyLines = lines.slice(first, first + Math.max(1, maxLines));
-      const size = titleHeight + bodyLines.length * 12;
-      if (y + size + (sectionPending ? 22 : 0) > bottom) {
+  /** Tabla con cabecera que se repite al cambiar de página. Una fila nunca se parte. */
+  function table(title: string, columns: { label: string; share: number }[], rows: SheetCell[][]) {
+    const total = columns.reduce((sum, column) => sum + column.share, 0);
+    const widths = columns.map((column) => (width * column.share) / total);
+    const x = (index: number) => M + widths.slice(0, index).reduce((a, b) => a + b, 0);
+    const head = (label: string) => {
+      canvas.text(fit(canvas, label, width, 12.5, true), M, y + 12, { size: 12.5, bold: true, color: COLORS.ink });
+      y += 19;
+      canvas.rect(M, y, width, 20, { fill: COLORS.tableHead, radius: 4 });
+      columns.forEach((column, i) => canvas.text(column.label, x(i) + 10, y + 13.5, { size: 8.8, bold: true, color: "#ffffff" }));
+      y += 22;
+    };
+    const drawn = rows.map((row) => row.map((cell, i) => wrapText(canvas, cell.text, widths[i] - 18, 9.6, !!cell.bold)));
+    const heights = drawn.map((cells) => 9 + Math.max(...cells.map((lines) => lines.length)) * 12);
+    if (y + 41 + (heights[0] ?? 0) > bottom) y = startPage();
+    head(title);
+    rows.forEach((row, r) => {
+      if (y + heights[r] > bottom) {
         y = startPage();
-        if (!sectionPending) heading(section, true);
+        head(`${title} (continuación)`);
       }
-      if (sectionPending) {
-        heading(section);
-        sectionPending = false;
-      }
-      canvas.rect(M, y, width, size, { fill: style.fill, radius: 4 });
-      canvas.line(M + 2, y + 4, M + 2, y + size - 4, style.stroke, 2.5);
-      let baseline = y + 15;
-      for (const line of titleLines) {
-        canvas.text(line, M + 12, baseline, { size: 10.4, bold: true, color: style.title });
-        baseline += 13;
-      }
-      for (const line of bodyLines) {
-        canvas.text(line, M + 12, baseline, { size: 9.5, color: COLORS.body });
-        baseline += 12;
-      }
-      y += size + 6;
-    }
+      canvas.rect(M, y, width, heights[r] - 1.5, { fill: r % 2 ? COLORS.rowB : COLORS.rowA, radius: 2 });
+      row.forEach((cell, i) => drawn[r][i].forEach((line, n) => canvas.text(line, x(i) + 10, y + 13 + n * 12, { size: 9.6, bold: cell.bold, color: cell.color ?? COLORS.body })));
+      y += heights[r];
+    });
+    y += 14;
   }
 
-  function startSection(label: string) {
-    section = label;
-    sectionPending = true;
-  }
   for (const order of orders) {
-    const direct = plan.steps.filter((step) => step.after[0] === order.stepId);
-    const supplies = direct.filter((step) => ["RESERVE", "PURCHASE", "OF_CHILD", "INFO"].includes(step.kind));
-    if (!supplies.length && !order.notes.length) continue;
-    startSection(`Materiales para ${order.productCode}`);
-    for (const step of supplies) {
-      const child = orderByStep.get(step.id);
-      if (child) {
-        entry(step.kind, `Fabricar ${child.productCode}`, [
-          `${fmtNumber(child.quantity)} ud en una OF hija · Proceso ${child.processCode} · Rev. ${child.processRevision}.`,
-        ]);
-      } else {
-        entry(step.kind, step.title, step.lines);
-      }
-    }
-    for (const note of order.notes) entry("INFO", "Información de materiales", [note]);
-    y += 8;
+    const supplies = plan.steps
+      .filter((step) => step.after[0] === order.stepId && ["RESERVE", "PURCHASE", "OF_CHILD", "INFO"].includes(step.kind))
+      .map((step) => ({ kind: step.kind, ...supplyRow(step, orderByStep.get(step.id)) }))
+      .sort((a, b) => a.order - b.order);
+    const rows: SheetCell[][] = supplies.map((item) => [
+      { text: item.code, bold: true }, { text: item.quantity },
+      { text: item.action, bold: true, color: kindStyle(item.kind).title }, { text: item.note },
+    ]);
+    for (const note of order.notes) rows.push([{ text: "Nota", bold: true, color: COLORS.muted }, { text: "" }, { text: "" }, { text: note }]);
+    if (!rows.length) continue;
+    const buy = supplies.filter((item) => item.kind === "PURCHASE").length;
+    table(`Orden ${orders.indexOf(order) + 1} de ${orders.length} · ${order.productCode} ×${fmtNumber(order.quantity)}${buy ? ` · ${buy} por comprar` : ""}`,
+      [{ label: "Componente", share: 25 }, { label: "Cantidad", share: 10 }, { label: "Qué hacer", share: 20 }, { label: "Observaciones", share: 45 }], rows);
   }
 
-  startSection("Condiciones, consumos y entradas");
-  for (const step of plan.steps) {
-    if (!["GATE", "CONSUME", "FINISH", "FINISH_MAIN"].includes(step.kind)) continue;
-    const child = step.kind === "FINISH" ? orderByStep.get(step.after[0]) : undefined;
-    const title = child ? `${child.productCode} · ${step.title}` : step.title;
-    entry(step.kind, title, step.lines);
+  const closing = plan.steps.filter((step) => ["GATE", "CONSUME", "FINISH", "FINISH_MAIN"].includes(step.kind));
+  if (closing.length) {
+    table("Cuándo se desbloquea, se consume y entra en almacén", [{ label: "Momento", share: 34 }, { label: "Qué pasa", share: 66 }], closing.map((step) => {
+      const child = step.kind === "FINISH" ? orderByStep.get(step.after[0]) : undefined;
+      return [{ text: child ? `${child.productCode} · ${step.title}` : step.title, bold: true, color: kindStyle(step.kind).title }, { text: step.lines.join(" ") }];
+    }));
   }
 }
 
@@ -1031,8 +1036,8 @@ function drawStockSection(canvas: SheetCanvas, plan: RoutePlan, options: SheetOp
 
 /** Dibuja la hoja de ruta completa en el lienzo (diagrama paginado, cuadre de almacén y trazabilidad). */
 export function drawRouteSheet(canvas: SheetCanvas, plan: RoutePlan, options: SheetOptions = {}): void {
-  const hasRoute = (order: PlanOrder): order is RouteOrder =>
-    "operations" in order && Array.isArray(order.operations) && order.operations.length > 0;
+  // El diagrama de bloques queda solo para un Back antiguo que no envía las fases. Una orden sin fases definidas no obliga a volver a él.
+  const hasRoute = (order: PlanOrder): order is RouteOrder => "operations" in order && Array.isArray(order.operations);
   if (plan.orders?.length && plan.orders.every(hasRoute)) {
     drawOrderRoutes(canvas, plan, plan.orders, options);
     drawSupplyDetails(canvas, plan, plan.orders, options);
