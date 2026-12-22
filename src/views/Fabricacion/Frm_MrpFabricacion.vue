@@ -116,14 +116,14 @@
 
     <Dialog v-model:visible="createVisible" modal header="Crear solicitudes de fabricación" :style="{ width: 'min(620px, 97vw)' }" :draggable="false" class="kiwik-dialog">
       <div class="dialog-intro"><i class="pi pi-info-circle"></i><p>Se creará una solicitud <b>pendiente de aprobar</b> por cada artículo seleccionado ({{ selected.length }}), con la cantidad y la fecha recalculadas ahora. No se crea ninguna orden.</p></div>
-      <FloatLabel variant="on"><Select id="mrpLocation" v-model="locationId" :options="locationOptions" optionLabel="label" optionValue="pkid" filter class="w-full" :invalid="createTouched && !locationId" /><label for="mrpLocation">Ubicación de destino *</label></FloatLabel>
-      <small v-if="createTouched && !locationId" class="mrp-field-error"><i class="pi pi-exclamation-circle"></i> Selecciona la ubicación de destino.</small>
+      <FloatLabel variant="on"><Select id="mrpLocation" v-model="locationId" :options="locationOptions" optionLabel="label" optionValue="pkid" filter class="w-full" :disabled="creating || !locationOptions.length" /><label for="mrpLocation">Ubicación de destino *</label></FloatLabel>
+      <small v-if="!locationId" class="mrp-field-error"><i class="pi pi-exclamation-circle"></i> {{ locationOptions.length ? 'Selecciona la ubicación de destino para continuar.' : 'No hay ubicaciones de almacenamiento activas disponibles.' }}</small>
       <template #footer>
         <div class="dialog-footer">
           <div class="kiwik-separator"></div>
           <div>
             <Button label="Cancelar" text severity="secondary" :disabled="creating" @click="createVisible = false" />
-            <Button label="Crear solicitudes" icon="pi pi-check" :loading="creating" :disabled="creating" @click="create" />
+            <Button label="Crear solicitudes" icon="pi pi-check" :loading="creating" :disabled="creating || !locationId" @click="create" />
           </div>
         </div>
       </template>
@@ -277,23 +277,23 @@ onMounted(load);
 // ------------------------------------------------------------------------------------------ crear solicitudes
 const createVisible = ref(false);
 const creating = ref(false);
-const createTouched = ref(false);
 const locationId = ref<number | null>(null);
 const locationOptions = ref<any[]>([]);
 
 async function openCreate() {
-  createTouched.value = false;
   try {
     locationOptions.value = await ordGet<any[]>("/WebGetManufacturingOrderLocations");
   } catch (e) {
     return notify("error", "No se pudieron cargar las ubicaciones", ordMessage(e));
+  }
+  if (!locationOptions.value.some((option) => option.pkid === locationId.value)) {
+    locationId.value = locationOptions.value.length === 1 ? locationOptions.value[0].pkid : null;
   }
   createVisible.value = true;
 }
 
 /** Crea las solicitudes y cierra el diálogo; la lista se recalcula (lo recién solicitado ya cuenta como cubierto). */
 async function create() {
-  createTouched.value = true;
   if (!locationId.value || creating.value) return;
   creating.value = true;
   try {
@@ -308,7 +308,7 @@ async function create() {
     notify("error", "No se crearon las solicitudes; no se ha guardado nada", ordMessage(e));
   } finally {
     creating.value = false;
-    void load();
+    await load();
   }
 }
 
