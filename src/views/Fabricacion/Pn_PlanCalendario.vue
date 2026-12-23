@@ -9,6 +9,7 @@
         <Button v-if="chosen?.plans.length" :label="`Abrir plan entregado${chosen.plans.length > 1 ? ` (versión ${chosen.plans[0].version})` : ''}`" icon="pi pi-file-pdf" size="small" text :loading="opening" @click="openPlan(chosen.plans[0])" />
       </div>
       <div class="cal-tools">
+        <Button label="Cambios del plan" icon="pi pi-history" text size="small" aria-haspopup="dialog" @click="changesVisible = true" />
         <Button v-tooltip.bottom="'Ver más días'" icon="pi pi-search-minus" text rounded size="small" aria-label="Ver más días en la barra" :disabled="zoom === 0" @click="setZoom(zoom - 1)" />
         <Button v-tooltip.bottom="'Ver los días más anchos'" icon="pi pi-search-plus" text rounded size="small" aria-label="Ver los días de la barra más anchos" :disabled="zoom === ZOOMS.length - 1" @click="setZoom(zoom + 1)" />
       </div>
@@ -36,6 +37,7 @@
       <span><i class="pi pi-flag-fill late"></i>Orden que acaba tarde</span><span><i class="pi pi-file-pdf"></i>Plan entregado a taller</span>
       <span v-if="partial" class="cal-warn"><i class="pi pi-info-circle"></i>{{ partial }}</span>
     </footer>
+    <CambiosPlan v-model="changesVisible" :rows="rows" :initial-day="date" />
   </section>
 </template>
 
@@ -49,11 +51,13 @@ import { phaseCount } from "@/services/Fabricacion/operatorAgenda";
 import { ordGet, ordMessage, type PlanRow } from "@/services/Fabricacion/ordersApi";
 import { addDays, calendarDays, DAYS_AHEAD, DAYS_BACK, type CalendarDay, type FinishedDay } from "@/services/Fabricacion/planCalendar";
 import { hours } from "@/services/Fabricacion/planTimeline";
+import CambiosPlan from "./Dlg_CambiosPlan.vue";
 
 /** `shown`: días que se ven debajo (uno, o los de la semana). */
 const props = defineProps<{ rows: PlanRow[]; today: string; shown: string[] }>();
 const date = defineModel<string>("date", { required: true });
 const toast = useToast();
+const changesVisible = ref(false);
 
 const finished = ref<FinishedDay[]>([]);
 const plans = ref<ArchivedDayPlan[]>([]);
