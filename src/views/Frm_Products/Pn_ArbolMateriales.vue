@@ -29,7 +29,7 @@
       <Column header="Cantidad" style="width: 9rem" headerClass="bom-tree-right" bodyClass="bom-tree-right">
         <template #body="{ node }"><strong>{{ quantity(node.data.quantity) }}</strong> <span class="bom-tree-muted">{{ unit(node.data.unit) }}</span></template>
       </Column>
-      <Column header="Naturaleza" style="width: 21rem">
+      <Column header="Naturaleza" style="width: 19rem">
         <template #body="{ node }">
           <div class="flex align-items-center flex-wrap gap-1">
             <Tag :value="node.data.natureLabel" :severity="look(node).severity" />
@@ -38,19 +38,38 @@
           </div>
         </template>
       </Column>
+      <Column v-if="hasControl" header="Control de almacén" style="width: 25rem">
+        <template #body="{ node }">
+          <span v-if="!node.data.control" class="bom-tree-muted">{{ look(node).kind === "phantom" ? "No aplica" : "—" }}</span>
+          <div v-else-if="editable" class="flex align-items-center flex-wrap gap-2">
+            <Select :key="`c${reverts}`" :modelValue="node.data.control.tracking" :options="trackingOptions(node.data.control)" optionLabel="label" optionValue="value" optionDisabled="disabled" size="small" class="bom-tree-select" :loading="saving === node.data.productId" :disabled="saving !== null" :aria-label="`Control de almacén de ${node.data.code}`" @update:modelValue="(v: Tracking) => save(node, { tracking: v })">
+              <template #option="{ option }"><span v-tooltip.left="option.disabled ? node.data.control.serialIssue : undefined">{{ option.label }}</span></template>
+            </Select>
+            <Select v-if="node.data.control.tracking === 'SERIAL'" :key="`e${reverts}`" v-tooltip.top="'Etiquetas de las series al fabricar'" :modelValue="node.data.control.serialLabelMode" :options="labelOptions" optionLabel="label" optionValue="value" size="small" class="bom-tree-select" :disabled="saving !== null" :aria-label="`Etiquetas de las series de ${node.data.code}`" @update:modelValue="(v: LabelMode) => save(node, { serialLabelMode: v })" />
+          </div>
+          <Tag v-else :value="trackingLabel(node.data.control)" :severity="node.data.control.tracking === 'NONE' ? 'secondary' : 'info'" />
+        </template>
+      </Column>
     </TreeTable>
   </section>
 </template>
 
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref } from "vue";
+import axios from "axios";
 import Button from "primevue/button";
 import Column from "primevue/column";
+import Select from "primevue/select";
 import Tag from "primevue/tag";
 import TreeTable from "primevue/treetable";
-import { allKeys, treeLook, treeSummary, type BomTreeNode } from "@/services/Fabricacion/bomTree";
+import { useConfirm } from "primevue/useconfirm";
+import { useToast } from "primevue/usetoast";
+import { useAuthStore } from "@/stores/authStore";
+import { backendUrl } from "@/services/backendUrl";
+import { allKeys, trackingOf, treeLook, treeSummary, type BomTreeNode, type LabelMode, type ProductTracking, type Tracking } from "@/services/Fabricacion/bomTree";
 
-const props = defineProps<{ nodes: BomTreeNode[] }>();
+const props = defineProps<{ nodes: BomTreeNode[]; editable?: boolean }>();
+const emit = defineEmits<{ tracked: [productId: number, control: ProductTracking] }>();
 const expandedKeys = defineModel<Record<string, boolean>>("expandedKeys", { default: () => ({}) });
 
 /** Sangría por nivel, en rem: la usan el árbol y sus líneas guía. */
@@ -58,6 +77,35 @@ const INDENT = 1.75;
 const look = treeLook;
 const summary = computed(() => treeSummary(props.nodes));
 const quantity = (value: number) => new Intl.NumberFormat("es-ES", { maximumFractionDigits: 6 }).format(Number(value) || 0);
+const TRACKING: { value: Tracking; label: string }[] = [{ value: "NONE", label: "Sin control" }, { value: "SERIAL", label: "Por serie" }, { value: "LOT", label: "Por lotes" }];
+const labelOptions: { value: LabelMode; label: string }[] = [{ value: "NO", label: "No imprimir" }, { value: "ASK", label: "Preguntar" }, { value: "ALWAYS", label: "Imprimir" }];
+const trackingOptions = (c: ProductTracking) => TRACKING.map((o) => ({ ...o, disabled: o.value === "SERIAL" && !!c.serialIssue && c.tracking !== "SERIAL" }));
+const trackingLabel = (c: ProductTracking) => TRACKING.find((o) => o.value === c.tracking)?.label;
+const hasControl = computed(() => { const some = (items: BomTreeNode[]): boolean => items.some((n) => !!n.data.control || some(n.children ?? [])); return some(props.nodes); });
+
+const auth = useAuthStore();
+const confirm = useConfirm();
+const toast = useToast();
+const saving = ref<number | null>(null);
+/** El Select conserva lo elegido aunque no se guarde: al fallar o pedir confirmación se vuelve a pintar con el valor real. */
+const reverts = ref(0);
+/** Se guarda al elegir. El Back aplica las reglas de la ficha y pide confirmación si el artículo ya tiene movimientos. */
+async function save(node: BomTreeNode, change: { tracking?: Tracking; serialLabelMode?: LabelMode }, confirmed = false) {
+  const productId = node.data.productId;
+  if (!productId || saving.value !== null) return;
+  saving.value = productId;
+  try {
+    const control = trackingOf((await axios.post(backendUrl(`/WebSaveProductTracking/${productId}`), { ...change, confirmed }, auth.portalRequestConfig())).data);
+    if (control) emit("tracked", productId, control);
+    toast.add({ severity: "success", summary: `${node.data.code} actualizado`, detail: control ? trackingLabel(control) : undefined, life: 2500 });
+  } catch (e: any) {
+    reverts.value++;
+    const data = e?.response?.data;
+    if (e?.response?.status === 409 && data?.needsConfirmation) {
+      confirm.require({ header: "Cambiar control de almacén", message: data.message, icon: "pi pi-exclamation-triangle", rejectLabel: "Cancelar", acceptLabel: "Cambiar", accept: () => void save(node, change, true) });
+    } else toast.add({ severity: "error", summary: `No se pudo cambiar ${node.data.code}`, detail: typeof data === "string" && data ? data : "Inténtalo de nuevo.", life: 6000 });
+  } finally { saving.value = null; }
+}
 const unit = (value: string) => (/^(unit\(s\)|units|unidad\(es\))$/i.test((value || "").trim()) ? "Ud." : value);
 </script>
 
@@ -69,6 +117,7 @@ const unit = (value: string) => (/^(unit\(s\)|units|unidad\(es\))$/i.test((value
 .bom-tree :deep(.p-treetable-body-cell-content) { gap: 0.25rem; }
 .bom-tree :deep(.bom-tree-right) { text-align: right; padding-right: 1.5rem; }
 .bom-tree :deep(.bom-tree-right .p-treetable-body-cell-content), .bom-tree :deep(.bom-tree-right .p-treetable-column-header-content) { justify-content: flex-end; }
+.bom-tree-select { width: 9.5rem; }
 .bom-tree-guide { position: absolute; top: 0; bottom: 0; width: 2px; background: color-mix(in srgb, var(--p-primary-color) 45%, transparent); }
 .bom-tree-item { display: inline-flex; align-items: center; gap: 0.65rem; min-width: 0; }
 .bom-tree-text { display: flex; flex-direction: column; line-height: 1.3; }

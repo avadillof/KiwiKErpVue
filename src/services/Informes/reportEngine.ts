@@ -294,8 +294,8 @@ export async function buildReportPdf(input: ReportPdfInput): Promise<string> {
       footStyles: { fillColor: [255, 255, 255], textColor: [24, 24, 24], fontStyle: 'bold', fontSize: 7 },
       columnStyles,
       tableWidth: 'auto',
-      // Con filas de detalle largas (series) una fila no se parte entre páginas.
-      rowPageBreak: input.subRowWhen ? 'avoid' : 'auto',
+      // Con filas de detalle largas (series) o en árbol, una fila no se parte entre páginas.
+      rowPageBreak: input.subRowWhen || input.hierarchy ? 'avoid' : 'auto',
       margin: { top: 20, bottom: 22 },
       didParseCell: (data: any) => {
         const columnIndex = Number(data.column?.index ?? data.column?.dataKey);
@@ -320,8 +320,9 @@ export async function buildReportPdf(input: ReportPdfInput): Promise<string> {
             data.cell.styles.textColor = [48, 61, 22];
           }
           if (column?.key === input.hierarchy.descriptionKey) {
+            const padding = data.cell.styles.cellPadding;
             data.cell.styles.cellPadding = {
-              ...data.cell.styles.cellPadding,
+              ...(typeof padding === 'number' ? { top: padding, right: padding, bottom: padding } : padding),
               left: 6 + (level - 1) * 5,
             };
           }
@@ -343,7 +344,9 @@ export async function buildReportPdf(input: ReportPdfInput): Promise<string> {
           const columnIndex = Number(data.column?.index ?? data.column?.dataKey);
           const column = columns[columnIndex];
           if (column?.key === input.hierarchy.descriptionKey) {
+            // Una fila más alta que la página se parte igualmente y su resto llega con índice -1: no lleva guías.
             const row = section.rows[data.row.index];
+            if (!row) return;
             const level = Math.max(1, Number(row[input.hierarchy.levelKey]) || 1);
             const continuation = input.hierarchy.continuationKey
               ? String(row[input.hierarchy.continuationKey] ?? '').split(',')

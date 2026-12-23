@@ -1559,6 +1559,8 @@
                   v-if="bomTreeNodes.length"
                   v-model:expandedKeys="bomExpandedKeys"
                   :nodes="bomTreeNodes"
+                  :editable="securityStore.hasPermission(PERM.PROD_EDIT)"
+                  @tracked="applyBomTracking"
                 />
 
                 <div class="bom-actions">
@@ -2370,7 +2372,7 @@ import FloatLabel from "primevue/floatlabel";
 import DataTable from "primevue/datatable";
 import TreeTable from "primevue/treetable";
 import Pn_ArbolMateriales from "@/views/Frm_Products/Pn_ArbolMateriales.vue";
-import { allKeys, type BomTreeNode } from "@/services/Fabricacion/bomTree";
+import { allKeys, trackingOf, type BomTreeNode, type ProductTracking } from "@/services/Fabricacion/bomTree";
 import Column from "primevue/column";
 import InputNumber from "primevue/inputnumber";
 import Textarea from "primevue/textarea";
@@ -2611,6 +2613,8 @@ type BomLine = {
   stockPhysical: number;
   stockReserved: number;
   stockAvailable: number;
+  /** Control de almacén del artículo (serie, lote o ninguno). */
+  control?: ProductTracking | null;
   children?: BomLine[];
 };
 
@@ -3578,6 +3582,7 @@ const normalizeBomLine = (line: any): BomLine => ({
   materialAvailabilityPolicy: line.materialAvailabilityPolicy || "COMPLETE",
   componentBomId: line.componentBomId ?? null,
   bomIssue: line.bomIssue || null,
+  control: line.control ?? trackingOf(line),
   stockPhysical: Number(line.stockPhysical ?? 0),
   stockReserved: Number(line.stockReserved ?? 0),
   stockAvailable: Number(line.stockAvailable ?? 0),
@@ -3699,6 +3704,7 @@ const selectBomComponent = async (line: BomLine, selected: any) => {
   line.componentDescription = selected.description || "";
   line.uomId = selected.uomId ?? selected.unitOfMeasure?.pkid ?? line.uomId;
   line.manufacturingNature = selected.manufacturingNature || "PHYSICAL";
+  line.control = null;
   line.children = [];
   try {
     const { data } = await axios.get(
@@ -3709,6 +3715,10 @@ const selectBomComponent = async (line: BomLine, selected: any) => {
       childBoms.find((item: ProductBom) => item.status === "ACTIVE") ||
       childBoms[0];
     line.children = preferredChildBom?.lines || [];
+    line.control = trackingOf(
+      (await axios.get(backendUrl(`/WebGetProductTracking/${selected.pkid}`)))
+        .data,
+    );
   } catch (error) {
     console.error(error);
   }
@@ -4275,13 +4285,15 @@ const buildBomRouteAppendix = async (): Promise<ReportVisual[]> => {
       title: `Anexo · Ruta global de fabricación${chunks.length > 1 ? ` (${chunkIndex + 1}/${chunks.length})` : ""}`,
       caption:
         "La jerarquía une la formación de materiales con el proceso preferente de cada conjunto. Las marcas verdes exigen disponibilidad completa; las naranjas señalan la fase que espera materiales.",
-      imageData: canvas.toDataURL("image/png"),
+      // JPEG: el PDF lo incrusta tal cual; en PNG hay que descodificar cada página y tarda mucho más.
+      imageData: canvas.toDataURL("image/jpeg", 0.92),
       pixelWidth: canvas.width,
       pixelHeight: canvas.height,
     };
   });
 };
 
+const bomPdfBusy = ref(false);
 const generateBomPdf = async () => {
   const rows = bomReportRows();
   if (!rows.length) {
@@ -4293,6 +4305,14 @@ const generateBomPdf = async () => {
     });
     return;
   }
+  if (bomPdfBusy.value) return;
+  bomPdfBusy.value = true;
+  toast.add({
+    severity: "info",
+    summary: "Generando el reporte de materiales",
+    detail: "Se descargará al terminar.",
+    life: 3500,
+  });
   try {
     const routeAppendix = await buildBomRouteAppendix();
     const materialPolicyLabel =
@@ -4361,6 +4381,8 @@ const generateBomPdf = async () => {
       detail: "Revisa la lista de materiales e inténtalo de nuevo.",
       life: 4500,
     });
+  } finally {
+    bomPdfBusy.value = false;
   }
 };
 
@@ -4489,7 +4511,7 @@ const bomActionItems = computed(() => [
   {
     label: "Reporte Materiales",
     icon: "pi pi-file-pdf",
-    disabled: !bomForm.value.lines.length,
+    disabled: !bomForm.value.lines.length || bomPdfBusy.value,
     command: generateBomPdf,
   },
   {
@@ -4561,12 +4583,24 @@ function toBomTreeNode(line: BomLine, level = 0): BomTreeNode {
         manufacturingNatureLabels[line.manufacturingNature] ||
         "Producto físico",
       process: line.manufacturingProcess,
+      productId: line.componentId,
+      control: line.control ?? null,
     },
     children: (line.children || []).map((child) =>
       toBomTreeNode(child, level + 1),
     ),
   };
 }
+/** El control es del artículo: se refleja en todas las ramas y revisiones cargadas donde aparece. */
+const applyBomTracking = (productId: number, control: ProductTracking) => {
+  const visit = (lines: BomLine[]) =>
+    lines.forEach((line) => {
+      if (line.componentId === productId) line.control = control;
+      visit(line.children || []);
+    });
+  visit(bomForm.value.lines);
+  productBoms.value.forEach((bom) => visit(bom.lines));
+};
 const expandBomTree = () => {
   bomExpandedKeys.value = allKeys(bomTreeNodes.value);
 };

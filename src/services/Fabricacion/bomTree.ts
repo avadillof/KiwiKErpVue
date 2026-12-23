@@ -1,7 +1,17 @@
 /** Árbol de la lista de materiales: aspecto de cada nodo y resumen. Solo presenta lo que ya trae la lista. */
+export type Tracking = "NONE" | "SERIAL" | "LOT";
+export type LabelMode = "NO" | "ASK" | "ALWAYS";
+/** Control de almacén de un artículo. `serialIssue`: motivo por el que no admite series; null si las admite. */
+export type ProductTracking = { tracking: Tracking; serialLabelMode: LabelMode; serialIssue: string | null };
+/** Null si el artículo no lleva control (fantasma, consumible, servicio) o si el Back todavía no lo envía. */
+export function trackingOf(source: any): ProductTracking | null {
+  if (!source?.trackable) return null;
+  return { tracking: source.tracking ?? "NONE", serialLabelMode: source.serialLabelMode ?? "NO", serialIssue: source.serialIssue ?? null };
+}
+
 export type BomTreeNode = {
   key: string;
-  data: { level: number; code: string; description: string; quantity: number; unit: string; nature: string; natureLabel: string; process: string };
+  data: { level: number; code: string; description: string; quantity: number; unit: string; nature: string; natureLabel: string; process: string; productId?: number | null; control?: ProductTracking | null };
   children?: BomTreeNode[];
 };
 export type TreeLook = { kind: "phantom" | "made" | "assembly" | "part"; icon: string; severity: "warn" | "info" | "secondary" };
