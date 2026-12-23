@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { axisOf, buildLanes, collapseLabel, daySpans, hours, kindOf, limitingWait, ORDER_COLORS, orderColors, sequencerWaits, tickStep, waitAfter, weekLoad } from "../src/services/Fabricacion/planTimeline.ts";
+import { axisOf, buildLanes, collapseLabel, daySpans, hours, kindOf, limitingWait, ORDER_COLORS, orderColor, orderColors, sequencerWaits, tickStep, waitAfter, weekLoad } from "../src/services/Fabricacion/planTimeline.ts";
 
 const dayLanes = (rows, date, operators) => buildLanes(rows, [date], "operators", { operators, machines: new Map() });
 const row = (pkid, ops, start, end, extra = {}) => ({ pkid, code: `OT-${pkid}`, orderId: 1, orderCode: "OF-1", operation: "x", operatorIds: ops, status: "PENDING", start, end, ...extra });
@@ -100,6 +100,15 @@ test("cada orden tiene su color, estable y distinto del de sus vecinas", () => {
   for (let i = 1; i < 25; i++) assert.notEqual(colors.get(140 + i), colors.get(139 + i));
   assert.equal(new Set(ORDER_COLORS).size, ORDER_COLORS.length);
   assert.equal(orderColors([{ orderId: 5 }, { orderId: 5 }]).size, 1);
+});
+
+test("el Planificador y el Secuenciador conservan el color de la OF al cambiar las órdenes visibles", () => {
+  const tower = { orderId: 281, orderCode: "OF-000152" };
+  const board = { orderId: 352, orderCode: "OF-000153" };
+  assert.equal(orderColors([tower, board]).get(tower.orderId), orderColor(tower));
+  assert.equal(orderColors([board]).get(board.orderId), orderColor(board));
+  assert.equal(orderColor(tower), "#ea7a0c");
+  assert.equal(orderColor(board), "#0891a6");
 });
 
 test("la espera del proceso se ve en la fila de la fase, pero no es trabajo ni solape", () => {

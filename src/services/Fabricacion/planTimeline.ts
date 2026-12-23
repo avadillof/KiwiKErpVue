@@ -214,10 +214,18 @@ export function axisOf(lanes: Lane[]): { from: number; to: number } {
 /** Colores para distinguir órdenes. No se usan el verde, el azul claro ni el rojo de los estados. */
 export const ORDER_COLORS = ["#7c3aed", "#ea7a0c", "#0891a6", "#d6338a", "#8a5a2b", "#1e3a8a", "#b89400", "#475569", "#a21caf", "#5b7f00"];
 
-/** Un color por orden, el mismo en todos los días y vistas. Las órdenes seguidas (una principal y sus hijas) nunca lo comparten. */
-export function orderColors(rows: Pick<TimelineRow, "orderId">[]): Map<number, string> {
-  const ids = [...new Set(rows.map((row) => row.orderId))].sort((a, b) => a - b);
-  return new Map(ids.map((id, i) => [id, ORDER_COLORS[i % ORDER_COLORS.length]]));
+type OrderColorRef = Pick<TimelineRow, "orderId"> & Partial<Pick<TimelineRow, "orderCode">>;
+
+/** El número de OF mantiene el color aunque otro día, filtro o vista muestre un conjunto distinto de órdenes. */
+export function orderColor(order: OrderColorRef): string {
+  const sequence = /^OF-(\d+)$/i.exec(order.orderCode ?? "")?.[1];
+  const key = sequence ? Number(sequence) - 1 : order.orderId - 1;
+  const index = ((key % ORDER_COLORS.length) + ORDER_COLORS.length) % ORDER_COLORS.length;
+  return ORDER_COLORS[index]!;
+}
+
+export function orderColors(rows: OrderColorRef[]): Map<number, string> {
+  return new Map(rows.map((row) => [row.orderId, orderColor(row)]));
 }
 
 const STEPS = [5, 10, 15, 30, 60, 120, 240];

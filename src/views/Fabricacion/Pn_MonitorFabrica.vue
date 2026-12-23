@@ -59,6 +59,13 @@
       </button>
       <button v-if="filtering" class="clear-filters" type="button" @click="clearFilters"><i class="pi pi-times"></i> Limpiar</button>
     </div>
+    <ul v-if="orderLegend.length" class="order-key" aria-label="Colores por orden de fabricación">
+      <li v-for="order in orderLegend" :key="order.orderId">
+        <i class="order-swatch" :style="{ backgroundColor: orderColor(order) }" aria-hidden="true"></i>
+        <strong>{{ order.orderCode }}</strong>
+        <span>{{ order.productCode }}</span>
+      </li>
+    </ul>
     <div v-if="shareStats.pairs || reuseStats.planned || reuseStats.confirmed || filtering || mode === 'machines' || hasProcessWaits" class="plan-key">
       <span v-if="filtering" aria-live="polite"><strong>{{ matches.size }} {{ matches.size === 1 ? 'OT coincidente' : 'OT coincidentes' }}</strong> · Los huecos pueden contener OT ocultas por el filtro.</span>
       <span v-if="filtering && beyondHorizon.length" class="beyond" role="status">
@@ -128,7 +135,7 @@
       <div ref="labels" class="labels">
         <div class="resource-head" :style="{ height: `${axisHeight}px` }">
           <div class="resource-caption">
-            <span><i :class="mode === 'machines' ? 'pi pi-cog' : 'pi pi-users'"></i> {{ mode === 'machines' ? 'Máquinas' : 'Operarios' }} · {{ lanes.length }}</span>
+            <span><i :class="currentMode.icon" aria-hidden="true"></i> {{ currentMode.label }} · {{ lanes.length }}</span>
             <button type="button" class="now-time" title="Ir a ahora" @click="scrollToNow(true)"><i class="pi pi-clock"></i> Ahora {{ nowLabel }}</button>
           </div>
           <small v-if="mode === 'machines'" title="Ocupación del periodo completo, sin aplicar filtros">Ocupación</small>
@@ -136,20 +143,26 @@
         <div v-for="(l, i) in lanes" :key="l.id" class="label-row"
           :class="{ odd: i % 2, highlighted: activeLane === l.id }" :style="{ height: `${laneHeightOf(l)}px` }"
           @mouseenter="hoverLane = l.id" @mouseleave="hoverLane = null">
-          <strong :title="l.label">{{ l.label }}</strong>
+          <strong :title="l.label" class="lane-label">
+            <i v-if="l.orderColor" class="order-swatch" :style="{ backgroundColor: l.orderColor }" aria-hidden="true"></i>
+            {{ l.label }}
+          </strong>
           <div class="label-status">
             <span class="state-pill" :class="l.state.tone">{{ l.state.label }}</span>
             <small v-if="l.jobs.length" :title="l.sub">{{ l.sub }}</small>
           </div>
           <div class="label-foot">
-            <small class="crew" :title="l.crew"><i :class="mode === 'machines' ? 'pi pi-users' : 'pi pi-cog'"></i> {{ l.crew }}</small>
+            <small class="crew" :title="l.crew">
+              <i :class="mode === 'orders' ? 'pi pi-list-check' : mode === 'machines' ? 'pi pi-users' : 'pi pi-cog'" aria-hidden="true"></i>
+              {{ l.crew }}
+            </small>
             <span v-if="l.load != null" class="load-meter" :title="`Ocupación del periodo: ${l.load} %`">
               <span><i :style="{ width: l.load + '%' }"></i></span>{{ l.load }} %
             </span>
             <span v-else-if="mode === 'machines'" title="Sin turno disponible">—</span>
           </div>
         </div>
-        <div v-if="!lanes.length" class="label-row empty-resource"><strong>{{ mode === "machines" ? "Sin máquinas activas" : "Sin operarios autorizados" }}</strong></div>
+        <div v-if="!lanes.length" class="label-row empty-resource"><strong>{{ currentMode.empty }}</strong></div>
       </div>
       <div ref="canvas" class="canvas" :style="{ width: `${width}px` }">
           <div class="axis" :style="{ height: `${axisHeight}px` }">
@@ -173,6 +186,7 @@
                 :aria-label="jobLabel(j)"
                 @click="hideTipNow(); pick(j)">
                 <span v-for="(segment, index) in barSegments(j, l)" :key="segment.x" class="bar-segment" :style="{ left: segment.x + 'px', width: segment.width + 'px' }">
+                  <i class="bar-order-stripe" aria-hidden="true"></i>
                   <i v-if="index === 0 && startsBeforeAxis(j)" class="pi pi-angle-double-left bar-cut" :title="`Empezó antes de lo que se ve (${fmt(barStart(j))})`"></i>
                   <span v-if="segment.width > 28" class="bar-text">
                     <strong>{{ segment.width > 118 ? j.code : shortCode(j) }}<span v-if="index === 0 && segment.width > 250" class="bar-of" :title="`Orden de fabricación ${j.orderCode}`"> · {{ j.orderCode }}</span></strong>
@@ -267,7 +281,8 @@ import { planDependencies } from "@/services/Fabricacion/planDependencies";
 import { matchingJobIds, type SequencerFilter } from "@/services/Fabricacion/sequencerFilters";
 import { sequencerSummary } from "@/services/Fabricacion/sequencerSummary";
 import type { MonitorJob } from "@/services/Fabricacion/monitorTypes";
-import { sequencerWaits } from "@/services/Fabricacion/planTimeline";
+import { orderColor, sequencerWaits } from "@/services/Fabricacion/planTimeline";
+import { phaseCount } from "@/services/Fabricacion/operatorAgenda";
 import { sharePairs, type SharePair } from "@/services/Fabricacion/setupSharePairs";
 import { jobContextText } from "@/services/Fabricacion/groupingTypes";
 import AsignarCentro from "./Dlg_AsignarCentro.vue";
@@ -285,14 +300,19 @@ import { ancestorsOf, packRows } from "@/services/Fabricacion/laneRows";
 const emit = defineEmits<{ (e: "open-order", orderId: number): void; (e: "assigned", workOrderId: number): void; (e: "act", workOrderId: number, action: WorkOrderAction): void }>();
 
 interface MonitorMachine { id: number; label: string; maxOperators: number; operators: string[]; windows: [string, string][]; downtimes?: [string, string][]; jobs: MonitorJob[] }
-interface Lane { id: string; load?: number | null; label: string; sub: string; crew: string; jobs: MonitorJob[]; windows: [string, string][]; downs?: [string, string][] }
+interface Lane { id: string; load?: number | null; label: string; sub: string; crew: string; jobs: MonitorJob[]; windows: [string, string][]; downs?: [string, string][]; orderColor?: string }
 interface MonitorData { from: string; to: string; now: string; machines: MonitorMachine[]; unassigned: MonitorJob[] }
 
 const days = ref(1);
-/** Cada fila del monitor es una máquina o una persona. */
-type Mode = "machines" | "operators";
+/** Cada fila del monitor es una máquina, una persona o una OF. */
+type Mode = "machines" | "operators" | "orders";
 const mode = ref<Mode>("machines");
-const modeOptions = [{ label: "Máquinas", value: "machines", icon: "pi pi-cog" }, { label: "Operarios", value: "operators", icon: "pi pi-users" }];
+const modeOptions: { label: string; value: Mode; icon: string; empty: string }[] = [
+  { label: "Máquinas", value: "machines", icon: "pi pi-cog", empty: "Sin máquinas activas" },
+  { label: "Operarios", value: "operators", icon: "pi pi-users", empty: "Sin operarios autorizados" },
+  { label: "Órdenes", value: "orders", icon: "pi pi-sitemap", empty: "Sin órdenes con horario" },
+];
+const currentMode = computed(() => modeOptions.find((option) => option.value === mode.value)!);
 const dayOptions = [{ label: "1 día", value: 1 }, { label: "3 días", value: 3 }, { label: "7 días", value: 7 }];
 const MIN_PPH = 4;
 /** Máximo acercamiento: a esta escala una fase de 30 min mide ~800 px y se leen el código, la descripción y el resto de datos. */
@@ -323,6 +343,7 @@ const simulationActive = computed(() => !!sim.value && viewMode.value !== "actua
 let livePosition: { days: number; left: number; top: number } | null = null;
 let restoringLive = false;
 const data = computed<MonitorData | null>(() => (sim.value && viewMode.value !== "actual" ? sim.value.scenario : live.value));
+const machineWindows = computed(() => new Map(data.value?.machines.map((machine) => [machine.id, machine.windows])));
 // Incidencias abiertas (máquina averiada, operario que se marcha): se ven aquí y se cierran cuando el recurso vuelve.
 const incidents = ref<Incident[]>([]);
 const incidentVisible = ref(false);
@@ -529,12 +550,18 @@ const barWidth = (j: MonitorJob) => {
   return Math.max(10, right - barLeft(j));
 };
 const barStyle = (j: MonitorJob) => ({ left: `${barLeft(j)}px`, width: `${barWidth(j)}px` });
+const inTimeline = (job: MonitorJob) => {
+  const start = barStart(job);
+  const end = barEnd(job);
+  return !!start && !!end && t(end) > origin.value && barLeft(job) < width.value;
+};
 /** Tramos de la barra fuera de turno (sin nadie trabajando): la OT se para y continúa en la siguiente jornada. Posición relativa a la barra. */
 const gapsOf = (j: MonitorJob, lane: Lane) => {
-  const own = gapsOfPlan(j, lane);
+  const windows = mode.value === "orders" && j.machineId !== null ? machineWindows.value.get(j.machineId) ?? [] : lane.windows;
+  const own = gapsOfPlan(j, windows);
   // Una OT iniciada fuera de turno (p. ej. un sábado) no trabaja entre ahora y el siguiente turno: ese tramo también es hueco, aunque el plan lo dé seguido.
-  if (j.status !== "IN_PROGRESS" || !lane.windows.length || !data.value) return own;
-  const merged = [...own, ...gapsFromWindows(j, lane)].sort((a, b) => a.abs - b.abs);
+  if (j.status !== "IN_PROGRESS" || !windows.length || !data.value) return own;
+  const merged = [...own, ...gapsFromWindows(j, windows)].sort((a, b) => a.abs - b.abs);
   const out: { abs: number; width: number }[] = [];
   for (const g of merged) {
     const last = out[out.length - 1];
@@ -543,7 +570,7 @@ const gapsOf = (j: MonitorJob, lane: Lane) => {
   }
   return out;
 };
-const gapsOfPlan = (j: MonitorJob, lane: Lane) => {
+const gapsOfPlan = (j: MonitorJob, windows: Lane["windows"]) => {
   // Lo normal: los tramos exactos que calcula el plan; los huecos son lo que hay entre uno y el siguiente.
   if (j.segments?.length) {
     const exact: { abs: number; width: number }[] = [];
@@ -554,15 +581,15 @@ const gapsOfPlan = (j: MonitorJob, lane: Lane) => {
     }
     return exact;
   }
-  return gapsFromWindows(j, lane);
+  return gapsFromWindows(j, windows);
 };
-const gapsFromWindows = (j: MonitorJob, lane: Lane) => {
+const gapsFromWindows = (j: MonitorJob, windows: Lane["windows"]) => {
   const start = barStart(j);
   const end = barEnd(j);
-  if (!start || !end || !lane.windows.length) return [];
+  if (!start || !end || !windows.length) return [];
   const from = t(start);
   const to = Math.min(t(end), data.value ? t(data.value.to) : t(end));
-  const wins = lane.windows.map((w) => [t(w[0]), t(w[1])] as const).sort((a, b) => a[0] - b[0]);
+  const wins = windows.map((w) => [t(w[0]), t(w[1])] as const).sort((a, b) => a[0] - b[0]);
   const gaps: { abs: number; width: number }[] = [];
   const push = (a: number, b: number) => {
     const w = minutesToPx(b) - minutesToPx(a);
@@ -635,6 +662,7 @@ const barSegments = (job: MonitorJob, lane: Lane) => {
 /** Estilo de la barra: en su fila y recortada en los tramos fuera de turno (acaba al terminar el turno y sigue en el siguiente). */
 const barStyleIn = (j: MonitorJob, l: Lane) => {
   const style: Record<string, string> = { left: `${barLeft(j) + 1}px`, width: `${Math.max(8, barWidth(j) - 2)}px`, top: `${11 + (packing.value.get(l.id)?.rows.get(j.pkid) ?? 0) * laneHeight}px` };
+  style["--order-color"] = orderColor(j);
   const gaps = gapsOf(j, l);
   if (gaps.length) {
     const base = barLeft(j);
@@ -1067,6 +1095,20 @@ const buildLanes = (d: MonitorData): Lane[] => {
     });
   }
   const allJobs = d.machines.flatMap((m) => m.jobs);
+  if (mode.value === "orders") {
+    const orders = new Map<number, Lane>();
+    for (const job of allJobs) {
+      if (!barStart(job) || !barEnd(job)) continue;
+      const lane = orders.get(job.orderId) ?? {
+        id: `of${job.orderId}`, label: job.orderCode, sub: job.productCode, crew: "",
+        jobs: [], windows: [], orderColor: orderColor(job),
+      };
+      lane.jobs.push(job);
+      orders.set(job.orderId, lane);
+    }
+    return [...orders.values()].map((lane) => ({ ...lane, crew: phaseCount(lane.jobs.length) }))
+      .sort((a, b) => a.label.localeCompare(b.label, "es", { numeric: true }));
+  }
   const names = new Set<string>();
   const where = new Map<string, Set<string>>();
   for (const m of d.machines) {
@@ -1129,9 +1171,27 @@ const baseLanes = computed(() => viewMode.value === "compare" && sim.value ? bui
 const ghostsOf = (l: Lane) => (viewMode.value !== "compare" ? [] : (baseLanes.value.find((b) => b.id === l.id)?.jobs ?? [])
   .filter((j) => visibleJob(j) && j.start && differs(j, scenIndex.value.get(j.pkid)) && barWidth(j) > 0 && barLeft(j) < width.value));
 // La actividad y la dotación reales de una fila no dependen de la OT buscada.
-const lanes = computed(() => allLanes.value
-  .map((l) => ({ ...l, state: laneStatus(l), visibleJobs: filtering.value ? l.jobs.filter(visibleJob) : l.jobs }))
-  .filter((l) => !filtering.value || l.visibleJobs.length || ghostsOf(l).length));
+const lanes = computed(() => {
+  const current = allLanes.value;
+  const rows = mode.value === "orders" && baseLanes.value.length
+    ? [...current, ...baseLanes.value.filter((base) => !current.some((lane) => lane.id === base.id))
+      .map((base) => ({ ...base, jobs: [], crew: phaseCount(0) }))]
+    : current;
+  return rows.map((lane) => ({
+    ...lane, state: laneStatus(lane), visibleJobs: filtering.value ? lane.jobs.filter(visibleJob) : lane.jobs,
+  })).filter((lane) => filtering.value
+    ? lane.visibleJobs.length || ghostsOf(lane).length
+    : mode.value !== "orders" || lane.visibleJobs.some(inTimeline) || ghostsOf(lane).length);
+});
+const orderLegend = computed(() => {
+  const orders = new Map<number, MonitorJob>();
+  for (const lane of lanes.value) {
+    for (const job of lane.visibleJobs) {
+      if (inTimeline(job)) orders.set(job.orderId, job);
+    }
+  }
+  return [...orders.values()].sort((a, b) => a.orderId - b.orderId);
+});
 /** OT que coinciden con el filtro pero empiezan después del horizonte elegido: no se pueden pintar, y sin aviso parece que no existen. */
 const beyondHorizon = computed(() => lanes.value.flatMap((lane) => lane.visibleJobs).filter((j) => !!barStart(j) && barLeft(j) > width.value));
 const beyondFirst = computed(() => {
@@ -1221,6 +1281,11 @@ onBeforeUnmount(() => {
 .job-search :deep(input) { width: 100%; font-size: .92rem; }
 .job-search :deep(input::placeholder) { color: #626e7f; }
 .legend, .plan-key { gap: 6px; font-size: .88rem; color: #455369; }
+.order-key { display: flex; gap: .45rem; min-width: 0; overflow-x: auto; margin: 0; padding: 0 0 .25rem; list-style: none; }
+.order-key li { display: flex; flex: none; align-items: center; gap: .35rem; padding: .2rem .5rem; border: 1px solid #dfe7d7; border-radius: .4rem; background: #fff; color: #455369; font-size: .8rem; }
+.order-key strong { color: #22334a; }
+.order-swatch { display: inline-block; flex: 0 0 .38rem; width: .38rem; height: 1rem; border-radius: .25rem; vertical-align: middle; }
+.lane-label .order-swatch { margin-inline-end: .25rem; }
 .stat { padding: 4px 9px; border: 1px solid #dfe5dc; border-radius: 8px; background: #fff; font-weight: 600; }
 .stat b { font-size: .95rem; color: #243044; font-variant-numeric: tabular-nums; }
 .stat.none { color: #677182; background: #f7f8f9; }
@@ -1344,13 +1409,15 @@ onBeforeUnmount(() => {
 .bar.moved { box-shadow: 0 0 0 3px #f59e0b; }
 .bar.moved.better { box-shadow: 0 0 0 3px #16a34a; }
 .bar.moved.worse { box-shadow: 0 0 0 3px #dc2626; }
-.bar-segment { position: absolute; inset-block: 0; overflow: clip; display: flex; align-items: center; padding-inline: min(7px, 5%); }
+.bar-segment { position: absolute; inset-block: 0; overflow: clip; display: flex; align-items: center; padding-inline: 9px min(7px, 5%); }
+.bar-order-stripe { position: absolute; inset: 0 auto 0 0; width: min(5px, 46%); background: var(--order-color); border-right: 1px solid #ffffffb3; box-sizing: border-box; }
+.bar.blocked.urgent .bar-order-stripe { left: 3px; }
 .bar-text { position: sticky; left: calc(var(--resource-width) + 8px); display: grid; min-width: 0; line-height: 1.24; }
 .bar-text strong { font-size: .94rem; font-weight: 750; }
 .bar-text small { font-size: .85rem; }
 .bar-time { font-variant-numeric: tabular-nums; }
 .bar.cut-left { border-top-left-radius: 0; border-bottom-left-radius: 0; border-left-width: 0; margin-left: 2px; }
-.bar-cut { position: absolute; left: 3px; top: 3px; font-size: .8rem; opacity: .75; pointer-events: none; }
+.bar-cut { position: absolute; left: 8px; top: 3px; font-size: .8rem; opacity: .75; pointer-events: none; }
 .bar.cut-left .bar-text { padding-left: 14px; }
 .bar-of { font-weight: 600; opacity: .8; }
 .bar-text small.bar-desc { font-size: .92rem; font-weight: 650; }
