@@ -45,11 +45,11 @@ export function parseImportDate(value: string): string {
     return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 }
 export type SourceRow = { row: number; values: string[]; issues: Record<number, string>; numbers?: Record<number, number> };
-export type CatalogOption = { id: number; label: string; parentId?: number };
+export type CatalogOption = { id: number | string; label: string; parentId?: number | null };
 export type Catalogs = Record<string, CatalogOption[]>;
 export type ReviewRow = {
     row_number: number;
-    data: Record<string, string | number | boolean>;
+    data: Record<string, any>;
     review: { issues: string[]; candidates: { id: number; code: string; name: string; cif?: string; barcode?: string; canLink: boolean }[]; original: Record<string, unknown> };
     decision: 'CREATE' | 'LINK' | 'SKIP';
     target_id?: number | null;
@@ -84,7 +84,7 @@ export function buildImportRows(rows: SourceRow[], mapping: Record<string, numbe
             if (index < 0) continue;
             const raw = (source.values[index] ?? '').trim();
             if (source.issues[index]) issues.push(`${field.label}: ${source.issues[index]}`);
-            if (field.catalog || ['active', 'isclient', 'isprove', 'sale', 'purchase'].includes(field.key)) {
+            if (field.catalog || ['active', 'isclient', 'isprove', 'sale', 'purchase', 'serialControl', 'lotControl'].includes(field.key)) {
                 const equivalent = equivalences[field.key]?.[raw];
                 if (equivalent === undefined || equivalent === null || equivalent === '') issues.push(`${field.label}: falta relacionar «${raw || '(vacío)'}».`);
                 else data[field.key] = equivalent;

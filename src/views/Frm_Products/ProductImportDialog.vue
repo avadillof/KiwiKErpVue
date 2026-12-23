@@ -87,7 +87,7 @@
                         <div v-for="(value, i) in uniqueValues(f.key)" :key="value" class="default-field">
                             <label :for="`product-equivalence-${f.key}-${i}`">{{ value || '(vacío)' }}</label>
                             <Select v-model="equivalences[f.key]![value]" :inputId="`product-equivalence-${f.key}-${i}`"
-                                :options="optionsFor(f)" optionLabel="label" optionValue="id" :disabled="busy"
+                                :options="optionsFor(f, value)" optionLabel="label" optionValue="id" :disabled="busy"
                                 placeholder="Seleccionar equivalencia" showClear filter emptyFilterMessage="No hay coincidencias" />
                         </div>
                     </div>
@@ -164,7 +164,7 @@
     </Dialog>
     <Dialog :visible="!!detailRow" header="Detalle de la fila" modal class="kiwik-dialog" :style="{ width: 'min(750px, 94vw)' }" @update:visible="detailRow = null">
         <p>Fila de Excel: {{ detailRow?.row_number }}. Revisa especialmente los cambios de formato.</p>
-        <div class="table-scroll"><table><thead><tr><th>Campo</th><th>Valor recibido</th><th>Valor que se guardará</th></tr></thead><tbody><tr v-for="f in fields" :key="f.key"><th>{{ f.label }}</th><td>{{ detailRow?.review.original[f.key] }}</td><td>{{ detailRow?.data[f.key] }}</td></tr></tbody></table></div>
+        <div class="table-scroll"><table><thead><tr><th>Campo</th><th>Valor recibido</th><th>Valor que se guardará</th></tr></thead><tbody><tr v-for="f in fields" :key="f.key"><th>{{ f.label }}</th><td>{{ detailValue(f, detailRow?.review.original) }}</td><td>{{ detailValue(f, detailRow?.data) }}</td></tr></tbody></table></div>
     </Dialog>
 </template>
 
@@ -182,7 +182,11 @@ import { canImportMasterData } from '@/services/importSecurity';
 import { PERM } from '@/services/Frm_Main/permissions';
 import type { WorkBook } from 'xlsx';
 import { downloadImportWorkbook } from '@/services/entityImport';
-import { buildProductImportRows, productImportApi, productImportFields, suggestProductMapping, suggestFamilyEquivalences } from '@/services/productImport';
+import {
+    buildProductImportRows, commercialTypeOptions, manufacturingNatureOptions, productImportApi, productImportFields, suggestProductMapping, suggestFamilyEquivalences,
+    supplyStrategyOptions, technicalAttributeFields,
+} from '@/services/productImport';
+import type { TechnicalAttribute, TechnicalClass } from '@/services/productImport';
 import type { Catalogs, HistoryItem, ImportBatch, ImportField, ReviewRow, SourceRow } from '@/services/entityImport';
 
 const emit = defineEmits<{ saved: [] }>();
@@ -199,10 +203,11 @@ const kinds = [
     { value: 'sale', label: 'Para vender', icon: 'pi pi-shopping-cart', detail: 'Artículos disponibles para tus ventas.' },
     { value: 'purchase', label: 'Para comprar', icon: 'pi pi-truck', detail: 'Artículos que adquieres a proveedores.' },
     { value: 'both', label: 'Compra y venta', icon: 'pi pi-arrows-h', detail: 'Ambos usos o indicados por columna.' },
+    { value: 'internal', label: 'Uso interno', icon: 'pi pi-cog', detail: 'Ni compra ni venta: piezas fabricadas y conjuntos lógicos.' },
 ];
 const mode = ref('sale');
 const localToday = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
-const defaults = ref<Record<string, any>>({ dateUp: localToday(), active: true, copyDescription: true, salePrice: '0', purchasePrice: '0', productCategoryId: null, categoryId: null, familyId: null, uomId: null, uomIdPurchases: null, saleTaxId: null, purchaseTaxId: null });
+const defaults = ref<Record<string, any>>({ dateUp: localToday(), active: true, copyDescription: true, salePrice: '0', purchasePrice: '0', productCategoryId: null, categoryId: null, familyId: null, uomId: null, uomIdPurchases: null, saleTaxId: null, purchaseTaxId: null, technicalClassId: null, supplyStrategy: 'STANDARD', manufacturingNature: 'PHYSICAL', serialControl: false, lotControl: false });
 const catalogs = ref<Catalogs>({ productCategories: [], categoryTypes: [], units: [], families: [], taxes: [] });
 const workbook = shallowRef<WorkBook | null>(null);
 const filename = ref('');
@@ -221,14 +226,18 @@ const partial = ref(false);
 const first = ref(0);
 const resultFirst = ref(0);
 const reviewFilter = ref('all');
-const fields = productImportFields;
+const classIdsInUse = computed(() => [
+    ...((mapping.value.technicalClassId ?? -1) >= 0 ? Object.values(equivalences.value.technicalClassId ?? {}) : [defaults.value.technicalClassId]),
+].filter(id => id != null && id !== 0));
+const attributeFields = computed(() => technicalAttributeFields(classIdsInUse.value, (catalogs.value.technicalClasses ?? []) as TechnicalClass[], (catalogs.value.technicalAttributes ?? []) as TechnicalAttribute[]));
+const fields = computed<ImportField[]>(() => [...productImportFields, ...attributeFields.value]);
 const pendingFamilyNames = computed(() => uniqueValues('familyId').filter(name => name && equivalences.value.familyId?.[name] === 'CREATE'));
 const selectedFamilyNames = computed(() => [...new Set((batch.value?.rows ?? []).filter(r => r.decision === 'CREATE' && r.data.familyName).map(r => String(r.data.familyName)))]);
 const mappingMissing = computed(() => {
     const required = defaults.value.copyDescription ? ['name'] : ['name', 'descriptionEn'];
-    return required.filter(k => (mapping.value[k] ?? -1) < 0).map(k => fields.find(f => f.key === k)!.label);
+    return required.filter(k => (mapping.value[k] ?? -1) < 0).map(k => fields.value.find(f => f.key === k)!.label);
 });
-const commonCatalogFields = computed(() => fields.filter(f => f.catalog));
+const commonCatalogFields = computed(() => fields.value.filter(f => f.catalog));
 const booleanOptions = [{ id: true, label: 'Sí' }, { id: false, label: 'No' }];
 const stateOptions = [{ id: true, label: 'Activo' }, { id: false, label: 'Inactivo' }];
 const reviewFilters = [
@@ -246,13 +255,13 @@ function decisionsFor(row: ReviewRow) {
 }
 function commonOptions(f: ImportField) {
     const options = f.catalog ? catalogs.value[f.catalog] ?? [] : [];
-    return f.key === 'categoryId' && defaults.value.productCategoryId ? options.filter(c => c.parentId === defaults.value.productCategoryId) : options;
+    return f.key === 'categoryId' ? commercialTypeOptions(options, catalogs.value.productCategories ?? [], defaults.value.productCategoryId ? [defaults.value.productCategoryId] : []) : options;
 }
 watch(() => defaults.value.productCategoryId, () => {
     if (!catalogs.value.categoryTypes?.some(c => c.id === defaults.value.categoryId && c.parentId === defaults.value.productCategoryId)) defaults.value.categoryId = null;
 });
 const ignoredColumns = computed(() => headers.value.filter((_, i) => !Object.values(mapping.value).includes(i)));
-const equivalenceFields = computed(() => fields.filter(f => (mapping.value[f.key] ?? -1) >= 0 && (f.catalog || ['sale', 'purchase', 'active'].includes(f.key))));
+const equivalenceFields = computed(() => fields.value.filter(f => (mapping.value[f.key] ?? -1) >= 0 && (f.catalog || ['sale', 'purchase', 'active', 'serialControl', 'lotControl'].includes(f.key))));
 const rows = computed(() => batch.value?.rows ?? []);
 const readyCount = computed(() => rows.value.filter(r => r.decision !== 'SKIP').length);
 const createCount = computed(() => rows.value.filter(r => r.decision === 'CREATE').length);
@@ -269,9 +278,24 @@ const confirmedDefaults = computed(() => {
     const config = batch.value?.configuration ?? {};
     const common = (config.defaults ?? {}) as Record<string, unknown>;
     const mapped = (config.mapping ?? {}) as Record<string, number>;
-    return fields.filter(f => (mapped[f.key] ?? -1) < 0 && common[f.key] != null && common[f.key] !== '').map(f => ({ label: f.label, value: f.catalog ? catalogs.value[f.catalog]?.find(c => c.id === Number(common[f.key]))?.label ?? common[f.key] : typeof common[f.key] === 'boolean' ? (common[f.key] ? 'Sí' : 'No') : common[f.key] }));
+    return fields.value.filter(f => (mapped[f.key] ?? -1) < 0 && common[f.key] != null && common[f.key] !== '').map(f => ({ label: f.label, value: f.catalog ? catalogs.value[f.catalog]?.find(c => String(c.id) === String(common[f.key]))?.label ?? common[f.key] : typeof common[f.key] === 'boolean' ? (common[f.key] ? 'Sí' : 'No') : common[f.key] }));
 });
 watch(reviewFilter, () => { first.value = 0; });
+// Al elegir clase aparecen sus características: se proponen las columnas con el mismo nombre.
+watch(attributeFields, (list) => {
+    const suggested = suggestProductMapping(headers.value, list);
+    for (const f of list) if (mapping.value[f.key] === undefined) mapping.value[f.key] = suggested[f.key] ?? -1;
+});
+// Un tipo comercial que deja de ser compatible con su tipo logístico se vacía: no se envía una elección que ya no se ve.
+watch(() => equivalences.value.productCategoryId, () => {
+    const chosen = equivalences.value.categoryId;
+    if (!chosen) return;
+    for (const value of Object.keys(chosen)) {
+        const allowed = logisticTypesFor(value);
+        const type = catalogs.value.categoryTypes?.find(c => c.id === chosen[value]);
+        if (type && allowed.length && !allowed.includes(type.parentId)) chosen[value] = null;
+    }
+}, { deep: true });
 watch([mapping, canCreateFamilies], () => {
     for (const f of equivalenceFields.value) {
         if (!equivalences.value[f.key]) equivalences.value[f.key] = {};
@@ -301,15 +325,24 @@ function reset() {
 async function open(suppliers = false) {
     if (!canImport.value) return;
     reset(); mode.value = suppliers ? 'purchase' : 'sale'; visible.value = true; catalogReady.value = false;
-    await guard(async () => { catalogs.value = await productImportApi.catalogs(); catalogReady.value = true; });
+    await guard(async () => { catalogs.value = { ...await productImportApi.catalogs(), supplyStrategies: supplyStrategyOptions, manufacturingNatures: manufacturingNatureOptions }; catalogReady.value = true; });
 }
 defineExpose({ open });
 function commonLabel(key: string) {
     if (key === 'code') return 'Generar código automáticamente';
+    if (key.startsWith('attr:')) return 'Sin valor';
     if (key === 'descriptionEn' && defaults.value.copyDescription) return 'Conservar la descripción original';
     return ['name', 'descriptionEn'].includes(key) ? 'Selecciona una columna obligatoria' : 'Valor común / no importar';
 }
-function currentDefaults(): Record<string, any> { return { ...defaults.value, sale: mode.value !== 'purchase', purchase: mode.value !== 'sale' }; }
+function currentDefaults(): Record<string, any> { return { ...defaults.value, sale: ['sale', 'both'].includes(mode.value), purchase: ['purchase', 'both'].includes(mode.value) }; }
+/** Tipos logísticos con los que aparece un tipo comercial del Excel: solo se ofrecen los suyos. */
+function logisticTypesFor(value: string): unknown[] {
+    const logistic = mapping.value.productCategoryId ?? -1;
+    if (logistic < 0) return defaults.value.productCategoryId ? [defaults.value.productCategoryId] : [];
+    const commercial = mapping.value.categoryId ?? -1;
+    const found = sourceRows.value.filter(r => (r.values[commercial] ?? '').trim() === value).map(r => equivalences.value.productCategoryId?.[(r.values[logistic] ?? '').trim()]);
+    return [...new Set(found.filter(id => id != null))];
+}
 function mappingExample(f: ImportField) {
     const index = mapping.value[f.key] ?? -1;
     if (index >= 0) return sourceRows.value.find(r => r.values[index])?.values[index] || '(vacío)';
@@ -319,13 +352,15 @@ function mappingExample(f: ImportField) {
     return typeof val === 'boolean' ? (val ? 'Sí' : 'No') : val || (f.key === 'code' ? 'Código único al guardar' : 'Sin valor');
 }
 function uniqueValues(key: string) { const index = mapping.value[key] ?? -1; return [...new Set(sourceRows.value.map(r => (r.values[index] ?? '').trim()))]; }
-function optionsFor(f: ImportField): { id: any; label: string }[] {
+function optionsFor(f: ImportField, value = ''): { id: any; label: string }[] {
     if (!f.catalog) return booleanOptions;
     const options = catalogs.value[f.catalog] ?? [];
     if (f.key === 'familyId') return [
         { id: 0, label: 'Sin familia' }, ...options,
         ...(canCreateFamilies.value ? [{ id: 'CREATE', label: 'Crear si no existe (código automático)' }] : []),
     ];
+    if (f.key === 'categoryId') return commercialTypeOptions(options, catalogs.value.productCategories ?? [], logisticTypesFor(value));
+    if (f.key === 'technicalClassId') return [{ id: 0, label: 'La de su familia o la general' }, ...options];
     return ['familyId', 'saleTaxId', 'purchaseTaxId'].includes(f.key)
         ? [{ id: 0, label: f.key === 'familyId' ? 'Sin familia' : 'Sin impuesto' }, ...options]
         : options;
@@ -386,11 +421,17 @@ async function extractSheet() {
 async function preview() {
     await guard(async () => {
         const selected = currentDefaults();
-        const input = buildProductImportRows(sourceRows.value, mapping.value, selected, equivalences.value);
+        const input = buildProductImportRows(sourceRows.value, mapping.value, selected, equivalences.value, attributeFields.value);
         batch.value = await productImportApi.preview({ filename: filename.value, sheet: sheetName.value, configuration: { defaults: selected, mapping: mapping.value, headers: headers.value, equivalences: equivalences.value }, rows: input });
         for (const r of batch.value.rows) r.decision = !r.review.issues.length && !r.review.candidates.length ? 'CREATE' : 'SKIP';
         step.value = 4; first.value = 0; partial.value = false;
     });
+}
+/** Valor de una fila tal como se lee: nombre del catálogo y Sí/No, no el identificador. */
+function detailValue(f: ImportField, data?: Record<string, any>) {
+    const value = f.key.startsWith('attr:') ? data?.technicalValues?.[f.key.slice(5)] : data?.[f.key];
+    if (f.catalog) return catalogs.value[f.catalog]?.find(c => String(c.id) === String(value))?.label ?? (Number(value) > 0 ? value : '');
+    return typeof value === 'boolean' ? (value ? 'Sí' : 'No') : value;
 }
 function back() { if (step.value === 4) batch.value = null; step.value--; }
 async function execute() {
@@ -443,7 +484,7 @@ async function downloadResult(onlyIssues: boolean) {
 .import-steps .current span { background: #9cc10a; color: #253000; }
 .import-steps .complete span { background: #e9f2cc; color: #4d6505; }
 .section-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-.kind-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin: 18px 0; }
+.kind-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin: 18px 0; }
 .kind-card { text-align: left; display: flex; flex-direction: column; gap: 9px; padding: 20px; background: #fff; border: 1px solid #dce2e8; border-radius: 12px; cursor: pointer; color: #354256; font: inherit; }
 .kind-card i { color: #718b14; font-size: 1.4rem; }
 .kind-card span { font-size: .87rem; line-height: 1.5; color: #657184; }

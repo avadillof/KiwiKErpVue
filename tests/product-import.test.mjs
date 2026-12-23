@@ -110,3 +110,31 @@ test('the actual dialog proposes creating missing families and removes that choi
         assert.ok(!dialog.optionsFor({ key: 'familyId', catalog: 'families' }).some(o => o.id === 'CREATE'));
     } finally { scope.stop(); }
 });
+
+const { technicalAttributeFields, commercialTypeOptions } = productServices;
+test('keeps an explicit No for purchase and sale: internal parts are not turned into sellable ones', () => {
+    const result = plain(buildProductImportRows([{ row: 5, values: ['Eje', 'No', 'No', 'Fantasma'], issues: {} }], { name: 0, sale: 1, purchase: 2, manufacturingNature: 3 }, { salePrice: '0', purchasePrice: '0', supplyStrategy: 'MAKE' }, { sale: { No: false }, purchase: { No: false }, manufacturingNature: { Fantasma: 'PHANTOM' } }));
+    assert.deepEqual([result[0].data.sale, result[0].data.purchase, result[0].data.manufacturingNature, result[0].data.supplyStrategy], [false, false, 'PHANTOM', 'MAKE']);
+    assert.equal(result[0].issues.length, 0);
+});
+test('same-name commercial types are filtered by logistic type or told apart', () => {
+    const types = [{ id: 1, label: 'Producto', parentId: 10 }, { id: 2, label: 'Producto', parentId: 11 }, { id: 3, label: 'Repuesto', parentId: 10 }];
+    const logistic = [{ id: 10, label: 'Almacenable' }, { id: 11, label: 'Consumible' }];
+    assert.deepEqual(plain(commercialTypeOptions(types, logistic, [10])).map(o => [o.id, o.label]), [[1, 'Producto'], [3, 'Repuesto']]);
+    assert.deepEqual(plain(commercialTypeOptions(types, logistic, [])).map(o => o.label), ['Producto — Almacenable', 'Producto — Consumible', 'Repuesto']);
+});
+test('technical characteristics of the class and its ancestors become columns, in the format of the product form', () => {
+    const classes = [{ id: 1, label: 'Producto', parentId: null }, { id: 2, label: 'Válvula', parentId: 1 }, { id: 3, label: 'Obturador', parentId: 2 }];
+    const attributes = [
+        { id: 7, label: 'Presión', classId: 2, dataType: 'NUMBER', unit: 'bar', required: true, inheritable: true },
+        { id: 8, label: 'Solo válvula', classId: 2, dataType: 'TEXT', required: false, inheritable: false },
+        { id: 9, label: 'Certificada', classId: 3, dataType: 'BOOLEAN', required: false, inheritable: true },
+    ];
+    const fields = technicalAttributeFields([3], classes, attributes);
+    assert.deepEqual(plain(fields).map(f => f.key), ['attr:7', 'attr:9']);
+    assert.equal(suggestProductMapping(['Código', 'Presión'], fields)['attr:7'], 1);
+    const rows = [{ row: 2, values: ['16.50', 'Sí'], numbers: { 0: 16.5 }, issues: {} }, { row: 3, values: ['', 'quizá'], issues: {} }];
+    const result = plain(buildProductImportRows(rows, { 'attr:7': 0, 'attr:9': 1 }, { salePrice: '0', purchasePrice: '0' }, {}, fields));
+    assert.deepEqual(result[0].data.technicalValues, { 7: '16.5', 9: 'true' });
+    assert.deepEqual(result[1].data.technicalValues, {}); assert.match(result[1].issues[0], /Certificada/);
+});

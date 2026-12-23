@@ -40,7 +40,7 @@ for (const [resource, path] of [['entities', '../src/views/Ventas/Frm_Clientes/E
         const granted = vue.ref(false);
         let calls = 0;
         const api = { catalogs: async () => { calls++; return {}; } };
-        const services = { entityImportApi: api, productImportApi: api, importFields: [], productImportFields: [] };
+        const services = { entityImportApi: api, productImportApi: api, importFields: [], productImportFields: [], technicalAttributeFields: () => [], commercialTypeOptions: options => options, supplyStrategyOptions: [], manufacturingNatureOptions: [], suggestProductMapping: () => ({}) };
         const source = read(path).split('<script setup lang="ts">')[1].split('</script>')[0];
         let dialog;
         scope.run(() => { dialog = evaluate(source + '\nexports.testDialog = { open, guard, visible, error };', {
