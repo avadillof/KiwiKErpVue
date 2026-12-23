@@ -17,18 +17,8 @@
           <template #option="{ option }"><i :class="option.icon" aria-hidden="true"></i><span>{{ option.label }}</span></template>
         </SelectButton>
       </div>
-      <div class="toolbar-field toolbar-scale">
-        <span class="tool-label">Escala y actualización</span>
-        <div class="tool-group">
-          <div class="zoom" title="Escala del tiempo (también Ctrl + rueda del ratón)">
-            <Button icon="pi pi-search-minus" text rounded size="small" aria-label="Alejar" :disabled="pph <= MIN_PPH" @click="setZoom(pph / 1.35)" />
-            <Slider v-model="zoomValue" :min="0" :max="100" class="zoom-slider" aria-label="Escala de tiempo" />
-            <Button icon="pi pi-search-plus" text rounded size="small" aria-label="Acercar" :disabled="pph >= MAX_PPH" @click="setZoom(pph * 1.35)" />
-            <Button v-tooltip.bottom="'Ajustar al trabajo'" icon="pi pi-arrows-h" text rounded size="small" aria-label="Ajustar la escala al trabajo previsto" @click="fitWork(true)" />
-            <Button v-tooltip.bottom="'Ver la jornada completa'" icon="pi pi-calendar" text rounded size="small" aria-label="Ver la jornada completa" @click="fitAll" />
-          </div>
-          <Button v-tooltip.bottom="'Actualizar'" icon="pi pi-refresh" text rounded size="small" severity="secondary" aria-label="Actualizar el plan" :loading="loading" @click="load" />
-        </div>
+      <div class="toolbar-refresh">
+        <Button label="Actualizar" icon="pi pi-refresh" text size="small" severity="secondary" :loading="loading" @click="load" />
       </div>
     </div>
 
@@ -96,8 +86,17 @@
       </Panel>
 
       <div class="schedule-heading">
-        <h2>Horario previsto</h2>
-        <p aria-live="polite">{{ periodLabel }}</p>
+        <div class="schedule-title">
+          <h2>Horario previsto</h2>
+          <p aria-live="polite">{{ periodLabel }}</p>
+        </div>
+        <div v-if="lanes.length" class="zoom" role="group" aria-label="Escala del horario previsto" title="Escala del tiempo (también Ctrl + rueda del ratón)">
+          <Button icon="pi pi-search-minus" text rounded size="small" aria-label="Alejar" :disabled="pph <= MIN_PPH" @click="setZoom(pph / 1.35)" />
+          <Slider v-model="zoomValue" :min="0" :max="100" class="zoom-slider" aria-label="Escala de tiempo" />
+          <Button icon="pi pi-search-plus" text rounded size="small" aria-label="Acercar" :disabled="pph >= MAX_PPH" @click="setZoom(pph * 1.35)" />
+          <Button v-tooltip.bottom="'Ajustar al trabajo'" icon="pi pi-arrows-h" text rounded size="small" aria-label="Ajustar la escala al trabajo previsto" @click="fitWork(true)" />
+          <Button v-tooltip.bottom="'Ver la jornada completa'" icon="pi pi-calendar" text rounded size="small" aria-label="Ver la jornada completa" @click="fitAll" />
+        </div>
       </div>
       <div v-if="bars.length || query" class="filters">
         <IconField class="search">
@@ -615,7 +614,7 @@ onMounted(load);
   min-width: 0;
   padding: 0 14px 14px;
 }
-.tools, .tool-group, .filters, .date-nav { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.tools, .filters, .date-nav { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .tools {
   align-items: flex-end;
   gap: 12px 20px;
@@ -625,7 +624,7 @@ onMounted(load);
   background: #f9fbf5;
 }
 .toolbar-field { display: grid; justify-items: start; gap: 5px; min-width: 0; }
-.toolbar-scale { margin-inline-start: auto; }
+.toolbar-refresh { margin-inline-start: auto; }
 .tool-label { color: #485d3c; font-size: .75rem; font-weight: 700; }
 .date-nav { gap: 4px; }
 .date-nav > :deep(.p-selectbutton) { margin-inline-start: .2rem; }
@@ -730,11 +729,13 @@ onMounted(load);
 
 .schedule-heading {
   display: flex;
-  align-items: baseline;
+  justify-content: space-between;
+  align-items: center;
   flex-wrap: wrap;
   gap: 4px 10px;
   padding: 1px 3px 0;
 }
+.schedule-title { display: flex; align-items: baseline; flex-wrap: wrap; gap: .25rem .65rem; }
 .schedule-heading h2 { margin: 0; color: var(--heading); font-size: 1.05rem; }
 .schedule-heading p { margin: 0; color: #56637a; font-size: .85rem; }
 .schedule-heading p::first-letter { text-transform: uppercase; }
@@ -849,7 +850,7 @@ onMounted(load);
 @media (max-width: 720px) {
   .timeline { --label-w: 130px; padding-inline: 8px; }
   .tools { padding: 10px; }
-  .toolbar-scale { margin-inline-start: 0; }
+  .toolbar-refresh { margin-inline-start: 0; }
   .matrix { grid-template-columns: minmax(8rem, 10rem) repeat(7, 5.15rem); }
   .empty { padding: 14px; }
 }

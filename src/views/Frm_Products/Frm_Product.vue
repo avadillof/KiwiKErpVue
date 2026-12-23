@@ -1018,51 +1018,10 @@
                     </div>
                   </template>
                 </DataTable>
-                <div class="manufacturing-effective-route">
-                  <div class="manufacturing-effective-route__header">
-                    <div>
-                      <b>Vista previa de la ruta efectiva</b>
-                      <small>
-                        Las fases opcionales omitidas se puentean conservando
-                        las dependencias y uniones AND.
-                      </small>
-                    </div>
-                    <Tag
-                      v-if="manufacturingOmittedCount"
-                      :value="`${manufacturingOmittedCount} omitida(s)`"
-                      severity="secondary"
-                    />
-                  </div>
-                  <div
-                    v-if="manufacturingEffectiveLevels.length"
-                    class="manufacturing-effective-route__levels"
-                  >
-                    <section
-                      v-for="(level, levelIndex) in manufacturingEffectiveLevels"
-                      :key="`effective-level-${levelIndex}`"
-                      class="manufacturing-effective-route__level"
-                    >
-                      <small>{{ levelIndex ? `Etapa ${levelIndex + 1}` : "Inicio" }}</small>
-                      <article
-                        v-for="operation in level"
-                        :key="`effective-operation-${operation.operationId}`"
-                      >
-                        <b>{{ operation.sequence }} · {{ operation.phaseCode }}</b>
-                        <span>{{ operation.description || operation.phaseDescription }}</span>
-                        <em>
-                          {{
-                            operation.effectivePredecessorSequences.length
-                              ? `Tras ${operation.effectivePredecessorSequences.join(" + ")}`
-                              : "Inicio libre"
-                          }}
-                        </em>
-                      </article>
-                    </section>
-                  </div>
-                  <InlineMessage v-else severity="warn" class="w-full">
-                    La ruta no contiene operaciones aplicables.
-                  </InlineMessage>
-                </div>
+                <EffectiveRoutePreview
+                  :levels="manufacturingEffectiveLevels"
+                  :omitted-count="manufacturingOmittedCount"
+                />
                 <div class="manufacturing-material-card">
                   <div class="manufacturing-material-policy-card">
                     <div class="manufacturing-material-policy-card__copy">
@@ -2453,6 +2412,7 @@ import ProductPricePreview from "@/components/shared/ProductPricePreview.vue";
 import { ref, watch, computed } from "vue";
 import axios from "axios";
 import ProductOperationsPanel from "./Pn_ProductoOperaciones.vue";
+import EffectiveRoutePreview from "./Pn_RutaEfectiva.vue";
 import FileUpload from "primevue/fileupload";
 
 import Dialog from "primevue/dialog";
@@ -6313,63 +6273,6 @@ const handleImageSelected = (event: Event) => {
   flex-wrap: wrap;
   gap: 0.55rem 1.5rem;
   justify-content: flex-end;
-}
-.manufacturing-effective-route {
-  display: grid;
-  gap: 0.8rem;
-  margin-top: 1rem;
-  padding: 0.85rem;
-  border: 1px solid #e1e9cf;
-  border-radius: 10px;
-  background: #fbfcf7;
-}
-.manufacturing-effective-route__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-}
-.manufacturing-effective-route__header b,
-.manufacturing-effective-route__header small {
-  display: block;
-}
-.manufacturing-effective-route__header small {
-  margin-top: 0.15rem;
-  color: var(--text-color-secondary);
-}
-.manufacturing-effective-route__levels {
-  display: flex;
-  gap: 0.8rem;
-  overflow-x: auto;
-  padding-bottom: 0.35rem;
-}
-.manufacturing-effective-route__level {
-  display: grid;
-  flex: 0 0 250px;
-  align-content: start;
-  gap: 0.5rem;
-}
-.manufacturing-effective-route__level > small {
-  color: #647a13;
-  font-weight: 700;
-  text-transform: uppercase;
-}
-.manufacturing-effective-route__level article {
-  display: grid;
-  gap: 0.2rem;
-  padding: 0.65rem 0.75rem;
-  border: 1px solid #dce5c5;
-  border-left: 3px solid #9cc10a;
-  border-radius: 8px;
-  background: #fff;
-}
-.manufacturing-effective-route__level article span,
-.manufacturing-effective-route__level article em {
-  color: var(--text-color-secondary);
-  font-size: 0.78rem;
-}
-.manufacturing-effective-route__level article em {
-  font-style: normal;
 }
 .manufacturing-times-note {
   display: block;
