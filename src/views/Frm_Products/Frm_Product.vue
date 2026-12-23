@@ -1162,14 +1162,6 @@
                   />
                   Control de calidad</label
                 >
-                <label
-                  ><Checkbox
-                    v-model="product.manufacturingMaterialTraceability"
-                    binary
-                    :disabled="isLogicalManufacturingProduct"
-                  />
-                  Trazabilidad de materiales</label
-                >
               </div>
               <small class="manufacturing-hint"
                 ><i class="pi pi-info-circle"></i> La futura orden conservará
@@ -6364,7 +6356,7 @@ const handleImageSelected = (event: Event) => {
 }
 .manufacturing-options {
   display: grid;
-  grid-template-columns: repeat(3, minmax(220px, 1fr));
+  grid-template-columns: repeat(2, minmax(220px, 1fr));
   gap: 1.1rem 1.5rem;
   align-items: center;
 }
