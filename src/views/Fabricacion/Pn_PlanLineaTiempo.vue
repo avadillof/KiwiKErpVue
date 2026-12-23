@@ -35,6 +35,8 @@
     <Message v-if="error" severity="error" :closable="false">{{ error }}</Message>
     <div v-else-if="loading && !rows.length" class="loading"><Skeleton height="6rem" /><Skeleton height="16rem" /></div>
     <template v-else>
+      <PlanCalendario v-model:date="date" :rows="rows" :today="today" :shown="period === 'week' ? week.map((day) => day.date) : [date]" />
+
       <Panel v-if="people.length" toggleable class="week-panel workload-panel">
         <template #header>
           <span class="workload-heading">
@@ -115,7 +117,8 @@
       <div v-if="!lanes.length" class="empty">
         <i class="pi pi-calendar-times" aria-hidden="true"></i>
         <div class="empty-message">
-          <strong>{{ period === "week" ? "No hay trabajo previsto esta semana" : "No hay trabajo previsto este día" }}</strong>
+          <strong>{{ isPast ? "Este día ya ha pasado" : period === "week" ? "No hay trabajo previsto esta semana" : "No hay trabajo previsto este día" }}</strong>
+          <small v-if="isPast">Lo que se terminó está en el resumen del taller, más abajo.</small>
           <small v-if="nextDate">Próximo día con trabajo · {{ longDate(nextDate) }}</small>
         </div>
         <Button
@@ -250,6 +253,7 @@ import { PERM } from "@/services/Frm_Main/permissions";
 import { useSecurityStore } from "@/stores/securityStore";
 import DlgMoverOrden from "./Dlg_MoverOrden.vue";
 import DlgPublicarRecursos from "./Dlg_PublicarRecursos.vue";
+import PlanCalendario from "./Pn_PlanCalendario.vue";
 
 const LEVEL = 60;
 const BAR_H = 54;
@@ -340,6 +344,7 @@ const shownDays = computed(() => {
 const lanes = computed<Lane[]>(() => buildLanes(scheduled.value, shownDays.value, groupBy.value, names.value));
 const bars = computed(() => lanes.value.flatMap((lane) => lane.bars));
 const planRow = (bar: Bar) => bar.row as PlanRow;
+const isPast = computed(() => period.value === "day" && date.value < today.value);
 const nextDate = computed(() => {
   const last = shownDays.value[shownDays.value.length - 1];
   const starts = scheduled.value.flatMap((row) => (row.segments?.length ? row.segments.map(([start]) => start) : [row.start ?? ""]));

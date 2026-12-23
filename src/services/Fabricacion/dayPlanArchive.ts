@@ -13,6 +13,17 @@ export const prepareDayPlan = (day: string, content: string) => ordPost<Prepared
 export type DayPlanRecipient = { id: number; code: string; name: string; jobTitle: string | null };
 export const listDayPlanRecipients = () => ordGet<DayPlanRecipient[]>("/WebGetManufacturingDayPlanRecipients");
 
+/** Planes entregados a taller entre dos días. El Back sirve 100 por página. */
+export async function listDayPlans(from: string, to: string): Promise<ArchivedDayPlan[]> {
+  const out: ArchivedDayPlan[] = [];
+  for (let page = 0; page < 5; page++) {
+    const { content } = await ordGet<{ content: ArchivedDayPlan[] }>("/WebGetManufacturingDayPlans", { from, to, page, size: 100 });
+    out.push(...content);
+    if (content.length < 100) break;
+  }
+  return out;
+}
+
 const toBase64 = (blob: Blob) => new Promise<string>((resolve, reject) => {
   const reader = new FileReader();
   reader.onload = () => resolve(String(reader.result).split(",")[1] ?? "");
