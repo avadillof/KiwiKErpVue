@@ -9,3 +9,8 @@ export function canImportMasterData(security: PermissionReader, resource: 'entit
         : [PERM.PROD_EDIT, PERM.PROD_IMPORT];
     return permissions.every(code => security.hasPermission(code));
 }
+
+/** El importador de ingeniería crea lo mismo que esas cuatro pantallas: hacen falta sus permisos. */
+export function canImportEngineering(security: PermissionReader): boolean {
+    return [PERM.MANUFACTURING_PRODUCTS, PERM.MANUFACTURING_BOM, PERM.MANUFACTURING_PHASES, PERM.MANUFACTURING_WORK_CENTERS].every(code => security.hasPermission(code));
+}

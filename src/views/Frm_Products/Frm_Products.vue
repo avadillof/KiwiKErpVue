@@ -26,7 +26,10 @@
                     </div>
                 </template>
                 <template #end>
-                    <Button v-if="canImportProducts" label="Importar desde Excel"
+                    <Button v-if="esFabricacion && canImportIngenieria" label="Importar ingeniería"
+                        icon="pi pi-sitemap" severity="secondary" outlined size="small" class="mr-2"
+                        @click="ingenieriaVisible = true" />
+                    <Button v-if="canImportProducts" :label="esFabricacion ? 'Importar artículos' : 'Importar desde Excel'"
                         icon="pi pi-file-excel" severity="secondary" outlined size="small" class="mr-2"
                         @click="productImportRef?.open(esCompras)" />
                     <Button v-if="securityStore.hasPermission(PERM.PROD_EDIT)" label="Impresión etiquetas" icon="pi pi-barcode"
@@ -177,6 +180,7 @@
     <ConfirmDialog />
     <Frm_Product ref="productFormRef" @saved="refreshTable" />
     <ProductImportDialog ref="productImportRef" @saved="refreshTable" />
+    <Dlg_ImportarIngenieria v-if="esFabricacion && canImportIngenieria" v-model:visible="ingenieriaVisible" @saved="refreshTable" />
     <Pn_LabelPrint v-model:visible="showLabelPrint" :product="productSelected" />
     <Pn_LabelBulkPrint v-model:visible="showLabelBulk" :seed="bulkSeed" />
 
@@ -265,7 +269,8 @@ import GenericDataTable from '@/components/shared/GenericDataTable.vue';
 import AttachmentsDialog from '@/components/attachments/AttachmentsDialog.vue';
 import Frm_Product from './Frm_Product.vue';
 import ProductImportDialog from './ProductImportDialog.vue';
-import { canImportMasterData } from '@/services/importSecurity';
+import { canImportEngineering, canImportMasterData } from '@/services/importSecurity';
+import Dlg_ImportarIngenieria from '@/views/Fabricacion/Dlg_ImportarIngenieria.vue';
 import Pn_LabelPrint from './Frm_Etiquetas/Pn_LabelPrint.vue';
 import Pn_LabelBulkPrint from './Frm_Etiquetas/Pn_LabelBulkPrint.vue';
 
@@ -273,6 +278,8 @@ const productFormRef = ref();
 const productImportRef = ref<InstanceType<typeof ProductImportDialog>>();
 const securityStore = useSecurityStore();
 const canImportProducts = computed(() => canImportMasterData(securityStore, 'products'));
+const canImportIngenieria = computed(() => canImportEngineering(securityStore));
+const ingenieriaVisible = ref(false);
 const authStore = useAuthStore();
 const router = useRouter();
 const route = useRoute();
