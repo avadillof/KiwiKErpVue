@@ -27,6 +27,7 @@
         <DataTable :value="coverage.components || []" size="small" dataKey="productId" :rowClass="rowClass">
           <template #empty><div class="cov-empty">Esta OF no tiene componentes que cubrir.</div></template>
           <Column header="Componente" style="min-width: 220px"><template #body="{ data }"><strong>{{ data.code }}</strong><small v-if="data.description" class="muted"> · {{ data.description }}</small><Tag v-if="data.child" class="cov-child" severity="secondary" value="OF hija" />
+            <small v-if="branchText(data.branches)" class="cov-branches">{{ branchText(data.branches) }}</small>
             <small v-if="Number(data.unidentified) > 0" class="cov-identify"><i class="pi pi-barcode" aria-hidden="true"></i> {{ identificationLabel(data.identification) }}: {{ qty(data.unidentified) }}</small></template></Column>
           <Column header="Necesaria" style="width: 100px" bodyClass="text-right" headerClass="text-right"><template #body="{ data }"><strong>{{ qty(data.needed) }}</strong></template></Column>
           <Column header="Stock libre asignable" style="width: 140px" bodyClass="text-right" headerClass="text-right"><template #body="{ data }">{{ qty(data.free) }}</template></Column>
@@ -76,6 +77,7 @@ import Dialog from "primevue/dialog";
 import Message from "primevue/message";
 import Tag from "primevue/tag";
 import { ordGet, ordMessage } from "@/services/Fabricacion/ordersApi";
+import { branchText, type NeedBranch } from "@/services/Fabricacion/bomBranches";
 import { identificationLabel } from "@/services/Fabricacion/releaseDialog";
 
 type SupplyItem = { kind: "PURCHASE" | "CHILD"; label: string; quantity: string; date: string | null; reason?: string | null };
@@ -83,6 +85,7 @@ type CoverageLine = {
   productId: number; code: string; description?: string | null; needed: string; reserved: string; free: string; uncovered: string;
   unidentified?: string; identification?: "SERIAL" | "LOT" | null;
   incoming: SupplyItem[];
+  branches?: NeedBranch[];
   physicalShortfall: string; physicalStatus: "MISSING" | "AVAILABLE_UNRESERVED" | "COVERED";
   status: string; expectedDate?: string | null; reason?: string | null; child?: boolean;
 };
@@ -156,6 +159,7 @@ watch(visible, (open) => { if (open) void load(); });
 .cov-child { margin-left: .4rem; }
 .cov-missing { color: var(--p-red-600, #dc2626); }
 .cov-reason { color: var(--p-text-muted-color, #64748b); margin-left: .35rem; }
+.cov-branches { display: block; white-space: pre-line; margin-top: 0.2rem; color: var(--p-text-muted-color, #64748b); }
 .cov-identify { display: block; margin-top: 0.2rem; color: #764300; }
 .cov-empty { padding: 1rem; text-align: center; color: var(--p-text-muted-color, #64748b); }
 .muted { color: var(--p-text-muted-color, #64748b); }

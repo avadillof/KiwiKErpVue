@@ -1489,7 +1489,6 @@
                           v-model="data.sequence"
                           :min="1"
                           :useGrouping="false"
-                          :disabled="isInheritedBomDuplicate(data)"
                           fluid /></template
                     ></Column>
                     <Column
@@ -1500,7 +1499,6 @@
                           v-model="data.componentId"
                           mode="bom"
                           :label="bomComponentLabel(data)"
-                          :disabled="isInheritedBomDuplicate(data)"
                           @selected="selectBomComponent(data, $event)"
                           @cleared="clearBomComponent(data)"
                         />
@@ -1509,11 +1507,11 @@
                           {{ data.bomIssue }}
                         </small>
                         <small
-                          v-if="inheritedBomOrigin(data)"
-                          class="bom-inherited-label"
+                          v-if="bomInnerText(data)"
+                          class="bom-branch-label"
                         >
-                          <i class="pi pi-lock"></i>
-                          Heredado de {{ inheritedBomOrigin(data) }}
+                          <i class="pi pi-sitemap"></i>
+                          También {{ bomInnerText(data) }}. Se suman.
                         </small></template
                       ></Column
                     >
@@ -1523,7 +1521,6 @@
                           v-model="data.quantity"
                           :min="0.000001"
                           :maxFractionDigits="6"
-                          :disabled="isInheritedBomDuplicate(data)"
                           fluid /></template
                     ></Column>
                     <Column header="Unidad" style="min-width: 180px"
@@ -1534,43 +1531,21 @@
                           optionLabel="description"
                           optionValue="pkid"
                           filter
-                          :disabled="isInheritedBomDuplicate(data)"
                           fluid /></template
                     ></Column>
                     <Column header="Notas" style="width: 150px"
                       ><template #body="{ data }"
                         ><Button
-                          :label="
-                            isInheritedBomDuplicate(data)
-                              ? 'Heredado'
-                              : data.notes
-                                ? 'Ver notas'
-                                : 'Añadir nota'
-                          "
-                          :icon="
-                            isInheritedBomDuplicate(data)
-                              ? 'pi pi-lock'
-                              : data.notes
-                                ? 'pi pi-comment'
-                                : 'pi pi-plus'
-                          "
+                          :label="data.notes ? 'Ver notas' : 'Añadir nota'"
+                          :icon="data.notes ? 'pi pi-comment' : 'pi pi-plus'"
                           :severity="data.notes ? 'primary' : 'secondary'"
                           :outlined="!data.notes"
-                          :disabled="isInheritedBomDuplicate(data)"
                           size="small"
                           @click="openBomLineNotes(data)" /></template
                     ></Column>
                     <Column style="width: 55px"
-                      ><template #body="{ data, index }"
-                        ><span
-                          v-if="isInheritedBomDuplicate(data)"
-                          class="bom-inherited-action"
-                          title="Se administra desde la lista del subconjunto"
-                        >
-                          <i class="pi pi-lock"></i>
-                        </span>
-                        <Button
-                          v-else
+                      ><template #body="{ index }"
+                        ><Button
                           icon="pi pi-trash"
                           severity="danger"
                           text
@@ -2397,6 +2372,7 @@
 </template>
 
 <script setup lang="ts">
+import { innerBranches, innerBranchText, repeatedComponents } from "@/services/Fabricacion/bomBranches";
 import { backendUrl } from "@/services/backendUrl";
 import ManufacturingRouteReportDialog from "@/components/dialogs/ManufacturingRouteReportDialog.vue";
 import ProductPricePreview from "@/components/shared/ProductPricePreview.vue";
@@ -3172,35 +3148,13 @@ const loadManufacturingTimes = async (revisionId: number | null) => {
 };
 const bomComponentKey = (componentId: number | string | null | undefined) =>
   componentId == null ? "" : String(componentId);
-const collectInheritedBomOrigins = (lines: BomLine[]) => {
-  const origins = new Map<string, string>();
-  const visit = (lines: BomLine[] | undefined, origin: string) => {
-    (lines || []).forEach((line) => {
-      const componentKey = bomComponentKey(line.componentId);
-      if (componentKey && !origins.has(componentKey)) {
-        origins.set(componentKey, origin);
-      }
-      visit(line.children, origin);
-    });
-  };
-  lines.forEach((line) => {
-    visit(line.children, bomComponentLabel(line));
-  });
-  return origins;
-};
-const directBomLines = (lines: BomLine[]) => {
-  const inheritedOrigins = collectInheritedBomOrigins(lines);
-  return lines.filter(
-    (line) => !inheritedOrigins.has(bomComponentKey(line.componentId)),
-  );
-};
 const formatBomQuantity = (value: number) =>
   new Intl.NumberFormat("es-ES", { maximumFractionDigits: 3 }).format(value);
 const syncManufacturingMaterialRows = () => {
   const current = new Map(
     manufacturingMaterialRows.value.map((row) => [row.componentId, row]),
   );
-  manufacturingMaterialRows.value = directBomLines(bomForm.value.lines)
+  manufacturingMaterialRows.value = bomForm.value.lines
     .filter((line) => line.componentId != null)
     .map((line) => {
       const saved = current.get(Number(line.componentId));
@@ -3366,11 +3320,15 @@ const loadManufacturingMaterialOperations = async () => {
   }
 };
 const bomTreeNodes = computed(() =>
-  directBomLines(bomForm.value.lines).map((line) => toBomTreeNode(line)),
+  bomForm.value.lines.map((line) => toBomTreeNode(line)),
 );
-const inheritedBomOrigins = computed(() =>
-  collectInheritedBomOrigins(bomForm.value.lines),
-);
+const bomInnerBranches = computed(() => innerBranches(bomForm.value.lines));
+const bomInnerText = (line: BomLine) =>
+  line.componentId == null
+    ? ""
+    : innerBranchText(
+        bomInnerBranches.value.get(bomComponentKey(line.componentId)),
+      );
 const newPurchaseSupplier = (): PurchaseSupplier => ({
   rowKey: crypto.randomUUID(),
   id: null,
@@ -3727,8 +3685,6 @@ const addBomLine = () => {
 };
 
 const removeBomLine = (index: number) => {
-  const line = bomForm.value.lines[index];
-  if (!line || isInheritedBomDuplicate(line)) return;
   bomForm.value.lines.splice(index, 1);
 };
 const invalidBomLineCount = computed(
@@ -3736,12 +3692,6 @@ const invalidBomLineCount = computed(
 );
 const bomComponentLabel = (line: BomLine) =>
   [line.componentCode, line.componentDescription].filter(Boolean).join(" — ");
-const inheritedBomOrigin = (line: BomLine) =>
-  line.componentId == null
-    ? ""
-    : inheritedBomOrigins.value.get(bomComponentKey(line.componentId)) || "";
-const isInheritedBomDuplicate = (line: BomLine) =>
-  Boolean(inheritedBomOrigin(line));
 const bomLineNotesLabel = computed(
   () => bomLineNotesRow.value && bomComponentLabel(bomLineNotesRow.value),
 );
@@ -3750,15 +3700,17 @@ const openBomLineNotes = (line: BomLine) => {
   bomLineNotesVisible.value = true;
 };
 const selectBomComponent = async (line: BomLine, selected: any) => {
-  const inheritedFrom = inheritedBomOrigins.value.get(
-    bomComponentKey(selected.pkid),
+  const repeated = bomForm.value.lines.some(
+    (other) =>
+      other !== line &&
+      bomComponentKey(other.componentId) === bomComponentKey(selected.pkid),
   );
-  if (inheritedFrom) {
+  if (repeated) {
     clearBomComponent(line);
     toast.add({
       severity: "warn",
-      summary: "Componente ya incluido",
-      detail: `${selected.code || selected.description} ya se hereda de ${inheritedFrom}. No debe añadirse como componente directo.`,
+      summary: "Componente repetido",
+      detail: `${selected.code || selected.description} ya está en esta lista. Cambia la cantidad de su línea.`,
       life: 5000,
     });
     return;
@@ -3791,9 +3743,17 @@ const clearBomComponent = (line: BomLine) => {
 
 const saveBom = async (showSuccess = true): Promise<boolean> => {
   if (!product.value.pkid || !bomForm.value.revision.trim()) return false;
-  const directLines = bomForm.value.lines.filter(
-    (line) => !isInheritedBomDuplicate(line),
-  );
+  const directLines = bomForm.value.lines;
+  const repeated = repeatedComponents(directLines);
+  if (repeated.length) {
+    toast.add({
+      severity: "warn",
+      summary: "Componentes repetidos",
+      detail: `Deja una sola línea con la cantidad total de ${repeated.join(", ")}.`,
+      life: 6000,
+    });
+    return false;
+  }
   if (
     directLines.some(
       (line) => !line.componentId || !line.uomId || line.quantity <= 0,
@@ -3810,8 +3770,6 @@ const saveBom = async (showSuccess = true): Promise<boolean> => {
   try {
     const payload = {
       ...bomForm.value,
-      // Las líneas heredadas se muestran para explicar la estructura, pero su
-      // propietario es la lista del subconjunto y nunca se guardan aquí.
       lines: directLines,
       validFrom: formatBomDate(bomForm.value.validFrom),
       validTo: formatBomDate(bomForm.value.validTo),
@@ -3923,9 +3881,9 @@ const bomReportRows = (): ReportRow[] => {
     level: number,
     ancestorContinuation: string[] = [],
   ) => {
-    const directLines = directBomLines(lines);
+    const directLines = lines;
     directLines.forEach((line, index) => {
-      const hasChildren = directBomLines(line.children || []).length > 0;
+      const hasChildren = (line.children || []).length > 0;
       const isLast = index === directLines.length - 1;
       rows.push({
         position: line.sequence,
@@ -4059,14 +4017,14 @@ const buildBomRouteAppendix = async (): Promise<ReportVisual[]> => {
     processLabel: selectedManufacturingProcessLabel.value,
     materialAvailabilityPolicy:
       manufacturingMaterialAvailabilityPolicy.value || "COMPLETE",
-    materialCount: directBomLines(bomForm.value.lines).length,
+    materialCount: bomForm.value.lines.length,
     materialWaits: [],
     stockPhysical: null,
     stockReserved: null,
     stockAvailable: null,
   });
   const visit = (lines: BomLine[], level: number, parentIndex: number) => {
-    directBomLines(lines).forEach((line) => {
+    lines.forEach((line) => {
       const currentIndex = nodes.length;
       nodes.push({
         code: line.componentCode,
@@ -4081,7 +4039,7 @@ const buildBomRouteAppendix = async (): Promise<ReportVisual[]> => {
         processLabel: line.manufacturingProcess || "Sin proceso asignado",
         materialAvailabilityPolicy:
           line.materialAvailabilityPolicy || "COMPLETE",
-        materialCount: directBomLines(line.children || []).length,
+        materialCount: (line.children || []).length,
         materialWaits: [],
         stockPhysical: line.stockPhysical,
         stockReserved: line.stockReserved,
@@ -4620,7 +4578,7 @@ function toBomTreeNode(line: BomLine): any {
         manufacturingNatureLabels[line.manufacturingNature] ||
         "Producto físico",
     },
-    children: directBomLines(line.children || []).map(toBomTreeNode),
+    children: (line.children || []).map(toBomTreeNode),
   };
 }
 const expandBomTree = () => {
@@ -4889,7 +4847,7 @@ watch(
 
 watch(
   () =>
-    directBomLines(bomForm.value.lines)
+    bomForm.value.lines
       .map(
         (line) =>
           `${line.componentId ?? ""}:${line.sequence}:${line.quantity}:${line.uomId ?? ""}`,
@@ -6481,7 +6439,7 @@ const handleImageSelected = (event: Event) => {
 :deep(.bom-lines-table tr.bom-line-invalid > td) {
   background: color-mix(in srgb, var(--p-red-500, #ef4444) 8%, transparent);
 }
-.bom-inherited-label {
+.bom-branch-label {
   display: flex;
   align-items: center;
   gap: 0.35rem;
@@ -6489,16 +6447,8 @@ const handleImageSelected = (event: Event) => {
   color: var(--orange-700);
   font-weight: 600;
 }
-.bom-inherited-label i {
+.bom-branch-label i {
   font-size: 0.8rem;
-}
-.bom-inherited-action {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 2.25rem;
-  height: 2.25rem;
-  color: var(--text-color-secondary);
 }
 .bom-notes-dialog {
   display: grid;

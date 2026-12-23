@@ -9,7 +9,7 @@
       </Message>
 
       <DataTable :value="rows" size="small" stripedRows class="lib-table" dataKey="productId" aria-label="Material de la OF">
-        <Column field="code" header="Componente" style="min-width: 10rem"><template #body="{ data }"><strong>{{ data.code }}</strong></template></Column>
+        <Column field="code" header="Componente" style="min-width: 10rem"><template #body="{ data }"><strong>{{ data.code }}</strong><small v-if="branchText(data.branches)" class="lib-branches">{{ branchText(data.branches) }}</small></template></Column>
         <Column header="Necesario" class="num"><template #body="{ data }">{{ q(data.needed) }}</template></Column>
         <Column header="Reservado" class="num"><template #body="{ data }">{{ q(data.reserved) }}</template></Column>
         <Column header="Libre ahora" class="num"><template #body="{ data }">{{ q(data.free) }}</template></Column>
@@ -50,6 +50,7 @@ import Message from "primevue/message";
 import Tag from "primevue/tag";
 import { formatQuantity, ordGet, ordMessage, ordPost } from "@/services/Fabricacion/ordersApi";
 import type { ReleaseState } from "@/services/Fabricacion/releaseStage";
+import { branchText } from "@/services/Fabricacion/bomBranches";
 import { releaseVerdict, componentRows, identificationLabel } from "@/services/Fabricacion/releaseDialog";
 
 const props = defineProps<{ modelValue: boolean; orderId: number | null }>();
@@ -104,6 +105,7 @@ async function run(kind: "reserve" | "release") {
 </script>
 
 <style scoped>
+.lib-branches { display: block; white-space: pre-line; margin-top: 0.2rem; color: var(--p-text-muted-color, #64748b); }
 .lib-curing { display: block; margin-top: 0.25rem; color: #764300; }
 .lib-state { display: flex; align-items: center; gap: 0.6rem; padding: 1rem 0; color: #5a6a7e; }
 .lib-verdict { margin-bottom: 0.9rem; }
