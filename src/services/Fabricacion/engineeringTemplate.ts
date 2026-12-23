@@ -151,6 +151,7 @@ const GUIDE: Block[] = [
     ["Fases", "Centro de trabajo", "Aviso. Hay que asignarlo antes de confirmar una OF. Si la fase ya existe, no cambia."],
     ["Fases", "Categoría", "Se usa la que elijas en el primer paso del asistente. Si tampoco la eliges, es un error en las fases nuevas."],
     ["Procesos", "Artículo asociado", "La ruta es general y lleva solo el código del proceso."],
+    ["Procesos", "Notas", "El proceso se crea sin notas propias."],
     ["Operaciones", "Artículo", "Se admite si el proceso es de un solo artículo. Si es compartido, es un error."],
     ["Operaciones", "Preparación, minutos y espera", "Cuentan como 0."],
     ["Operaciones", "Espera obligatoria", "Equivale a No."],
@@ -288,7 +289,7 @@ export function buildEngineeringTemplate(ExcelJS: Excel, catalogs: TemplateCatal
     const sheet = book.addWorksheet(s.name, { properties: { tabColor: { argb: "FF9BBF1E" } }, views: [{ state: "frozen", ySplit: 1 }] });
     s.columns.forEach((c, i) => {
       const column = sheet.getColumn(i + 1);
-      column.width = Math.max(18, c.label.length + 6, c.key === "description" || c.key === "productClass" ? 40 : 0);
+      column.width = Math.max(18, c.label.length + 6, c.key === "description" || c.key === "productClass" || c.key === "notes" ? 40 : 0);
       if (!isNumber(s.name, c.key)) column.numFmt = "@";
       const cell = sheet.getCell(1, i + 1);
       cell.value = c.label + (c.required ? " *" : "");

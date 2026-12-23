@@ -38,6 +38,7 @@ export const engineeringSheets: SheetDefinition[] = [
     { key: "description", label: "Descripción", required: true, aliases: ["nombre"], help: "Hasta 145 caracteres." },
     { key: "article", label: "Artículo asociado", aliases: ["articulo"], help: "Código del artículo que se fabrica con esta ruta." },
     { key: "revision", label: "Revisión", required: true, help: "Hasta 20 caracteres. Se crea en borrador." },
+    { key: "notes", label: "Notas", aliases: ["observaciones"], help: "Opcional. Se guardan con el proceso nuevo, por ejemplo qué fases no se importan y por qué. En uno que ya existe no se cambian." },
   ] },
   { name: "Operaciones", columns: [
     { key: "process", label: "Código proceso", required: true, aliases: ["proceso"], help: "El de la hoja Procesos." },
