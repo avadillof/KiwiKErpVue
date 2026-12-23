@@ -6,6 +6,8 @@ export type ReleaseComponent = {
   /** OF hija que fabrica este componente (null si es material de stock o de compra). */
   childOrderCode?: string | null;
   childOrderStatus?: string | null;
+  /** Parte de las existencias es producto recién fabricado en espera obligatoria: desde cuándo se podrá usar. */
+  curing?: string | null;
   productId: number;
   code: string;
   needed: string | number;

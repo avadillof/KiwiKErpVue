@@ -122,7 +122,8 @@ export function productionHeadline(line: TrackingLine) {
 }
 
 const descriptions: Record<TrackingState, string> = {
-  READY: "listas para expedir",
+  READY: "listas para entregar",
+  CURING: "fabricadas, pendientes de curado",
   IN_PRODUCTION: "en fabricación o por iniciar",
   PENDING_LAUNCH: "pendientes de lanzar a fabricación",
   PENDING_PURCHASE: "pendientes de compra",
@@ -148,7 +149,7 @@ export function lineStatus(line: TrackingLine) {
     .map((s) => {
       const label =
         s.quantity === 1
-          ? descriptions[s.state].replace(/^listas /, "lista ").replace(/^pendientes /, "pendiente ")
+          ? descriptions[s.state].replace(/^listas /, "lista ").replace(/^fabricadas, pendientes /, "fabricada, pendiente ").replace(/^pendientes /, "pendiente ")
           : descriptions[s.state];
       return qty(s.quantity) + " " + label;
     })
@@ -360,6 +361,22 @@ export function buildTimeline(order: TrackingOrder, line: TrackingLine): Timelin
         );
     }
 
+    // Hecho y reservado, pero su espera obligatoria no ha acabado: no se confunde con lo que ya se puede entregar.
+    const curingQty = line.states.find((x) => x.state === "CURING")?.quantity ?? 0;
+    if (curingQty > 0)
+      steps.push(
+        step({
+          key: "curing",
+          state: "current",
+          icon: "pi pi-hourglass",
+          title: "Fabricado, pendiente de curado",
+          details: [qty(curingQty) + (curingQty === 1 ? " unidad" : " unidades")].concat(line.curing?.availableAt ? [] : ["La espera empieza al terminar la última fase"]),
+          date: line.curing?.availableAt ?? null,
+          dateKind: line.curing?.availableAt ? "planned" : null,
+          tag: "Espera obligatoria",
+          serials: (line.serials ?? []).filter((x) => x.state === "CURING" && x.code?.trim()).map((x) => ({ code: x.code, note: serialNote(x) })),
+        }),
+      );
     const ready = (line.serials ?? []).filter((x) => x.state === "READY" && x.code?.trim());
     const readyQty = line.states.find((x) => x.state === "READY")?.quantity ?? 0;
     if (ready.length || readyQty > 0) {
@@ -369,7 +386,8 @@ export function buildTimeline(order: TrackingOrder, line: TrackingLine): Timelin
           key: "ready",
           state: "current",
           icon: "pi pi-box",
-          title: "Listo para expedir",
+          title: "Listo para entregar",
+          warnings: line.curing && !line.curing.mandatory ? [line.curing.label] : [],
           details: [qty(Math.max(readyQty, ready.length)) + (Math.max(readyQty, ready.length) === 1 ? " unidad" : " unidades")],
           date: dates[0] ?? null,
           dateKind: dates[0] ? "real" : null,

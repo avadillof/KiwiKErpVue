@@ -1,7 +1,9 @@
 // Tipos del «Seguimiento» de pedidos de cliente (solo lectura). Los calcula el Back; aquí solo se muestran.
 export interface TrackingCustomer { entityId: number; name: string; orders: number; openOrders: number }
 
-export type TrackingState = 'READY' | 'IN_PRODUCTION' | 'PENDING_LAUNCH' | 'PENDING_PURCHASE' | 'PENDING_RECEIPT' | 'PENDING_RESERVE' | 'SERVICE_PENDING'
+export type TrackingState = 'READY' | 'CURING' | 'IN_PRODUCTION' | 'PENDING_LAUNCH' | 'PENDING_PURCHASE' | 'PENDING_RECEIPT' | 'PENDING_RESERVE' | 'SERVICE_PENDING'
+/** Espera (secado, curado…) de lo ya fabricado. Si no es obligatoria solo se avisa. */
+export interface TrackingCuring { mandatory: boolean; availableAt: string | null; label: string }
 export type TrackingRisk = 'PAST_DUE' | 'MFG_LATE' | 'NO_FORECAST' | 'BLOCKED'
 export type PhaseState = 'DONE' | 'IN_PROGRESS' | 'PAUSED' | 'BLOCKED' | 'PENDING' | 'CANCELLED'
 
@@ -23,7 +25,8 @@ export interface TrackingOf {
 
 export interface TrackingSerial {
   code: string
-  state: 'READY' | 'DELIVERED'
+  state: 'READY' | 'CURING' | 'DELIVERED'
+  curing?: TrackingCuring | null
   orderId: number | null
   deliveryCode: string | null
   readyAt?: string | null
@@ -41,6 +44,7 @@ export interface TrackingLine {
   deliveredStoredInLine: number; deliveredMismatch: boolean
   committedDate: string | null; committedSource: 'LINE' | 'ORDER' | null
   states: { state: TrackingState; quantity: number }[]
+  curing?: TrackingCuring
   draftDeliveries: string[]
   draftDeliveryRows?: TrackingDelivery[]
   service?: { registered: boolean; performedQuantity: number; performedAt: string | null; note: string | null }
@@ -66,7 +70,8 @@ export interface TrackingResult {
 }
 
 export const stateMeta: Record<TrackingState, { label: string; icon: string; color: string }> = {
-  READY: { label: 'Listo para expedir', icon: 'pi pi-box', color: '#16a34a' },
+  READY: { label: 'Listo para entregar', icon: 'pi pi-box', color: '#16a34a' },
+  CURING: { label: 'Fabricado, pendiente de curado', icon: 'pi pi-hourglass', color: '#b45309' },
   IN_PRODUCTION: { label: 'En fabricación', icon: 'pi pi-cog', color: '#2563eb' },
   PENDING_LAUNCH: { label: 'Pendiente de lanzar a fabricación', icon: 'pi pi-send', color: '#d97706' },
   PENDING_PURCHASE: { label: 'Pendiente de compra', icon: 'pi pi-shopping-bag', color: '#9333ea' },

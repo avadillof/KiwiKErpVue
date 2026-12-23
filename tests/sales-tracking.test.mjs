@@ -64,7 +64,7 @@ test("La barra cuenta solo entregas, aunque haya unidades listas o en taller", (
   assert.equal(deliveryPercent({ ...order, delivered: 0 }), 0);
   assert.equal(deliveryPercent({ ...order, ordered: 0 }), 0);
   assert.equal(deliveryPercent({ ...order, delivered: 5 }), 100);
-  assert.equal(lineStatus(valves), "1 lista para expedir · 3 en fabricación o por iniciar");
+  assert.equal(lineStatus(valves), "1 lista para entregar · 3 en fabricación o por iniciar");
   for (const filter of ["ALL", "OPEN", "RISK", "PRODUCTION", "READY"])
     assert.equal(inSituation(order, filter), true);
   assert.equal(inSituation(order, "DELIVERED"), false);

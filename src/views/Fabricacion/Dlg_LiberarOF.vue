@@ -16,7 +16,10 @@
         <Column header="Ya pedido" class="num"><template #body="{ data }">{{ n(data.onOrder) > 0 ? q(data.onOrder) : "–" }}</template></Column>
         <Column header="Falta" class="num"><template #body="{ data }"><span :class="{ 'lib-miss': n(data.missing) > 0 }">{{ q(data.missing) }}</span></template></Column>
         <Column header="Estado" style="width: 13rem">
-          <template #body="{ data }"><Tag :value="data.label" :severity="data.severity" :icon="data.icon" /></template>
+          <template #body="{ data }">
+            <Tag :value="data.label" :severity="data.severity" :icon="data.icon" />
+            <small v-if="data.curing" class="lib-curing"><i class="pi pi-hourglass" aria-hidden="true"></i> {{ data.curing }}</small>
+          </template>
         </Column>
       </DataTable>
 
@@ -100,6 +103,7 @@ async function run(kind: "reserve" | "release") {
 </script>
 
 <style scoped>
+.lib-curing { display: block; margin-top: 0.25rem; color: #764300; }
 .lib-state { display: flex; align-items: center; gap: 0.6rem; padding: 1rem 0; color: #5a6a7e; }
 .lib-verdict { margin-bottom: 0.9rem; }
 .lib-verdict strong { display: block; }

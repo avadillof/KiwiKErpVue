@@ -36,6 +36,7 @@
           <div class="ep-kpi"><span class="ep-kpi-icon base"><i class="pi pi-shopping-bag"></i></span><div><b>{{ qty(figures.ordered) }}</b><small>Pedidas</small></div></div>
           <div class="ep-kpi"><span class="ep-kpi-icon done"><i class="pi pi-check-circle"></i></span><div><b>{{ qty(figures.delivered) }}</b><small>Ya entregadas</small></div></div>
           <div class="ep-kpi ready"><span class="ep-kpi-icon ready"><i class="pi pi-box"></i></span><div><b>{{ qty(figures.deliverableNow) }}</b><small>Se pueden entregar ya</small></div></div>
+          <div v-if="figures.curing > 0" class="ep-kpi"><span class="ep-kpi-icon wait"><i class="pi pi-hourglass"></i></span><div><b>{{ qty(figures.curing) }}</b><small>Fabricadas, pendientes de curado</small></div></div>
           <div class="ep-kpi"><span class="ep-kpi-icon prod"><i class="pi pi-cog"></i></span><div><b>{{ qty(figures.inProduction) }}</b><small>En fabricación</small></div></div>
           <div class="ep-kpi"><span class="ep-kpi-icon wait"><i class="pi pi-clock"></i></span><div><b>{{ qty(figures.waiting) }}</b><small>Pendientes de lanzar o material</small></div></div>
         </section>
@@ -136,7 +137,7 @@ const stateQty = (line: TrackingOrder["lines"][number], state: string) => line.s
 
 /** Reparto de una línea: entregado, entregable ya (stock libre y reservado, como en «Preparar albarán»), en fabricación y pendiente. */
 function lineFigures(line: TrackingOrder["lines"][number]) {
-  const f = { ordered: 0, delivered: 0, ready: 0, production: 0, waiting: 0 };
+  const f = { ordered: 0, delivered: 0, ready: 0, curing: 0, production: 0, waiting: 0 };
   if (line.service) return f;
   f.ordered = Number(line.ordered || 0);
   f.delivered = Number(line.delivered || 0);
@@ -144,18 +145,20 @@ function lineFigures(line: TrackingOrder["lines"][number]) {
   // Sin dato de «Preparar albarán» (pedido que ya no admite albarán) se usa lo listo del seguimiento.
   const covered = coverageByLine.value[line.lineId];
   f.ready = Math.min(pending, covered != null ? covered : stateQty(line, "READY"));
-  f.production = Math.min(Math.max(0, pending - f.ready), stateQty(line, "IN_PRODUCTION"));
-  f.waiting = Math.max(0, f.ordered - f.delivered - f.ready - f.production);
+  f.curing = Math.min(Math.max(0, pending - f.ready), stateQty(line, "CURING"));
+  f.production = Math.min(Math.max(0, pending - f.ready - f.curing), stateQty(line, "IN_PRODUCTION"));
+  f.waiting = Math.max(0, f.ordered - f.delivered - f.ready - f.curing - f.production);
   return f;
 }
 
 const figures = computed(() => {
-  const total = { ordered: 0, delivered: 0, deliverableNow: 0, inProduction: 0, waiting: 0 };
+  const total = { ordered: 0, delivered: 0, deliverableNow: 0, curing: 0, inProduction: 0, waiting: 0 };
   for (const line of order.value?.lines ?? []) {
     const f = lineFigures(line);
     total.ordered += f.ordered;
     total.delivered += f.delivered;
     total.deliverableNow += f.ready;
+    total.curing += f.curing;
     total.inProduction += f.production;
     total.waiting += f.waiting;
   }
@@ -168,6 +171,7 @@ const segments = computed(() => {
   return [
     { key: "done", label: "Entregadas", value: f.delivered },
     { key: "ready", label: "Entregables ya", value: f.deliverableNow },
+    { key: "curing", label: "Pendientes de curado", value: f.curing },
     { key: "prod", label: "En fabricación", value: f.inProduction },
     { key: "wait", label: "Pendientes", value: f.waiting },
   ].filter((s) => s.value > 0).map((s) => ({ ...s, percent: (s.value / total) * 100 }));
@@ -193,6 +197,7 @@ const subline = computed(() => {
   const parts: string[] = [];
   if (f.delivered > 0) parts.push(`Ya se han entregado ${qty(f.delivered)}`);
   if (f.inProduction > 0) parts.push(`${qty(f.inProduction)} en fabricación`);
+  if (f.curing > 0) parts.push(`${qty(f.curing)} ${f.curing === 1 ? "fabricada, pendiente" : "fabricadas, pendientes"} de curado`);
   if (f.waiting > 0) parts.push(`${qty(f.waiting)} pendientes de lanzar o de material`);
   const when = o.forecastFinish ? `Fin de fabricación previsto el ${day(o.forecastFinish)}.` : o.forecastMissing ? "El fin de fabricación aún no está confirmado." : "";
   return [parts.length ? parts.join(" · ") + "." : "", when].filter(Boolean).join(" ");
@@ -250,6 +255,7 @@ defineExpose({ open });
 .ep-bar .done, .ep-legend .done { background: #15803d; }
 .ep-bar .ready, .ep-legend .ready { background: #4ade80; }
 .ep-bar .prod, .ep-legend .prod { background: #3b82f6; }
+.ep-bar .curing, .ep-legend .curing { background: #b45309; }
 .ep-bar .wait, .ep-legend .wait { background: #f59e0b; }
 .ep-legend { display: flex; flex-wrap: wrap; gap: .4rem 1.1rem; margin: 0; padding: 0; list-style: none; font-size: .82rem; color: #4a5568; }
 .ep-legend li { display: inline-flex; align-items: center; gap: .4rem; }

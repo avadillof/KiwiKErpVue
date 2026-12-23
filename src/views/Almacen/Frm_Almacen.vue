@@ -697,7 +697,7 @@
                 data.sourceCode || "—"
               }}</template></Column
             >
-            <Column field="status" header="Estado" style="width: 110px"
+            <Column field="status" header="Estado" style="width: 190px"
               ><template #body="{ data }"
                 ><span
                   :class="[
@@ -705,6 +705,9 @@
                     data.status === 'ACTIVE' ? 'active' : 'released',
                   ]"
                   >{{ data.status === "ACTIVE" ? "Activa" : "Liberada" }}</span
+                ><small v-if="data.curing" class="reservation-curing"
+                  ><i class="pi pi-hourglass" aria-hidden="true"></i>
+                  {{ data.curing.label }}</small
                 ></template
               ></Column
             >
@@ -3305,6 +3308,12 @@ onMounted(async () => {
 </script>
 
 <style scoped>
+.reservation-curing {
+  display: block;
+  margin-top: 0.25rem;
+  color: #764300;
+  white-space: normal;
+}
 .warehouse-page {
   width: 100%;
   padding: 18px 16px 94px;

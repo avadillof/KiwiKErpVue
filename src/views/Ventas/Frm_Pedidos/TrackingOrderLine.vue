@@ -22,9 +22,11 @@
           <div class="buckets">
             <span v-for="s in line.states" :key="s.state" :class="s.state">
               <i :class="stateMeta[s.state].icon" aria-hidden="true"></i>
-              <b>{{ qty(s.quantity) }}</b> {{ stateMeta[s.state].label }}
+              <b>{{ qty(s.quantity) }}</b> {{ stateMeta[s.state].label
+              }}<template v-if="s.state === 'CURING' && line.curing?.availableAt"> · desde {{ stamp(line.curing.availableAt) }}</template>
             </span>
           </div>
+          <span v-if="line.curing && !line.curing.mandatory" class="muted"><i class="pi pi-hourglass" aria-hidden="true"></i> {{ line.curing.label }}</span>
         </div>
         <strong v-else class="completed"
           ><i class="pi pi-check-circle" aria-hidden="true"></i> {{ lineStatus(line) }}</strong
@@ -202,6 +204,10 @@ h4 {
 .buckets .PENDING_LAUNCH {
   background: #fff4df;
   color: #88450b;
+}
+.buckets .CURING {
+  background: #fff3da;
+  color: #764300;
 }
 .buckets .READY {
   background: #e8f7ed;

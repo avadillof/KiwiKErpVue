@@ -51,7 +51,7 @@ test("Cada albarán lleva sus series y su OF de origen, sin cruzar entregas", ()
   assert.ok(!steps.some((s) => s.key === "pending"));
 });
 
-test("Listo para expedir muestra sus series sin presentarlas como entregadas", () => {
+test("Listo para entregar muestra sus series sin presentarlas como entregadas", () => {
   const l = line({ states: [{ state: "READY", quantity: 1 }], serials: [{ code: "S-9", state: "READY", orderId: 7, deliveryCode: null, readyAt: "2026-12-08 10:00:00" }], manufacturing: { requestedNotLaunched: 0, orders: [of([], { status: "FINISHED" })] } });
   const steps = buildTimeline(order, l);
   const ready = steps.find((s) => s.key === "ready");
@@ -89,4 +89,23 @@ test("Cada serie explica su origen: fabricada en una OF o del stock de Almacén"
   });
   const a = buildTimeline(order, l).find((s) => s.key === "dlALB-1");
   assert.deepEqual(a.serials.map((x) => x.note), ["Fabricada en OF-7", "Del stock de Almacén · entrada manual"]);
+});
+
+test("Lo fabricado que sigue curando no se presenta como listo para entregar", () => {
+  const l = line({
+    states: [{ state: "READY", quantity: 1 }, { state: "CURING", quantity: 2 }],
+    curing: { mandatory: true, availableAt: "2026-12-08T21:28", label: "En espera obligatoria" },
+    serials: [{ code: "S-9", state: "READY", orderId: 7, deliveryCode: null }, { code: "S-10", state: "CURING", orderId: 7, deliveryCode: null }],
+  });
+  const steps = buildTimeline(order, l);
+  const curing = steps.find((s) => s.key === "curing");
+  assert.deepEqual([curing.title, curing.date, curing.dateKind, curing.serials.map((s) => s.code)], ["Fabricado, pendiente de curado", "2026-12-08T21:28", "planned", ["S-10"]]);
+  assert.deepEqual(steps.find((s) => s.key === "ready").serials.map((s) => s.code), ["S-9"]);
+});
+
+test("Una espera no obligatoria solo avisa: sigue listo para entregar", () => {
+  const l = line({ states: [{ state: "READY", quantity: 1 }], curing: { mandatory: false, availableAt: "2026-12-08T21:28", label: "Espera no obligatoria hasta el 08/12 a las 21:28" } });
+  const steps = buildTimeline(order, l);
+  assert.ok(!steps.some((s) => s.key === "curing"));
+  assert.match(steps.find((s) => s.key === "ready").warnings[0], /no obligatoria/);
 });

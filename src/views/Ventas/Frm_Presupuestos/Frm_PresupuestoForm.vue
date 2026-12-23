@@ -551,6 +551,13 @@
                   :value="`Listo ${formatQuantity(data.fulfilment.ready)}`"
                 />
                 <Tag
+                  v-if="Number(data.fulfilment.curing) > 0"
+                  severity="warn"
+                  icon="pi pi-hourglass"
+                  :title="data.fulfilment.curingLabel"
+                  :value="`Pendiente de curado ${formatQuantity(data.fulfilment.curing)}`"
+                />
+                <Tag
                   v-if="Number(data.fulfilment.inProduction) > 0"
                   severity="info"
                   :value="`En fabricación ${formatQuantity(data.fulfilment.inProduction)}`"
