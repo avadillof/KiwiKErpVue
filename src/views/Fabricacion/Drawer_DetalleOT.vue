@@ -58,10 +58,14 @@
           <ul v-if="blocked.reasons.length">
             <li v-for="(reason, index) in blocked.reasons" :key="index">{{ reason }}</li>
           </ul>
-          <p v-if="blocked.canStartAt">Podrá iniciar el {{ fmt(blocked.canStartAt) }}</p>
+          <p v-if="blocked.canStartAt"><b>Inicio mínimo: {{ fmt(blocked.canStartAt) }}</b>. Se cuenta desde el fin real de lo anterior, no desde la hora planificada.</p>
           <Button v-if="needsRelease && !readOnly" label="Revisar material y liberar" icon="pi pi-send" size="small" class="release-btn" @click="emit('release', job!.orderId)" />
         </div>
       </div>
+      <p v-if="canAdvance" class="note">
+        <i class="pi pi-hourglass" aria-hidden="true"></i>
+        <span>Espera no obligatoria tras «{{ canAdvance.operation ?? canAdvance.code }}» hasta el {{ fmt(canAdvance.readyAt) }}. El plan la respeta, pero el taller puede adelantarse.</span>
+      </p>
       <p v-if="job.issue" class="note warning"><i class="pi pi-exclamation-triangle" aria-hidden="true"></i>{{ job.issue }}</p>
       <p v-if="job.status === 'PAUSED' && resumeBlockReason" class="note warning">
         <i class="pi pi-exclamation-triangle" aria-hidden="true"></i>No se puede reanudar todavía: {{ resumeBlockReason }}
@@ -139,6 +143,11 @@ const emit = defineEmits<{
 /** El bloqueo es el de «no liberada al taller»: se puede resolver desde aquí con el diálogo de liberar. */
 const needsRelease = computed(() => !!props.job && (props.blocked?.reasons ?? []).some((reason) => reason.includes("no está liberada al taller")));
 
+/** La espera de la fase anterior sigue corriendo, pero el proceso no la marca como obligatoria. */
+const canAdvance = computed(() => {
+  const wait = props.job?.finishedWait;
+  return !props.blocked && wait && !wait.waitMandatory && ["PENDING", "READY"].includes(props.job!.status) ? wait : null;
+});
 const status = computed(() => props.blocked ? "PENDING" : props.job?.status ?? "");
 const late = computed(() => (props.job?.lateDays ?? 0) > 0);
 

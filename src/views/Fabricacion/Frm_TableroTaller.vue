@@ -63,7 +63,7 @@
         </div>
       </template>
     </Dialog>
-    <FijarMaquina v-model="startPinVisible" :workOrderId="startPinId" startMode :conflictError="startPinError" :starting="startingWorkOrder" @confirmed="onStartConfirmed" />
+    <FijarMaquina v-model="startPinVisible" :workOrderId="startPinId" startMode :marginNotes="startPinNotes" :conflictError="startPinError" :starting="startingWorkOrder" @confirmed="onStartConfirmed" />
     <MonitorFabrica v-if="view === 'monitor'" ref="monitorRef" @open-order="openTrace" @assigned="onAssigned" @act="onMonitorAct" />
 
     <section v-if="view === 'planning'" ref="planningPanel" class="data-panel plan-panel" :class="{ 'plan-agenda': operatorAgenda }">
@@ -205,9 +205,10 @@
             <strong>{{ current.releaseBlocked ? "También espera a:" : "Bloqueos:" }}</strong>
             <MotivosBloqueo v-if="otherBlockReasons(current.blockReasons, current.releaseBlockReason).length" :reasons="otherBlockReasons(current.blockReasons, current.releaseBlockReason).map(capitalize)" class="detail-reasons" />
             <span v-else> {{ current.releaseBlocked ? "nada más" : "ninguno" }}.</span>
+            <p v-if="current.canStartAt" class="earliest-start"><i class="pi pi-clock" aria-hidden="true"></i><span><b>Inicio mínimo: {{ formatDateTime(current.canStartAt) }}</b>. Se cuenta desde el fin real de lo anterior, no desde la hora planificada.</span></p>
           </div>
           <div v-if="current.marginNotes?.length" class="detail-block">
-            <strong>Margen de planificación:</strong>
+            <strong>Esperas no obligatorias:</strong>
             <ul><li v-for="note in current.marginNotes" :key="note">{{ note }}</li></ul>
           </div>
           <div class="detail-block">
@@ -318,7 +319,7 @@
 import MotivosBloqueo from "./Pn_MotivosBloqueo.vue";
 import { collapseLabel } from "@/services/Fabricacion/planTimeline";
 import { otherBlockReasons } from "@/services/Fabricacion/releaseStage";
-import { computed, nextTick, onMounted, reactive, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import SelectButton from "primevue/selectbutton";
 import { useToast } from "primevue/usetoast";
@@ -448,8 +449,17 @@ watch([centerFilter, statusFilter, blockerFilter], async () => {
   selected.value = null;
   void table.value?.refreshFromStart(false);
 });
+// Cuando acaba la primera espera de la página, la cola se vuelve a pedir sola: la fase pasa a lista (si el Back lo confirma) sin pulsar «Actualizar».
+let waitTimer: ReturnType<typeof setTimeout> | undefined;
+function refreshWhenWaitEnds(rows: WorkOrderRow[]) {
+  clearTimeout(waitTimer);
+  const left = rows.flatMap((r) => (r.canStartAt ? [new Date(r.canStartAt).getTime() - Date.now()] : [])).filter((ms) => ms > 0 && ms < 86_400_000);
+  if (left.length) waitTimer = setTimeout(() => refresh(), Math.min(...left) + 1000);
+}
+onBeforeUnmount(() => clearTimeout(waitTimer));
 const onLoaded = (rows: WorkOrderRow[]) => {
   void loadSummary();
+  refreshWhenWaitEnds(rows ?? []);
   // Tras recargar, el panel conserva la OT elegida con sus datos nuevos si sigue en la página.
   if (current.value && rows?.length) {
     const fresh = rows.find((r) => r.pkid === current.value?.pkid);
@@ -609,6 +619,7 @@ function askFinish(row: WorkOrderRow) {
 const startPinVisible = ref(false);
 const startPinId = ref<number | null>(null);
 const startPinError = ref<string | null>(null);
+const startPinNotes = ref<string[]>([]);
 const startingWorkOrder = ref(false);
 let startPinRow: WorkOrderRow | null = null;
 interface StartAssignment { machineId: number | null; employeeIds: number[] }
@@ -673,6 +684,7 @@ async function runAction(row: WorkOrderRow, action: WorkOrderAction, body: Recor
   if (action === "START" && !body.pinned) {
     // Al iniciar se indica dónde y quién la hace de verdad (opcional): el plan lo respeta y deja de proponer a esos operarios para otras fases.
     startPinRow = row;
+    startPinNotes.value = row.marginNotes ?? [];
     startPinId.value = row.pkid;
     startPinError.value = null;
     startPinVisible.value = true;
@@ -977,6 +989,7 @@ onMounted(async () => {
 .detail-reasons { margin-top: 6px; }
 .detail-body h2 { margin: 0 0 4px; font-size: 1.05rem; }
 .detail-block { margin-top: 14px; font-size: 0.9rem; line-height: 1.5; }
+.earliest-start { display: flex; align-items: baseline; gap: 0.5rem; margin: 0.5rem 0 0; padding: 0.6rem 0.75rem; border-radius: 0.6rem; color: #764300; background: #fff3da; }
 .detail-block ul { margin: 4px 0 0; padding-left: 18px; }
 .detail-actions { display: flex; flex-direction: column; gap: 8px; width: 100%; padding-top: 12px; border-top: 2px solid #9cc10a; }
 .resume-block-note { margin-top: 14px; }

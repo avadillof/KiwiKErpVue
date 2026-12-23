@@ -3,7 +3,7 @@
  * Solo lee lo que ya calcula el plan; no decide nada ni cambia datos.
  */
 
-export type FinishedWait = { code: string; operation: string | null; end: string; readyAt: string };
+export type FinishedWait = { code: string; operation: string | null; end: string; readyAt: string; waitMandatory?: boolean };
 
 export type TimelineRow = {
   pkid: number;

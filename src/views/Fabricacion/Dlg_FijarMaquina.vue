@@ -11,6 +11,13 @@
           Para volver a la elección automática, quita la máquina y los operarios.
         </p></div>
         <Message v-if="conflictError" severity="error" :closable="false" class="pin-conflict">{{ conflictError }}</Message>
+        <Message v-if="startMode && marginNotes?.length" severity="warn" :closable="false" icon="pi pi-hourglass" class="pin-material">
+          <div class="pin-material-body">
+            <strong>Aún corre una espera</strong>
+            <ul><li v-for="note in marginNotes" :key="note">{{ note }}</li></ul>
+            <small>Puedes iniciar porque en el proceso no está marcada como «Espera obligatoria».</small>
+          </div>
+        </Message>
         <Message v-if="startMode && materialWarnings.length" severity="warn" :closable="false" icon="pi pi-exclamation-triangle" class="pin-material">
           <div class="pin-material-body">
             <strong>Revisa el material antes de empezar</strong>
@@ -87,7 +94,7 @@ interface PinOperator { id: number; name: string; machineIds: string }
 interface DayView { notes: string[]; reservedMinutes?: number; shiftMinutes?: number | null; freeMinutes?: number | null; estimatedEnd?: string | null }
 interface PinInfo { orderId?: number; sequence?: number; plannedDay?: string | null; plannedDayEditable?: boolean; code: string; status: string; orderCode: string; operation: string; pinnedMachineId: number | null; editable: boolean; reason: string | null; machines: PinMachine[]; operators: PinOperator[]; crewIds: number[]; plannedMachineId?: number | null; plannedCrewIds?: number[] }
 
-const props = defineProps<{ modelValue: boolean; workOrderId: number | null; startMode?: boolean; conflictError?: string | null; starting?: boolean }>();
+const props = defineProps<{ modelValue: boolean; workOrderId: number | null; startMode?: boolean; marginNotes?: string[]; conflictError?: string | null; starting?: boolean }>();
 const emit = defineEmits<{
   (e: "update:modelValue", value: boolean): void;
   (e: "pinned", workOrderId: number): void;
@@ -227,6 +234,8 @@ watch(machineId, () => {
 
 <style scoped>
 .pin-material { margin-bottom: 0.9rem; }
+.pin-conflict + .pin-material { margin-top: 0.6rem; }
+.pin-material-body { color: #764300; }
 .pin-material-body ul { margin: 0.35rem 0; padding-left: 1.1rem; font-size: 0.88rem; }
 .pin-material-body small { color: var(--p-text-muted-color); }
 .pin-state { padding: 1.5rem; text-align: center; color: var(--p-text-muted-color); }

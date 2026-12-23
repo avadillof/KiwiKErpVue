@@ -611,6 +611,9 @@
             />
             Espera obligatoria
           </label>
+          <Message v-if="Number(selectedOperation.waitMinutes) > 0 && !selectedOperation.waitMandatory" severity="warn" size="small" variant="simple" icon="pi pi-exclamation-triangle">
+            Sin marcarla, el taller podrá iniciar la fase siguiente sin esperar.
+          </Message>
           <FloatLabel variant="on">
             <InputNumber
               v-model="selectedOperation.subcontractMinutes"
