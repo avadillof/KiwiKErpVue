@@ -15,6 +15,9 @@ export type ReleaseComponent = {
   free: string | number;
   canReserveNow: string | number;
   missing: string | number;
+  /** Parte de lo que falta que ya está en Almacén, pero sin número de serie o lote: se concilia, no se compra. */
+  unidentified?: string | number;
+  identification?: "SERIAL" | "LOT" | null;
   /** Pedido a proveedores y pendiente de recibir. Solo informa: no cuenta como material para reservar ni liberar. */
   onOrder?: string | number;
 };

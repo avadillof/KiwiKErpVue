@@ -34,3 +34,13 @@ test("lo que cubre una OF hija se muestra como «Se fabrica» y no como falta de
   assert.match(only.title, /se fabrica/);
   assert.match(only.text, /nada que comprar/);
 });
+
+test("lo que está en Almacén sin serie se concilia, no se compra", () => {
+  const c = { productId: 9, code: "QA-COB", needed: 1, reserved: 0, free: 0, canReserveNow: 0, missing: 1, onOrder: 0, unidentified: 1, identification: "SERIAL" };
+  assert.equal(componentRows([c])[0].label, "Pendiente de conciliar series");
+  assert.equal(componentRows([{ ...c, identification: "LOT" }])[0].label, "Pendiente de identificar lote");
+  assert.equal(componentRows([{ ...c, missing: 2, needed: 2 }])[0].label, "Falta");
+  const v = releaseVerdict({ status: "CONFIRMED", released: false, canRelease: false, canReserve: false, startBlock: null, components: [c] });
+  assert.match(v.title, /en Almacén sin identificar/);
+  assert.match(v.text, /No es una falta de compra/);
+});

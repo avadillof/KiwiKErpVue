@@ -3,6 +3,10 @@ import type { ReleaseComponent, ReleaseState } from "./releaseStage";
 
 const num = (v: string | number | null | undefined) => Number(v) || 0;
 
+/** Qué hay que hacer con lo que está en Almacén sin identificar. */
+export const identificationLabel = (kind: string | null | undefined) => (kind === "LOT" ? "Pendiente de identificar lote" : "Pendiente de conciliar series");
+const onlyIdentify = (c: ReleaseComponent) => num(c.missing) > 0 && num(c.unidentified) >= num(c.missing);
+
 export interface ComponentRow extends ReleaseComponent { label: string; severity: "success" | "info" | "warn" | "danger"; icon: string }
 
 /** Cada componente: falta (rojo), ya reservado (verde) o hay material libre que reservar (azul). Los que faltan salen primero. */
@@ -10,6 +14,8 @@ export function componentRows(components: ReleaseComponent[]): ComponentRow[] {
   const rows = (components ?? []).map((c): ComponentRow => {
     // Lo que cubre una OF hija se fabrica, no se compra: espera a que la hija termine.
     if (num(c.missing) > 0 && c.childOrderCode) return { ...c, label: `Se fabrica · ${c.childOrderCode}`, severity: "warn", icon: "pi pi-cog" };
+    // Está en Almacén sin número de serie o lote: no hay que comprarlo.
+    if (onlyIdentify(c)) return { ...c, label: identificationLabel(c.identification), severity: "warn", icon: "pi pi-barcode" };
     // Pedido a proveedor pero sin recibir: no es stock todavía, pero no hay nada más que pedir.
     if (num(c.missing) > 0 && num(c.onOrder) >= num(c.missing)) return { ...c, label: "Pedido · por recibir", severity: "info", icon: "pi pi-truck" };
     if (num(c.missing) > 0 && num(c.onOrder) > 0) return { ...c, label: "Pedido parcial", severity: "warn", icon: "pi pi-truck" };
@@ -46,7 +52,14 @@ export function releaseVerdict(state: ReleaseState | null): Verdict {
       text: toReserve ? `Al pulsar «Reservar y liberar» se reservan ${toReserve} ${toReserve === 1 ? "componente" : "componentes"} para esta OF y queda liberada. No se inicia nada.` : "Todo el material ya está reservado: solo falta liberarla.",
     };
   }
-  const buy = missing.filter((c) => !c.childOrderCode);
+  const buy = missing.filter((c) => !c.childOrderCode && !onlyIdentify(c));
+  const identify = missing.filter((c) => !c.childOrderCode && onlyIdentify(c));
+  if (identify.length && !buy.length) {
+    return {
+      severity: "warn", icon: "pi pi-barcode", title: `No se puede liberar todavía: ${identify.length} ${identify.length === 1 ? "componente está" : "componentes están"} en Almacén sin identificar`,
+      text: "No es una falta de compra. Identifica en Almacén las unidades que ya existen y vuelve aquí para reservar y liberar." + (identify.length < missing.length ? " El resto se fabrica en OF hijas." : ""),
+    };
+  }
   if (missing.length && !buy.length) {
     return {
       severity: "warn", icon: "pi pi-cog", title: `No se puede liberar todavía: ${missing.length} ${missing.length === 1 ? "componente se fabrica" : "componentes se fabrican"} en OF hijas`,

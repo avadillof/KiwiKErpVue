@@ -18,6 +18,7 @@
         <Column header="Estado" style="width: 13rem">
           <template #body="{ data }">
             <Tag :value="data.label" :severity="data.severity" :icon="data.icon" />
+            <small v-if="n(data.unidentified) > 0 && n(data.unidentified) < n(data.missing)" class="lib-curing">{{ q(data.unidentified) }} en Almacén · {{ identificationLabel(data.identification).toLowerCase() }}</small>
             <small v-if="data.curing" class="lib-curing"><i class="pi pi-hourglass" aria-hidden="true"></i> {{ data.curing }}</small>
           </template>
         </Column>
@@ -49,7 +50,7 @@ import Message from "primevue/message";
 import Tag from "primevue/tag";
 import { formatQuantity, ordGet, ordMessage, ordPost } from "@/services/Fabricacion/ordersApi";
 import type { ReleaseState } from "@/services/Fabricacion/releaseStage";
-import { releaseVerdict, componentRows } from "@/services/Fabricacion/releaseDialog";
+import { releaseVerdict, componentRows, identificationLabel } from "@/services/Fabricacion/releaseDialog";
 
 const props = defineProps<{ modelValue: boolean; orderId: number | null }>();
 const emit = defineEmits<{ (e: "update:modelValue", v: boolean): void; (e: "done", orderId: number): void }>();

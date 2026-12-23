@@ -26,7 +26,8 @@
         </details>
         <DataTable :value="coverage.components || []" size="small" dataKey="productId" :rowClass="rowClass">
           <template #empty><div class="cov-empty">Esta OF no tiene componentes que cubrir.</div></template>
-          <Column header="Componente" style="min-width: 220px"><template #body="{ data }"><strong>{{ data.code }}</strong><small v-if="data.description" class="muted"> · {{ data.description }}</small><Tag v-if="data.child" class="cov-child" severity="secondary" value="OF hija" /></template></Column>
+          <Column header="Componente" style="min-width: 220px"><template #body="{ data }"><strong>{{ data.code }}</strong><small v-if="data.description" class="muted"> · {{ data.description }}</small><Tag v-if="data.child" class="cov-child" severity="secondary" value="OF hija" />
+            <small v-if="Number(data.unidentified) > 0" class="cov-identify"><i class="pi pi-barcode" aria-hidden="true"></i> {{ identificationLabel(data.identification) }}: {{ qty(data.unidentified) }}</small></template></Column>
           <Column header="Necesaria" style="width: 100px" bodyClass="text-right" headerClass="text-right"><template #body="{ data }"><strong>{{ qty(data.needed) }}</strong></template></Column>
           <Column header="Stock libre asignable" style="width: 140px" bodyClass="text-right" headerClass="text-right"><template #body="{ data }">{{ qty(data.free) }}</template></Column>
           <Column header="Pendiente de recibir" style="min-width: 210px"><template #body="{ data }">
@@ -44,11 +45,13 @@
           <Column header="Reservado para la OF" style="width: 140px" bodyClass="text-right" headerClass="text-right"><template #body="{ data }">{{ qty(data.reserved) }}</template></Column>
           <Column header="Sin suministro" style="width: 120px" bodyClass="text-right" headerClass="text-right" headerStyle="text-align:right" v-tooltip.top="'Lo que ni el stock, ni las reservas, ni los suministros ya asignados cubren.'"><template #body="{ data }"><strong :class="{ 'cov-missing': Number(data.uncovered) > 0 }">{{ qty(data.uncovered) }}</strong></template></Column>
           <Column header="Material físico" style="min-width: 190px"><template #body="{ data }">
-            <Tag v-if="data.physicalStatus === 'MISSING'" severity="danger" icon="pi pi-exclamation-circle" :value="`Falta material físico: ${qty(data.physicalShortfall)}`" />
+            <Tag v-if="data.physicalStatus === 'MISSING' && Number(data.unidentified) > 0" severity="warn" icon="pi pi-barcode" :value="`Falta física utilizable: ${qty(data.physicalShortfall)}`" />
+            <Tag v-else-if="data.physicalStatus === 'MISSING'" severity="danger" icon="pi pi-exclamation-circle" :value="`Falta material físico: ${qty(data.physicalShortfall)}`" />
             <Tag v-else-if="data.physicalStatus === 'AVAILABLE_UNRESERVED'" severity="info" value="Disponible, sin reservar" />
             <span v-else class="muted">—</span>
           </template></Column>
-          <Column header="Estado" style="min-width: 230px"><template #body="{ data }"><Tag :value="statusLabel(data.status)" :severity="statusSeverity(data.status)" /><small v-if="data.reason" class="cov-reason"> {{ data.reason }}</small></template></Column>
+          <Column header="Estado" style="min-width: 230px"><template #body="{ data }"><Tag :value="data.status === 'PENDING_IDENTIFICATION' ? identificationLabel(data.identification) : statusLabel(data.status)" :severity="statusSeverity(data.status)" /><small v-if="data.reason" class="cov-reason"> {{ data.reason }}</small>
+            <small v-if="Number(data.unidentified) > 0" class="cov-identify">{{ qty(data.unidentified) }} en Almacén sin {{ data.identification === "LOT" ? "lote" : "número de serie" }}. {{ data.identification === "LOT" ? "Identifícalo" : "Concílialo" }} en Almacén; no hace falta comprarlo.</small></template></Column>
         </DataTable>
       </template>
     </div>
@@ -73,10 +76,12 @@ import Dialog from "primevue/dialog";
 import Message from "primevue/message";
 import Tag from "primevue/tag";
 import { ordGet, ordMessage } from "@/services/Fabricacion/ordersApi";
+import { identificationLabel } from "@/services/Fabricacion/releaseDialog";
 
 type SupplyItem = { kind: "PURCHASE" | "CHILD"; label: string; quantity: string; date: string | null; reason?: string | null };
 type CoverageLine = {
   productId: number; code: string; description?: string | null; needed: string; reserved: string; free: string; uncovered: string;
+  unidentified?: string; identification?: "SERIAL" | "LOT" | null;
   incoming: SupplyItem[];
   physicalShortfall: string; physicalStatus: "MISSING" | "AVAILABLE_UNRESERVED" | "COVERED";
   status: string; expectedDate?: string | null; reason?: string | null; child?: boolean;
@@ -95,13 +100,13 @@ const coverage = ref<OrderCoverage | null>(null);
 
 const STATUS_LABELS: Record<string, string> = {
   RESERVED: "Reservado", AVAILABLE: "Disponible, sin reservar", PROVISIONAL: "Provisional · pendiente de material",
-  NO_FORECAST: "Sin previsión", INVALID_BOM: "Lista de materiales no válida",
+  PENDING_IDENTIFICATION: "Stock pendiente de identificar", NO_FORECAST: "Sin previsión", INVALID_BOM: "Lista de materiales no válida",
 };
 const missingPhysical = computed(() => (coverage.value?.components || []).filter((c) => c.physicalStatus === "MISSING").length);
 const withoutSupply = computed(() => (coverage.value?.components || []).filter((c) => Number(c.uncovered) > 0).length);
 const rowClass = (line: CoverageLine) => (line.physicalStatus === "MISSING" ? "cov-row-missing" : "");
 const statusLabel = (status: string) => STATUS_LABELS[status] ?? status;
-const statusSeverity = (status: string) => (status === "RESERVED" ? "success" : status === "AVAILABLE" ? "info" : status === "PROVISIONAL" ? "warn" : "danger");
+const statusSeverity = (status: string) => (status === "RESERVED" ? "success" : status === "AVAILABLE" ? "info" : status === "PROVISIONAL" || status === "PENDING_IDENTIFICATION" ? "warn" : "danger");
 const qty = (value: string | number | null | undefined) => new Intl.NumberFormat("es-ES", { maximumFractionDigits: 6 }).format(Number(value) || 0);
 // Cada suministro (compra u OF hija) se usa una sola vez; aquí solo se separa por tipo para no mezclar "a recibir" con "a fabricar".
 const supplyItems = (line: CoverageLine, kind: "PURCHASE" | "CHILD") => (line.incoming || []).filter(item => item.kind === kind);
@@ -151,6 +156,7 @@ watch(visible, (open) => { if (open) void load(); });
 .cov-child { margin-left: .4rem; }
 .cov-missing { color: var(--p-red-600, #dc2626); }
 .cov-reason { color: var(--p-text-muted-color, #64748b); margin-left: .35rem; }
+.cov-identify { display: block; margin-top: 0.2rem; color: #764300; }
 .cov-empty { padding: 1rem; text-align: center; color: var(--p-text-muted-color, #64748b); }
 .muted { color: var(--p-text-muted-color, #64748b); }
 :deep(.text-right) { text-align: right; justify-content: flex-end; }
