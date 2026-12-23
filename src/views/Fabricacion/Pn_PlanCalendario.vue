@@ -1,12 +1,18 @@
 <template>
-  <section class="cal" aria-label="Días del plan">
+  <section class="cal" :aria-labelledby="calendarHeadingId">
     <header class="cal-head">
-      <div class="cal-day" aria-live="polite">
-        <strong>{{ dayTitle }}</strong>
-        <span v-if="chosen">{{ summary(chosen) }}</span>
-        <span v-else>Fuera de los días que muestra la barra</span>
-        <Tag v-if="chosen?.late.length" severity="danger" icon="pi pi-flag-fill" :value="`${chosen.late.length === 1 ? 'Acaba tarde' : 'Acaban tarde'}: ${chosen.late.slice(0, 3).join(', ')}${chosen.late.length > 3 ? ` y ${chosen.late.length - 3} más` : ''}`" />
-        <Button v-if="chosen?.plans.length" :label="`Abrir plan entregado${chosen.plans.length > 1 ? ` (versión ${chosen.plans[0].version})` : ''}`" icon="pi pi-file-pdf" size="small" text :loading="opening" @click="openPlan(chosen.plans[0])" />
+      <div class="cal-heading">
+        <span class="cal-icon"><i class="pi pi-calendar" aria-hidden="true"></i></span>
+        <div>
+          <h2 :id="calendarHeadingId">Calendario del taller</h2>
+          <div class="cal-day" aria-live="polite">
+            <strong>{{ dayTitle }}</strong>
+            <span v-if="chosen">{{ summary(chosen) }}</span>
+            <span v-else>Fuera de los días que muestra la barra</span>
+            <Tag v-if="chosen?.late.length" severity="danger" icon="pi pi-flag-fill" :value="`${chosen.late.length === 1 ? 'Acaba tarde' : 'Acaban tarde'}: ${chosen.late.slice(0, 3).join(', ')}${chosen.late.length > 3 ? ` y ${chosen.late.length - 3} más` : ''}`" />
+            <Button v-if="chosen?.plans.length" :label="`Abrir plan entregado${chosen.plans.length > 1 ? ` (versión ${chosen.plans[0].version})` : ''}`" icon="pi pi-file-pdf" size="small" text :loading="opening" @click="openPlan(chosen.plans[0])" />
+          </div>
+        </div>
       </div>
       <div class="cal-tools">
         <Button label="Cambios del plan" icon="pi pi-history" text size="small" aria-haspopup="dialog" @click="changesVisible = true" />
@@ -42,7 +48,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from "vue";
 import Button from "primevue/button";
 import Tag from "primevue/tag";
 import { useToast } from "primevue/usetoast";
@@ -56,6 +62,7 @@ import CambiosPlan from "./Dlg_CambiosPlan.vue";
 /** `shown`: días que se ven debajo (uno, o los de la semana). */
 const props = defineProps<{ rows: PlanRow[]; today: string; shown: string[] }>();
 const date = defineModel<string>("date", { required: true });
+const calendarHeadingId = useId();
 const toast = useToast();
 const changesVisible = ref(false);
 
@@ -171,9 +178,12 @@ async function openPlan(plan: ArchivedDayPlan) {
 
 <style scoped>
 .cal { min-width: 0; padding: .7rem .95rem .8rem; border: 1px solid #dfe7d7; border-radius: 12px; background: #fff; }
-.cal-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .35rem .75rem; min-height: 2.6rem; }
+.cal-head { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: .35rem .75rem; min-height: 2.6rem; padding-bottom: .65rem; }
+.cal-heading { display: flex; align-items: flex-start; gap: .65rem; min-width: 0; }
+.cal-heading h2 { margin: 0 0 .2rem; color: #1c3041; font-size: 1.05rem; line-height: 1.35; }
+.cal-icon { display: grid; flex: 0 0 2.25rem; height: 2.25rem; place-items: center; border-radius: .65rem; background: #eaf3d9; color: #4c660d; }
 .cal-day { display: flex; align-items: center; flex-wrap: wrap; gap: .2rem .65rem; min-width: 0; color: #445369; font-size: .95rem; }
-.cal-day strong { color: #1c3041; font-size: 1.08rem; }
+.cal-day strong { color: #253549; font-size: .95rem; }
 .cal-day strong::first-letter { text-transform: uppercase; }
 .cal-tools { display: flex; align-items: center; flex-wrap: wrap; }
 .cal-tools :deep(.p-button-icon-only) { width: 2.5rem; height: 2.5rem; }

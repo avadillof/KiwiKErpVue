@@ -85,96 +85,103 @@
         </div>
       </Panel>
 
-      <div class="schedule-heading">
-        <div class="schedule-title">
-          <h2>Horario previsto</h2>
-          <p aria-live="polite">{{ periodLabel }}</p>
-        </div>
-        <div v-if="lanes.length" class="zoom" role="group" aria-label="Escala del horario previsto" title="Escala del tiempo (también Ctrl + rueda del ratón)">
-          <Button icon="pi pi-search-minus" text rounded size="small" aria-label="Alejar" :disabled="pph <= MIN_PPH" @click="setZoom(pph / 1.35)" />
-          <Slider v-model="zoomValue" :min="0" :max="100" class="zoom-slider" aria-label="Escala de tiempo" />
-          <Button icon="pi pi-search-plus" text rounded size="small" aria-label="Acercar" :disabled="pph >= MAX_PPH" @click="setZoom(pph * 1.35)" />
-          <Button v-tooltip.bottom="'Ajustar al trabajo'" icon="pi pi-arrows-h" text rounded size="small" aria-label="Ajustar la escala al trabajo previsto" @click="fitWork(true)" />
-          <Button v-tooltip.bottom="'Ver la jornada completa'" icon="pi pi-calendar" text rounded size="small" aria-label="Ver la jornada completa" @click="fitAll" />
-        </div>
-      </div>
-      <div v-if="bars.length || query" class="filters">
-        <IconField class="search">
-          <InputIcon class="pi pi-search" />
-          <InputText v-model="query" type="search" placeholder="OT, OF, fase, pieza, máquina u operario" aria-label="Buscar fases" />
-        </IconField>
-        <SelectButton v-if="bars.length" v-model="only" :options="onlyOptions" optionLabel="label" optionValue="value" optionDisabled="none" :allowEmpty="false" class="kinds" aria-label="Resaltar fases">
-          <template #option="{ option }"><i v-if="option.value !== 'all'" class="dot" :class="option.value" aria-hidden="true"></i><span>{{ option.label }}</span><b>{{ option.count }}</b></template>
-        </SelectButton>
-      </div>
-
-      <div v-if="legend.length" class="orders" role="group" aria-label="Órdenes de fabricación que se ven; pulsa una para resaltarla">
-        <button v-for="order in legend" :key="order.id" type="button" class="order" :class="{ off: focusOrder !== null && focusOrder !== order.id }" :aria-pressed="focusOrder === order.id"
-          @click="focusOrder = focusOrder === order.id ? null : order.id"><i :style="{ background: colors.get(order.id) }" aria-hidden="true"></i><b>{{ order.code }}</b><span>{{ order.product }}</span></button>
-      </div>
-
-      <div v-if="!lanes.length" class="empty">
-        <i class="pi pi-calendar-times" aria-hidden="true"></i>
-        <div class="empty-message">
-          <strong>{{ isPast ? "Este día ya ha pasado" : period === "week" ? "No hay trabajo previsto esta semana" : "No hay trabajo previsto este día" }}</strong>
-          <small v-if="isPast">Lo que se terminó está en el resumen del taller, más abajo.</small>
-          <small v-if="nextDate">Próximo día con trabajo · {{ longDate(nextDate) }}</small>
-        </div>
-        <Button
-          v-if="nextDate"
-          :label="period === 'week' ? 'Ver esa semana' : 'Ver ese día'"
-          icon="pi pi-arrow-right"
-          iconPos="right"
-          size="small"
-          @click="date = nextDate"
-        />
-      </div>
-      <div v-else ref="scroller" class="board" tabindex="0" role="region" :aria-label="`Fases de ${periodLabel}`" @wheel="onWheel" @mousemove="onMove" @mouseleave="hoverX = null">
-        <div class="labels">
-          <div class="corner"><b>{{ groupTitle }} · {{ lanes.length }}</b><small :title="periodLabel">{{ periodLabel }}</small></div>
-          <div v-for="lane in lanes" :key="lane.id" class="label" :style="{ height: laneHeight(lane) + 'px' }">
-            <strong :title="lane.label"><i v-if="groupBy === 'orders'" class="lane-color" :style="{ background: colors.get(lane.id) }" aria-hidden="true"></i>{{ lane.label }}</strong>
-            <small v-if="lane.sub" :title="lane.sub">{{ lane.sub }}</small>
-            <small>{{ phaseCount(lane.phases) }} · {{ hours(lane.minutes) }}</small>
+      <section class="schedule-panel" aria-label="Plan de trabajo">
+        <header class="schedule-heading">
+          <div class="workload-heading schedule-title">
+            <i class="pi pi-clock" aria-hidden="true"></i>
+            <span>
+              <h2>Plan de trabajo</h2>
+              <small aria-live="polite">{{ periodLabel }}</small>
+            </span>
           </div>
-        </div>
-        <div class="canvas" :style="{ width: width + 'px' }">
-          <div class="axis" :style="{ width: width + 'px' }">
-            <div v-for="(day, i) in shownDays" :key="day" class="day" :class="{ today: day === today }" :style="{ left: i * dayWidth + 'px', width: dayWidth + 'px' }">
-              <span>{{ shortDay(day) }}</span>
+          <div v-if="lanes.length" class="zoom" role="group" aria-label="Escala del horario previsto" title="Escala del tiempo (también Ctrl + rueda del ratón)">
+            <Button icon="pi pi-search-minus" text rounded size="small" aria-label="Alejar" :disabled="pph <= MIN_PPH" @click="setZoom(pph / 1.35)" />
+            <Slider v-model="zoomValue" :min="0" :max="100" class="zoom-slider" aria-label="Escala de tiempo" />
+            <Button icon="pi pi-search-plus" text rounded size="small" aria-label="Acercar" :disabled="pph >= MAX_PPH" @click="setZoom(pph * 1.35)" />
+            <Button v-tooltip.bottom="'Ajustar al trabajo'" icon="pi pi-arrows-h" text rounded size="small" aria-label="Ajustar la escala al trabajo previsto" @click="fitWork(true)" />
+            <Button v-tooltip.bottom="'Ver la jornada completa'" icon="pi pi-calendar" text rounded size="small" aria-label="Ver la jornada completa" @click="fitAll" />
+          </div>
+        </header>
+        <div class="schedule-body">
+          <div v-if="bars.length || query" class="filters">
+            <IconField class="search">
+              <InputIcon class="pi pi-search" />
+              <InputText v-model="query" type="search" placeholder="OT, OF, fase, pieza, máquina u operario" aria-label="Buscar fases" />
+            </IconField>
+            <SelectButton v-if="bars.length" v-model="only" :options="onlyOptions" optionLabel="label" optionValue="value" optionDisabled="none" :allowEmpty="false" class="kinds" aria-label="Resaltar fases">
+              <template #option="{ option }"><i v-if="option.value !== 'all'" class="dot" :class="option.value" aria-hidden="true"></i><span>{{ option.label }}</span><b>{{ option.count }}</b></template>
+            </SelectButton>
+          </div>
+
+          <div v-if="legend.length" class="orders" role="group" aria-label="Órdenes de fabricación que se ven; pulsa una para resaltarla">
+            <button v-for="order in legend" :key="order.id" type="button" class="order" :class="{ off: focusOrder !== null && focusOrder !== order.id }" :aria-pressed="focusOrder === order.id"
+              @click="focusOrder = focusOrder === order.id ? null : order.id"><i :style="{ background: colors.get(order.id) }" aria-hidden="true"></i><b>{{ order.code }}</b><span>{{ order.product }}</span></button>
+          </div>
+
+          <div v-if="!lanes.length" class="empty">
+            <i class="pi pi-calendar-times" aria-hidden="true"></i>
+            <div class="empty-message">
+              <strong>{{ isPast ? "Este día ya ha pasado" : period === "week" ? "No hay trabajo previsto esta semana" : "No hay trabajo previsto este día" }}</strong>
+              <small v-if="isPast">Lo que se terminó está en el resumen del taller, más abajo.</small>
+              <small v-if="nextDate">Próximo día con trabajo · {{ longDate(nextDate) }}</small>
             </div>
-            <span v-for="tick in ticks" :key="tick.x" class="tick" :class="{ first: tick.first }" :style="{ left: tick.x + 'px' }">{{ tick.label }}</span>
-            <span v-if="hover" class="hover-time" :style="{ left: Math.min(width - 24, Math.max(24, hover.x)) + 'px' }">{{ hover.label }}</span>
+            <Button
+              v-if="nextDate"
+              :label="period === 'week' ? 'Ver esa semana' : 'Ver ese día'"
+              icon="pi pi-arrow-right"
+              iconPos="right"
+              size="small"
+              @click="date = nextDate"
+            />
           </div>
-          <div v-for="lane in lanes" :key="lane.id" class="lane" :style="{ height: laneHeight(lane) + 'px' }">
-            <i v-for="tick in ticks" :key="tick.x" class="grid-line" :class="{ start: tick.first }" :style="{ left: tick.x + 'px' }"></i>
-            <i v-for="link in linksOf(lane)" :key="link.key" class="link" :style="{ left: link.x + 'px', width: link.width + 'px', top: link.top + 'px' }"></i>
-            <button v-for="(bar, i) in lane.bars" :key="`${bar.row.pkid}-${i}`" v-tooltip.top="{ value: barTitle(bar), showDelay: 250 }" type="button" class="bar"
-              :class="[bar.kind, { conflict: bar.conflict, dim: isDim(bar), tight: barWidth(bar) <= 78, same: current && current.orderId === bar.row.orderId, picked: current?.pkid === bar.row.pkid }]"
-              :style="{ left: xOf(bar.date, bar.from) + 'px', width: barWidth(bar) + 'px', top: PAD + bar.level * LEVEL + 'px' }"
-              :aria-label="barTitle(bar)" @click="open(bar)">
-              <i class="stripe" :style="{ background: colors.get(bar.row.orderId) }" aria-hidden="true"></i>
-              <span v-if="barWidth(bar) > 34" class="bar-text">
-                <strong>{{ barWidth(bar) > 120 ? bar.row.code : barWidth(bar) > 78 ? shortCode(bar) : phaseNo(bar) }}<em v-if="barWidth(bar) > 215"> · {{ bar.row.orderCode }}</em></strong>
-                <span v-if="barWidth(bar) > 78">{{ bar.row.operation }}</span>
-                <small v-if="barWidth(bar) > 96">{{ hhmm(bar.from) }} – {{ hhmm(bar.to) }}</small>
-              </span>
-              <i v-if="planRow(bar).materialBlock && barWidth(bar) > 120" class="pi pi-box mark" aria-hidden="true"></i>
-            </button>
-            <div v-for="wait in waitsOf(lane)" :key="wait.key" v-tooltip.bottom="{ value: wait.title, showDelay: 250 }" class="wait" :class="{ dim: isDimRow(wait.row) }"
-              :style="{ left: wait.x + 'px', width: wait.width + 'px', top: wait.top + 'px', '--order': colors.get(wait.row.orderId) }" role="img" :aria-label="wait.title">
-              <span v-if="wait.text">{{ wait.text }}</span>
+          <div v-else ref="scroller" class="board" tabindex="0" role="region" :aria-label="`Fases de ${periodLabel}`" @wheel="onWheel" @mousemove="onMove" @mouseleave="hoverX = null">
+            <div class="labels">
+              <div class="corner"><b>{{ groupTitle }} · {{ lanes.length }}</b><small :title="periodLabel">{{ periodLabel }}</small></div>
+              <div v-for="lane in lanes" :key="lane.id" class="label" :style="{ height: laneHeight(lane) + 'px' }">
+                <strong :title="lane.label"><i v-if="groupBy === 'orders'" class="lane-color" :style="{ background: colors.get(lane.id) }" aria-hidden="true"></i>{{ lane.label }}</strong>
+                <small v-if="lane.sub" :title="lane.sub">{{ lane.sub }}</small>
+                <small>{{ phaseCount(lane.phases) }} · {{ hours(lane.minutes) }}</small>
+              </div>
+            </div>
+            <div class="canvas" :style="{ width: width + 'px' }">
+              <div class="axis" :style="{ width: width + 'px' }">
+                <div v-for="(day, i) in shownDays" :key="day" class="day" :class="{ today: day === today }" :style="{ left: i * dayWidth + 'px', width: dayWidth + 'px' }">
+                  <span>{{ shortDay(day) }}</span>
+                </div>
+                <span v-for="tick in ticks" :key="tick.x" class="tick" :class="{ first: tick.first }" :style="{ left: tick.x + 'px' }">{{ tick.label }}</span>
+                <span v-if="hover" class="hover-time" :style="{ left: Math.min(width - 24, Math.max(24, hover.x)) + 'px' }">{{ hover.label }}</span>
+              </div>
+              <div v-for="lane in lanes" :key="lane.id" class="lane" :style="{ height: laneHeight(lane) + 'px' }">
+                <i v-for="tick in ticks" :key="tick.x" class="grid-line" :class="{ start: tick.first }" :style="{ left: tick.x + 'px' }"></i>
+                <i v-for="link in linksOf(lane)" :key="link.key" class="link" :style="{ left: link.x + 'px', width: link.width + 'px', top: link.top + 'px' }"></i>
+                <button v-for="(bar, i) in lane.bars" :key="`${bar.row.pkid}-${i}`" v-tooltip.top="{ value: barTitle(bar), showDelay: 250 }" type="button" class="bar"
+                  :class="[bar.kind, { conflict: bar.conflict, dim: isDim(bar), tight: barWidth(bar) <= 78, same: current && current.orderId === bar.row.orderId, picked: current?.pkid === bar.row.pkid }]"
+                  :style="{ left: xOf(bar.date, bar.from) + 'px', width: barWidth(bar) + 'px', top: PAD + bar.level * LEVEL + 'px' }"
+                  :aria-label="barTitle(bar)" @click="open(bar)">
+                  <i class="stripe" :style="{ background: colors.get(bar.row.orderId) }" aria-hidden="true"></i>
+                  <span v-if="barWidth(bar) > 34" class="bar-text">
+                    <strong>{{ barWidth(bar) > 120 ? bar.row.code : barWidth(bar) > 78 ? shortCode(bar) : phaseNo(bar) }}<em v-if="barWidth(bar) > 215"> · {{ bar.row.orderCode }}</em></strong>
+                    <span v-if="barWidth(bar) > 78">{{ bar.row.operation }}</span>
+                    <small v-if="barWidth(bar) > 96">{{ hhmm(bar.from) }} – {{ hhmm(bar.to) }}</small>
+                  </span>
+                  <i v-if="planRow(bar).materialBlock && barWidth(bar) > 120" class="pi pi-box mark" aria-hidden="true"></i>
+                </button>
+                <div v-for="wait in waitsOf(lane)" :key="wait.key" v-tooltip.bottom="{ value: wait.title, showDelay: 250 }" class="wait" :class="{ dim: isDimRow(wait.row) }"
+                  :style="{ left: wait.x + 'px', width: wait.width + 'px', top: wait.top + 'px', '--order': colors.get(wait.row.orderId) }" role="img" :aria-label="wait.title">
+                  <span v-if="wait.text">{{ wait.text }}</span>
+                </div>
+              </div>
+              <i v-if="nowX !== null" class="now" :style="{ left: nowX + 'px' }"></i>
+              <i v-if="hover" class="hover-line" :style="{ left: hover.x + 'px' }"></i>
             </div>
           </div>
-          <i v-if="nowX !== null" class="now" :style="{ left: nowX + 'px' }"></i>
-          <i v-if="hover" class="hover-line" :style="{ left: hover.x + 'px' }"></i>
-        </div>
-      </div>
 
-      <div v-if="proposalIds.length" class="assign-bar">
-        <span><Tag :value="proposalIds.length === 1 ? '1 propuesta' : `${proposalIds.length} propuestas`" severity="info" /> sin asignar · {{ periodLabel }}</span>
-        <Button :label="period === 'week' ? 'Asignar las de la semana' : 'Asignar las del día'" icon="pi pi-user-edit" size="small" @click="review(proposalIds)" />
-      </div>
+          <div v-if="proposalIds.length" class="assign-bar">
+            <span><Tag :value="proposalIds.length === 1 ? '1 propuesta' : `${proposalIds.length} propuestas`" severity="info" /> sin asignar · {{ periodLabel }}</span>
+            <Button :label="period === 'week' ? 'Asignar las de la semana' : 'Asignar las del día'" icon="pi pi-user-edit" size="small" @click="review(proposalIds)" />
+          </div>
+        </div>
+      </section>
 
       <Panel v-if="unscheduled.length" toggleable collapsed class="week-panel">
         <template #header>
@@ -612,7 +619,7 @@ onMounted(load);
   flex-direction: column;
   gap: 14px;
   min-width: 0;
-  padding: 0 14px 14px;
+  padding: .8rem 14px 14px;
 }
 .tools, .filters, .date-nav { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .tools {
@@ -649,6 +656,7 @@ onMounted(load);
 .workload-heading { display: flex; align-items: center; gap: 10px; color: var(--heading); }
 .workload-heading > i {
   display: grid;
+  flex: none;
   place-items: center;
   width: 36px;
   height: 36px;
@@ -727,18 +735,24 @@ onMounted(load);
 .head:hover, .cell:hover { filter: brightness(.96); }
 .head:focus-visible, .cell:focus-visible { outline: 2px solid #526c10; outline-offset: 1px; }
 
+.schedule-panel {
+  min-width: 0;
+  border: 1px solid #dfe7d7;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 3px 12px #25300008;
+}
 .schedule-heading {
   display: flex;
   justify-content: space-between;
   align-items: center;
   flex-wrap: wrap;
-  gap: 4px 10px;
-  padding: 1px 3px 0;
+  gap: .5rem .85rem;
+  padding: .75rem .85rem;
 }
-.schedule-title { display: flex; align-items: baseline; flex-wrap: wrap; gap: .25rem .65rem; }
 .schedule-heading h2 { margin: 0; color: var(--heading); font-size: 1.05rem; }
-.schedule-heading p { margin: 0; color: #56637a; font-size: .85rem; }
-.schedule-heading p::first-letter { text-transform: uppercase; }
+.schedule-title small::first-letter { text-transform: uppercase; }
+.schedule-body { display: flex; flex-direction: column; min-width: 0; gap: .75rem; padding: 0 .85rem .85rem; }
 .search { flex: 0 1 340px; }
 .search :deep(input) { width: 100%; }
 .kinds :deep(.p-togglebutton-content) { gap: 6px; }

@@ -131,17 +131,59 @@
       </template>
     </div>
 
-    <Drawer v-model:visible="panelOpen" position="right" :header="panelTitle" :style="{ width: 'min(460px, 96vw)' }">
-      <ul v-if="panel && view" class="widget-list">
-        <template v-if="panel.what === 'blocked'">
-          <li v-for="row in panelBlocked" :key="row.ot.pkid">
-            <button class="widget-row" type="button" @click="go(() => emit('detail', row.ot.pkid))"><span><b>{{ row.ot.operation }}</b><small>{{ row.ot.code }} · {{ row.ot.orderCode }}</small></span><i class="pi pi-angle-right" aria-hidden="true"></i></button>
-            <p v-for="reason in row.reasons" :key="reason" class="row-note">{{ reason }}</p>
-            <button v-for="child in row.children" :key="child.orderId" class="link-button" type="button" @click="go(() => openDelivery(child))">{{ child.orderCode }} · {{ child.finish ? `lista el ${when(child.finish)}` : "sin fin previsto" }} <i class="pi pi-angle-right" aria-hidden="true"></i></button>
-            <p v-if="row.ot.canStartAt" class="row-note">Termina la espera el {{ when(row.ot.canStartAt) }}</p>
-          </li>
-        </template>
-        <template v-else-if="panel.what === 'ready'">
+    <Drawer
+      v-model:visible="panelOpen"
+      position="right"
+      :style="{ width: 'min(41rem, 100vw)' }"
+      :aria-labelledby="panelHeadingId"
+      :pt="{ header: { class: 'workshop-drawer-header' }, content: { class: 'workshop-drawer-content' }, mask: { class: 'workshop-drawer-mask' } }"
+    >
+      <template #header>
+        <div class="detail-title">
+          <span class="detail-icon" :class="{ 'detail-icon--warning': panelGroup?.action }">
+            <i :class="panelGroup?.action ? 'pi pi-exclamation-triangle' : 'pi pi-list-check'" aria-hidden="true"></i>
+          </span>
+          <div>
+            <h2 :id="panelHeadingId">{{ panelTitle }}</h2>
+            <p v-if="panel?.what === 'blocked'">
+              {{ panelBlocked.length === 1 ? "1 fase" : `${panelBlocked.length} fases` }}
+              en {{ blockedOrders.length === 1 ? "1 orden de fabricación" : `${blockedOrders.length} órdenes de fabricación` }}
+            </p>
+          </div>
+        </div>
+      </template>
+
+      <div v-if="panel?.what === 'blocked'" class="blocked-orders">
+        <details v-for="(order, index) in blockedOrders" :key="order.id" class="blocked-order" :open="index === 0">
+          <summary class="blocked-order-heading">
+            <i class="pi pi-chevron-right order-chevron" aria-hidden="true"></i>
+            <strong>{{ order.code }}</strong>
+            <Tag :value="order.phases.length === 1 ? '1 fase' : `${order.phases.length} fases`" severity="secondary" />
+          </summary>
+          <div v-if="order.common.length" class="shared-blocks">
+            <strong>Motivos comunes</strong>
+            <MotivosBloqueo :reasons="order.common" />
+          </div>
+          <ul class="phase-list">
+            <li v-for="{ row, reasons } in order.phases" :key="row.ot.pkid" class="phase-card">
+              <button class="widget-row" type="button" @click="go(() => emit('detail', row.ot.pkid))">
+                <span><b>{{ row.ot.operation || row.ot.code }}</b><small>{{ row.ot.code }}</small></span>
+                <i class="pi pi-arrow-right" aria-hidden="true"></i>
+              </button>
+              <div v-if="reasons.length || row.children.length || row.ot.canStartAt" class="phase-notes">
+                <MotivosBloqueo v-if="reasons.length" :reasons="reasons" />
+                <button v-for="child in row.children" :key="child.orderId" class="link-button" type="button" @click="go(() => openDelivery(child))">
+                  {{ child.orderCode }} · {{ child.finish ? `lista el ${when(child.finish)}` : "sin fin previsto" }}
+                  <i class="pi pi-arrow-right" aria-hidden="true"></i>
+                </button>
+                <p v-if="row.ot.canStartAt" class="wait-note"><i class="pi pi-clock" aria-hidden="true"></i> Termina la espera el {{ when(row.ot.canStartAt) }}</p>
+              </div>
+            </li>
+          </ul>
+        </details>
+      </div>
+      <ul v-else-if="panel && view" class="widget-list">
+        <template v-if="panel.what === 'ready'">
           <li v-for="row in view.ready" :key="row.ot.pkid">
             <button class="widget-row" type="button" @click="go(() => row.plan?.start ? openPlan(row.plan.start, row.ot.code) : emit('detail', row.ot.pkid))"><span><b>{{ row.ot.operation }}</b><small>{{ row.ot.code }} · {{ row.plan?.start ? when(row.plan.start) : "Sin hueco previsto" }}<template v-if="row.plan?.workMinutes != null"> · {{ hours(row.plan.workMinutes) }}</template></small><small>{{ collapseLabel(row.plan?.resource ?? "Sin máquina") }} · {{ row.plan?.operators.join(", ") || "Sin operario" }}</small></span><i class="pi pi-angle-right" aria-hidden="true"></i></button>
             <small v-if="row.parallel.length" class="parallel"><i class="pi pi-sitemap" aria-hidden="true"></i> A la vez que {{ row.parallel.join(", ") }}</small>
@@ -165,7 +207,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from "vue";
+import { computed, onBeforeUnmount, ref, useId, watch } from "vue";
 import Button from "primevue/button";
 import Chart from "primevue/chart";
 import DatePicker from "primevue/datepicker";
@@ -178,8 +220,9 @@ import { ordGet, ordMessage } from "@/services/Fabricacion/ordersApi";
 import { collapseLabel, hours } from "@/services/Fabricacion/planTimeline";
 import { sequencerSummary } from "@/services/Fabricacion/sequencerSummary";
 import { toIsoDate } from "@/services/Fabricacion/simulatorApi";
-import { blockGroups, deliveryScale, headline, loadGrid, rhythm, type Delivery } from "@/services/Fabricacion/workshopVisuals";
+import { blockGroups, deliveryScale, headline, loadGrid, rhythm, type Blocked, type Delivery } from "@/services/Fabricacion/workshopVisuals";
 import { resourceCapacity, workshopView, type PlanningFocus, type WorkshopData } from "@/services/Fabricacion/workshopWidgets";
+import MotivosBloqueo from "./Pn_MotivosBloqueo.vue";
 
 const props = defineProps<{ revision: number }>();
 const day = defineModel<string>("day", { required: true });
@@ -288,10 +331,25 @@ const deviationText = (row: { standard: number; actual: number; sample: number }
 type Panel = "done" | "running" | "pending" | "ready" | "blocked" | "deliveries" | "people" | "deviations";
 const PANEL_TITLE: Record<Panel, string> = { done: "Fases terminadas", running: "En curso o en pausa", pending: "Por empezar", ready: "Pueden empezar ya", blocked: "Fases bloqueadas", deliveries: "Entregas", people: "Carga de los operarios", deviations: "Tiempos previstos y reales" };
 const panel = ref<{ what: Panel; kind?: string } | null>(null);
+const panelHeadingId = useId();
 const panelOpen = computed({ get: () => !!panel.value, set: (open: boolean) => { if (!open) panel.value = null; } });
 const show = (what: Panel, kind?: string) => { panel.value = { what, kind }; };
-const panelBlocked = computed(() => groups.value.find((group) => group.kind === panel.value?.kind)?.rows ?? []);
-const panelTitle = computed(() => (!panel.value ? "" : panel.value.what === "blocked" ? groups.value.find((group) => group.kind === panel.value?.kind)?.label ?? "" : PANEL_TITLE[panel.value.what]));
+const panelGroup = computed(() => groups.value.find((group) => group.kind === panel.value?.kind));
+const panelBlocked = computed(() => panelGroup.value?.rows ?? []);
+const panelTitle = computed(() => (!panel.value ? "" : panel.value.what === "blocked" ? panelGroup.value?.label ?? PANEL_TITLE.blocked : PANEL_TITLE[panel.value.what]));
+const blockedOrders = computed(() => {
+  const orders = new Map<number, { id: number; code: string; rows: Blocked[] }>();
+  for (const row of panelBlocked.value) {
+    const { orderId, orderCode } = row.ot;
+    const order = orders.get(orderId) ?? { id: orderId, code: orderCode, rows: [] };
+    order.rows.push(row);
+    orders.set(orderId, order);
+  }
+  return [...orders.values()].map(({ id, code, rows }) => {
+    const common = rows.length > 1 ? rows[0]!.reasons.filter((reason) => rows.every((row) => row.reasons.includes(reason))) : [];
+    return { id, code, common, phases: rows.map((row) => ({ row, reasons: row.reasons.filter((reason) => !common.includes(reason)) })) };
+  });
+});
 const panelPhases = computed<{ pkid: number; code: string; orderCode: string; operation: string | null; at: string | null }[]>(() => {
   if (panel.value?.what === "done") return (view.value?.finished ?? []).map((row) => ({ ...row, at: row.finishedAt }));
   return ((panel.value?.what === "running" ? view.value?.running : view.value?.pending) ?? []).map((row) => ({ ...row, at: row.start }));
@@ -432,16 +490,36 @@ button:focus-visible, .devs li:focus-visible { outline: 2px solid #6c881b; outli
 .slow { left: 50%; border-radius: 0 4px 4px 0; background: #c77700; }
 .k { width: 10px; height: 10px; border-radius: 3px; }
 
-.widget-list { margin: 0; padding: 0; list-style: none; }
-.widget-list li { padding: 5px 0; }
-.widget-list li + li { border-top: 1px solid #edf0e9; }
-.widget-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; padding: 6px 4px; border: 0; border-radius: 6px; background: transparent; color: inherit; font: inherit; text-align: left; }
+.detail-title { display: flex; align-items: center; gap: .75rem; min-width: 0; }
+.detail-title h2 { margin: 0; color: #1c3041; font-size: 1.15rem; overflow-wrap: anywhere; }
+.detail-title p { margin: .2rem 0 0; color: #526179; font-size: .88rem; }
+.detail-icon { display: grid; flex: 0 0 2.5rem; height: 2.5rem; place-items: center; border-radius: .65rem; background: #eaf3d9; color: #4c660d; }
+.detail-icon--warning { background: #fff0d6; color: #8a4c04; }
+:global(.p-drawer-mask.workshop-drawer-mask) { background: rgb(25 37 25 / 22%); }
+:global(.p-drawer-header.workshop-drawer-header) { align-items: flex-start; padding: 1rem 1.15rem; border-bottom: 1px solid #dfe7d4; }
+:global(.p-drawer-content.workshop-drawer-content) { padding: 1rem 1.15rem; background: #f7f9f4; overscroll-behavior: contain; }
+.blocked-orders, .widget-list, .phase-list { display: grid; align-content: start; gap: .65rem; margin: 0; padding: 0; list-style: none; }
+.blocked-order, .widget-list > li { border: 1px solid #dfe7d4; border-radius: .7rem; background: #fff; }
+.blocked-order-heading { display: flex; align-items: center; gap: .6rem; padding: .8rem; list-style: none; cursor: pointer; color: #344915; }
+.blocked-order-heading::-webkit-details-marker { display: none; }
+.blocked-order-heading .p-tag { margin-inline-start: auto; }
+.order-chevron { font-size: .8rem; }
+.blocked-order[open] .order-chevron { transform: rotate(90deg); }
+.blocked-order[open] .blocked-order-heading { border-bottom: 1px solid #e8eee1; }
+.shared-blocks { display: grid; gap: .45rem; margin: .65rem .75rem 0; padding: .7rem .8rem; border: 1px solid #dfe7d4; border-radius: .55rem; background: #f6f9ee; font-size: .9rem; }
+.phase-list { gap: .45rem; padding: .65rem .75rem .75rem; }
+.phase-card { border: 1px solid #e5ebdf; border-radius: .5rem; }
+.phase-notes { display: grid; gap: .5rem; padding: .15rem .75rem .75rem; color: #42536a; font-size: .86rem; }
+.phase-notes .link-button { justify-self: start; text-align: left; }
+.wait-note { display: flex; gap: .4rem; align-items: baseline; margin: 0; }
+.widget-row { display: flex; justify-content: space-between; align-items: center; gap: .65rem; width: 100%; padding: .7rem .75rem; border: 0; border-radius: .5rem; background: transparent; color: inherit; font: inherit; text-align: left; }
 button.widget-row { cursor: pointer; }
 button.widget-row:hover { background: #f2f7e8; }
-.widget-row b { font-size: .88rem; overflow-wrap: anywhere; }
-.widget-row small { display: block; color: #566479; font-size: .8rem; overflow-wrap: anywhere; }
-.row-note { margin: 2px 4px 4px; color: #526179; font-size: .8rem; }
-.parallel { display: inline-block; margin: 1px 4px 4px; color: #22624b; font-size: .78rem; }
+.widget-row b { font-size: .95rem; overflow-wrap: anywhere; }
+.widget-row small { display: block; margin-top: .15rem; color: #526179; font-size: .85rem; overflow-wrap: anywhere; }
+.widget-row > i { flex: none; color: #526c12; }
+.blocked-order-heading:focus-visible, .widget-row:focus-visible { outline: 2px solid #526c12; outline-offset: -2px; }
+.parallel { display: inline-block; margin: 0 .75rem .7rem; color: #22624b; font-size: .84rem; }
 @media (max-width: 1120px) { .summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 690px) { .summary-grid { grid-template-columns: minmax(0, 1fr); } .summary-header, .summary-body { padding-inline: 10px; } }
 </style>
