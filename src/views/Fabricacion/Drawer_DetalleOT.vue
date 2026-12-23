@@ -64,7 +64,7 @@
       </div>
       <p v-if="canAdvance" class="note">
         <i class="pi pi-hourglass" aria-hidden="true"></i>
-        <span>Espera no obligatoria tras «{{ canAdvance.operation ?? canAdvance.code }}» hasta el {{ fmt(canAdvance.readyAt) }}. El plan la respeta, pero el taller puede adelantarse.</span>
+        <span>Espera no obligatoria tras «{{ canAdvance.operation ?? canAdvance.code }}»<template v-if="canAdvance.childOrderCode"> de la OF hija {{ canAdvance.childOrderCode }}</template> hasta el {{ fmt(canAdvance.readyAt) }}. El plan la respeta, pero el taller puede adelantarse.</span>
       </p>
       <p v-if="job.issue" class="note warning"><i class="pi pi-exclamation-triangle" aria-hidden="true"></i>{{ job.issue }}</p>
       <p v-if="job.status === 'PAUSED' && resumeBlockReason" class="note warning">

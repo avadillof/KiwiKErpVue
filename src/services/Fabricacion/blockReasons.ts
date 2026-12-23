@@ -25,7 +25,8 @@ export function summarizeBlocks(reasons: string[] | null | undefined): BlockItem
       out.push({ kind: "material", label: parts.length ? `Falta material · ${parts.length}` : "OF sin liberar al taller", text, parts });
       continue;
     }
-    const child = CHILD.exec(text);
+    // La OF hija ya ha terminado: lo que falta es que pase su espera, y la hora está en el propio texto.
+    const child = /^espera obligatoria/i.test(text) ? null : CHILD.exec(text);
     if (child) {
       out.push({ kind: "child", label: `Espera a la OF hija ${child[1]}`, text, ref: child[2] });
       continue;

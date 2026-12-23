@@ -20,3 +20,8 @@ test("lo que no reconoce se muestra tal cual y sin motivos no devuelve nada", ()
   assert.deepEqual(summarizeBlocks(null), []);
   assert.equal(summarizeBlocks(["La OF X no está liberada al taller: falta material reservado."])[0].label, "OF sin liberar al taller");
 });
+
+test("la espera final de una OF hija ya terminada conserva la hora", () => {
+  const text = "Espera obligatoria de la OF hija OF-000153 (SUB-PLACA) tras CUR (80) hasta las 21:28";
+  assert.deepEqual(summarizeBlocks([text]).map((i) => [i.kind, i.label]), [["other", text]]);
+});
