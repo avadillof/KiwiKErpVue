@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as XLSX from 'xlsx';
-import { createdSummary, engineeringSheets, engineeringTemplate, parseTextNumber, readEngineeringWorkbook, reportRows } from '../src/services/Fabricacion/engineeringImport.ts';
+import { changeText, createdSummary, engineeringSheets, engineeringTemplate, parseTextNumber, readEngineeringWorkbook, reportRows } from '../src/services/Fabricacion/engineeringImport.ts';
 
 const X = XLSX.default ?? XLSX;
 /** Pasa por un .xlsx de verdad: es lo que recibe la pantalla. */
@@ -58,4 +58,15 @@ test('un «?» llega tal cual para que el Back lo señale como pendiente', () =>
     const [row] = readEngineeringWorkbook(X, book).sheets.Materiales;
     assert.equal(row.data.quantity, '?');
     assert.deepEqual(row.issues, []);
+});
+
+test('clase y estrategia: columnas opcionales de Vinculaciones, actual frente a propuesta', () => {
+    const book = engineeringTemplate(X, { classes: ['Producto / Válvulas'] });
+    X.utils.sheet_add_aoa(book.Sheets.Vinculaciones, [['AG4401FN', 'P1', '3', '', 'Válvulas', 'Fabricación interna'], ['081-R32', 'P2', '3']], { origin: 'A2' });
+    const rows = readEngineeringWorkbook(X, reopen(book)).sheets.Vinculaciones;
+    assert.deepEqual([rows[0].data.productClass, rows[0].data.strategy], ['Válvulas', 'Fabricación interna']);
+    assert.equal('strategy' in rows[1].data, false);
+    assert.equal(changeText({ field: 'Clase', before: 'Producto', after: 'Válvulas' }), 'Clase: Producto → Válvulas');
+    assert.equal(changeText({ field: 'Clase', before: 'Válvulas', after: 'Válvulas' }), 'Clase: Válvulas (sin cambios)');
+    assert.equal(createdSummary({ centers: 0, phases: 0, routes: 0, operations: 0, boms: 0, lines: 0, links: 0, articles: 1 }), '1 artículo actualizado');
 });

@@ -59,6 +59,14 @@
           <Column header="Registro" style="width: 17rem"><template #body="{ data }"><strong class="eng-code">{{ data.key || "—" }}</strong><small v-if="data.label" class="block eng-text">{{ data.label }}</small></template></Column>
           <Column header="Resultado" style="width: 12rem"><template #body="{ data }"><Tag :severity="severity(data)" :value="statusLabel(data, review.imported)" /></template></Column>
           <Column header="Detalle"><template #body="{ data }">
+            <dl v-if="data.changes?.length" class="eng-changes">
+              <template v-for="c in data.changes" :key="c.field">
+                <dt>{{ c.field }}</dt>
+                <dd v-if="c.before === c.after">{{ c.before }} <span class="eng-muted">(sin cambios)</span></dd>
+                <dd v-else-if="data.kept && c.conflict">{{ c.before }} <span class="eng-muted">(se conserva)</span></dd>
+                <dd v-else><span class="eng-muted">{{ c.before }}</span> <i class="pi pi-arrow-right" aria-label="pasa a" /> <strong>{{ c.after }}</strong></dd>
+              </template>
+            </dl>
             <div v-for="i in data.issues" :key="i" :class="data.kept ? 'eng-text' : 'eng-issue'">{{ i }}</div>
             <div v-for="n in data.notes" :key="n" class="eng-text">{{ n }}</div></template></Column>
           <Column v-if="step === 2 && (keepable.length || keep.length)" style="width: 3.5rem"><template #body="{ data }">
@@ -110,7 +118,7 @@ const error = ref("");
 const filename = ref("");
 const read = ref<ReadResult | null>(null);
 const phaseCategory = ref<string | null>(null);
-const catalogs = ref<{ phaseCategories: { code: string; label: string }[]; units: { id: number; label: string }[] }>({ phaseCategories: [], units: [] });
+const catalogs = ref<{ phaseCategories: { code: string; label: string }[]; units: { id: number; label: string }[]; technicalClasses?: { code: string; label: string }[] }>({ phaseCategories: [], units: [] });
 const review = ref<EngineeringReview | null>(null);
 const keep = ref<string[]>([]);
 const sheetFilter = ref<string | null>(null);
@@ -119,7 +127,7 @@ const menu = ref();
 const menuRow = ref<ReviewRow | null>(null);
 
 const counters = [
-  { key: "total", label: "Filas", css: "" }, { key: "create", label: "Se crean", css: "eng-create" }, { key: "reuse", label: "Se reutilizan", css: "" },
+  { key: "total", label: "Filas", css: "" }, { key: "create", label: "Se crean", css: "eng-create" }, { key: "update", label: "Se actualizan", css: "eng-create" }, { key: "reuse", label: "Se reutilizan", css: "" },
   { key: "conflict", label: "Conflictos", css: "eng-conflict" }, { key: "error", label: "Errores", css: "eng-issue" },
   { key: "notes", label: "Avisos", css: "" },
 ];
@@ -128,15 +136,15 @@ const sheetOptions = computed(() => (review.value?.sheets ?? []).filter((s) => s
 const rows = computed(() => (review.value?.rows ?? []).filter((r) => (!sheetFilter.value || r.sheet === sheetFilter.value)
   && (!statusFilter.value || (statusFilter.value === "ISSUES" ? r.status === "ERROR" || r.status === "CONFLICT" : statusFilter.value === "NOTES" ? r.notes.length > 0 : r.status === statusFilter.value))));
 const keepable = computed(() => (review.value?.rows ?? []).filter((r) => r.canKeep && !r.kept));
-const withRemarks = computed(() => (review.value?.rows ?? []).some((r) => r.issues.length || r.notes.length));
-const severity = (r: ReviewRow) => (r.status === "ERROR" ? "danger" : r.status === "CONFLICT" ? "warn" : r.status === "CREATE" ? "success" : "secondary");
+const withRemarks = computed(() => (review.value?.rows ?? []).some((r) => r.issues.length || r.notes.length || r.changes?.length));
+const severity = (r: ReviewRow) => (r.status === "ERROR" ? "danger" : r.status === "CONFLICT" ? "warn" : r.status === "CREATE" ? "success" : r.status === "UPDATE" ? "info" : "secondary");
 const verdict = computed(() => {
   const r = review.value!;
   const issues = r.sheets.reduce((n, s) => n + s.error + s.conflict, 0);
-  if (r.imported) return { severity: "success", icon: "pi pi-check-circle", title: `Importado: ${createdSummary(r.created)}.`, text: "Las rutas y listas nuevas están en borrador. Revísalas y publícalas cuando estén listas." };
-  if (r.blocked) return { severity: "warn", icon: "pi pi-exclamation-triangle", title: `Hay ${issues.toLocaleString("es-ES")} ${issues === 1 ? "fila" : "filas"} por resolver.`, text: "No se importa nada hasta que todo el archivo esté limpio. Corrígelo en Excel y vuelve a cargarlo." + (keepable.value.length ? " En centros, fases y procesos también puedes conservar los datos de KiwiKERP desde el menú de la fila." : "") };
+  if (r.imported) return { severity: "success", icon: "pi pi-check-circle", title: `Importado: ${createdSummary(r.created)}.`, text: "Las rutas y listas nuevas están en borrador. Revísalas y publícalas cuando estén listas." + (r.created.articles ? " Completa las características de cada clase en la ficha del artículo." : "") };
+  if (r.blocked) return { severity: "warn", icon: "pi pi-exclamation-triangle", title: `Hay ${issues.toLocaleString("es-ES")} ${issues === 1 ? "fila" : "filas"} por resolver.`, text: "No se importa nada hasta que todo el archivo esté limpio. Corrígelo en Excel y vuelve a cargarlo." + (keepable.value.length ? " En centros, fases, procesos y artículos también puedes conservar los datos de KiwiKERP desde el menú de la fila." : "") };
   if (r.nothingToCreate) return { severity: "info", icon: "pi pi-info-circle", title: "No hay nada que importar.", text: "Todo lo del archivo ya está en KiwiKERP." };
-  return { severity: "success", icon: "pi pi-check-circle", title: `Listo para crear ${createdSummary(r.created)}.`, text: "Todavía no se ha guardado nada. Las rutas y listas entrarán en borrador y lo vigente no cambia." };
+  return { severity: "success", icon: "pi pi-check-circle", title: `Listo para importar: ${createdSummary(r.created)}.`, text: "Todavía no se ha guardado nada. Las rutas y listas entrarán en borrador y lo vigente no cambia." };
 });
 const menuItems = computed(() => (menuRow.value?.kept
   ? [{ label: "Volver a marcar como conflicto", icon: "pi pi-undo", command: () => releaseRow(menuRow.value!.id) }]
@@ -187,7 +195,7 @@ async function run() { await guard(async () => { review.value = await post("run"
 async function downloadTemplate() {
   await guard(async () => {
     const XLSX = await import("xlsx");
-    XLSX.writeFile(engineeringTemplate(XLSX, { units: catalogs.value.units.map((u) => u.label), categories: catalogs.value.phaseCategories.map((c) => c.label) }), "Plantilla_ingenieria_KiwiKERP.xlsx");
+    XLSX.writeFile(engineeringTemplate(XLSX, { units: catalogs.value.units.map((u) => u.label), categories: catalogs.value.phaseCategories.map((c) => c.label), classes: catalogs.value.technicalClasses?.map((c) => c.label) }), "Plantilla_ingenieria_KiwiKERP.xlsx");
   });
 }
 async function downloadReport(onlyIssues: boolean) {
@@ -219,6 +227,10 @@ watch(visible, (open) => {
 .eng-issue { color: var(--p-red-700); }
 .eng-conflict { color: var(--p-orange-700); font-weight: 600; }
 .eng-create { color: #4d6505; font-weight: 600; }
+.eng-changes { display: grid; grid-template-columns: max-content 1fr; gap: 0.15rem 0.75rem; margin: 0 0 0.25rem; }
+.eng-changes dt { color: var(--p-text-muted-color); }
+.eng-changes dd { margin: 0; overflow-wrap: anywhere; }
+.eng-changes .pi { font-size: 0.75rem; color: #4d6505; margin: 0 0.25rem; }
 .eng-empty { padding: 1rem; text-align: center; color: var(--p-text-muted-color); }
 .eng-verdict :deep(.p-message-text) { color: var(--p-text-color); }
 :deep(.eng-right) { text-align: right; }

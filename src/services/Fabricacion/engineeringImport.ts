@@ -7,10 +7,12 @@ type Xlsx = typeof import("xlsx");
 type Column = { key: string; label: string; aliases?: string[]; required?: boolean; number?: boolean; help: string };
 export type SheetDefinition = { name: string; columns: Column[] };
 export type InputRow = { row: number; data: Record<string, string>; issues: string[] };
-export type ReviewStatus = "CREATE" | "REUSE" | "CONFLICT" | "ERROR";
-export type ReviewRow = { id: string; sheet: string; row: number; key: string; label: string; status: ReviewStatus; issues: string[]; notes: string[]; canKeep: boolean; kept: boolean };
-export type SheetSummary = { name: string; total: number; create: number; reuse: number; conflict: number; error: number; notes: number };
-export type Created = { centers: number; phases: number; routes: number; operations: number; boms: number; lines: number; links: number };
+export type ReviewStatus = "CREATE" | "UPDATE" | "REUSE" | "CONFLICT" | "ERROR";
+/** Clase o estrategia de un artículo: la de KiwiKERP frente a la que propone el archivo. */
+export type ArticleChange = { field: string; before: string; after: string; conflict?: boolean };
+export type ReviewRow = { id: string; sheet: string; row: number; key: string; label: string; status: ReviewStatus; issues: string[]; notes: string[]; changes?: ArticleChange[]; canKeep: boolean; kept: boolean };
+export type SheetSummary = { name: string; total: number; create: number; update: number; reuse: number; conflict: number; error: number; notes: number };
+export type Created = { centers: number; phases: number; routes: number; operations: number; boms: number; lines: number; links: number; articles: number };
 export type EngineeringReview = { rows: ReviewRow[]; sheets: SheetSummary[]; blocked: boolean; nothingToCreate: boolean; fingerprint: string; imported: boolean; created: Created };
 export type ReadResult = { sheets: Record<string, InputRow[]>; found: { name: string; rows: number }[]; ignored: string[]; problems: string[] };
 
@@ -58,6 +60,8 @@ export const engineeringSheets: SheetDefinition[] = [
     { key: "process", label: "Proceso", aliases: ["codigo proceso"], help: "Código de origen o ya existente. Vacío si todavía no tiene ruta." },
     { key: "routeRevision", label: "Revisión de ruta", aliases: ["revision ruta"], help: "Obligatoria si indicas el proceso." },
     { key: "bomRevision", label: "Revisión de lista", aliases: ["revision lista"], help: "Vacía si el artículo no lleva lista de materiales." },
+    { key: "productClass", label: "Clase de producto", aliases: ["clase producto", "clase tecnica", "clase"], help: "Opcional. Clase técnica ya existente: su nombre o la ruta completa. Vacía: no se cambia. Si el artículo ya tiene otra clase específica, se avisa y no se sustituye." },
+    { key: "strategy", label: "Estrategia de suministro", aliases: ["estrategia suministro", "estrategia", "suministro"], help: "Opcional. Producto estándar, Compra directa, Fabricación interna, Fabricación externa o Fabricación o compra. Vacía: no se cambia. Las que fabrican necesitan una clase técnica específica." },
   ] },
 ];
 
@@ -134,7 +138,7 @@ export function readEngineeringWorkbook(XLSX: Xlsx, book: WorkBook): ReadResult 
   return result;
 }
 
-export function engineeringTemplate(XLSX: Xlsx, catalogs?: { units?: string[]; categories?: string[] }): WorkBook {
+export function engineeringTemplate(XLSX: Xlsx, catalogs?: { units?: string[]; categories?: string[]; classes?: string[] }): WorkBook {
   const book = XLSX.utils.book_new();
   const guide: string[][] = [
     ["Plantilla de ingeniería de fabricación"],
@@ -145,6 +149,7 @@ export function engineeringTemplate(XLSX: Xlsx, catalogs?: { units?: string[]; c
   for (const s of engineeringSheets) for (const c of s.columns) guide.push([s.name, c.label + (c.required ? " *" : ""), c.help]);
   if (catalogs?.units?.length) guide.push([], ["Unidades de KiwiKERP", catalogs.units.join(", ")]);
   if (catalogs?.categories?.length) guide.push([], ["Categorías de fase", catalogs.categories.join(", ")]);
+  if (catalogs?.classes?.length) guide.push([], ["Clases de producto", catalogs.classes.join("; ")]);
   const instructions = XLSX.utils.aoa_to_sheet(guide);
   instructions["!cols"] = [{ wch: 24 }, { wch: 26 }, { wch: 110 }];
   XLSX.utils.book_append_sheet(book, instructions, "Instrucciones");
@@ -156,14 +161,17 @@ export function engineeringTemplate(XLSX: Xlsx, catalogs?: { units?: string[]; c
   return book;
 }
 
-export const statusLabels: Record<ReviewStatus, string> = { CREATE: "Se creará", REUSE: "Ya existe, se reutiliza", CONFLICT: "Conflicto", ERROR: "Error" };
+export const statusLabels: Record<ReviewStatus, string> = { CREATE: "Se creará", UPDATE: "Se actualiza", REUSE: "Ya existe, se reutiliza", CONFLICT: "Conflicto", ERROR: "Error" };
 export const statusLabel = (row: Pick<ReviewRow, "status" | "kept">, imported = false) =>
-  row.kept ? "Se conserva lo de KiwiKERP" : imported && row.status === "CREATE" ? "Creado" : imported && row.status === "REUSE" ? "Reutilizado" : statusLabels[row.status];
+  row.kept && row.status !== "UPDATE" ? "Se conserva lo de KiwiKERP" : imported && row.status === "CREATE" ? "Creado" : imported && row.status === "UPDATE" ? "Actualizado" : imported && row.status === "REUSE" ? "Reutilizado" : statusLabels[row.status];
+
+/** «Producto → Válvulas», o el valor con «sin cambios» si ya es el mismo. */
+export const changeText = (c: ArticleChange, kept = false) => `${c.field}: ${kept && c.conflict ? `${c.before} (se conserva)` : c.before === c.after ? `${c.before} (sin cambios)` : `${c.before} → ${c.after}`}`;
 
 /** Filas del informe: hoja y fila para localizarlas en el Excel de origen. */
 export function reportRows(review: EngineeringReview, onlyIssues: boolean): string[][] {
-  return review.rows.filter((r) => !onlyIssues || r.issues.length || r.notes.length)
-    .map((r) => [r.sheet, String(r.row), r.key, r.label, statusLabel(r, review.imported), r.kept ? "" : r.issues.join(" | "), r.notes.join(" | ")]);
+  return review.rows.filter((r) => !onlyIssues || r.issues.length || r.notes.length || r.changes?.length)
+    .map((r) => [r.sheet, String(r.row), r.key, r.label, statusLabel(r, review.imported), r.kept ? "" : r.issues.join(" | "), [...(r.changes ?? []).map((c) => changeText(c, r.kept)), ...r.notes].join(" | ")]);
 }
 
 const plural = (n: number, one: string, many: string) => `${n.toLocaleString("es-ES")} ${n === 1 ? one : many}`;
@@ -172,6 +180,7 @@ export function createdSummary(c: Created): string {
     c.centers && plural(c.centers, "centro", "centros"), c.phases && plural(c.phases, "fase", "fases"),
     c.routes && `${plural(c.routes, "ruta", "rutas")} con ${plural(c.operations, "operación", "operaciones")}`,
     c.boms && `${plural(c.boms, "lista", "listas")} con ${plural(c.lines, "línea", "líneas")}`, c.links && plural(c.links, "vinculación", "vinculaciones"),
+    c.articles && plural(c.articles, "artículo actualizado", "artículos actualizados"),
   ].filter(Boolean) as string[];
   return parts.length > 1 ? parts.slice(0, -1).join(", ") + " y " + parts[parts.length - 1] : parts[0] ?? "nada nuevo";
 }
