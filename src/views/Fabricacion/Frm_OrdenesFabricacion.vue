@@ -154,10 +154,10 @@
             </Fieldset>
           </TabPanel>
           <TabPanel value="materials">
-            <DataTable :value="form.materials || []" size="small" dataKey="sequence">
+            <DataTable :value="form.materials || []" size="small" dataKey="lineId">
               <template #empty><div class="empty-note">Sin materiales.</div></template>
               <Column field="sequence" header="Sec." style="width: 70px" />
-              <Column header="Componente" style="min-width: 260px"><template #body="{ data }"><strong>{{ data.componentCode }}</strong><small v-if="data.componentDescription" class="muted"> · {{ data.componentDescription }}</small></template></Column>
+              <Column header="Componente" style="min-width: 260px"><template #body="{ data }"><strong>{{ data.componentCode }}</strong><small v-if="data.componentDescription" class="muted"> · {{ data.componentDescription }}</small><small v-if="data.via" class="muted block mt-1"><i class="pi pi-sitemap" aria-hidden="true"></i> {{ viaText(data) }}</small></template></Column>
               <Column header="Por unidad" style="width: 120px" bodyClass="text-right" headerClass="text-right"><template #body="{ data }">{{ formatQuantity(data.unitQuantity) }}</template></Column>
               <Column header="Total orden" style="width: 120px" bodyClass="text-right" headerClass="text-right"><template #body="{ data }"><strong>{{ formatQuantity(data.totalQuantity) }}</strong></template></Column>
               <Column field="uom" header="Unidad" style="width: 100px" />
@@ -239,6 +239,7 @@
 </template>
 
 <script setup lang="ts">
+import { viaText } from "@/services/Fabricacion/bomBranches";
 import { computed, nextTick, onMounted, reactive, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useToast } from "primevue/usetoast";

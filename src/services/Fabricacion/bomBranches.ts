@@ -39,4 +39,6 @@ const format = (value: number | string) => new Intl.NumberFormat("es-ES", { maxi
 /** «2 directo en fase 10, 2 en CONJUNTO en fase 20». Vacío si el material sale de una sola rama. */
 export const branchText = (branches?: NeedBranch[] | null) => ((branches ?? []).length < 2 ? "" : branches!
   .map((b) => `${format(b.quantity)} ${b.via ? `en ${b.via}` : "directo"}${b.sequence == null ? "" : ` (fase ${b.sequence})`}`).join("\n"));
+/** «En BLOQUE > INTERIOR (rev. 01 > 02)»: conjunto fantasma del que sale una línea de la OF. */
+export const viaText = (line: { via?: string | null; viaRevision?: string | null }) => (line.via ? `En ${line.via}${line.viaRevision ? ` (rev. ${line.viaRevision})` : ""}` : "");
 export const innerBranchText = (branches?: BomBranch[]) => (branches ?? []).map((b) => `${format(b.quantity)} en ${b.origin}`).join(" + ");

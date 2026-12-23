@@ -10,6 +10,8 @@ export const DELIVERY_TRACE_FOLDER = "ATTACHEMENTS_SALESALBARANES_TRAZABILIDAD";
 export const SALES_ORDER_DOCS_FOLDER = "ATTACHEMENTS_SALESPEDIDOS_DOCUMENTS";
 
 export interface TraceReportComponent {
+  /** Conjunto fantasma del que cuelga; null si es línea directa. */
+  via?: string | null;
   code: string;
   description: string | null;
   planned: number | string;
@@ -124,7 +126,7 @@ export async function buildTraceReportPdf(data: TraceReportData, company: Report
   const components: ReportRow[] = data.components.flatMap((c): ReportRow[] => {
     const main: ReportRow = {
       code: c.code,
-      description: c.description ?? "",
+      description: `${c.description ?? ""}${c.via ? ` (en ${c.via})` : ""}`,
       child: c.childOrder ?? "",
       planned: num(c.planned),
       consumed: num(c.consumed),

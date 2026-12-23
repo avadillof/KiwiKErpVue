@@ -111,7 +111,7 @@
           <TabPanel value="materials">
             <DataTable :value="trace.materials ?? []" size="small" stripedRows class="trace-table">
               <Column field="sequence" header="#" style="width: 50px" />
-              <Column header="Componente" style="min-width: 220px"><template #body="{ data }"><b>{{ data.componentCode }}</b> <span class="trace-sub">{{ data.componentDescription }}</span></template></Column>
+              <Column header="Componente" style="min-width: 220px"><template #body="{ data }"><b>{{ data.componentCode }}</b> <span class="trace-sub">{{ data.componentDescription }}</span><small v-if="data.via" class="trace-sub block mt-1"><i class="pi pi-sitemap" aria-hidden="true"></i> {{ viaText(data) }}</small></template></Column>
               <Column header="Necesario"><template #body="{ data }">{{ formatQuantity(data.totalQuantity) }} {{ data.uom }}</template></Column>
               <Column header="Consumido"><template #body="{ data }">
                 <span :class="{ 'trace-ok': isFull(data) }">{{ formatQuantity(data.consumedQuantity ?? 0) }} {{ data.uom }}</span>
@@ -174,6 +174,7 @@
 </template>
 
 <script setup lang="ts">
+import { viaText } from "@/services/Fabricacion/bomBranches";
 import { computed, ref, watch } from "vue";
 import Button from "primevue/button";
 import Column from "primevue/column";

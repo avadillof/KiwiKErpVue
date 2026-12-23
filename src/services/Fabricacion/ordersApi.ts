@@ -5,7 +5,11 @@
 export { hrGet as ordGet, hrPost as ordPost, hrMessage as ordMessage } from "@/services/RecursosHumanos/hrApi";
 
 export type OrderMaterial = {
+  lineId?: number;
   sequence: number;
+  /** Conjuntos fantasma de los que cuelga la pieza, de fuera a dentro; null si es línea directa. */
+  via?: string | null;
+  viaRevision?: string | null;
   componentCode: string;
   componentDescription: string | null;
   unitQuantity: number | string;
