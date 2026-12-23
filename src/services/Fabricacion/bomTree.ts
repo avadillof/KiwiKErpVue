@@ -1,0 +1,36 @@
+/** Árbol de la lista de materiales: aspecto de cada nodo y resumen. Solo presenta lo que ya trae la lista. */
+export type BomTreeNode = {
+  key: string;
+  data: { level: number; code: string; description: string; quantity: number; unit: string; nature: string; natureLabel: string; process: string };
+  children?: BomTreeNode[];
+};
+export type TreeLook = { kind: "phantom" | "made" | "assembly" | "part"; icon: string; severity: "warn" | "info" | "secondary" };
+
+/** El fantasma manda; después, lo que tiene ruta (se fabrica), lo que lleva lista y el resto. */
+export function treeLook(node: BomTreeNode): TreeLook {
+  if (node.data.nature === "PHANTOM") return { kind: "phantom", icon: "pi pi-clone", severity: "warn" };
+  const severity = node.data.nature === "ASSEMBLY" ? "info" : "secondary";
+  if (node.data.process) return { kind: "made", icon: "pi pi-cog", severity };
+  if (node.data.nature === "ASSEMBLY" || node.children?.length) return { kind: "assembly", icon: "pi pi-sitemap", severity };
+  return { kind: "part", icon: "pi pi-box", severity };
+}
+
+export function allKeys(nodes: BomTreeNode[]): Record<string, boolean> {
+  const keys: Record<string, boolean> = {};
+  const visit = (items: BomTreeNode[]) => items.forEach((n) => { if (n.children?.length) { keys[n.key] = true; visit(n.children); } });
+  visit(nodes);
+  return keys;
+}
+
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+export function treeSummary(nodes: BomTreeNode[]): string {
+  let physical = 0, phantoms = 0, made = 0;
+  const visit = (items: BomTreeNode[]) => items.forEach((n) => {
+    const kind = treeLook(n).kind;
+    if (kind === "phantom") phantoms++; else physical++;
+    if (kind === "made") made++;
+    visit(n.children ?? []);
+  });
+  visit(nodes);
+  return [plural(physical, "línea física", "líneas físicas"), made && plural(made, "con ruta", "con ruta"), phantoms && plural(phantoms, "conjunto fantasma", "conjuntos fantasma")].filter(Boolean).join(", ");
+}

@@ -1555,34 +1555,11 @@
                   </DataTable>
                 </div>
 
-                <div v-if="bomTreeNodes.length" class="bom-tree-section">
-                  <div class="bom-lines-header">
-                    <div>
-                      <b>Vista en árbol</b>
-                      <small
-                        >Los conjuntos lógicos se identifican como
-                        “Fantasma”.</small
-                      >
-                    </div>
-                  </div>
-                  <TreeTable
-                    :value="bomTreeNodes"
-                    v-model:expandedKeys="bomExpandedKeys"
-                    class="bom-tree"
-                  >
-                    <Column field="label" header="Componente" expander />
-                    <Column
-                      field="quantityLabel"
-                      header="Cantidad"
-                      style="width: 180px"
-                    />
-                    <Column
-                      field="natureLabel"
-                      header="Naturaleza"
-                      style="width: 210px"
-                    />
-                  </TreeTable>
-                </div>
+                <Pn_ArbolMateriales
+                  v-if="bomTreeNodes.length"
+                  v-model:expandedKeys="bomExpandedKeys"
+                  :nodes="bomTreeNodes"
+                />
 
                 <div class="bom-actions">
                   <Button
@@ -2392,6 +2369,8 @@ import Select from "primevue/select";
 import FloatLabel from "primevue/floatlabel";
 import DataTable from "primevue/datatable";
 import TreeTable from "primevue/treetable";
+import Pn_ArbolMateriales from "@/views/Frm_Products/Pn_ArbolMateriales.vue";
+import { allKeys, type BomTreeNode } from "@/services/Fabricacion/bomTree";
 import Column from "primevue/column";
 import InputNumber from "primevue/inputnumber";
 import Textarea from "primevue/textarea";
@@ -4568,30 +4547,28 @@ const confirmDeleteBom = () => {
   });
 };
 
-function toBomTreeNode(line: BomLine): any {
+function toBomTreeNode(line: BomLine, level = 0): BomTreeNode {
   return {
     key: line.rowKey,
     data: {
-      label: bomComponentLabel(line),
-      quantityLabel: `${line.quantity} ${line.uomDescription || ""}`.trim(),
+      level: level,
+      code: line.componentCode,
+      description: line.componentDescription,
+      quantity: line.quantity,
+      unit: line.uomDescription,
+      nature: line.manufacturingNature,
       natureLabel:
         manufacturingNatureLabels[line.manufacturingNature] ||
         "Producto físico",
+      process: line.manufacturingProcess,
     },
-    children: (line.children || []).map(toBomTreeNode),
+    children: (line.children || []).map((child) =>
+      toBomTreeNode(child, level + 1),
+    ),
   };
 }
 const expandBomTree = () => {
-  const expanded: Record<string, boolean> = {};
-  const visit = (lines: BomLine[]) =>
-    lines.forEach((line) => {
-      if (line.children?.length) {
-        expanded[line.rowKey] = true;
-        visit(line.children);
-      }
-    });
-  visit(bomForm.value.lines);
-  bomExpandedKeys.value = expanded;
+  bomExpandedKeys.value = allKeys(bomTreeNodes.value);
 };
 const bomStatusLabel = (status: string) =>
   bomStatuses.find((item) => item.value === status)?.label || "Borrador";
@@ -6521,11 +6498,6 @@ const handleImageSelected = (event: Event) => {
 }
 .bom-where-used-table {
   min-height: 260px;
-}
-.bom-tree-section {
-  margin-top: 1.25rem;
-  padding-top: 0.5rem;
-  border-top: 1px solid var(--surface-border);
 }
 .bom-actions {
   display: flex;
