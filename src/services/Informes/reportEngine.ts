@@ -108,6 +108,8 @@ export interface ReportPdfInput {
   /** Segunda línea bajo el título (p.ej. versión de la liquidación). */
   subtitle?: string;
   filtersText: string;
+  /** Dato principal destacado bajo la cabecera de la primera página, con su estado a la derecha. */
+  highlight?: { label: string; value: string; status?: string; tone?: 'ok' | 'warn' | 'muted' };
   columns: ReportColumn[];
   rows: ReportRow[];
   /** Bloques independientes que comparten columnas (p.ej. Ventas y Compras). */
@@ -196,6 +198,31 @@ export async function buildReportPdf(input: ReportPdfInput): Promise<string> {
     doc.setDrawColor(156, 193, 10);
     doc.setLineWidth(1);
     doc.line(12, headerBottom, 285, headerBottom);
+    if (input.highlight) {
+      const { label, value, status, tone = 'muted' } = input.highlight;
+      const top = headerBottom + 3;
+      doc.setFillColor(240, 246, 222);
+      doc.roundedRect(12, top, 273, 11, 1.5, 1.5, 'F');
+      doc.setFillColor(156, 193, 10);
+      doc.rect(12, top, 1.4, 11, 'F');
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(7);
+      doc.setTextColor(95, 107, 74);
+      doc.text(label, 17, top + 4);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(10);
+      doc.setTextColor(37, 48, 0);
+      doc.text((doc.splitTextToSize(value, 225) as string[])[0] ?? '', 17, top + 8.6);
+      if (status) {
+        const [back, ink] = tone === 'ok' ? [[100, 133, 6], [255, 255, 255]] : tone === 'warn' ? [[255, 237, 213], [154, 52, 18]] : [[226, 229, 218], [70, 76, 60]];
+        doc.setFontSize(8.5);
+        const width = doc.getTextWidth(status) + 7;
+        doc.setFillColor(back[0]!, back[1]!, back[2]!);
+        doc.roundedRect(281 - width, top + 2.5, width, 6, 1.5, 1.5, 'F');
+        doc.setTextColor(ink[0]!, ink[1]!, ink[2]!);
+        doc.text(status, 281 - width / 2, top + 6.6, { align: 'center' });
+      }
+    }
   };
   const drawSmallHeader = () => {
     doc.setFont('helvetica', 'bold');
@@ -230,6 +257,7 @@ export async function buildReportPdf(input: ReportPdfInput): Promise<string> {
     : 0;
   let startY = 23 + filterCount * 4 + 7 + 4;
   if (input.subtitle) startY = 23 + filterCount * 4 + 1 + subtitleCount * 4 + 7 + 4;
+  if (input.highlight) startY += 14;
   const visuals: ReportVisual[] = input.visual
     ? Array.isArray(input.visual)
       ? input.visual

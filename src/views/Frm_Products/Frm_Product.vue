@@ -2372,7 +2372,7 @@ import FloatLabel from "primevue/floatlabel";
 import DataTable from "primevue/datatable";
 import TreeTable from "primevue/treetable";
 import Pn_ArbolMateriales from "@/views/Frm_Products/Pn_ArbolMateriales.vue";
-import { allKeys, trackingOf, trackingText, type BomTreeNode, type ProductTracking } from "@/services/Fabricacion/bomTree";
+import { allKeys, processStatusText, trackingOf, trackingText, type BomTreeNode, type ProductTracking } from "@/services/Fabricacion/bomTree";
 import Column from "primevue/column";
 import InputNumber from "primevue/inputnumber";
 import Textarea from "primevue/textarea";
@@ -2604,6 +2604,7 @@ type BomLine = {
   notes: string;
   manufacturingNature: string;
   manufacturingProcess: string;
+  manufacturingProcessStatus?: string | null;
   manufacturingProcessId: number | null;
   manufacturingProcessRevisionId: number | null;
   materialAvailabilityPolicy: string;
@@ -2716,6 +2717,8 @@ type Product = {
   manufacturingMaterialTraceability: boolean;
   manufacturingProcessRevisionId: number | null;
   manufacturingProcessLabel: string;
+  /** Estado de la revisión asignada al guardar; lo envía el Back. */
+  manufacturingProcessStatus?: string | null;
 };
 
 type PurchaseSupplier = {
@@ -3543,6 +3546,7 @@ const loadProduct = async (pkid: number) => {
     ) {
       manufacturingProcesses.value.push({
         revisionId: data.manufacturingProcessRevisionId,
+        processId: data.manufacturingProcessId ?? null,
         displayName:
           data.manufacturingProcessLabel || "Proceso asignado (histórico)",
       });
@@ -3576,6 +3580,7 @@ const normalizeBomLine = (line: any): BomLine => ({
   notes: line.notes || "",
   manufacturingNature: line.manufacturingNature || "PHYSICAL",
   manufacturingProcess: line.manufacturingProcess || "",
+  manufacturingProcessStatus: line.manufacturingProcessStatus ?? null,
   manufacturingProcessId: line.manufacturingProcessId ?? null,
   manufacturingProcessRevisionId:
     line.manufacturingProcessRevisionId ?? null,
@@ -3887,6 +3892,9 @@ const bomReportRows = (): ReportRow[] => {
         manufacturingProcess:
           line.manufacturingProcess ||
           (line.manufacturingNature === "PHANTOM" ? "No aplica" : "Sin proceso"),
+        processStatus: line.manufacturingProcess
+          ? processStatusText(line.manufacturingProcessStatus) || "—"
+          : "—",
         tracking: trackingText(line.manufacturingNature, line.control),
         availabilityPolicy: availabilityLabel(line),
         stockPhysical: quantityFormatter(line.stockPhysical),
@@ -4296,6 +4304,24 @@ const buildBomRouteAppendix = async (): Promise<ReportVisual[]> => {
   });
 };
 
+/** Proceso del producto final, destacado en la cabecera del reporte. */
+const bomReportProcess = () => {
+  const label = "Proceso de fabricación del producto final";
+  if (product.value.manufacturingNature === "PHANTOM")
+    return { label, value: "No aplica: es un conjunto fantasma" };
+  const revisionId = product.value.manufacturingProcessRevisionId;
+  if (!revisionId)
+    return { label, value: "Sin proceso asignado", status: "Pendiente", tone: "warn" as const };
+  const status =
+    manufacturingProcesses.value.find((item) => item.revisionId === revisionId)
+      ?.status ?? product.value.manufacturingProcessStatus;
+  return {
+    label,
+    value: selectedManufacturingProcessLabel.value,
+    status: processStatusText(status) || undefined,
+    tone: status === "ACTIVE" ? ("ok" as const) : status === "DRAFT" ? ("warn" as const) : ("muted" as const),
+  };
+};
 const bomPdfBusy = ref(false);
 const generateBomPdf = async () => {
   const rows = bomReportRows();
@@ -4336,7 +4362,8 @@ const generateBomPdf = async () => {
       code: "RPT-FAB-001",
       title: "Lista de materiales",
       subtitle: `${product.value.code} — ${product.value.description}`,
-      filtersText: `Revisión ${bomForm.value.revision} · ${bomStatusLabel(bomForm.value.status)} · Proceso: ${selectedManufacturingProcessLabel.value} · Serie / lote: ${product.value.manufacturingSerialNumber ? "Serie" : product.value.manufacturingLotTracking ? "Lote" : "No"} · Disponibilidad: ${materialPolicyLabel}${validity ? ` · ${validity}` : ""}${bomForm.value.description ? ` · ${bomForm.value.description}` : ""}`,
+      filtersText: `Lista de materiales: Rev. ${bomForm.value.revision} · ${bomStatusLabel(bomForm.value.status)} · Trazabilidad: ${product.value.manufacturingNature === "PHANTOM" ? "No aplica" : product.value.manufacturingSerialNumber ? "Por serie" : product.value.manufacturingLotTracking ? "Por lote" : "Ninguno"} · Disponibilidad: ${materialPolicyLabel}${validity ? ` · ${validity}` : ""}${bomForm.value.description ? ` · ${bomForm.value.description}` : ""}`,
+      highlight: bomReportProcess(),
       columns: [
         { key: "position", header: "Pos.", align: "right" },
         { key: "level", header: "Nivel", align: "center" },
@@ -4346,7 +4373,8 @@ const generateBomPdf = async () => {
         { key: "unit", header: "Unidad" },
         { key: "nature", header: "Naturaleza" },
         { key: "manufacturingProcess", header: "Proceso de fabricación" },
-        { key: "tracking", header: "Serie / lote", align: "center" },
+        { key: "processStatus", header: "Estado proceso" },
+        { key: "tracking", header: "Trazabilidad" },
         { key: "availabilityPolicy", header: "Tipo disponibilidad" },
         { key: "stockPhysical", header: "Stock físico", align: "right" },
         { key: "stockReserved", header: "Reservado", align: "right" },

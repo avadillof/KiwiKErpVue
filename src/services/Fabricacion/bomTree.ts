@@ -13,8 +13,11 @@ export function trackingOf(source: any): ProductTracking | null {
 export function trackingText(nature: string, control?: ProductTracking | null): string {
   if (nature === "PHANTOM") return "No aplica";
   if (!control) return "—";
-  return control.tracking === "SERIAL" ? "Serie" : control.tracking === "LOT" ? "Lote" : "No";
+  return control.tracking === "SERIAL" ? "Por serie" : control.tracking === "LOT" ? "Por lote" : "Ninguno";
 }
+
+/** Estado de la revisión de una ruta; vacío si no hay ruta. */
+export const processStatusText = (status?: string | null) => (({ DRAFT: "Borrador", ACTIVE: "Vigente", OBSOLETE: "Obsoleta" }) as Record<string, string>)[status ?? ""] ?? "";
 
 export type BomTreeNode = {
   key: string;
