@@ -196,7 +196,10 @@ export const WORK_ORDER_ACTIONS: Record<WorkOrderAction, { label: string; icon: 
   RESUME: { label: "Reanudar", icon: "pi pi-play", path: "WebResumeManufacturingWorkOrder", done: "reanudada" },
   FINISH: { label: "Terminar", icon: "pi pi-check", path: "WebFinishManufacturingWorkOrder", done: "terminada" },
 };
-export const WORK_ORDER_ACTION_LABELS: Record<string, string> = { START: "Iniciada", REPORT: "Parte registrado", PAUSE: "Pausada", RESUME: "Reanudada", FINISH: "Terminada", PRIORITY: "Prioridad manual", MOVE_DAY: "Movida de día" };
+export const WORK_ORDER_ACTION_LABELS: Record<string, string> = {
+  START: "Iniciada", REPORT: "Parte registrado", PAUSE: "Pausada", RESUME: "Reanudada", FINISH: "Terminada",
+  PRIORITY: "Prioridad manual", MOVE_DAY: "Movida de día", REPLAN_RESOURCE: "Recursos reasignados por el plan",
+};
 
 export type WorkOrderSummary = { ready: number; inProgress: number; blocked: number; atRisk: number; total: number };
 

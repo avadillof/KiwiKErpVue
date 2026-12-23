@@ -42,6 +42,17 @@
         </table>
       </section>
 
+      <section v-if="result.detail.reassignedCount">
+        <h4>Asignaciones que se guardarán</h4>
+        <table class="rp-table">
+          <thead><tr><th>OT</th><th>Máquina y operarios vigentes</th><th>Máquina y operarios propuestos</th></tr></thead>
+          <tbody><tr v-for="job in result.detail.jobs.filter((row) => row.reassigned)" :key="job.pkid">
+            <td>{{ job.code }}</td>
+            <td>{{ job.before.machine || "—" }} · {{ job.operatorsBefore?.join(", ") || "—" }}</td>
+            <td>{{ job.after.machine || "—" }} · {{ job.operatorsAfter?.join(", ") || "—" }}</td>
+          </tr></tbody>
+        </table>
+      </section>
       <section v-if="result.detail.orders.length">
         <h4>Impacto por pedido y OF</h4>
         <table class="rp-table">
@@ -113,7 +124,10 @@ async function apply() {
   saving.value = true;
   error.value = "";
   try {
-    await ordPost("/WebApplyManufacturingReplan", { days: r.horizonDays, planVersion: r.apply.planVersion, candidateCode: r.apply.candidateCode, signature: r.apply.signature, requestKey });
+    await ordPost("/WebApplyManufacturingReplan", {
+      days: r.horizonDays, planVersion: r.apply.planVersion, candidateCode: r.apply.candidateCode,
+      signature: r.apply.signature, optimizeResources: r.apply.optimizeResources === true, requestKey,
+    });
     toast.add({ severity: "success", summary: "Plan aplicado", detail: "La propuesta es ahora el plan vigente del Secuenciador.", life: 4000 });
     visible.value = false;
     emit("applied");

@@ -12,6 +12,11 @@
       <Button :label="result ? 'Recalcular propuesta' : 'Calcular propuesta'" icon="pi pi-calculator" size="small"
         severity="secondary" outlined :loading="loading" @click="load" />
     </div>
+    <label class="rp-optimize" for="rp-optimize">
+      <Checkbox v-model="optimizeResources" inputId="rp-optimize" binary :disabled="loading" @update:modelValue="resetPreview" />
+      <span><strong>Optimizar carga de operarios y máquinas</strong>
+        <small>Prueba otros equipos en OT sin iniciar, aunque tengan recursos fijados.</small></span>
+    </label>
     <div v-if="loading" class="rp-state"><i class="pi pi-spin pi-spinner"></i> Simulando…</div>
     <div v-else-if="error" class="rp-state rp-error"><i class="pi pi-exclamation-triangle"></i> {{ error }}</div>
     <p v-else-if="!result" class="rp-state">La propuesta respetará las dependencias, los turnos y las fases ya iniciadas o fijadas.</p>
@@ -27,13 +32,25 @@
           <span><b>{{ result.detail.affectedCount }}</b> OT afectadas <small>(cambia su horario, duración o máquina)</small></span>
           <span><b>{{ result.detail.reorderedCount }}</b> OT reordenadas <small>(cambian de posición en la secuencia)</small></span>
           <span><b>{{ result.detail.resourceChangedCount }}</b> con otra máquina</span>
+          <span v-if="result.optimizeResources"><b>{{ result.detail.reassignedCount }}</b> reasignaciones al aplicar</span>
           <span>Preparación prevista: <b>{{ result.detail.setupBefore }} → {{ result.detail.setupAfter }} min</b></span>
         </div>
+        <p v-if="result.resourceReason" class="rp-text">{{ result.resourceReason }}</p>
         <details class="rp-alts">
           <summary>{{ result.recommendation.source === "AI" ? "Explicación de la propuesta · Redactada con IA" : "Explicación de la propuesta" }}</summary>
           <p class="rp-text">{{ result.recommendation.text }}</p>
         </details>
       </article>
+      <details v-if="result.detail.crewLoad?.length" class="rp-alts" open>
+        <summary>Carga prevista por operario</summary>
+        <table class="rp-table">
+          <thead><tr><th>Operario</th><th>Plan vigente</th><th>Propuesta</th></tr></thead>
+          <tbody><tr v-for="row in result.detail.crewLoad" :key="row.id">
+            <td>{{ row.operator }}</td><td>{{ row.jobsBefore }} OT · {{ row.minutesBefore }} min</td>
+            <td>{{ row.jobsAfter }} OT · {{ row.minutesAfter }} min</td>
+          </tr></tbody>
+        </table>
+      </details>
 
       <article v-if="result.decisions.length" class="rp-card warn">
         <header><i class="pi pi-exclamation-triangle"></i><strong>OT en curso que necesitan decisión del responsable</strong></header>
@@ -62,13 +79,14 @@
       <details v-if="result.detail.orders.length" class="rp-alts" open>
         <summary>Pedidos y OF · Vigente frente a propuesta ({{ result.detail.orders.length }})</summary>
         <table class="rp-table">
-          <thead><tr><th>Pedido / OF</th><th>Fecha comprometida</th><th>Fin vigente</th><th>Fin propuesto</th><th>Resultado</th></tr></thead>
+          <thead><tr><th>Pedido / OF</th><th>Fecha comprometida</th><th>Fin vigente</th><th>Fin propuesto</th><th>Diferencia</th><th>Resultado</th></tr></thead>
           <tbody>
             <tr v-for="o in result.detail.orders" :key="o.orderId">
               <td>{{ o.orderCode }} <Tag v-if="o.customer" severity="info" value="cliente" /></td>
               <td>{{ o.targetDate ?? "—" }}</td>
               <td>{{ o.before ? fmt(o.before) : "sin fecha" }}</td>
               <td>{{ o.after ? fmt(o.after) : "sin fecha" }}</td>
+              <td>{{ o.deltaMinutes == null ? "—" : o.deltaMinutes === 0 ? "Igual" : `${Math.abs(o.deltaMinutes)} min ${o.deltaMinutes < 0 ? "antes" : "después"}` }}</td>
               <td :class="o.state === 'LOSES' || o.state === 'LATE_WORSE' || o.state === 'NO_DATE' ? 'late' : o.state === 'RECOVERS' || o.state === 'LATE_BETTER' ? 'early' : ''">
                 {{ orderStateText[o.state] }}<small v-if="o.delayedWithinCommitment"> (acaba más tarde, dentro de su fecha comprometida)</small>
               </td>
@@ -84,13 +102,16 @@
           <tbody>
             <tr v-for="j in result.detail.jobs" :key="j.pkid">
               <td>{{ j.code }}<small class="rp-ctx">{{ jobContextText(j) }}</small></td>
-              <td>{{ j.before.machine ?? "—" }} <template v-if="j.resourceChanged">→ <strong>{{ j.after.machine ?? "—" }}</strong></template></td>
+              <td>{{ j.before.machine ?? "—" }} <template v-if="j.resourceChanged">→ <strong>{{ j.after.machine ?? "—" }}</strong></template>
+                <small v-if="result.optimizeResources" class="rp-ctx">{{ j.operatorsBefore?.join(", ") || "—" }} → {{ j.operatorsAfter?.join(", ") || "—" }}</small>
+              </td>
               <td>{{ j.before.start ? fmt(j.before.start) : "—" }} → {{ j.after.start ? fmt(j.after.start) : "—" }}</td>
               <td>{{ j.before.end ? fmt(j.before.end) : "—" }} → {{ j.after.end ? fmt(j.after.end) : "—" }}</td>
               <td>
                 <Tag v-if="j.timeChanged" severity="secondary" value="horario" />
                 <Tag v-if="j.reordered" severity="warn" value="secuencia" />
                 <Tag v-if="j.resourceChanged" severity="info" value="recurso" />
+                <Tag v-if="j.reassigned" severity="warn" value="reasignar" />
                 <small v-if="j.after.issue" class="late"> Sin asignar: {{ j.after.issue }}</small>
               </td>
             </tr>
@@ -139,6 +160,7 @@
 import { computed, ref } from "vue";
 import Dialog from "primevue/dialog";
 import Button from "primevue/button";
+import Checkbox from "primevue/checkbox";
 import Tag from "primevue/tag";
 import Select from "primevue/select";
 import { useSecurityStore } from "@/stores/securityStore";
@@ -168,6 +190,7 @@ const result = ref<ReplanResult | null>(null);
 const loading = ref(false);
 const error = ref("");
 const days = ref(30);
+const optimizeResources = ref(false);
 const horizons = [{ label: "7 días", value: 7 }, { label: "15 días", value: 15 }, { label: "30 días", value: 30 }, { label: "60 días", value: 60 }];
 let calculation = 0;
 function resetPreview() {
@@ -184,7 +207,8 @@ async function load() {
   error.value = "";
   result.value = null;
   try {
-    const next = await ordGet<ReplanResult>("/WebGetManufacturingReplan", { days: days.value });
+    const next = await ordGet<ReplanResult>("/WebGetManufacturingReplan", { days: days.value, optimizeResources: String(optimizeResources.value) });
+    if (optimizeResources.value && next.optimizeResources !== true) throw new Error("El servidor todavía no admite la optimización de recursos.");
     if (mine === calculation) result.value = next;
   } catch (e) {
     if (mine === calculation) error.value = ordMessage(e);
@@ -203,6 +227,8 @@ const fmt = (iso: string) => iso.replace("T", " ").slice(0, 16);
 .rp-hint { display: block; text-align: right; color: #92400e; margin: .5rem 0 0; }
 .rp-last { color: #475569; font-size: .88rem; margin: 0 0 .6rem; }
 .rp-horizon { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem; margin: .4rem 0 .6rem; font-size: .85rem; color: #475569; }
+.rp-optimize { display: flex; gap: .6rem; align-items: flex-start; margin: .65rem 0; cursor: pointer; }
+.rp-optimize small { display: block; color: #566479; }
 .rp-state { padding: 1rem; color: #64748b; }
 .rp-error { color: #a12d2d; }
 .rp-card { border: 1px solid #dfe6cc; border-radius: 10px; padding: .8rem 1rem; margin: .7rem 0; background: #fbfdf6; }
