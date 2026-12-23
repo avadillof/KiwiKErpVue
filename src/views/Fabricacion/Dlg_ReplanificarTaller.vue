@@ -129,7 +129,59 @@
 
       <details class="rp-alts">
         <summary>Alternativas simuladas ({{ result.candidates.length }})</summary>
-        <table class="rp-table">
+        <div v-if="result.optimizeResources" class="rp-alternative-list">
+          <details v-for="candidate in result.candidates" :key="candidate.code" class="rp-alts"
+            @toggle="toggleAlternative(candidate.code, $event)">
+            <summary>
+              <strong>{{ candidate.id }} · {{ candidate.label }}</strong>
+              <Tag
+                v-if="candidate.id === result.recommendation.candidateId"
+                severity="success"
+                value="Recomendada"
+              />
+              <span v-else-if="candidate.valid"> · Válida</span>
+              <span v-else class="late"> · Descartada</span>
+            </summary>
+            <p v-if="!candidate.valid" class="late">{{ candidate.rejectMessage }}</p>
+            <template v-else-if="expandedAlternatives.has(candidate.code)">
+              <p v-if="candidate.rankingReason" class="muted">{{ candidate.rankingReason }}</p>
+              <div class="rp-cards">
+                <span>Fin del taller <b>{{ gainLabel(candidate.workshopGain) }}</b></span>
+                <span>Finalización acumulada <b>{{ gainLabel(candidate.finishGain) }}</b></span>
+                <span>Preparación <b>{{ gainLabel(candidate.setupDelta) }}</b></span>
+                <span>Entregas fuera de fecha <b>{{ result.baseline.customerLateOrders }} → {{ candidate.customerLateOrders }}</b></span>
+                <span>Reasignaciones <b>{{ candidate.reassignedCount }}</b> · OT afectadas <b>{{ candidate.affectedCount }}</b></span>
+              </div>
+              <table v-if="candidate.crewLoad?.length" class="rp-table">
+                <thead><tr><th>Operario</th><th>Carga vigente</th><th>Carga propuesta</th></tr></thead>
+                <tbody>
+                  <tr v-for="operator in candidate.crewLoad" :key="operator.id">
+                    <td>{{ operator.operator }}</td>
+                    <td>{{ operator.jobsBefore }} OT · {{ operator.minutesBefore }} min</td>
+                    <td>{{ operator.jobsAfter }} OT · {{ operator.minutesAfter }} min</td>
+                  </tr>
+                </tbody>
+              </table>
+              <table v-if="candidate.orders?.length" class="rp-table">
+                <thead><tr><th>Orden</th><th>Fin vigente</th><th>Fin propuesto</th><th>Objetivo</th><th>Entrega</th></tr></thead>
+                <tbody>
+                  <tr v-for="order in candidate.orders" :key="order.orderId">
+                    <td>{{ order.orderCode || order.orderId }}</td>
+                    <td>{{ order.before ? fmt(order.before) : "—" }}</td>
+                    <td>{{ order.after ? fmt(order.after) : "—" }}</td>
+                    <td>{{ order.targetDate ?? "—" }}</td>
+                    <td>
+                      {{ orderStateText[order.state] }}
+                      <small v-if="order.delayedWithinCommitment"> · Más tarde, dentro del compromiso</small>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+              <p v-else class="muted">Las fechas previstas de las órdenes se mantienen.</p>
+            </template>
+          </details>
+        </div>
+        <table v-else class="rp-table">
           <thead><tr><th>Alternativa</th><th>Pedidos de cliente fuera de fecha</th><th>Preparación ahorrada</th><th>Afectadas</th><th>Reordenadas</th><th>Resultado</th></tr></thead>
           <tbody>
             <tr><td>Plan vigente</td><td>{{ result.baseline.customerLateOrders }}</td><td>{{ result.baseline.setupSavedMinutes }} min</td><td>—</td><td>—</td><td>Referencia</td></tr>
@@ -187,6 +239,17 @@ function onApplied() {
   emit("applied");
 }
 const result = ref<ReplanResult | null>(null);
+const expandedAlternatives = ref(new Set<string>());
+
+function toggleAlternative(code: string, event: Event) {
+  if ((event.currentTarget as HTMLDetailsElement).open) expandedAlternatives.value.add(code);
+  else expandedAlternatives.value.delete(code);
+}
+
+function gainLabel(minutes = 0) {
+  if (minutes === 0) return "Sin cambio";
+  return `${Math.abs(minutes)} min ${minutes > 0 ? "menos" : "más"}`;
+}
 const loading = ref(false);
 const error = ref("");
 const days = ref(30);
@@ -194,6 +257,7 @@ const optimizeResources = ref(false);
 const horizons = [{ label: "7 días", value: 7 }, { label: "15 días", value: 15 }, { label: "30 días", value: 30 }, { label: "60 días", value: 60 }];
 let calculation = 0;
 function resetPreview() {
+  expandedAlternatives.value.clear();
   calculation++;
   result.value = null;
   loading.value = false;
@@ -246,6 +310,9 @@ const fmt = (iso: string) => iso.replace("T", " ").slice(0, 16);
 .rp-ctx { display: block; font-size: .72rem; color: #5b6b7b; }
 .rp-un { margin: .3rem 0; padding-left: 1.1rem; }
 .rp-alts { margin-top: .8rem; }
+.rp-alternative-list { padding-inline: .5rem; }
+.rp-cards { display: flex; flex-wrap: wrap; gap: .45rem .9rem; margin-block: .6rem; }
+.rp-cards span { display: inline-flex; gap: .35rem; padding: .3rem .5rem; border-radius: .35rem; background: var(--p-surface-100); }
 .muted { color: #64748b; }
 .late { color: #a12d2d; font-weight: 600; }
 .early { color: #1d5c32; font-weight: 600; }

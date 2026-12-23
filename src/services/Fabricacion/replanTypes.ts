@@ -21,13 +21,17 @@ export interface ReplanCandidate {
   id: string | null; code: string; label: string; valid: boolean; rejectCode: string | null; rejectMessage: string | null;
   customerLateOrders: number; customerLateMinutes: number; internalLateOrders: number; unassigned: number; setupSavedMinutes: number;
   affectedCount: number; reorderedCount: number; resourceChangedCount: number;
+  rankingReason?: string | null;
+  finishGain?: number; workshopGain?: number; setupDelta?: number; reassignedCount?: number;
+  crewLoad?: ReplanCrewLoad[]; orders?: ReplanOrder[];
 }
+export interface ReplanCrewLoad { id: string; operator: string; jobsBefore: number; jobsAfter: number; minutesBefore: number; minutesAfter: number }
 export interface ReplanDetail {
   candidateId: string | null; label: string; keep: boolean; affectedCount: number; reorderedCount: number; resourceChangedCount: number;
   jobs: ReplanJob[]; orders: ReplanOrder[]; unassigned: (GroupingJobRef & { root: boolean; issue: string })[];
   setupBefore: number; setupAfter: number; setupSavedMinutes: number; groups?: ReplanGroup[]; rescue?: ReplanRescue;
-  finishGain?: number; reassignedCount?: number;
-  crewLoad?: { id: string; operator: string; jobsBefore: number; jobsAfter: number; minutesBefore: number; minutesAfter: number }[];
+  finishGain?: number; workshopGain?: number; reassignedCount?: number;
+  crewLoad?: ReplanCrewLoad[];
 }
 export interface ReplanResult {
   horizonDays: number; simulation: boolean; saved: boolean; baseline: ReplanCandidate; candidates: ReplanCandidate[]; detail: ReplanDetail;
