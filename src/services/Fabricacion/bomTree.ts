@@ -9,6 +9,13 @@ export function trackingOf(source: any): ProductTracking | null {
   return { tracking: source.tracking ?? "NONE", serialLabelMode: source.serialLabelMode ?? "NO", serialIssue: source.serialIssue ?? null };
 }
 
+/** Texto para el reporte: qué control lleva cada artículo. */
+export function trackingText(nature: string, control?: ProductTracking | null): string {
+  if (nature === "PHANTOM") return "No aplica";
+  if (!control) return "—";
+  return control.tracking === "SERIAL" ? "Serie" : control.tracking === "LOT" ? "Lote" : "No";
+}
+
 export type BomTreeNode = {
   key: string;
   data: { level: number; code: string; description: string; quantity: number; unit: string; nature: string; natureLabel: string; process: string; productId?: number | null; control?: ProductTracking | null };

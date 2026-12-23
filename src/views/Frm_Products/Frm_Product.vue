@@ -2372,7 +2372,7 @@ import FloatLabel from "primevue/floatlabel";
 import DataTable from "primevue/datatable";
 import TreeTable from "primevue/treetable";
 import Pn_ArbolMateriales from "@/views/Frm_Products/Pn_ArbolMateriales.vue";
-import { allKeys, trackingOf, type BomTreeNode, type ProductTracking } from "@/services/Fabricacion/bomTree";
+import { allKeys, trackingOf, trackingText, type BomTreeNode, type ProductTracking } from "@/services/Fabricacion/bomTree";
 import Column from "primevue/column";
 import InputNumber from "primevue/inputnumber";
 import Textarea from "primevue/textarea";
@@ -3884,7 +3884,10 @@ const bomReportRows = (): ReportRow[] => {
         nature:
           manufacturingNatureLabels[line.manufacturingNature] ||
           "Producto físico",
-        manufacturingProcess: line.manufacturingProcess || "Sin asignar",
+        manufacturingProcess:
+          line.manufacturingProcess ||
+          (line.manufacturingNature === "PHANTOM" ? "No aplica" : "Sin proceso"),
+        tracking: trackingText(line.manufacturingNature, line.control),
         availabilityPolicy: availabilityLabel(line),
         stockPhysical: quantityFormatter(line.stockPhysical),
         stockReserved: quantityFormatter(line.stockReserved),
@@ -4333,7 +4336,7 @@ const generateBomPdf = async () => {
       code: "RPT-FAB-001",
       title: "Lista de materiales",
       subtitle: `${product.value.code} — ${product.value.description}`,
-      filtersText: `Revisión ${bomForm.value.revision} · ${bomStatusLabel(bomForm.value.status)} · Proceso: ${selectedManufacturingProcessLabel.value} · Disponibilidad: ${materialPolicyLabel}${validity ? ` · ${validity}` : ""}${bomForm.value.description ? ` · ${bomForm.value.description}` : ""}`,
+      filtersText: `Revisión ${bomForm.value.revision} · ${bomStatusLabel(bomForm.value.status)} · Proceso: ${selectedManufacturingProcessLabel.value} · Serie / lote: ${product.value.manufacturingSerialNumber ? "Serie" : product.value.manufacturingLotTracking ? "Lote" : "No"} · Disponibilidad: ${materialPolicyLabel}${validity ? ` · ${validity}` : ""}${bomForm.value.description ? ` · ${bomForm.value.description}` : ""}`,
       columns: [
         { key: "position", header: "Pos.", align: "right" },
         { key: "level", header: "Nivel", align: "center" },
@@ -4343,6 +4346,7 @@ const generateBomPdf = async () => {
         { key: "unit", header: "Unidad" },
         { key: "nature", header: "Naturaleza" },
         { key: "manufacturingProcess", header: "Proceso de fabricación" },
+        { key: "tracking", header: "Serie / lote", align: "center" },
         { key: "availabilityPolicy", header: "Tipo disponibilidad" },
         { key: "stockPhysical", header: "Stock físico", align: "right" },
         { key: "stockReserved", header: "Reservado", align: "right" },

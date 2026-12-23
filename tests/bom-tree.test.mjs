@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { allKeys, trackingOf, treeLook, treeSummary } from '../src/services/Fabricacion/bomTree.ts';
+import { allKeys, trackingOf, trackingText, treeLook, treeSummary } from '../src/services/Fabricacion/bomTree.ts';
 
 const node = (key, nature = 'PHYSICAL', process = '', children = []) => ({ key, data: { level: 0, code: key, description: '', quantity: 1, unit: '', nature, natureLabel: '', process }, children });
 const tree = [node('bloque', 'PHANTOM', '', [node('cuerpo', 'PHYSICAL', 'P1 · Rev. 3', [node('base')]), node('tornillo')])];
@@ -25,4 +25,9 @@ test('control de almacén: solo de artículos con existencia propia', () => {
     assert.equal(trackingOf({ trackable: false, tracking: 'NONE' }), null);
     assert.equal(trackingOf({}), null);
     assert.deepEqual(trackingOf({ trackable: true, tracking: 'LOT', serialIssue: 'motivo' }), { tracking: 'LOT', serialLabelMode: 'NO', serialIssue: 'motivo' });
+});
+
+test('texto de serie o lote en el reporte', () => {
+    const c = tracking => ({ tracking, serialLabelMode: 'NO', serialIssue: null });
+    assert.deepEqual([trackingText('PHYSICAL', c('SERIAL')), trackingText('PHYSICAL', c('LOT')), trackingText('PHYSICAL', c('NONE')), trackingText('PHANTOM', null), trackingText('PHYSICAL', null)], ['Serie', 'Lote', 'No', 'No aplica', '—']);
 });
