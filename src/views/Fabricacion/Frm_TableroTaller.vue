@@ -260,7 +260,7 @@
     <ConfirmDialog />
     <TrazabilidadOF v-model="traceVisible" :orderId="traceOrderId" />
     <ResumenTablero v-model="kpiVisible" :kpi="kpiOpen" :filters="filterParams" @trace="openTrace" @assign="openAssign" />
-    <ResumenTaller v-if="view !== 'monitor'" v-model:day="planningDay" :summary="summary" :revision="workshopRevision"
+    <ResumenTaller v-if="view !== 'monitor'" v-model:day="planningDay" :revision="workshopRevision"
       @plan="openWorkshopPlan" @detail="openWorkshopPhase" @order="openTrace" />
 
     <InformeDia v-model="dayReportVisible" :initialDay="operatorAgenda ? planningDay : undefined" />

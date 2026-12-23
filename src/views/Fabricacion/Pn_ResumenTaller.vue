@@ -16,172 +16,172 @@
 
     <div v-if="expanded" class="summary-body" :aria-busy="loading">
       <Message v-if="error" severity="error" :closable="false">{{ error }}</Message>
-      <div v-else-if="!loaded" class="summary-grid"><Skeleton v-for="i in 6" :key="i" height="9rem" /></div>
-      <template v-else>
-        <div class="summary-kpis">
-          <span><b>{{ summary.atRisk }}</b> En riesgo</span>
-          <span><b>{{ stats?.averagePercent == null ? "—" : stats.averagePercent + " %" }}</b> Ocupación prevista · 7 días</span>
-          <span><b>{{ stats?.lateOrders.length ?? 0 }}</b> OF con retraso</span>
-          <span><b>{{ stats?.unassigned ?? 0 }}</b> Sin máquina</span>
-          <span><b>{{ when(stats?.planEnd) }}</b> Fin previsto del plan</span>
+      <div v-else-if="!loaded" class="summary-grid"><Skeleton v-for="i in 6" :key="i" height="17rem" /></div>
+      <template v-else-if="view && state">
+        <div class="verdict" :class="state.tone">
+          <i :class="VERDICT_ICON[state.tone]" aria-hidden="true"></i>
+          <div><strong>{{ state.title }}</strong><p>{{ state.facts.join(" · ") }}</p></div>
         </div>
 
-        <div v-if="view" class="summary-grid">
+        <div class="summary-grid">
           <article class="widget">
-            <header><h3><i class="pi pi-lock" aria-hidden="true"></i> Bloqueos</h3><Tag :value="String(view.blocked.length)" severity="warn" /></header>
-            <div v-if="view.blocked.length" class="segmented" role="group" aria-label="Filtrar bloqueos">
-              <button v-for="kind in blockerKinds" :key="kind" type="button" :aria-pressed="blocker === kind" @click="blocker = kind">{{ kind }}</button>
+            <header><h3>{{ dayTitle }}</h3><button class="link-button" type="button" @click="openPlan(day)">Abrir plan <i class="pi pi-arrow-up-right" aria-hidden="true"></i></button></header>
+            <p v-if="!dayTotal" class="empty">{{ day < today ? "No se terminó ninguna fase." : "No hay fases previstas." }}</p>
+            <div v-else class="day">
+              <div class="ring"><Chart type="doughnut" :data="ringData" :options="ringOptions" role="img" :aria-label="`${view.finished.length} de ${dayTotal} fases terminadas`" /><span aria-hidden="true"><b>{{ Math.round(view.finished.length / dayTotal * 100) }} %</b>terminado</span></div>
+              <ul class="legend">
+                <li v-for="part in dayParts" :key="part.key"><button type="button" :disabled="!part.count" @click="show(part.key)"><i :style="{ background: part.color }" aria-hidden="true"></i><b>{{ part.count }}</b>{{ part.label }}</button></li>
+              </ul>
             </div>
-            <p v-if="!blocked.length" class="empty">{{ view.blocked.length ? "No hay bloqueos de este tipo." : "No hay fases bloqueadas." }}</p>
-            <ul v-else class="widget-list">
-              <li v-for="row in first(blocked, 'blocked')" :key="row.ot.pkid">
-                <button class="widget-row" type="button" @click="emit('detail', row.ot.pkid)">
-                  <span><b>{{ row.ot.operation }} · {{ row.ot.code }}</b><small>{{ row.ot.orderCode }} · {{ row.kind }}</small></span><i class="pi pi-angle-right" aria-hidden="true"></i>
-                </button>
-                <p class="row-note">{{ row.reasons[0] }}<template v-if="row.reasons.length > 1"> · {{ row.reasons.length - 1 }} motivo(s) más</template></p>
-                <button v-for="child in row.children" :key="child.orderId" class="link-button" type="button" @click="openDelivery(child)">
-                  {{ child.orderCode }} · {{ child.finish ? `lista el ${when(child.finish)}` : "sin fin previsto" }} <i class="pi pi-angle-right" aria-hidden="true"></i>
-                </button>
-                <p v-if="row.ot.canStartAt" class="row-note">Termina la espera el {{ when(row.ot.canStartAt) }}</p>
-              </li>
-            </ul>
-            <button v-if="blocked.length > limit" class="link-button" type="button" @click="toggleList('blocked')">{{ more('blocked', blocked.length) }}</button>
+            <footer v-if="view.ready.length" class="next">
+              <button type="button" @click="show('ready')"><i class="pi pi-play-circle" aria-hidden="true"></i><span><b>{{ view.ready.length === 1 ? "1 fase puede" : `${view.ready.length} fases pueden` }} empezar ya</b><small>{{ view.ready[0].ot.operation }}{{ view.ready[0].plan?.resource ? ` en ${collapseLabel(view.ready[0].plan.resource)}` : "" }}</small></span><i class="pi pi-angle-right" aria-hidden="true"></i></button>
+            </footer>
+            <p v-else-if="day >= today && dayTotal" class="foot">Ninguna fase puede empezar ahora mismo.</p>
           </article>
 
           <article class="widget">
-            <header><h3><i class="pi pi-play-circle" aria-hidden="true"></i> Listas para lanzar</h3><Tag :value="String(view.ready.length)" severity="success" /></header>
-            <p v-if="!view.ready.length" class="empty">No hay fases listas para iniciar.</p>
-            <ul v-else class="widget-list">
-              <li v-for="row in first(view.ready, 'ready')" :key="row.ot.pkid">
-                <button class="widget-row" type="button" @click="row.plan?.start ? openPlan(row.plan.start, row.ot.code) : emit('detail', row.ot.pkid)">
-                  <span>
-                    <b>{{ row.ot.operation }} · {{ row.ot.code }}</b>
-                    <small>{{ row.plan?.start ? when(row.plan.start) : "Sin hueco previsto" }}<template v-if="row.plan?.workMinutes != null"> · {{ hours(row.plan.workMinutes) }}</template></small>
-                    <small>{{ collapseLabel(row.plan?.resource ?? "Sin máquina") }} · {{ row.plan?.operators.join(", ") || "Sin operario" }}</small>
-                  </span>
-                  <i class="pi pi-angle-right" aria-hidden="true"></i>
-                </button>
-                <small v-if="row.parallel.length" class="parallel"><i class="pi pi-sitemap" aria-hidden="true"></i> En paralelo en el plan con {{ row.parallel.join(", ") }}</small>
-              </li>
-            </ul>
-            <button v-if="view.ready.length > limit" class="link-button" type="button" @click="toggleList('ready')">{{ more('ready', view.ready.length) }}</button>
-          </article>
-
-          <article class="widget capacity-widget">
-            <header><h3><i class="pi pi-gauge" aria-hidden="true"></i> Carga y huecos</h3><span class="date-label">{{ date(day) }}</span></header>
-            <div class="segmented" role="group" aria-label="Tipo de recurso">
-              <button type="button" :aria-pressed="resourceType === 'machines'" @click="resourceType = 'machines'">Máquinas</button>
-              <button type="button" :aria-pressed="resourceType === 'operators'" @click="resourceType = 'operators'">Operarios</button>
-            </div>
-            <p v-if="!capacity.length" class="empty">No hay recursos activos.</p>
-            <p v-else-if="day < (data?.now.slice(0, 10) ?? '')" class="empty">El plan vigente muestra capacidad desde hoy.</p>
-            <ul v-else class="widget-list">
-              <li v-for="resource in first(capacity, 'capacity')" :key="resource.id">
-                <button class="capacity-row" type="button" @click="openPlan(day, resource.label, resourceType)">
-                  <span><b>{{ collapseLabel(resource.label) }}</b><strong>{{ resource.percent == null ? "Sin turno" : resource.percent + " %" }}</strong></span>
-                  <div class="load-track" :class="{ full: (resource.percent ?? 0) >= 90 }" aria-hidden="true">
-                    <div :style="{ width: Math.min(resource.percent ?? 0, 100) + '%' }"></div>
-                  </div>
-                  <small>{{ hours(resource.busy) }} planificadas · {{ hours(resource.available) }} de turno</small>
-                  <small>{{ hours(resource.free) }} libres<template v-if="resource.next"> · Próximo hueco {{ resource.next }} ({{ hours(resource.nextMinutes ?? 0) }})</template></small>
+            <header><h3>Qué frena el trabajo</h3><span v-if="view.blocked.length" class="date-label">{{ view.blocked.length === 1 ? "1 fase" : `${view.blocked.length} fases` }} sin poder empezar</span></header>
+            <p v-if="!groups.length" class="empty good"><i class="pi pi-check-circle" aria-hidden="true"></i>Nada frena el trabajo.</p>
+            <ul v-else class="bars">
+              <li v-for="group in groups" :key="group.kind">
+                <button type="button" @click="show('blocked', group.kind)">
+                  <span><i v-if="group.action" class="pi pi-exclamation-triangle" aria-hidden="true"></i>{{ group.label }}</span><b>{{ group.rows.length }}</b>
+                  <i class="track" aria-hidden="true"><i :class="{ action: group.action }" :style="{ width: group.percent + '%' }"></i></i>
                 </button>
               </li>
             </ul>
-            <button v-if="day >= (data?.now.slice(0, 10) ?? '') && capacity.length > limit" class="link-button" type="button" @click="toggleList('capacity')">{{ more('capacity', capacity.length) }}</button>
+            <p v-if="groups.length" class="foot">{{ groups.some((group) => group.action) ? "En naranja, lo que necesita que alguien actúe. En gris, lo que solo espera a la fase anterior." : "Todo espera a que acabe lo anterior; no hay que hacer nada." }}</p>
           </article>
 
           <article class="widget">
-            <header>
-              <h3><i class="pi pi-calendar-clock" aria-hidden="true"></i> Plan del día</h3>
-              <button class="link-button" type="button" @click="openPlan(day)">Abrir plan <i class="pi pi-arrow-up-right" aria-hidden="true"></i></button>
-            </header>
-            <div class="segmented day-tabs" role="group" aria-label="Estado de las fases del día">
-              <button v-for="option in dayOptions" :key="option.value" type="button" :aria-pressed="dayStatus === option.value" @click="dayStatus = option.value">
-                <b>{{ option.count }}</b> {{ option.label }}
-              </button>
-            </div>
-            <p v-if="!dayRows.length" class="empty">No hay fases de este estado para el día seleccionado.</p>
-            <ul v-else class="widget-list">
-              <li v-for="row in first(dayRows, 'day')" :key="row.pkid">
-                <button class="widget-row" type="button" @click="dayStatus === 'done' ? emit('detail', row.pkid) : openPlan(day, row.code)">
-                  <span><b>{{ row.operation || row.code }}</b><small>{{ row.code }} · {{ row.orderCode }}<template v-if="row.at"> · {{ when(row.at) }}</template></small></span><i class="pi pi-angle-right" aria-hidden="true"></i>
-                </button>
-              </li>
-            </ul>
-            <button v-if="dayRows.length > limit" class="link-button" type="button" @click="toggleList('day')">{{ more('day', dayRows.length) }}</button>
-          </article>
-
-          <article class="widget">
-            <header><h3><i class="pi pi-flag" aria-hidden="true"></i> Entregas próximas</h3><Tag :value="String(view.deliveries.length)" severity="secondary" /></header>
-            <p v-if="!view.deliveries.length" class="empty">No hay OF abiertas con fecha objetivo.</p>
-            <ul v-else class="widget-list">
-              <li v-for="row in first(view.deliveries, 'delivery')" :key="row.orderId">
-                <button class="widget-row" type="button" @click="openDelivery(row)">
-                  <span><b>{{ row.orderCode }} · {{ row.productCode }}</b><small>Objetivo {{ date(row.targetDate) }} · {{ row.finish ? `Fin ${when(row.finish)}` : (row.issue || "Sin fin previsto") }}</small></span>
-                  <Tag :severity="row.margin === null ? 'secondary' : row.margin < 0 ? 'danger' : row.margin <= 1 ? 'warn' : 'success'" :value="marginLabel(row.margin)" />
-                </button>
-              </li>
-            </ul>
-            <button v-if="view.deliveries.length > limit" class="link-button" type="button" @click="toggleList('delivery')">{{ more('delivery', view.deliveries.length) }}</button>
-          </article>
-
-          <article class="widget">
-            <header><h3><i class="pi pi-stopwatch" aria-hidden="true"></i> Desviación de tiempos</h3><span class="date-label">Últimos 30 días</span></header>
-            <div class="segmented" role="group" aria-label="Agrupar desviaciones">
-              <button type="button" :aria-pressed="deviationBy === 'center'" @click="deviationBy = 'center'">Por centro</button>
-              <button type="button" :aria-pressed="deviationBy === 'phase'" @click="deviationBy = 'phase'">Por fase</button>
-            </div>
-            <p v-if="!deviations.length" class="empty">Aún no hay fases terminadas con tiempo estándar e historial completo.</p>
+            <header><h3>¿Llegamos a las entregas?</h3><span v-if="stats?.planEnd" class="date-label">Fin del plan {{ date(stats?.planEnd) }}</span></header>
+            <p v-if="!scale.rows.length" class="empty">No hay OF abiertas con fecha objetivo.</p>
             <template v-else>
-              <p class="row-note">Estándar de la ruta frente a tiempo activo registrado, sin pausas.</p>
-              <ul class="widget-list">
-                <li v-for="row in first(deviations, 'deviation')" :key="row.key">
-                  <div class="widget-row">
-                    <span><b>{{ row.label }}</b><small>{{ hours(Math.round(row.standard)) }} previstas · {{ hours(Math.round(row.actual)) }} reales · {{ row.sample }} {{ row.sample === 1 ? "fase" : "fases" }}</small></span>
-                    <Tag :severity="row.delta > 0 ? 'warn' : 'success'" :value="`${row.percent > 0 ? '+' : ''}${row.percent} %`" />
-                  </div>
+              <ul class="deliveries">
+                <li v-for="row in scale.rows.slice(0, LIMIT)" :key="row.orderId">
+                  <button type="button" v-tooltip.top="deliveryText(row)" :aria-label="deliveryText(row)" @click="openDelivery(row)">
+                    <span class="d-name"><b>{{ row.orderCode }}</b><small>{{ row.productCode }}</small></span>
+                    <span class="d-line" aria-hidden="true">
+                      <i v-if="row.end !== null" class="span" :class="marginTone(row.margin)" :style="{ left: Math.min(row.end, row.target) + '%', width: Math.abs(row.target - row.end) + '%' }"></i>
+                      <i class="goal" :style="{ left: row.target + '%' }"></i>
+                      <i v-if="row.end !== null" class="end" :class="marginTone(row.margin)" :style="{ left: row.end + '%' }"></i>
+                    </span>
+                    <span class="d-margin" :class="marginTone(row.margin)">{{ marginLabel(row.margin) }}</span>
+                  </button>
                 </li>
               </ul>
-              <button v-if="deviations.length > limit" class="link-button" type="button" @click="toggleList('deviation')">{{ more('deviation', deviations.length) }}</button>
+              <div class="d-axis" aria-hidden="true"><span></span><span><i>{{ date(scale.from) }}</i><i>{{ date(scale.to) }}</i></span><span></span></div>
+              <p class="foot key"><span><i class="end ok"></i>Fin previsto</span><span><i class="goal"></i>Fecha objetivo</span>
+                <button v-if="scale.rows.length > LIMIT" class="link-button" type="button" @click="show('deliveries')">Ver las {{ scale.rows.length }}</button></p>
+            </template>
+          </article>
+
+          <article class="widget">
+            <header><h3>Carga</h3><SelectButton v-model="resourceType" :options="resourceOptions" optionLabel="label" optionValue="value" :allowEmpty="false" size="small" aria-label="Tipo de recurso" /></header>
+            <template v-if="resourceType === 'machines'">
+              <p v-if="!grid.rows.length || !grid.dates.length" class="empty">Ninguna máquina tiene turno en los próximos 7 días.</p>
+              <div v-else class="heat" :style="{ gridTemplateColumns: `minmax(5.5rem, 1.5fr) repeat(${grid.dates.length}, minmax(2.2rem, 1fr))` }">
+                <span></span><span v-for="d in grid.dates" :key="d" class="h-day" :class="{ today: d === today }">{{ weekday(d) }}</span>
+                <template v-for="row in gridRows" :key="row.id">
+                  <span class="h-name" :title="row.label">{{ collapseLabel(row.label) }}</span>
+                  <button v-for="cell in row.cells" :key="cell.date" type="button" class="cell" :class="heatTone(cell.percent)" v-tooltip.top="loadText(cell, cell.date)" :aria-label="`${collapseLabel(row.label)}, ${date(cell.date)}: ${loadText(cell, cell.date)}`" @click="openPlan(cell.date, row.label, 'machines')">{{ cell.percent == null ? "–" : `${cell.percent}%` }}</button>
+                </template>
+              </div>
+              <p class="foot">{{ stats?.averagePercent == null ? "" : `Ocupación media a 7 días: ${stats.averagePercent} %.` }}
+                <button v-if="grid.rows.length > LIMIT" class="link-button" type="button" :aria-expanded="allMachines" @click="allMachines = !allMachines">{{ allMachines ? "Ver menos" : `Ver las ${grid.rows.length} máquinas` }}</button></p>
+            </template>
+            <template v-else>
+              <p v-if="day < today" class="empty">El plan solo tiene la carga desde hoy.</p>
+              <p v-else-if="!people.length" class="empty">No hay operarios activos.</p>
+              <ul v-else class="bars">
+                <li v-for="person in people.slice(0, LIMIT)" :key="person.id"><button type="button" v-tooltip.top="loadText(person, day)" @click="openPlan(day, person.label, 'operators')">
+                  <span>{{ person.label }}</span><b>{{ person.percent == null ? "Sin turno" : `${person.percent} %` }}</b>
+                  <i class="track" aria-hidden="true"><i :class="(person.percent ?? 0) >= 90 ? 'action' : 'load'" :style="{ width: Math.min(100, person.percent ?? 0) + '%' }"></i></i></button></li>
+              </ul>
+              <p v-if="people.length && day >= today" class="foot">Turno ocupado el {{ date(day) }}. <button v-if="people.length > LIMIT" class="link-button" type="button" @click="show('people')">Ver los {{ people.length }}</button></p>
+            </template>
+          </article>
+
+          <article class="widget">
+            <header><h3>Ritmo del taller</h3><span class="date-label">Últimos 14 días</span></header>
+            <p v-if="pace.average === null && !pace.points.some((point) => point.count)" class="empty">Aún no hay fases terminadas en este periodo.</p>
+            <template v-else>
+              <p class="big"><b>{{ pace.average ?? "–" }}</b> fases terminadas al día, de media</p>
+              <div class="pace"><Chart type="bar" :data="paceData" :options="paceOptions" role="img" :aria-label="paceText" /></div>
+              <p class="foot">Hoy van {{ pace.points[pace.points.length - 1].count }}. La media no cuenta hoy ni los días sin actividad.</p>
+            </template>
+          </article>
+
+          <article class="widget">
+            <header><h3>¿Se cumplen los tiempos?</h3><SelectButton v-model="deviationBy" :options="deviationOptions" optionLabel="label" optionValue="value" :allowEmpty="false" size="small" aria-label="Agrupar tiempos" /></header>
+            <p v-if="!deviations.length" class="empty">Aún no hay fases terminadas con tiempo previsto e historial completo.</p>
+            <template v-else>
+              <ul class="devs">
+                <li v-for="row in deviations.slice(0, LIMIT)" :key="row.key" v-tooltip.top="deviationText(row)" tabindex="0" :aria-label="`${row.label}: ${deviationText(row)}`">
+                  <span :title="row.label">{{ row.label }}</span>
+                  <i class="axis" aria-hidden="true"><i :class="row.percent > 0 ? 'slow' : 'fast'" :style="{ width: Math.min(100, Math.abs(row.percent)) / 2 + '%' }"></i></i>
+                  <b>{{ row.percent > 0 ? "+" : "" }}{{ row.percent }} %</b>
+                </li>
+              </ul>
+              <p class="foot key"><span><i class="k fast"></i>Más rápido que la ruta</span><span><i class="k slow"></i>Más lento</span><span>30 días</span>
+                <button v-if="deviations.length > LIMIT" class="link-button" type="button" @click="show('deviations')">Ver los {{ deviations.length }}</button></p>
             </template>
           </article>
         </div>
-        <details v-if="stats" class="weekly-overview">
-          <summary>Estado de la cola y ocupación por máquina · 7 días</summary>
-          <div class="summary-kpis">
-            <span><b>{{ summary.ready }}</b> Listas</span>
-            <span><b>{{ summary.inProgress }}</b> En curso</span>
-            <span><b>{{ summary.blocked }}</b> Bloqueadas</span>
-          </div>
-          <div class="weekly-grid">
-            <div v-for="machine in stats.loads" :key="machine.id" class="capacity-row">
-              <span><b>{{ collapseLabel(machine.label) }}</b><strong>{{ machine.percent == null ? "Sin turno" : machine.percent + " %" }}</strong></span>
-              <div class="load-track" :class="{ full: (machine.percent ?? 0) >= 90 }" aria-hidden="true">
-                <div :style="{ width: (machine.percent ?? 0) + '%' }"></div>
-              </div>
-              <small>{{ hours(machine.busyMinutes) }} planificadas · {{ hours(machine.availableMinutes) }} de turno</small>
-            </div>
-          </div>
-        </details>
       </template>
     </div>
+
+    <Drawer v-model:visible="panelOpen" position="right" :header="panelTitle" :style="{ width: 'min(460px, 96vw)' }">
+      <ul v-if="panel && view" class="widget-list">
+        <template v-if="panel.what === 'blocked'">
+          <li v-for="row in panelBlocked" :key="row.ot.pkid">
+            <button class="widget-row" type="button" @click="go(() => emit('detail', row.ot.pkid))"><span><b>{{ row.ot.operation }}</b><small>{{ row.ot.code }} · {{ row.ot.orderCode }}</small></span><i class="pi pi-angle-right" aria-hidden="true"></i></button>
+            <p v-for="reason in row.reasons" :key="reason" class="row-note">{{ reason }}</p>
+            <button v-for="child in row.children" :key="child.orderId" class="link-button" type="button" @click="go(() => openDelivery(child))">{{ child.orderCode }} · {{ child.finish ? `lista el ${when(child.finish)}` : "sin fin previsto" }} <i class="pi pi-angle-right" aria-hidden="true"></i></button>
+            <p v-if="row.ot.canStartAt" class="row-note">Termina la espera el {{ when(row.ot.canStartAt) }}</p>
+          </li>
+        </template>
+        <template v-else-if="panel.what === 'ready'">
+          <li v-for="row in view.ready" :key="row.ot.pkid">
+            <button class="widget-row" type="button" @click="go(() => row.plan?.start ? openPlan(row.plan.start, row.ot.code) : emit('detail', row.ot.pkid))"><span><b>{{ row.ot.operation }}</b><small>{{ row.ot.code }} · {{ row.plan?.start ? when(row.plan.start) : "Sin hueco previsto" }}<template v-if="row.plan?.workMinutes != null"> · {{ hours(row.plan.workMinutes) }}</template></small><small>{{ collapseLabel(row.plan?.resource ?? "Sin máquina") }} · {{ row.plan?.operators.join(", ") || "Sin operario" }}</small></span><i class="pi pi-angle-right" aria-hidden="true"></i></button>
+            <small v-if="row.parallel.length" class="parallel"><i class="pi pi-sitemap" aria-hidden="true"></i> A la vez que {{ row.parallel.join(", ") }}</small>
+          </li>
+        </template>
+        <template v-else-if="panel.what === 'deliveries'">
+          <li v-for="row in scale.rows" :key="row.orderId"><button class="widget-row" type="button" @click="go(() => openDelivery(row))"><span><b>{{ row.orderCode }}</b><small>{{ row.productCode }}</small><small>{{ deliveryText(row) }}</small></span><Tag :severity="MARGIN_SEVERITY[marginTone(row.margin)]" :value="marginLabel(row.margin)" /></button></li>
+        </template>
+        <template v-else-if="panel.what === 'people'">
+          <li v-for="person in people" :key="person.id"><button class="widget-row" type="button" @click="go(() => openPlan(day, person.label, 'operators'))"><span><b>{{ person.label }}</b><small>{{ loadText(person, day) }}</small></span><b>{{ person.percent == null ? "Sin turno" : `${person.percent} %` }}</b></button></li>
+        </template>
+        <template v-else-if="panel.what === 'deviations'">
+          <li v-for="row in deviations" :key="row.key"><div class="widget-row"><span><b>{{ row.label }}</b><small>{{ deviationText(row) }}</small></span><Tag :severity="row.percent > 0 ? 'warn' : 'success'" :value="`${row.percent > 0 ? '+' : ''}${row.percent} %`" /></div></li>
+        </template>
+        <template v-else>
+          <li v-for="row in panelPhases" :key="row.pkid"><button class="widget-row" type="button" @click="go(() => panel?.what === 'done' ? emit('detail', row.pkid) : openPlan(day, row.code))"><span><b>{{ row.operation || row.code }}</b><small>{{ row.code }} · {{ row.orderCode }}<template v-if="row.at"> · {{ when(row.at) }}</template></small></span><i class="pi pi-angle-right" aria-hidden="true"></i></button></li>
+        </template>
+      </ul>
+    </Drawer>
   </section>
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, reactive, ref, watch } from "vue";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
 import Button from "primevue/button";
+import Chart from "primevue/chart";
 import DatePicker from "primevue/datepicker";
+import Drawer from "primevue/drawer";
 import Message from "primevue/message";
+import SelectButton from "primevue/selectbutton";
 import Skeleton from "primevue/skeleton";
 import Tag from "primevue/tag";
-import { ordGet, ordMessage, type WorkOrderSummary } from "@/services/Fabricacion/ordersApi";
+import { ordGet, ordMessage } from "@/services/Fabricacion/ordersApi";
 import { collapseLabel, hours } from "@/services/Fabricacion/planTimeline";
 import { sequencerSummary } from "@/services/Fabricacion/sequencerSummary";
 import { toIsoDate } from "@/services/Fabricacion/simulatorApi";
+import { blockGroups, deliveryScale, headline, loadGrid, rhythm, type Delivery } from "@/services/Fabricacion/workshopVisuals";
 import { resourceCapacity, workshopView, type PlanningFocus, type WorkshopData } from "@/services/Fabricacion/workshopWidgets";
 
-const props = defineProps<{ summary: WorkOrderSummary; revision: number }>();
+const props = defineProps<{ revision: number }>();
 const day = defineModel<string>("day", { required: true });
 const emit = defineEmits<{ detail: [id: number]; order: [id: number]; plan: [focus: PlanningFocus] }>();
 const key = "kiwik.board.summary.expanded";
@@ -234,37 +234,82 @@ onBeforeUnmount(() => { ++request; clearTimeout(timer); });
 
 const stats = computed(() => data.value && sequencerSummary(data.value));
 const view = computed(() => data.value && workshopView(data.value));
-const blocker = ref("Todos");
-const blockerKinds = computed(() => ["Todos", ...new Set(view.value?.blocked.map((row) => row.kind))]);
-const blocked = computed(() => (view.value?.blocked ?? []).filter((row) => blocker.value === "Todos" || row.kind === blocker.value));
-watch(blockerKinds, (kinds) => { if (!kinds.includes(blocker.value)) blocker.value = "Todos"; });
+const today = computed(() => data.value?.now.slice(0, 10) ?? toIsoDate(new Date()));
+const LIMIT = 6;
+
+const VERDICT_ICON = { ok: "pi pi-check-circle", warn: "pi pi-exclamation-triangle", bad: "pi pi-exclamation-circle" };
+const state = computed(() => view.value && headline(view.value, stats.value?.unassigned ?? 0));
+
+// ------------------------------------------------------------------ el día
+const COLORS = { done: "#7f8b99", running: "#147452", pending: "#7c9c12" };
+const dayTitle = computed(() => (day.value === today.value ? "Hoy" : new Date(`${day.value}T12:00:00`).toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long" })));
+const dayParts = computed(() => [
+  { key: "done" as const, label: "Terminadas", count: view.value?.finished.length ?? 0, color: COLORS.done },
+  { key: "running" as const, label: "En curso o en pausa", count: view.value?.running.length ?? 0, color: COLORS.running },
+  { key: "pending" as const, label: "Por empezar", count: view.value?.pending.length ?? 0, color: COLORS.pending },
+]);
+const dayTotal = computed(() => dayParts.value.reduce((sum, part) => sum + part.count, 0));
+const ringData = computed(() => ({ labels: dayParts.value.map((part) => part.label), datasets: [{ data: dayParts.value.map((part) => part.count), backgroundColor: dayParts.value.map((part) => part.color), borderColor: "#fff", borderWidth: 2 }] }));
+const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? (false as const) : { duration: 300 };
+const ringOptions = { responsive: true, maintainAspectRatio: false, cutout: "72%", animation: still, plugins: { legend: { display: false } } };
+
+const groups = computed(() => blockGroups(view.value?.blocked ?? []));
+const scale = computed(() => deliveryScale(view.value?.deliveries ?? [], today.value));
+
+// ------------------------------------------------------------------ carga
 const resourceType = ref<"machines" | "operators">("machines");
-const capacity = computed(() => data.value && view.value
-  ? resourceCapacity(resourceType.value === "machines" ? data.value.capacityMachines : data.value.capacityOperators,
-    view.value.jobs, day.value, data.value.now, resourceType.value === "operators") : []);
-const dayStatus = ref<"plan" | "running" | "pending" | "done">("plan");
-const dayOptions = computed(() => [
-  { value: "plan", label: "En el plan", count: view.value?.dayJobs.length ?? 0 },
-  { value: "done", label: "Terminadas", count: view.value?.finished.length ?? 0 },
-  { value: "running", label: "En curso / pausa", count: view.value?.running.length ?? 0 },
-  { value: "pending", label: "Por iniciar", count: view.value?.pending.length ?? 0 },
-] as const);
-const dayRows = computed<{ pkid: number; code: string; orderCode: string; operation: string | null; at: string | null }[]>(() => {
-  if (dayStatus.value === "done") return (view.value?.finished ?? []).map((row) => ({ ...row, at: row.finishedAt }));
-  const jobs = dayStatus.value === "running" ? view.value?.running : dayStatus.value === "pending" ? view.value?.pending : view.value?.dayJobs;
-  return (jobs ?? []).map((row) => ({ ...row, at: row.start }));
-});
+const resourceOptions = [{ label: "Máquinas", value: "machines" }, { label: "Operarios", value: "operators" }];
+const allMachines = ref(false);
+const grid = computed(() => (data.value && view.value ? loadGrid(data.value, view.value.jobs) : { dates: [], rows: [] }));
+const gridRows = computed(() => (allMachines.value ? grid.value.rows : grid.value.rows.slice(0, LIMIT)));
+const people = computed(() => (data.value && view.value ? resourceCapacity(data.value.capacityOperators, view.value.jobs, day.value, data.value.now, true) : []));
+const heatTone = (percent: number | null) => (percent === null ? "off" : percent >= 90 ? "full" : percent >= 60 ? "l4" : percent >= 30 ? "l3" : percent >= 10 ? "l2" : percent > 0 ? "l1" : "l0");
+type Load = { available: number; busy: number; free: number; next: string | null; nextMinutes: number | null };
+const loadText = (row: Load, at: string) => (!row.available && !row.busy ? "Sin turno"
+  : `${hours(row.busy)} de ${hours(row.available)} de turno, ${hours(row.free)} libres${row.next && at === today.value ? `. Próximo hueco a las ${row.next} (${hours(row.nextMinutes ?? 0)})` : ""}`);
+const weekday = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString("es-ES", { weekday: "short", day: "numeric" });
+
+// ------------------------------------------------------------------ ritmo
+const pace = computed(() => rhythm(data.value?.completed ?? [], today.value));
+const paceData = computed(() => ({ labels: pace.value.points.map((point) => weekday(point.date)), datasets: [{ data: pace.value.points.map((point) => point.count), backgroundColor: pace.value.points.map((point) => (point.date === today.value ? "#c3d38c" : COLORS.pending)), borderRadius: 4, maxBarThickness: 22 }] }));
+const paceText = computed(() => `Fases terminadas por día: ${pace.value.points.map((point) => `${date(point.date)}, ${point.count}`).join("; ")}`);
+const paceOptions = {
+  responsive: true, maintainAspectRatio: false, animation: still,
+  plugins: { legend: { display: false }, tooltip: { displayColors: false, callbacks: { label: (item: { parsed: { y: number } }) => `${item.parsed.y} ${item.parsed.y === 1 ? "fase terminada" : "fases terminadas"}` } } },
+  scales: { x: { grid: { display: false }, ticks: { color: "#566479", font: { size: 11 }, maxRotation: 0, autoSkipPadding: 8 } }, y: { beginAtZero: true, grid: { color: "#edf0e9" }, border: { display: false }, ticks: { precision: 0, maxTicksLimit: 4, color: "#566479", font: { size: 11 } } } },
+};
+
 const deviationBy = ref<"center" | "phase">("center");
+const deviationOptions = [{ label: "Centro", value: "center" }, { label: "Fase", value: "phase" }];
 const deviations = computed(() => view.value?.deviations(deviationBy.value) ?? []);
-const limit = 4;
-const openLists = reactive<Record<string, boolean>>({});
-function toggleList(list: string) { openLists[list] = !openLists[list]; }
-const first = <T,>(rows: T[], list: string) => openLists[list] ? rows : rows.slice(0, limit);
-const more = (list: string, count: number) => openLists[list] ? "Ver menos" : `Ver ${count - limit} más`;
+const deviationText = (row: { standard: number; actual: number; sample: number }) => `${hours(Math.round(row.standard))} previstas, ${hours(Math.round(row.actual))} reales, ${row.sample} ${row.sample === 1 ? "fase" : "fases"}`;
+
+// ------------------------------------------------------------------ el detalle, en un panel lateral
+type Panel = "done" | "running" | "pending" | "ready" | "blocked" | "deliveries" | "people" | "deviations";
+const PANEL_TITLE: Record<Panel, string> = { done: "Fases terminadas", running: "En curso o en pausa", pending: "Por empezar", ready: "Pueden empezar ya", blocked: "Fases bloqueadas", deliveries: "Entregas", people: "Carga de los operarios", deviations: "Tiempos previstos y reales" };
+const panel = ref<{ what: Panel; kind?: string } | null>(null);
+const panelOpen = computed({ get: () => !!panel.value, set: (open: boolean) => { if (!open) panel.value = null; } });
+const show = (what: Panel, kind?: string) => { panel.value = { what, kind }; };
+const panelBlocked = computed(() => groups.value.find((group) => group.kind === panel.value?.kind)?.rows ?? []);
+const panelTitle = computed(() => (!panel.value ? "" : panel.value.what === "blocked" ? groups.value.find((group) => group.kind === panel.value?.kind)?.label ?? "" : PANEL_TITLE[panel.value.what]));
+const panelPhases = computed<{ pkid: number; code: string; orderCode: string; operation: string | null; at: string | null }[]>(() => {
+  if (panel.value?.what === "done") return (view.value?.finished ?? []).map((row) => ({ ...row, at: row.finishedAt }));
+  return ((panel.value?.what === "running" ? view.value?.running : view.value?.pending) ?? []).map((row) => ({ ...row, at: row.start }));
+});
+/** Cierra el panel antes de ir a otra vista o abrir una ficha. */
+function go(action: () => void) {
+  panel.value = null;
+  action();
+}
+
+type Tone = "none" | "bad" | "tight" | "ok";
+const marginTone = (margin: number | null): Tone => (margin === null ? "none" : margin < 0 ? "bad" : margin <= 1 ? "tight" : "ok");
+const MARGIN_SEVERITY: Record<Tone, string> = { none: "secondary", bad: "danger", tight: "warn", ok: "success" };
+const deliveryText = (row: Delivery) => `Objetivo ${date(row.targetDate)}. ${row.finish ? `Fin previsto ${when(row.finish)}` : row.issue || "Sin fin previsto"}`;
 const date = (value?: string | null) => value ? `${value.slice(8, 10)}/${value.slice(5, 7)}` : "—";
 const when = (value?: string | null) => value ? `${date(value)} ${value.slice(11, 16)}` : "—";
 const marginLabel = (days: number | null) => days === null ? "Sin previsión" : days === 0 ? "Sin margen" : days < 0
-  ? `${Math.abs(days)} d tarde` : `${days} d de margen`;
+  ? `${Math.abs(days)} d tarde` : `${days} d margen`;
 function openPlan(at?: string | null, query?: string, group?: PlanningFocus["group"]) {
   emit("plan", { day: at?.slice(0, 10), query, group });
 }
@@ -285,43 +330,118 @@ function openDelivery(row: { orderId: number; orderCode: string }) {
 .summary-tools { display: flex; align-items: center; gap: 5px; }
 .summary-tools :deep(.p-datepicker) { width: 10rem; }
 .summary-body { padding: 12px 16px 16px; border-top: 1px solid #e8eee1; }
-.summary-kpis { display: flex; flex-wrap: wrap; gap: .45rem .7rem; margin-bottom: .8rem; }
-.summary-kpis span { border: 1px solid #e6eddb; border-radius: 7px; padding: 5px 9px; background: #f7faf1; font-size: .79rem; }
-.summary-kpis b { margin-right: 4px; color: #41580e; font-variant-numeric: tabular-nums; }
-.summary-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .75rem; align-items: start; }
-.widget { min-width: 0; border: 1px solid #e1e9d8; border-radius: 10px; padding: .8rem .85rem; background: #fff; }
-.widget > header { display: flex; justify-content: space-between; align-items: center; gap: .35rem; min-height: 28px; }
-.widget h3 { margin: 0; font-size: .91rem; }
-.widget h3 i { margin-right: .25rem; color: #6a8615; }
-.date-label { font-size: .74rem; white-space: nowrap; }
-.segmented { display: flex; gap: .3rem; flex-wrap: wrap; margin-top: .5rem; }
-.segmented button { border: 1px solid #e3e9db; background: #f7f9f5; border-radius: 6px; padding: 4px 7px; color: #425168; font-size: .73rem; cursor: pointer; }
-.segmented button[aria-pressed="true"] { border-color: #b6cc77; background: #edf5d9; color: #3d540d; }
-.widget-list { list-style: none; padding: 0; margin: .45rem 0 0; }
+.verdict { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; padding: 12px 16px; border-radius: 10px; background: #edf5d9; color: #33480a; }
+.verdict > i { font-size: 1.7rem; }
+.verdict strong { font-size: 1.12rem; }
+.verdict p { margin: 2px 0 0; font-size: .86rem; }
+.verdict.warn { background: #fff3da; color: #6d4300; }
+.verdict.bad { background: #ffe9e5; color: #8a1f2b; }
+
+.summary-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.widget { display: flex; flex-direction: column; min-width: 0; min-height: 17rem; border: 1px solid #e1e9d8; border-radius: 10px; padding: 12px 14px; background: #fff; }
+.widget > header { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 32px; margin-bottom: 8px; }
+.widget h3 { margin: 0; font-size: .98rem; }
+.widget h3::first-letter { text-transform: uppercase; }
+.widget button { font: inherit; }
+.date-label { font-size: .78rem; text-align: right; }
+.empty { display: grid; flex: 1; place-content: center; margin: 0; color: #526179; font-size: .86rem; text-align: center; }
+.empty.good { grid-auto-flow: column; align-items: center; gap: 8px; color: #41580e; font-weight: 600; }
+.foot { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; margin: auto 0 0; padding-top: 10px; color: #566479; font-size: .77rem; }
+.key span { display: inline-flex; align-items: center; gap: 5px; }
+.link-button { display: inline-flex; gap: 4px; align-items: center; border: 0; border-radius: 5px; background: transparent; padding: 4px 5px; color: #496217; font-size: .78rem !important; font-weight: 650 !important; cursor: pointer; }
+.link-button:hover, .widget li button:enabled:hover, .next button:hover { background: #f2f7e8; }
+button:focus-visible, .devs li:focus-visible { outline: 2px solid #6c881b; outline-offset: 1px; }
+.widget ul { margin: 0; padding: 0; list-style: none; }
+
+.day { display: flex; align-items: center; gap: 16px; }
+.ring { position: relative; flex: 0 0 132px; width: 132px; min-width: 0; height: 132px; }
+.ring :deep(.p-chart) { height: 100%; }
+.ring > span { position: absolute; inset: 0; display: grid; place-content: center; color: #566479; font-size: .74rem; text-align: center; pointer-events: none; }
+.ring > span b { color: #1c3041; font-size: 1.4rem; line-height: 1.1; }
+.legend { flex: 1; min-width: 0; }
+.legend button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px; border: 0; border-radius: 6px; background: none; color: inherit; font-size: .84rem; text-align: left; cursor: pointer; }
+.legend button:disabled { color: #6a7587; cursor: default; }
+.legend i { flex: none; width: 10px; height: 10px; border-radius: 3px; }
+.legend b { min-width: 1.6rem; font-size: 1.1rem; font-variant-numeric: tabular-nums; text-align: right; }
+.next { margin-top: auto; padding-top: 10px; }
+.next button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border: 1px solid #cfdfb0; border-radius: 8px; background: #f7faf1; color: inherit; text-align: left; cursor: pointer; }
+.next button > .pi:first-child { color: #147452; font-size: 1.2rem; }
+.next span { flex: 1; min-width: 0; }
+.next b { display: block; font-size: .86rem; }
+.next small { display: block; overflow: hidden; color: #566479; font-size: .78rem; text-overflow: ellipsis; white-space: nowrap; }
+
+.bars { display: grid; gap: 4px; }
+.bars button { display: grid; grid-template-columns: 1fr auto; gap: 3px 10px; width: 100%; padding: 5px 6px; border: 0; border-radius: 6px; background: none; color: inherit; font-size: .84rem; text-align: left; cursor: pointer; }
+.bars b { font-variant-numeric: tabular-nums; }
+.bars .pi { margin-right: 6px; color: #b86e00; font-size: .8rem; }
+.track { grid-column: 1 / -1; height: 10px; border-radius: 4px; background: #eef1eb; }
+.track > i { display: block; min-width: 3px; height: 100%; border-radius: 0 4px 4px 0; background: #9aa5b1; }
+.track > .action { background: #c77700; }
+.track > .load { background: #7c9c12; }
+
+.deliveries button, .d-axis { display: grid; grid-template-columns: minmax(5.6rem, 1fr) 2.2fr 5.4rem; align-items: center; gap: 10px; width: 100%; }
+.deliveries button { padding: 4px 6px; border: 0; border-radius: 6px; background: none; color: inherit; text-align: left; cursor: pointer; }
+.d-name { min-width: 0; }
+.d-name b, .d-name small { display: block; overflow: hidden; font-size: .8rem; text-overflow: ellipsis; white-space: nowrap; }
+.d-name small { color: #566479; font-size: .72rem; }
+.d-line { position: relative; height: 18px; margin: 0 6px; background: linear-gradient(#dfe5da, #dfe5da) center / 100% 1px no-repeat; }
+.d-line i { position: absolute; }
+.span { top: 7px; height: 4px; background: #a9c063; }
+.span.bad { background: #d9606c; }
+.span.tight { background: #e0a030; }
+.goal { top: 1px; width: 3px; height: 16px; border-radius: 1px; background: #253549; transform: translateX(-50%); }
+.end { top: 3px; width: 12px; height: 12px; box-sizing: border-box; border: 2px solid #fff; border-radius: 50%; background: #5e7c00; transform: translateX(-50%); }
+.end.bad { background: #bc2638; }
+.end.tight { background: #c77700; }
+.key .goal, .key .end { display: inline-block; transform: none; }
+.d-margin { font-size: .78rem; font-weight: 700; text-align: right; white-space: nowrap; }
+.d-margin.ok { color: #41580e; }
+.d-margin.tight { color: #8a5200; }
+.d-margin.bad { color: #a81f30; }
+.d-margin.none { color: #566479; }
+.d-axis { padding: 0 6px; box-sizing: border-box; color: #566479; font-size: .72rem; }
+.d-axis span { display: flex; justify-content: space-between; }
+.d-axis i { font-style: normal; }
+
+.heat { display: grid; align-items: center; gap: 3px; }
+.h-day { color: #566479; font-size: .74rem; text-align: center; white-space: nowrap; }
+.h-day.today { color: #41580e; font-weight: 700; }
+.h-name { overflow: hidden; font-size: .8rem; text-overflow: ellipsis; white-space: nowrap; }
+.cell { height: 28px; padding: 0; border: 0; border-radius: 4px; color: #2c3b09; font-size: .76rem !important; font-variant-numeric: tabular-nums; cursor: pointer; }
+.cell:hover { box-shadow: inset 0 0 0 2px #253549; }
+.cell.off { background: repeating-linear-gradient(135deg, #f1f3f0 0 4px, #fff 4px 8px); color: #6a7587; }
+.cell.l0 { background: #f4f6f1; color: #566479; }
+.cell.l1 { background: #e6efcb; }
+.cell.l2 { background: #cfdf9c; }
+.cell.l3 { background: #a9c25a; }
+.cell.l4 { background: #5e7c00; color: #fff; }
+.cell.full { background: #a94f00; color: #fff; font-weight: 700; }
+
+.big { margin: 0; color: #566479; font-size: .84rem; }
+.big b { color: #1c3041; font-size: 1.7rem; line-height: 1.1; }
+.pace { flex: 1; min-height: 130px; margin-top: 8px; }
+.pace :deep(.p-chart) { height: 100%; }
+
+.devs { display: grid; gap: 7px; }
+.devs li { display: grid; grid-template-columns: minmax(5rem, 1.1fr) 1.6fr 3.6rem; align-items: center; gap: 10px; font-size: .82rem; }
+.devs li > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.devs b { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.axis { position: relative; height: 16px; background: linear-gradient(#9aa5b1, #9aa5b1) center / 1px 100% no-repeat; }
+.axis > i { position: absolute; top: 2px; height: 12px; min-width: 2px; }
+.fast { right: 50%; border-radius: 4px 0 0 4px; background: #7c9c12; }
+.slow { left: 50%; border-radius: 0 4px 4px 0; background: #c77700; }
+.k { width: 10px; height: 10px; border-radius: 3px; }
+
+.widget-list { margin: 0; padding: 0; list-style: none; }
+.widget-list li { padding: 5px 0; }
 .widget-list li + li { border-top: 1px solid #edf0e9; }
-.widget-list li { padding: 4px 0; }
-.widget-row, .capacity-row { width: 100%; color: inherit; background: transparent; padding: 6px 3px; border: 0; text-align: left; }
-.widget-row { display: flex; justify-content: space-between; align-items: center; gap: 7px; }
-.widget-row span:first-child { min-width: 0; }
-.widget-row b, .capacity-row b { font-size: .79rem; overflow-wrap: anywhere; }
-.widget-row small, .capacity-row small { display: block; color: #566479; font-size: .75rem; overflow-wrap: anywhere; }
-button.widget-row, .capacity-row, .link-button { cursor: pointer; border-radius: 5px; }
-button.widget-row:hover, .capacity-row:hover, .link-button:hover { background: #f2f7e8; }
-button:focus-visible { outline: 2px solid #6c881b; outline-offset: 1px; }
-.empty, .row-note { margin: .5rem 0 .15rem; color: #526179; font-size: .78rem; }
-.row-note { margin: 2px 3px 4px; }
-.link-button { display: inline-flex; gap: 4px; align-items: center; background: transparent; border: 0; padding: 4px 5px; color: #496217; font-size: .74rem; font-weight: 650; }
-.parallel { display: inline-block; margin: 1px 3px 4px; color: #22624b; font-size: .72rem; }
-.capacity-row > span { display: flex; align-items: center; justify-content: space-between; gap: .45rem; }
-.capacity-row strong { font-size: .75rem; white-space: nowrap; }
-.load-track { height: 6px; margin: 4px 0; overflow: hidden; border-radius: 6px; background: #e9eee4; }
-.load-track div { height: 100%; border-radius: inherit; background: #8fac24; }
-.load-track.full div { background: #c67437; }
-.weekly-overview { margin-top: .8rem; border: 1px solid #e1e9d8; border-radius: 9px; padding: .65rem .85rem; }
-.weekly-overview summary { cursor: pointer; font-size: .82rem; font-weight: 650; }
-.weekly-overview .summary-kpis { margin: .65rem 0 .4rem; }
-.weekly-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: .45rem .9rem; }
-.weekly-grid .capacity-row { cursor: default; }
+.widget-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; padding: 6px 4px; border: 0; border-radius: 6px; background: transparent; color: inherit; font: inherit; text-align: left; }
+button.widget-row { cursor: pointer; }
+button.widget-row:hover { background: #f2f7e8; }
+.widget-row b { font-size: .88rem; overflow-wrap: anywhere; }
+.widget-row small { display: block; color: #566479; font-size: .8rem; overflow-wrap: anywhere; }
+.row-note { margin: 2px 4px 4px; color: #526179; font-size: .8rem; }
+.parallel { display: inline-block; margin: 1px 4px 4px; color: #22624b; font-size: .78rem; }
 @media (max-width: 1120px) { .summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 690px) { .summary-grid { grid-template-columns: minmax(0, 1fr); } .summary-header, .summary-body { padding-inline: 10px; } }
 </style>
