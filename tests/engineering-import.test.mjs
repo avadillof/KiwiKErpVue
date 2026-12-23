@@ -51,3 +51,11 @@ test('informe de incidencias y resumen', () => {
     assert.equal(createdSummary({ centers: 1, phases: 438, routes: 44, operations: 188, boms: 0, lines: 0, links: 0 }), '1 centro, 438 fases y 44 rutas con 188 operaciones');
     assert.equal(engineeringSheets.length, 6);
 });
+
+test('un «?» llega tal cual para que el Back lo señale como pendiente', () => {
+    const book = X.utils.book_new();
+    X.utils.book_append_sheet(book, X.utils.aoa_to_sheet([['Artículo padre', 'Componente', 'Cantidad', 'Unidad', 'Revisión de lista'], ['A', 'B', '?', '?', '01']]), 'Materiales');
+    const [row] = readEngineeringWorkbook(X, book).sheets.Materiales;
+    assert.equal(row.data.quantity, '?');
+    assert.deepEqual(row.issues, []);
+});

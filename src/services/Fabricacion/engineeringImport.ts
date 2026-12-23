@@ -84,7 +84,8 @@ function cellText(XLSX: Xlsx, cell: CellObject | undefined, column: Column): { v
   }
   if (cell.t === "b") return { value: cell.v ? "Sí" : "No" };
   const value = String(cell.t === "n" ? XLSX.utils.format_cell(cell) : cell.v ?? "").trim();
-  if (!column.number || !value) return { value };
+  // «?» = dato por decidir: llega tal cual y el Back lo señala como pendiente.
+  if (!column.number || !value || value === "?") return { value };
   try { return { value: parseTextNumber(value) }; } catch (e) { return { value: "", issue: (e as Error).message }; }
 }
 
