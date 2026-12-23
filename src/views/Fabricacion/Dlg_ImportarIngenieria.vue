@@ -106,7 +106,7 @@ import Tag from "primevue/tag";
 import { backendUrl } from "@/services/backendUrl";
 import { useAuthStore } from "@/stores/authStore";
 import { downloadImportWorkbook } from "@/services/entityImport";
-import { createdSummary, engineeringTemplate, readEngineeringWorkbook, reportRows, statusLabel, statusLabels, type EngineeringReview, type ReadResult, type ReviewRow, type ReviewStatus } from "@/services/Fabricacion/engineeringImport";
+import { createdSummary, readEngineeringWorkbook, reportRows, statusLabel, statusLabels, type EngineeringReview, type ReadResult, type ReviewRow, type ReviewStatus } from "@/services/Fabricacion/engineeringImport";
 
 const visible = defineModel<boolean>("visible", { default: false });
 const emit = defineEmits<{ saved: [] }>();
@@ -194,8 +194,16 @@ const releaseRow = (id: string) => decide(keep.value.filter((x) => x !== id));
 async function run() { await guard(async () => { review.value = await post("run"); step.value = 3; sheetFilter.value = null; statusFilter.value = null; emit("saved"); }); }
 async function downloadTemplate() {
   await guard(async () => {
-    const XLSX = await import("xlsx");
-    XLSX.writeFile(engineeringTemplate(XLSX, { units: catalogs.value.units.map((u) => u.label), categories: catalogs.value.phaseCategories.map((c) => c.label), classes: catalogs.value.technicalClasses?.map((c) => c.label) }), "Plantilla_ingenieria_KiwiKERP.xlsx");
+    const [{ default: ExcelJS }, { buildEngineeringTemplate }] = await Promise.all([import("exceljs"), import("@/services/Fabricacion/engineeringTemplate")]);
+    const book = buildEngineeringTemplate(ExcelJS, {
+      units: catalogs.value.units.map((u) => u.label), categories: catalogs.value.phaseCategories.map((c) => c.label),
+      // «Producto» es la clase general: proponerla no sirve para fabricar.
+      classes: catalogs.value.technicalClasses?.filter((c) => c.code !== "PRODUCT").map((c) => c.label),
+    });
+    const url = URL.createObjectURL(new Blob([await book.xlsx.writeBuffer()], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+    const link = document.createElement("a");
+    link.href = url; link.download = "Plantilla_ingenieria_KiwiKERP.xlsx"; link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
 }
 async function downloadReport(onlyIssues: boolean) {

@@ -1,15 +1,22 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as XLSX from 'xlsx';
-import { changeText, createdSummary, engineeringSheets, engineeringTemplate, parseTextNumber, readEngineeringWorkbook, reportRows } from '../src/services/Fabricacion/engineeringImport.ts';
+import { changeText, createdSummary, engineeringSheets, parseTextNumber, readEngineeringWorkbook, reportRows } from '../src/services/Fabricacion/engineeringImport.ts';
+
+import ExcelJS from 'exceljs';
+import { buildEngineeringTemplate, engineeringExample } from '../src/services/Fabricacion/engineeringTemplate.ts';
 
 const X = XLSX.default ?? XLSX;
+/** La plantilla tal como se descarga, abierta después con el lector del importador. */
+const template = async catalogs => X.read(await buildEngineeringTemplate(ExcelJS, catalogs).xlsx.writeBuffer(), { type: 'buffer', cellFormula: true, cellNF: true, cellText: true });
 /** Pasa por un .xlsx de verdad: es lo que recibe la pantalla. */
 const reopen = book => X.read(X.write(book, { type: 'buffer', bookType: 'xlsx' }), { type: 'buffer', cellFormula: true, cellNF: true, cellText: true });
 
-test('la plantilla descargada se puede volver a cargar rellena', () => {
-    const book = engineeringTemplate(X, { units: ['Unidad'] });
-    assert.deepEqual(book.SheetNames, ['Instrucciones', 'Centros', 'Fases', 'Procesos', 'Operaciones', 'Materiales', 'Vinculaciones']);
+test('la plantilla descargada se puede volver a cargar rellena', async () => {
+    const book = await template({ units: ['Unidad'] });
+    assert.deepEqual(book.SheetNames, ['Instrucciones', 'Ejemplo', 'Centros', 'Fases', 'Procesos', 'Operaciones', 'Materiales', 'Vinculaciones', 'Comprobaciones', 'Valores']);
+    const empty = readEngineeringWorkbook(X, book);
+    assert.deepEqual([empty.ignored, empty.problems], [[], ['El archivo no tiene filas de datos.']]);
     X.utils.sheet_add_aoa(book.Sheets.Operaciones, [['FAB-ME-PF-134', '081-R32', 10, 'F-001', 0.1 + 0.2, '1,25', '', 'No', ''], ['FAB-ME-PF-134', '081-R32', 20, 'F-002', 5, 1.5, 60, 'Sí', '10;30']], { origin: 'A2' });
     const read = readEngineeringWorkbook(X, reopen(book));
     assert.deepEqual(read.problems, []);
@@ -60,8 +67,8 @@ test('un «?» llega tal cual para que el Back lo señale como pendiente', () =>
     assert.deepEqual(row.issues, []);
 });
 
-test('clase y estrategia: columnas opcionales de Vinculaciones, actual frente a propuesta', () => {
-    const book = engineeringTemplate(X, { classes: ['Producto / Válvulas'] });
+test('clase y estrategia: columnas opcionales de Vinculaciones, actual frente a propuesta', async () => {
+    const book = await template({ classes: ['Producto / Válvulas'] });
     X.utils.sheet_add_aoa(book.Sheets.Vinculaciones, [['AG4401FN', 'P1', '3', '', 'Válvulas', 'Fabricación interna'], ['081-R32', 'P2', '3']], { origin: 'A2' });
     const rows = readEngineeringWorkbook(X, reopen(book)).sheets.Vinculaciones;
     assert.deepEqual([rows[0].data.productClass, rows[0].data.strategy], ['Válvulas', 'Fabricación interna']);
@@ -69,4 +76,38 @@ test('clase y estrategia: columnas opcionales de Vinculaciones, actual frente a 
     assert.equal(changeText({ field: 'Clase', before: 'Producto', after: 'Válvulas' }), 'Clase: Producto → Válvulas');
     assert.equal(changeText({ field: 'Clase', before: 'Válvulas', after: 'Válvulas' }), 'Clase: Válvulas (sin cambios)');
     assert.equal(createdSummary({ centers: 0, phases: 0, routes: 0, operations: 0, boms: 0, lines: 0, links: 0, articles: 1 }), '1 artículo actualizado');
+});
+
+test('una plantilla anterior, sin las columnas nuevas ni las hojas de ayuda, se sigue leyendo igual', () => {
+    const book = X.utils.book_new();
+    X.utils.book_append_sheet(book, X.utils.aoa_to_sheet([['Plantilla de ingeniería de fabricación']]), 'Instrucciones');
+    X.utils.book_append_sheet(book, X.utils.aoa_to_sheet([['Artículo *', 'Proceso', 'Revisión de ruta', 'Revisión de lista'], ['A', 'P', '01', '01']]), 'Vinculaciones');
+    const read = readEngineeringWorkbook(X, reopen(book));
+    assert.deepEqual([read.problems, read.ignored], [[], []]);
+    assert.deepEqual(read.sheets.Vinculaciones[0].data, { article: 'A', process: 'P', routeRevision: '01', bomRevision: '01' });
+});
+
+test('los desplegables usan los valores de KiwiKERP y admiten listas vacías', async () => {
+    const lists = book => Object.fromEntries(book.worksheets.map(s => [s.name, Object.entries(s.dataValidations.model).map(([range, v]) => [range, v.formulae[0]])]));
+    const full = buildEngineeringTemplate(ExcelJS, { units: ['Unidad', 'Metro', 'Unidad'], categories: ['Mecanizado'], classes: ['Producto / Válvulas', 'Producto / Ejes'] });
+    assert.deepEqual(lists(full).Materiales, [['D2:D20001', 'Valores!$B$4:$B$5']]);
+    assert.deepEqual(lists(full).Fases, [['D2:D20001', 'Valores!$C$4:$C$4']]);
+    assert.deepEqual(lists(full).Vinculaciones, [['E2:E20001', 'Valores!$A$4:$A$5'], ['F2:F20001', 'Valores!$D$4:$D$8']]);
+    assert.equal(full.getWorksheet('Valores').getCell('A4').value, 'Producto / Válvulas');
+    assert.deepEqual(lists(buildEngineeringTemplate(ExcelJS)).Materiales, []);
+});
+
+test('los códigos van como texto para que Excel no los convierta en fechas o números', async () => {
+    const book = buildEngineeringTemplate(ExcelJS);
+    assert.equal(book.getWorksheet('Fases').getColumn(1).numFmt, '@');
+    assert.equal(book.getWorksheet('Operaciones').getColumn(9).numFmt, '@');
+    assert.notEqual(book.getWorksheet('Materiales').getColumn(3).numFmt, '@');
+});
+
+test('el ejemplo solo usa columnas de la plantilla y rellena las obligatorias', () => {
+    const data = engineeringExample({ units: ['Unidad'] });
+    for (const sheet of engineeringSheets) for (const row of data[sheet.name]) {
+        for (const key of Object.keys(row)) assert.ok(sheet.columns.some(c => c.key === key), `${sheet.name}.${key}`);
+        for (const c of sheet.columns.filter(x => x.required)) assert.ok(row[c.key] !== undefined, `${sheet.name}.${c.key}`);
+    }
 });

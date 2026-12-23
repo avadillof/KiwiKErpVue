@@ -1,5 +1,5 @@
 /**
- * Importador de ingeniería: plantilla, lectura del Excel e informe de incidencias. Solo lee y presenta; las reglas y el resultado de cada fila son del Back.
+ * Importador de ingeniería: columnas, lectura del Excel e informe de incidencias. Solo lee y presenta; las reglas y el resultado de cada fila son del Back.
  */
 import type { WorkBook, CellObject } from "xlsx";
 
@@ -17,6 +17,8 @@ export type EngineeringReview = { rows: ReviewRow[]; sheets: SheetSummary[]; blo
 export type ReadResult = { sheets: Record<string, InputRow[]>; found: { name: string; rows: number }[]; ignored: string[]; problems: string[] };
 
 export const MAX_ROWS = 20000;
+/** Hojas de ayuda de la plantilla: no se leen ni se avisan. */
+const helpSheets = ["instrucciones", "ejemplo", "comprobaciones", "valores"];
 
 export const engineeringSheets: SheetDefinition[] = [
   { name: "Centros", columns: [
@@ -97,7 +99,7 @@ export function readEngineeringWorkbook(XLSX: Xlsx, book: WorkBook): ReadResult 
   const result: ReadResult = { sheets: {}, found: [], ignored: [], problems: [] };
   for (const name of book.SheetNames) {
     const definition = engineeringSheets.find((s) => normalize(s.name) === normalize(name));
-    if (!definition) { if (normalize(name) !== "instrucciones") result.ignored.push(name); continue; }
+    if (!definition) { if (!helpSheets.includes(normalize(name))) result.ignored.push(name); continue; }
     if (result.sheets[definition.name]) { result.problems.push(`La hoja ${definition.name} está repetida.`); continue; }
     result.sheets[definition.name] = [];
     const sheet = book.Sheets[name];
@@ -136,29 +138,6 @@ export function readEngineeringWorkbook(XLSX: Xlsx, book: WorkBook): ReadResult 
   else if (!total && !result.problems.length) result.problems.push("El archivo no tiene filas de datos.");
   if (total > MAX_ROWS) result.problems.push("El archivo tiene más de 20.000 filas. Divídelo.");
   return result;
-}
-
-export function engineeringTemplate(XLSX: Xlsx, catalogs?: { units?: string[]; categories?: string[]; classes?: string[] }): WorkBook {
-  const book = XLSX.utils.book_new();
-  const guide: string[][] = [
-    ["Plantilla de ingeniería de fabricación"],
-    ["Los artículos deben existir antes en KiwiKERP. Deja vacías las hojas que no necesites y no cambies los encabezados (* obligatorio)."],
-    ["Todo entra en borrador. Lo que ya existe igual se reutiliza; si existe distinto, se avisa y no se modifica."], [],
-    ["Hoja", "Columna", "Qué escribir"],
-  ];
-  for (const s of engineeringSheets) for (const c of s.columns) guide.push([s.name, c.label + (c.required ? " *" : ""), c.help]);
-  if (catalogs?.units?.length) guide.push([], ["Unidades de KiwiKERP", catalogs.units.join(", ")]);
-  if (catalogs?.categories?.length) guide.push([], ["Categorías de fase", catalogs.categories.join(", ")]);
-  if (catalogs?.classes?.length) guide.push([], ["Clases de producto", catalogs.classes.join("; ")]);
-  const instructions = XLSX.utils.aoa_to_sheet(guide);
-  instructions["!cols"] = [{ wch: 24 }, { wch: 26 }, { wch: 110 }];
-  XLSX.utils.book_append_sheet(book, instructions, "Instrucciones");
-  for (const s of engineeringSheets) {
-    const sheet = XLSX.utils.aoa_to_sheet([s.columns.map((c) => c.label + (c.required ? " *" : ""))]);
-    sheet["!cols"] = s.columns.map((c) => ({ wch: Math.max(18, c.label.length + 6) }));
-    XLSX.utils.book_append_sheet(book, sheet, s.name);
-  }
-  return book;
 }
 
 export const statusLabels: Record<ReviewStatus, string> = { CREATE: "Se creará", UPDATE: "Se actualiza", REUSE: "Ya existe, se reutiliza", CONFLICT: "Conflicto", ERROR: "Error" };
