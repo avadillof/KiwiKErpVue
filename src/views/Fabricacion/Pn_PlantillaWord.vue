@@ -34,7 +34,7 @@
         <ul class="pw-help">
           <li>Copia un campo de la lista y pégalo donde quieras ese dato. Toma el formato que tenga en el Word.</li>
           <li><b>Características:</b> haz una tabla con una sola fila que lleve <code v-pre>{{caracteristica.nombre}}</code>, <code v-pre>{{caracteristica.valor}}</code> y <code v-pre>{{caracteristica.unidad}}</code>. Esa fila se repite para cada una.</li>
-          <li><b>Imagen del producto:</b> pon una imagen de muestra del tamaño que quieras y escribe <code v-pre>{{producto.imagen}}</code> en su texto alternativo (botón derecho, Ver texto alternativo). O escribe el campo en una línea con el tamaño que quieras en milímetros: <code v-pre>{{producto.imagen 60x40}}</code>.</li>
+          <li><b>Imagen del producto:</b> pon una imagen de muestra del tamaño que quieras y escribe <code v-pre>{{producto.imagen}}</code> en su texto alternativo (botón derecho, Ver texto alternativo). O escribe el campo en una línea con el tamaño que quieras, ancho por alto: <code v-pre>{{producto.imagen 60x40 mm}}</code>.</li>
           <li><b>Número de página:</b> usa el de Word.</li>
         </ul>
         <div class="pw-tags"><Button v-if="!changed && found.known.length + found.unknown.length" label="Descargar mi Word con la lista de campos" icon="pi pi-download" size="small" text @click="downloadWithFields" /><Button label="Descargar un Word de ejemplo" icon="pi pi-download" size="small" text @click="example" /></div>

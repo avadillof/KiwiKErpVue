@@ -50,8 +50,8 @@ test("de un Word se separan los campos que existen de los que no, y no se ofrece
   assert.ok(values.includes("{{producto.imagen}}") && values.includes("{{caracteristica.valor}}") && !values.includes("{{ficha.pagina}}"));
 });
 test("el tamaño de una imagen va en el propio campo", () => {
-  assert.equal(sizedImage("{{producto.imagen}}", 60, 40), "{{producto.imagen 60x40}}");
-  assert.equal(sizedImage("{{producto.imagen}}", 60, null), "{{producto.imagen 60}}");
+  assert.equal(sizedImage("{{producto.imagen}}", 60, 40), "{{producto.imagen 60x40 mm}}");
+  assert.equal(sizedImage("{{producto.imagen}}", 60, null), "{{producto.imagen 60 mm}}");
   assert.equal(sizedImage("{{producto.imagen}}", null, 40), "{{producto.imagen}}");
 });
 test("lo bloqueado no se elimina", () => {
