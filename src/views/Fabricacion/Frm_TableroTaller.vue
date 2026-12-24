@@ -78,7 +78,7 @@
           Pulsa «Asignar» en una fase o marca varias para revisarlas juntas. Publicar fija la máquina y el equipo. Las horas son estimadas.
         </span>
       </div>
-      <PlanLineaTiempo v-if="planningMode === 'timeline'" v-model:day="planningDay" :workshop-focus="workshopFocus" @changed="workshopRevision++" />
+      <PlanLineaTiempo v-if="planningMode === 'timeline'" v-model:day="planningDay" :workshop-focus="workshopFocus" @open-order="openTrace" @changed="workshopRevision++" />
       <AgendaOperarios v-else-if="planningMode === 'operators'" v-model:day="planningDay" :orderId="planningOrderId" />
       <AgendaMaquinas v-else-if="planningMode === 'machines'" v-model:day="planningDay" />
       <template v-else>

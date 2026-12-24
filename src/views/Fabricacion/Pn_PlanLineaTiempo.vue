@@ -222,6 +222,7 @@
           <div class="d-line"></div>
           <small v-if="!canAssign(current)">Esta fase ya no admite cambios de máquina ni de equipo.</small>
           <div class="d-actions">
+            <Button label="Ver OF y trazabilidad" icon="pi pi-sitemap" size="small" severity="secondary" text @click="emit('open-order', current.orderId)" />
             <Button v-if="canOrders && canAssign(current)" label="Mover la orden" icon="pi pi-calendar-clock" size="small" severity="secondary" outlined @click="openMove(current)" />
             <Button v-if="orderIds.length > 1" :label="`Asignar toda la OF (${orderIds.length})`" icon="pi pi-users" size="small" severity="secondary" outlined @click="review(orderIds)" />
             <Button v-if="canAssign(current)" :label="kindOf(current) === 'assigned' ? 'Cambiar asignación' : 'Asignar'" icon="pi pi-user-edit" size="small" @click="review([current.pkid])" />
@@ -282,7 +283,7 @@ const today = ref(toIsoDate(new Date()));
 /** Día elegido (AAAA-MM-DD): lo comparten las vistas de Planificación y el informe «Plan del día». */
 const date = defineModel<string>("day", { required: true });
 const props = defineProps<{ workshopFocus?: PlanningFocus }>();
-const emit = defineEmits<{ changed: [] }>();
+const emit = defineEmits<{ changed: []; "open-order": [orderId: number] }>();
 const local = (iso: string) => new Date(`${iso}T12:00:00`);
 const picked = computed<Date | null>({ get: () => local(date.value), set: (value) => { if (value) date.value = toIsoDate(value); } });
 const period = ref<"day" | "week">("day");
