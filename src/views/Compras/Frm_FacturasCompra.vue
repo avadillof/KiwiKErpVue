@@ -1823,7 +1823,6 @@ const cancelRow = (item: any) => {
   width: 100%;
   min-height: 1px;
   margin: 0 0 0.75rem;
-  border-top: 1px solid var(--surface-300);
 }
 .dialog-actions {
   display: flex;

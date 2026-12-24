@@ -5771,7 +5771,7 @@ const handleImageSelected = (event: Event) => {
   font-size: 0.82rem;
 }
 .sales-flow-header span {
-  color: var(--primary-color);
+  color: var(--p-primary-700);
   font-size: 0.95rem;
   font-weight: 700;
 }

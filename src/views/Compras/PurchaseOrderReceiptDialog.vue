@@ -130,6 +130,6 @@ defineExpose({ open });
 .receipt-desc { color: var(--text-color-secondary); font-size: .85rem; }
 .receipt-error { display: block; color: #c0392b; margin-top: .2rem; }
 .dialog-footer { width: 100%; }
-.dialog-footer-separator { width: 100%; min-height: 1px; margin: 0 0 0.75rem; border-top: 1px solid var(--surface-300); }
+.dialog-footer-separator { width: 100%; min-height: 1px; margin: 0 0 0.75rem; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 0.5rem; width: 100%; }
 </style>

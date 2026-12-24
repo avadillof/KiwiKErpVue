@@ -289,7 +289,6 @@
 
   border-radius: 6px;
 
-  background: var(--surface-ground);
 }
 
 .label {
@@ -346,7 +345,7 @@
 
 .upload-progress__header i,
 .upload-progress__header strong {
-  color: var(--primary-color);
+  color: var(--p-primary-700);
 }
 
 .upload-progress small {

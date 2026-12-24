@@ -73,6 +73,6 @@ defineExpose({ open });
 <style scoped>
 .preferred-star { color: #c99a06; }
 .dialog-footer { width: 100%; }
-.dialog-footer-separator { width: 100%; min-height: 1px; margin: 0 0 0.75rem; border-top: 1px solid var(--surface-300); }
+.dialog-footer-separator { width: 100%; min-height: 1px; margin: 0 0 0.75rem; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 0.5rem; width: 100%; }
 </style>

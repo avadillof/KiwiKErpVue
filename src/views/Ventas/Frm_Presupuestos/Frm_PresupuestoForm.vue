@@ -1759,7 +1759,7 @@ defineExpose({ open });
   justify-content: center;
   gap: 1rem;
   background: rgba(255, 255, 255, 0.88);
-  color: var(--primary-color);
+  color: var(--p-primary-700);
   font-weight: 600;
 }
 .panel-icon {
@@ -1828,7 +1828,6 @@ defineExpose({ open });
   width: 100%;
   min-height: 1px;
   margin: 0 0 0.75rem;
-  border-top: 1px solid var(--surface-300);
 }
 .quote-footer-actions {
   display: flex;
@@ -1915,7 +1914,7 @@ defineExpose({ open });
   font-variant-numeric: tabular-nums;
 }
 .retention-row b {
-  color: var(--primary-color) !important;
+  color: var(--p-primary-700) !important;
 }
 .total-divider {
   height: 0;
@@ -1924,15 +1923,15 @@ defineExpose({ open });
   opacity: 0.45;
 }
 .discount-row b {
-  color: var(--primary-color);
+  color: var(--p-primary-700);
 }
 .grand-total {
-  color: var(--primary-color);
+  color: var(--p-primary-700);
   font-size: 1.25rem;
   font-weight: 700;
 }
 .grand-total span {
-  color: var(--primary-color);
+  color: var(--p-primary-700);
   font-weight: 700;
 }
 .grand-total b {
@@ -1962,7 +1961,7 @@ defineExpose({ open });
 .currency-hint {
   display: block;
   margin-top: 0.35rem;
-  color: var(--primary-color);
+  color: var(--p-primary-700);
   font-size: 0.76rem;
   font-weight: 600;
 }

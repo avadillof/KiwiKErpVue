@@ -633,7 +633,7 @@ const cancelRow = (item: any) => {
 .totals b { margin-left: 0.3rem; color: #26312a; }
 .grand-total { padding: 0.6rem 0.8rem; border-radius: 8px; background: #fdf0e3; font-size: 1.05rem; }
 .dialog-footer { width: 100%; }
-.dialog-footer-separator { width: 100%; min-height: 1px; margin: 0 0 0.75rem; border-top: 1px solid var(--surface-300); }
+.dialog-footer-separator { width: 100%; min-height: 1px; margin: 0 0 0.75rem; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 0.5rem; width: 100%; }
 .fixed-observations { height: 82px !important; min-height: 82px !important; max-height: 82px !important; resize: none !important; overflow-y: auto !important; }
 .local-confirm-body { display: flex; align-items: flex-start; gap: 0.8rem; }

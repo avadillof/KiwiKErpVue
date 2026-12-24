@@ -142,7 +142,7 @@ watch(() => props.orderId, value => { if (value && visible.value) open(value); }
 .deliver-cell :deep(.p-inputnumber-input) { text-align: right; font-weight: 600; }
 .deliver-cell :deep(.has-quantity .p-inputnumber-input) { border-color: #9cc10a; background: #f6faea; }
 .quantity-error { display:block; margin-top:.25rem; color:var(--p-red-600,#dc2626); font-size:.72rem; font-weight:600; text-align: right; }
-.dialog-footer { width: 100%; }.dialog-footer-separator { width: 100%; min-height: 1px; margin: 0 0 .75rem; border-top: 1px solid var(--surface-300); }.dialog-footer-actions { display: flex; justify-content: flex-end; gap: .5rem; }
+.dialog-footer { width: 100%; }.dialog-footer-separator { width: 100%; min-height: 1px; margin: 0 0 .75rem; }.dialog-footer-actions { display: flex; justify-content: flex-end; gap: .5rem; }
 .fulfilment-cell { display:flex; flex-wrap:wrap; gap:.25rem; }
 .curing-note { flex-basis: 100%; color: #764300; }
 .curing-text { color: #764300; }

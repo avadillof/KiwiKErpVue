@@ -3,6 +3,28 @@
    🌐 GLOBAL ERP THEME FIX
    ===================================================== */
 
+/* Nombres de versiones anteriores de PrimeVue: en la 4 no existen y los bordes, fondos y colores que los usan no se veían.
+   Apuntan al tema. En código nuevo, usar directamente --p-... */
+:root {
+  --primary-color: var(--p-primary-color);
+  --primary-color-text: var(--p-primary-contrast-color);
+  --primary-50: var(--p-primary-50);
+  --primary-100: var(--p-primary-100);
+  --primary-200: var(--p-primary-200);
+  --surface-0: var(--p-surface-0);
+  --surface-50: var(--p-surface-50);
+  --surface-200: var(--p-surface-200);
+  --surface-300: var(--p-surface-300);
+  --surface-ground: var(--p-surface-50);
+  --surface-card: var(--p-content-background);
+  --surface-border: var(--p-content-border-color);
+  --border-radius: var(--p-content-border-radius);
+  --text-color: var(--p-text-color);
+  --text-color-secondary: var(--p-text-muted-color);
+  --red-500: var(--p-red-500);
+  --red-600: var(--p-red-600);
+}
+
 html {
   /* Base legible para toda la aplicación. Los módulos y PrimeVue usan rem,
      por lo que 12px reducía en exceso tablas, formularios y textos auxiliares. */
@@ -315,10 +337,6 @@ body {
 
 .p-tabpanel {
     padding: 1.5rem;
-    border: 1px solid var(--surface-border);
-    border-top: none; /* Si quieres que se fusione con la pestaña */
-    border-bottom-left-radius: var(--border-radius);
-    border-bottom-right-radius: var(--border-radius);
 }
 
 
@@ -331,7 +349,6 @@ body {
     flex-direction: column;
     padding: 1rem;
     gap: 1rem;
-    background: var(--surface-ground);
 }
 
 /* HEADER MÁS RESPIRADO */
