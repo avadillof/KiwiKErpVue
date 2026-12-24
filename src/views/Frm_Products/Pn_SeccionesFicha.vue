@@ -1,5 +1,5 @@
 <template>
-  <Tabs :value="modelValue" class="psf" :showNavigators="false" @update:value="emit('update:modelValue', String($event))">
+  <Tabs :value="modelValue" class="psf" :class="{ 'psf-fixed': fixedHeight }" :showNavigators="false" @update:value="emit('update:modelValue', String($event))">
     <TabList class="psf-nav" :pt="{ activeBar: { style: 'display:none' } }" @keydown.capture="verticalKeys">
       <template v-for="group in groups" :key="group.label">
         <!-- data-p-disabled: las flechas del teclado saltan el rótulo del grupo. -->
@@ -40,7 +40,7 @@ import TabPanel from "primevue/tabpanel";
 import { groupSections, type FichaSection } from "@/services/Productos/fichaSections";
 
 /** Navegación lateral por secciones. Para añadir una (p. ej. Planos): una entrada en `sections` y un slot con su clave. */
-const props = defineProps<{ sections: FichaSection[]; modelValue: string }>();
+const props = defineProps<{ sections: FichaSection[]; modelValue: string; /** Los dos paneles miden siempre lo mismo y el contenido hace scroll dentro. */ fixedHeight?: boolean }>();
 const emit = defineEmits<{ "update:modelValue": [value: string] }>();
 const groups = computed(() => groupSections(props.sections));
 
@@ -73,12 +73,17 @@ function verticalKeys(event: KeyboardEvent) {
 .psf-tab-copy small i { font-size: 0.72rem; }
 .psf-panels { align-self: stretch; min-width: 0; padding: 1rem 1.25rem 1.25rem; border: 1px solid var(--p-content-border-color); border-radius: 10px; background: var(--p-content-background); }
 .psf-panels :deep(.p-tabpanel) { padding: 0; }
+.psf-fixed { align-items: stretch; height: clamp(440px, 58dvh, 720px); }
+.psf-fixed .psf-nav { position: static; overflow-y: auto; }
+.psf-fixed .psf-panels { min-height: 0; overflow-y: auto; }
 .psf-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; margin-bottom: 1.1rem; }
 .psf-head h3 { margin: 0; font-size: 1.1rem; }
 .psf-head p { margin: 0.2rem 0 0; max-width: 75ch; color: var(--p-text-muted-color); }
 @media (max-width: 960px) {
   .psf { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
   .psf-nav { position: relative; }
+  .psf-fixed { grid-template-rows: auto minmax(0, 1fr); }
+  .psf-fixed .psf-nav { overflow: visible; }
   .psf-nav :deep(.p-tablist-content) { overflow-x: auto; }
   .psf-nav :deep(.p-tablist-tab-list) { flex-direction: row; }
   .psf-group { display: none; }

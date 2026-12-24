@@ -1464,7 +1464,7 @@
 
           <!-- DOCUMENTACIÓN -->
           <TabPanel v-if="docSections.length" value="7">
-            <Pn_SeccionesFicha v-if="docsOpened" v-model="docSection" :sections="docSections">
+            <Pn_SeccionesFicha v-if="docsOpened" v-model="docSection" fixedHeight :sections="docSections">
               <template #ficha>
                 <Pn_FichaTecnica :productId="product.pkid" @state="technicalSheet = $event" />
               </template>
