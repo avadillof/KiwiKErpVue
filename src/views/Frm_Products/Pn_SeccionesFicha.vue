@@ -55,8 +55,8 @@ function verticalKeys(event: KeyboardEvent) {
 </script>
 
 <style scoped>
-.psf { display: grid; grid-template-columns: 236px minmax(0, 1fr); gap: 1.5rem; align-items: start; }
-.psf-nav { position: sticky; top: 0; }
+.psf { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 1.5rem; align-items: start; }
+.psf-nav { position: sticky; top: 0; padding: 0.75rem; border: 1px solid var(--p-content-border-color); border-radius: 10px; background: var(--p-content-background); }
 .psf-nav :deep(.p-tablist-content) { overflow: visible; }
 .psf-nav :deep(.p-tablist-tab-list) { flex-direction: column; gap: 0.15rem; border: 0; background: transparent; }
 .psf-group { padding: 0.9rem 0.75rem 0.3rem; color: var(--p-text-muted-color); font-size: 0.8rem; }

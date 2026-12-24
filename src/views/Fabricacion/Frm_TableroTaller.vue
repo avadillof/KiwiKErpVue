@@ -933,7 +933,7 @@ onMounted(async () => {
 .kpi-running { color: #234e8a; background: #e5eefb; }
 .kpi-blocked { color: #8a5a14; background: #fdf0d9; }
 .kpi-risk { color: #8a2f2a; background: #fbe6e4; }
-.board-nav { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; margin-top: 6px; }
+.board-nav { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; margin: 6px 0 14px; }
 .board-tabs { flex: 1 1 auto; }
 /* Cabecera compacta compartida por el Gantt y la agenda. */
 .board-monitor { min-width: 0; padding-top: 10px; }

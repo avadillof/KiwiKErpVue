@@ -14,7 +14,7 @@
       },
     }"
   >
-    <div>
+    <div class="pf-scroll">
       <Panel v-model:collapsed="headerCollapsed" toggleable class="pf-identity">
         <template #header>
           <div class="pf-title">
@@ -5690,6 +5690,13 @@ const handleImageSelected = (event: Event) => {
 </script>
 
 <style scoped>
+/* El contenido de los diálogos corporativos no desplaza por sí mismo (global.css): lo hace este bloque. */
+.pf-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 0.5rem;
+}
 .pf-identity {
   margin-bottom: 1rem;
 }
