@@ -190,6 +190,12 @@ const routes = [
         component: () => import('./views/Frm_Products/Frm_Products.vue')
       },
       {
+        path: '/fabricacion/fichas-tecnicas',
+        name: 'FabricacionFichasTecnicas',
+        meta: { perm: PERM.TECHNICAL_SHEETS_VIEW, applicationModule: 'MANUFACTURING' },
+        component: () => import('./views/Fabricacion/Frm_FichasTecnicas.vue')
+      },
+      {
         path: '/fabricacion/fases',
         name: 'FabricacionFases',
         meta: { perm: PERM.MANUFACTURING_PHASES, applicationModule: 'MANUFACTURING' },

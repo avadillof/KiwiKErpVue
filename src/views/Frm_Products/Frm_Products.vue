@@ -180,6 +180,7 @@
     <Frm_Product ref="productFormRef" @saved="refreshTable" />
     <ProductImportDialog ref="productImportRef" @saved="refreshTable" />
     <Dlg_ImportarIngenieria v-if="esFabricacion && canImportIngenieria" v-model:visible="ingenieriaVisible" @saved="refreshTable" />
+    <Dlg_FichaArticulo v-if="esFabricacion" v-model:visible="showSheet" :productId="sheetProduct" />
     <Pn_LabelPrint v-model:visible="showLabelPrint" :product="productSelected" />
     <Pn_LabelBulkPrint v-model:visible="showLabelBulk" :seed="bulkSeed" />
 
@@ -269,6 +270,7 @@ import Frm_Product from './Frm_Product.vue';
 import ProductImportDialog from './ProductImportDialog.vue';
 import { canImportEngineering, canImportMasterData } from '@/services/importSecurity';
 import Dlg_ImportarIngenieria from '@/views/Fabricacion/Dlg_ImportarIngenieria.vue';
+import Dlg_FichaArticulo from '@/views/Fabricacion/Dlg_FichaArticulo.vue';
 import Pn_LabelPrint from './Frm_Etiquetas/Pn_LabelPrint.vue';
 import Pn_LabelBulkPrint from './Frm_Etiquetas/Pn_LabelBulkPrint.vue';
 
@@ -427,6 +429,10 @@ const noteRequest = {
     id: -1
 }
 
+/** Acceso directo a la ficha técnica del artículo, solo desde Fabricación. */
+const showSheet = ref(false);
+const sheetProduct = ref<number | null>(null);
+
 const menuItems = computed(() => {
 
     const items: any[] = [];
@@ -437,6 +443,14 @@ const menuItems = computed(() => {
         icon: 'pi pi-pencil',
         command: () => editProduct(productSelected.value)
     });
+
+    if (esFabricacion.value && securityStore.hasPermission(PERM.TECHNICAL_SHEETS_VIEW)) {
+        items.push({
+            label: 'Ficha técnica',
+            icon: 'pi pi-file-pdf',
+            command: () => { sheetProduct.value = Number(productSelected.value?.pkid); showSheet.value = true; }
+        });
+    }
 
     if (securityStore.hasPermission(PERM.PROD_EDIT)) {
         items.push({

@@ -72,6 +72,11 @@
           <span class="app-card-copy"><strong>Productos de fabricación</strong><small>Configura estrategia de suministro, naturaleza, clases y características técnicas.</small><span><i class="pi pi-check"></i> Clasificación técnica <i class="pi pi-check"></i> Parámetros de fabricación</span></span>
           <i class="pi pi-angle-right card-arrow"></i>
         </button>
+        <button v-if="securityStore.hasPermission(PERM.TECHNICAL_SHEETS_VIEW)" class="app-card" type="button" @click="router.push({ name: 'FabricacionFichasTecnicas' })">
+          <span class="app-card-icon orders"><i class="pi pi-file-pdf"></i></span>
+          <span class="app-card-copy"><strong>Fichas técnicas</strong><small>Plantillas A4 por clase de producto y la ficha de cada artículo, con sus revisiones y su PDF.</small><span><i class="pi pi-check"></i> Datos del artículo <i class="pi pi-check"></i> Revisiones protegidas</span></span>
+          <i class="pi pi-angle-right card-arrow"></i>
+        </button>
       </div>
     </section>
 
