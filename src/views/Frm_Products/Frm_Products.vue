@@ -177,7 +177,6 @@
     <DialogNotes v-model:visible="showNotes" :request="noteRequest" @saved="refreshTable" />
     <AttachmentsDialog v-model:visible="showAttachments" moduleFolder="ATTACHEMENTS_PRODUCTS_DOCUMENTS"
         :title="`Documentos indexados a ${productSelected?.description ?? ''}`" :entityId="productSelected?.pkid" @update:visible="onAttachmentsVisible" />
-    <ConfirmDialog />
     <Frm_Product ref="productFormRef" @saved="refreshTable" />
     <ProductImportDialog ref="productImportRef" @saved="refreshTable" />
     <Dlg_ImportarIngenieria v-if="esFabricacion && canImportIngenieria" v-model:visible="ingenieriaVisible" @saved="refreshTable" />
@@ -258,7 +257,6 @@ import Popover from 'primevue/popover';
 import Column from 'primevue/column';
 import Select from 'primevue/select';
 import axios from 'axios';
-import ConfirmDialog from 'primevue/confirmdialog';
 import { useConfirm } from "primevue/useconfirm";
 import { useToast } from "primevue/usetoast";
 import { useCompanyStore } from '../../stores/companyStore';
@@ -523,10 +521,12 @@ function editProduct(product: ProductsDTO) {
 
 function deleteProduct() {
 
-    if (!productSelected.value) return;
+    // Se fija aquí: lo que se borra es lo que se preguntó, aunque cambie la selección.
+    const product = productSelected.value;
+    if (!product) return;
 
     confirm.require({
-        message: `¿Estás seguro de que quieres borrar el Producto/Servicio ${productSelected.value.description}? Esta acción no se puede deshacer.`,
+        message: `¿Estás seguro de que quieres borrar el Producto/Servicio ${product.description}? Esta acción no se puede deshacer.`,
         header: 'Confirmar eliminación',
         icon: 'pi pi-exclamation-triangle',
         rejectProps: {
@@ -547,7 +547,7 @@ function deleteProduct() {
                             'Content-Type': 'application/json'
                         },
                         body: JSON.stringify({
-                            pkid: productSelected.value!.pkid
+                            pkid: product.pkid
                         })
                     }
                 );

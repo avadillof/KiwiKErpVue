@@ -224,7 +224,6 @@
                     </div>
                 </Panel>
             </div>
-            <ConfirmDialog />
         </Dialog>
 
         <Dialog v-model:visible="showCreate" modal class="kiwik-dialog" header="Nueva solicitud"
@@ -287,7 +286,6 @@ import { useConfirm } from 'primevue/useconfirm';
 import { useToast } from 'primevue/usetoast';
 import Avatar from 'primevue/avatar';
 import Button from 'primevue/button';
-import ConfirmDialog from 'primevue/confirmdialog';
 import CorporateLoader from '@/components/shared/CorporateLoader.vue';
 import Dialog from 'primevue/dialog';
 import FloatLabel from 'primevue/floatlabel';

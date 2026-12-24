@@ -149,7 +149,6 @@
         <Frm_ClientForm ref="clientFormRef" @saved="refreshTable" />
         <EntityImportDialog ref="entityImportRef" @saved="refreshTable" />
         <DialogNotes v-model:visible="showNotes" :request="noteRequest" @saved="refreshTable" />
-        <ConfirmDialog />
 
         <OverlayPanel ref="FrmFilterDateUp" appendTo="body">
             <DateRangePicker v-model="fechaFilterdateUp" />
@@ -250,7 +249,6 @@ import Menu from 'primevue/menu';
 import Button from 'primevue/button';
 import Tag from 'primevue/tag';
 import Column from 'primevue/column';
-import ConfirmDialog from 'primevue/confirmdialog';
 import { useConfirm } from "primevue/useconfirm";
 import { useToast } from "primevue/usetoast";
 import { useCompanyStore } from '../../../stores/companyStore';

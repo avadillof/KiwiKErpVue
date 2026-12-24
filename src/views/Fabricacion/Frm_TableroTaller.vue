@@ -258,7 +258,6 @@
         </template>
       </Drawer>
     </div>
-    <ConfirmDialog />
     <TrazabilidadOF v-model="traceVisible" :orderId="traceOrderId" />
     <ResumenTablero v-model="kpiVisible" :kpi="kpiOpen" :filters="filterParams" @trace="openTrace" @assign="openAssign" />
     <ResumenTaller v-if="view !== 'monitor'" v-model:day="planningDay" :revision="workshopRevision"
@@ -331,7 +330,6 @@ import Dialog from "primevue/dialog";
 import FloatLabel from "primevue/floatlabel";
 import InputText from "primevue/inputtext";
 import ProgressBar from "primevue/progressbar";
-import ConfirmDialog from "primevue/confirmdialog";
 import { useConfirm } from "primevue/useconfirm";
 import Menu from "primevue/menu";
 import Chip from "primevue/chip";

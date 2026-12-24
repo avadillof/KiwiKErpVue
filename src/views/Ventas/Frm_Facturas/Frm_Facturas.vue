@@ -1245,7 +1245,7 @@
     /><InvoiceDuesDialog ref="duesDialog" /><InvoicePaymentsDialog
       ref="paymentsDialog"
       @saved="refresh"
-    /><ConfirmDialog /><DialogNotes
+    /><DialogNotes
       v-model:visible="notesVisible"
       :request="noteRequest"
       @saved="refresh"
@@ -1574,7 +1574,6 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { useRouter, useRoute } from "vue-router";
 import { useToast } from "primevue/usetoast";
 import { useConfirm } from "primevue/useconfirm";
-import ConfirmDialog from "primevue/confirmdialog";
 import Password from "primevue/password";
 import axios from "axios";
 import Button from "primevue/button";

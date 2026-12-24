@@ -337,7 +337,6 @@
         </section>
 
         <Frm_TaskForm ref="taskFormRef" @saved="onTaskSaved" />
-        <ConfirmDialog />
     </main>
 </template>
 
@@ -347,7 +346,6 @@ import { useRouter } from 'vue-router';
 import { useConfirm } from 'primevue/useconfirm';
 import { useToast } from 'primevue/usetoast';
 import Button from 'primevue/button';
-import ConfirmDialog from 'primevue/confirmdialog';
 import Column from 'primevue/column';
 import CorporateLoader from '@/components/shared/CorporateLoader.vue';
 import CustomerLookup from '@/components/shared/CustomerLookup.vue';

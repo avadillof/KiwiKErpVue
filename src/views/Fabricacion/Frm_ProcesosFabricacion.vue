@@ -1,7 +1,6 @@
 <template>
   <main class="process-page">
     <Toast />
-    <ConfirmDialog />
     <header class="page-toolbar">
       <div class="toolbar-title">
         <span class="toolbar-icon"><i class="pi pi-sliders-h"></i></span>
@@ -712,7 +711,6 @@ import axios from "axios";
 import Button from "primevue/button";
 import Checkbox from "primevue/checkbox";
 import Column from "primevue/column";
-import ConfirmDialog from "primevue/confirmdialog";
 import DatePicker from "primevue/datepicker";
 import Dialog from "primevue/dialog";
 import FloatLabel from "primevue/floatlabel";

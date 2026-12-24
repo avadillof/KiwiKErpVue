@@ -102,7 +102,6 @@
 
   <HistoricDialog ref="historicDialogRef" />
   <Frm_UserForm ref="userFormRef" @saved="refreshTable" />
-  <ConfirmDialog />
 
 </template>
 

@@ -491,7 +491,6 @@
             <Button v-if="securityStore.hasPermission(PERM.TASK_EDIT)" label="Guardar" icon="pi pi-check" :loading="saving" @click="save" />
         </template>
 
-        <ConfirmDialog />
 
     </Dialog>
 
@@ -574,7 +573,6 @@ import { useConfirm } from 'primevue/useconfirm';
 import Button from 'primevue/button';
 import Checkbox from 'primevue/checkbox';
 import Column from 'primevue/column';
-import ConfirmDialog from 'primevue/confirmdialog';
 import AttachmentsDialog from '@/components/attachments/AttachmentsDialog.vue';
 import CustomerLookup from '@/components/shared/CustomerLookup.vue';
 import DataTable from 'primevue/datatable';

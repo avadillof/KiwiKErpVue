@@ -60,7 +60,6 @@
 
 
     <Menu ref="menuOptionRegistro" :model="menuItems" :popup="true" v-if="menuItems.length > 0" />
-    <ConfirmDialog />
 
 
 
@@ -150,7 +149,6 @@ import { ref, computed } from 'vue';
 import { useRouter } from 'vue-router';
 import Button from 'primevue/button';
 import Column from 'primevue/column';
-import ConfirmDialog from 'primevue/confirmdialog';
 import Tag from 'primevue/tag';
 import Menu from 'primevue/menu';
 import GenericDataTable from '@/components/shared/GenericDataTable.vue';

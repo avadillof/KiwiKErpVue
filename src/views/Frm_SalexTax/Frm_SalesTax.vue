@@ -51,7 +51,6 @@
 
 
     <Frm_SalexTaxForm ref="salesTaxFormRef" @saved="refreshTable" />
-    <ConfirmDialog />
 
 
 </template>
@@ -71,7 +70,6 @@ import { ref, computed } from 'vue'
 import { useRouter } from 'vue-router';
 import Toolbar from 'primevue/toolbar';
 import Button from 'primevue/button';
-import ConfirmDialog from 'primevue/confirmdialog';
 import { useConfirm } from "primevue/useconfirm";
 import { useToast } from 'primevue/usetoast';
 import { useCompanyStore } from '@/stores/companyStore';

@@ -102,7 +102,6 @@
         </div>
       </template>
     </Dialog>
-    <ConfirmDialog />
     <Toast />
   </main>
 </template>
@@ -127,7 +126,6 @@ import TabList from 'primevue/tablist';
 import Tab from 'primevue/tab';
 import TabPanels from 'primevue/tabpanels';
 import TabPanel from 'primevue/tabpanel';
-import ConfirmDialog from 'primevue/confirmdialog';
 import Toast from 'primevue/toast';
 import { useConfirm } from 'primevue/useconfirm';
 import { useToast } from 'primevue/usetoast';
