@@ -48,14 +48,16 @@
       <div class="pw-list">
         <template v-for="g in groups" :key="g.label">
           <h4>{{ g.label }}</h4>
-          <div v-if="g.label === 'Imágenes'" class="pw-size">
-            <label for="pw-w">Ancho (mm)<InputNumber v-model="width" inputId="pw-w" :min="5" :max="280" showClear fluid size="small" /></label>
-            <label for="pw-h">Alto (mm)<InputNumber v-model="height" inputId="pw-h" :min="5" :max="280" :disabled="!width" showClear fluid size="small" /></label>
-            <small>Tamaño máximo. La imagen no se deforma: se ajusta dentro.</small>
-          </div>
-          <button v-for="f in g.items" :key="f.value" type="button" :aria-label="`Copiar ${f.label}`" @click="copy(f.value)">
-            <span>{{ f.label }}</span><code>{{ f.value }}</code><i :class="copied === f.value ? 'pi pi-check' : 'pi pi-copy'" aria-hidden="true"></i>
-          </button>
+          <p v-if="g.label === 'Imágenes'" class="pw-muted pw-note">El tamaño es el máximo: la imagen se ajusta dentro sin deformarse.</p>
+          <template v-for="f in g.items" :key="f.key">
+            <button type="button" :aria-label="`Copiar ${f.label}`" @click="copy(f.value)">
+              <span>{{ f.label }}</span><code>{{ f.value }}</code><i :class="copied === f.value ? 'pi pi-check' : 'pi pi-copy'" aria-hidden="true"></i>
+            </button>
+            <div v-if="sizes[f.key]" class="pw-size">
+              <label :for="`pw-w-${f.key}`">Ancho (mm)<InputNumber v-model="sizes[f.key].width" :inputId="`pw-w-${f.key}`" :min="5" :max="280" showClear fluid size="small" /></label>
+              <label :for="`pw-h-${f.key}`">Alto (mm)<InputNumber v-model="sizes[f.key].height" :inputId="`pw-h-${f.key}`" :min="5" :max="280" :disabled="!sizes[f.key].width" showClear fluid size="small" /></label>
+            </div>
+          </template>
         </template>
         <p v-if="!groups.length" class="pw-muted">No hay campos con ese texto.</p>
       </div>
@@ -65,7 +67,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, reactive, ref } from "vue";
 import Button from "primevue/button";
 import FileUpload from "primevue/fileupload";
 import IconField from "primevue/iconfield";
@@ -88,10 +90,9 @@ const query = ref("");
 const copied = ref("");
 const found = computed(() => wordFields(word.value, props.catalogue));
 const plain = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-/** Tamaño con el que se copian los campos de imagen. */
-const width = ref<number | null>(80);
-const height = ref<number | null>(60);
-const groups = computed(() => wordGroups(props.catalogue).map((g) => ({ ...g, items: (g.label === "Imágenes" ? g.items.map((i) => ({ ...i, value: sizedImage(i.value, width.value, height.value) })) : g.items).filter((i) => plain(`${g.label} ${i.label} ${i.value}`).includes(plain(query.value.trim()))) })).filter((g) => g.items.length));
+/** Tamaño con el que se copia cada campo de imagen: el de la foto y el del logotipo no tienen por qué parecerse. */
+const sizes = reactive<Record<string, { width: number | null; height: number | null }>>({ "{{producto.imagen}}": { width: 80, height: 60 }, "{{empresa.logo}}": { width: 40, height: 15 } });
+const groups = computed(() => wordGroups(props.catalogue).map((g) => ({ ...g, items: g.items.map((i) => ({ ...i, key: i.value, value: sizes[i.value] ? sizedImage(i.value, sizes[i.value].width, sizes[i.value].height) : i.value })).filter((i) => plain(`${g.label} ${i.label} ${i.value}`).includes(plain(query.value.trim()))) })).filter((g) => g.items.length));
 
 let timer: ReturnType<typeof setTimeout> | undefined;
 async function copy(value: string) {
@@ -142,9 +143,9 @@ code { padding: 0.05rem 0.3rem; border-radius: 4px; background: var(--p-surface-
 .pw-side h3 { margin: 0; }
 .pw-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
 .pw-list h4 { margin: 0.8rem 0 0.25rem; color: var(--p-text-muted-color); font-size: 0.82rem; font-weight: 600; }
-.pw-size { display: grid; grid-template-columns: 1fr 1fr; gap: 0.35rem 0.6rem; padding: 0.3rem 0.5rem 0.5rem; }
+.pw-size { display: grid; grid-template-columns: 1fr 1fr; gap: 0.35rem 0.6rem; padding: 0.1rem 0.5rem 0.7rem; }
 .pw-size label { display: grid; gap: 0.2rem; color: var(--p-text-muted-color); font-size: 0.8rem; }
-.pw-size small { grid-column: 1 / -1; color: var(--p-text-muted-color); }
+.pw-note { margin: 0 0 0.25rem; padding: 0 0.5rem; font-size: 0.82rem; line-height: 1.4; }
 .pw-list button { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.1rem 0.5rem; width: 100%; padding: 0.45rem 0.5rem; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .pw-list button:hover, .pw-list button:focus-visible { background: var(--p-primary-50); }
 .pw-list button code { grid-row: 2; justify-self: start; }
