@@ -233,6 +233,7 @@
     <PopOrigenOF ref="originPop" />
     <DlgAnularOF v-model:visible="cancelVisible" :order="cancelOrder" @cancelled="onCancelled" />
     <DlgProblemasConfirmar v-model="problemsVisible" :info="problems" :checking="problemsChecking" @fixed="onProblemRouteFixed" @fixed-many="onProblemRoutesFixed" />
+    <DlgPublicarRutas v-model:visible="publishVisible" :orderId="publishOrderId" @published="onRoutesPublished" />
     <DlgPlanificarRecursos v-model="resourceVisible" :orderId="resourceOrderId" />
     <DlgReservasNoCaben v-model="reservationsVisible" :info="reservations" @answer="answerReservations" />
   </main>
@@ -266,6 +267,8 @@ import Tag from "primevue/tag";
 import PopOrigenOF from "./Pop_OrigenOF.vue";
 import DlgAnularOF from "./Dlg_AnularOF.vue";
 import DlgProblemasConfirmar from "./Dlg_ProblemasConfirmar.vue";
+import DlgPublicarRutas from "./Dlg_PublicarRutas.vue";
+import type { OrderDraftRoutes } from "@/services/Fabricacion/routePublish";
 import type { ConfirmProblems } from "@/services/Fabricacion/confirmProblems";
 import type { RouteFixResult } from "@/services/Fabricacion/promiseApi";
 import type { BulkResult } from "@/services/Fabricacion/routeBulkFix";
@@ -625,11 +628,26 @@ async function explainConfirmFailure(orderId: number, error: unknown) {
       problemsVisible.value = true;
       return;
     }
+    // Sin fases que corregir, puede que lo que falte sea publicar alguna ruta: se enseñan todas las que siguen en borrador.
+    const drafts = await ordGet<OrderDraftRoutes>(`/WebGetManufacturingOrderDraftRoutes/${orderId}`);
+    if (drafts.routes.length) {
+      notify("error", "No se pudo confirmar; la orden sigue en borrador", ordMessage(error));
+      openPublish(orderId);
+      return;
+    }
   } catch {
     /* sin detalle: se muestra el mensaje del servidor */
   }
   notify("error", "No se pudo confirmar; la orden sigue en borrador", ordMessage(error));
 }
+
+const publishVisible = ref(false);
+const publishOrderId = ref<number | null>(null);
+function openPublish(orderId: number) {
+  publishOrderId.value = orderId;
+  publishVisible.value = true;
+}
+const onRoutesPublished = (count: number) => notify("success", count === 1 ? "1 ruta publicada" : `${count} rutas publicadas`, "Ya son las vigentes de sus procesos. La orden sigue en borrador hasta que la confirmes.");
 
 /** Tras corregir una ruta se vuelve a preguntar qué queda. Si no queda nada se avisa: confirmar lo decide la persona. */
 async function onProblemRouteFixed(result: RouteFixResult) {
@@ -649,7 +667,7 @@ async function recheckProblems(drafts: number) {
     problems.value = info;
     if (!info.groups?.length) {
       problemsVisible.value = false;
-      notify("success", `${info.orderCode} ya no tiene fases sin centro`, drafts ? "Antes de confirmarla, publica los procesos que siguen en borrador." : "Puedes volver a confirmarla.");
+      notify("success", `${info.orderCode} ya no tiene fases sin centro`, drafts ? "Antes de confirmarla, publica las rutas en borrador desde su menú «…»." : "Puedes volver a confirmarla.");
     }
   } catch (error) {
     notify("error", "La corrección está guardada, pero no se pudo actualizar la lista", ordMessage(error));
@@ -740,6 +758,7 @@ const rowMenuItems = computed(() => {
   return [
     { label: draft ? "Editar borrador" : "Ver orden", icon: draft ? "pi pi-pencil" : "pi pi-eye", command: () => openEdit(order.pkid) },
     { label: "Confirmar orden", icon: "pi pi-check", disabled: !draft, command: () => confirmFromList(order) },
+    { label: "Publicar rutas en borrador", icon: "pi pi-sitemap", disabled: !draft, command: () => openPublish(order.pkid) },
     { label: "Borrar borrador", icon: "pi pi-trash", disabled: !draft, command: () => askDelete(order) },
     { separator: true },
     { label: "Reservar lo disponible", icon: "pi pi-bookmark", disabled: !confirmed || !canManageRelease.value || busy, command: () => runRelease("reserve", order.pkid) },
