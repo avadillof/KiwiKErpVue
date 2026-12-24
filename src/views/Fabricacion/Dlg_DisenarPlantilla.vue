@@ -14,7 +14,7 @@
       <Message v-if="error" severity="error" :closable="false">{{ error }}</Message>
       <Skeleton v-if="loading" class="flex-1" height="100%" />
       <template v-else-if="design">
-        <PlantillaWord v-if="isWord(design)" v-show="view === 'design'" v-model="design" :catalogue="catalogue" :readonly="!editable" :revisionId="revisionId!" :changed="dirty" />
+        <PlantillaWord v-if="isWord(design)" v-show="view === 'design'" v-model="design" :catalogue="catalogue" :readonly="!editable" :revisionId="revisionId!" :classId="template?.classId ?? null" :changed="dirty" />
         <DisenadorFicha v-else v-show="view === 'design'" ref="designer" :key="revisionId ?? 0" v-model="design" :catalogue="catalogue" :readonly="!editable" />
         <div v-if="view === 'preview'" class="tp-preview">
           <div class="tp-product">

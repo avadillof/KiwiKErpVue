@@ -12,9 +12,13 @@
           <Button label="Descargar un Word de ejemplo" icon="pi pi-download" size="small" text @click="example" />
         </div>
         <Message v-if="reading" severity="secondary" :closable="false" icon="pi pi-spin pi-spinner">Leyendo el Word…</Message>
-        <Message v-else-if="word && !found" severity="info" :closable="false" icon="pi pi-file-word"><b>{{ word.nombre }}</b> todavía no lleva campos. Crea la plantilla y te daremos este mismo Word con los campos de la clase para que los coloques.</Message>
+        <Message v-else-if="word && !found" severity="info" :closable="false" icon="pi pi-file-word"><b>{{ word.nombre }}</b> todavía no lleva campos. Puedes crear la plantilla igualmente y ponerlos después.</Message>
         <Message v-else-if="word" severity="success" :closable="false" icon="pi pi-file-word"><b>{{ word.nombre }}</b>: {{ found === 1 ? "1 campo encontrado" : `${found} campos encontrados` }}. Al crearla podrás ver cuáles son y probarla con un artículo.</Message>
-        <small v-else class="td-hint">Súbelo tal como lo tienes: los campos se pueden poner después. Si no tienes ninguno, descarga el de ejemplo, que ya los trae.</small>
+        <div v-if="word && !reading" class="td-fields">
+          <Button label="Descargar mi Word con los campos" icon="pi pi-list" size="small" severity="secondary" outlined :loading="listing" @click="withFields" />
+          <small>Es tu Word con una página más al final, que lista los campos. {{ form.classId ? "Incluye las características de la clase elegida." : "Elige antes la clase, abajo, para que salgan solo sus características." }}</small>
+        </div>
+        <small v-if="!word && !reading" class="td-hint">Súbelo tal como lo tienes: los campos se pueden poner después. Si no tienes ninguno, descarga el de ejemplo, que ya los trae.</small>
       </div>
       <div class="td-row">
         <FloatLabel variant="on"><InputText id="td-code" v-model="form.code" :maxlength="50" fluid :invalid="tried && !form.code.trim()" /><label for="td-code">Código</label></FloatLabel>
@@ -86,6 +90,12 @@ async function read(event: { files: File | File[] }) {
     reading.value = false;
   }
 }
+const listing = ref(false);
+async function withFields() {
+  listing.value = true;
+  error.value = "";
+  try { await sheetsApi.saveWordWithFields(word.value!, form.classId); } catch (e) { error.value = sheetMessage(e); } finally { listing.value = false; }
+}
 async function example() {
   try { saveBlob(await sheetsApi.wordExample(), "Ficha tecnica de ejemplo.docx"); } catch (e) { error.value = sheetMessage(e); }
 }
@@ -132,11 +142,13 @@ async function save() {
 .td-kinds small { color: var(--p-text-muted-color); line-height: 1.4; }
 .td-word { display: flex; flex-direction: column; gap: 0.6rem; }
 .td-word .td-hint { margin: 0; line-height: 1.5; }
+.td-fields { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0.3rem 0.8rem; }
+.td-fields small { color: var(--p-text-muted-color); line-height: 1.4; }
 .td-inline { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
 .td-hint { margin-top: -0.6rem; color: var(--p-text-muted-color); }
 .td-check { display: flex; align-items: flex-start; gap: 0.75rem; }
 .td-check.off { opacity: 0.6; }
 .td-check span { display: grid; gap: 0.15rem; }
 .td-check small { color: var(--p-text-muted-color); }
-@media (max-width: 560px) { .td-row, .td-kinds { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 560px) { .td-row, .td-kinds, .td-fields { grid-template-columns: minmax(0, 1fr); } }
 </style>

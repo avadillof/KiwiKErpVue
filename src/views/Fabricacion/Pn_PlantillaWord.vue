@@ -4,7 +4,8 @@
       <div class="pw-file">
         <i class="pi pi-file-word" aria-hidden="true"></i>
         <div><b>{{ word.nombre }}</b><small>{{ changed ? "Word nuevo, sin guardar todavía" : "Word de esta revisión" }}</small></div>
-        <Button v-if="!changed" label="Descargar" icon="pi pi-download" size="small" severity="secondary" outlined :loading="busy === 'get'" @click="download" />
+        <Button v-if="!changed" label="Descargar" icon="pi pi-download" size="small" severity="secondary" outlined :disabled="!!busy" @click="download" />
+        <Button label="Descargar con los campos" icon="pi pi-list" size="small" severity="secondary" outlined :disabled="!!busy" v-tooltip.bottom="'Tu Word, con una página al final que lista todos los campos'" @click="downloadWithFields" />
         <FileUpload v-if="!readonly" mode="basic" accept=".docx" customUpload auto :maxFileSize="10485760" chooseLabel="Subir otro" chooseIcon="pi pi-upload" :chooseButtonProps="{ severity: 'secondary', outlined: true, size: 'small' }" invalidFileSizeMessage="El Word debe ocupar menos de 10 MB." invalidFileTypeMessage="Elige un archivo .docx." :disabled="!!busy" @uploader="replace" />
       </div>
       <Message v-if="error" severity="error" :closable="false">{{ error }}</Message>
@@ -18,11 +19,11 @@
       <Message v-if="!found.known.length && !found.unknown.length" severity="info" :closable="false" icon="pi pi-info-circle">
         <b>Este Word todavía no lleva campos</b>
         <ol class="pw-steps">
-          <li>{{ changed ? "Guarda el borrador y vuelve a abrirlo para descargar" : "Descarga" }} tu Word con los campos: es el mismo, con una página al final que los lista.</li>
+          <li>Descarga tu Word con los campos: es el mismo, con una página al final que los lista.</li>
           <li>Ábrelo en Word, mueve cada campo a su sitio y borra esa página.</li>
           <li>{{ readonly ? "Súbelo en una revisión nueva." : "Súbelo aquí con «Subir otro»." }}</li>
         </ol>
-        <Button v-if="!changed" label="Descargar mi Word con los campos" icon="pi pi-download" size="small" :loading="busy === 'get'" @click="downloadWithFields" />
+        <Button label="Descargar mi Word con los campos" icon="pi pi-download" size="small" :loading="busy === 'get'" @click="downloadWithFields" />
       </Message>
       <section v-else>
         <h3>Campos encontrados en el Word</h3>
@@ -37,7 +38,7 @@
           <li><b>Imagen del producto:</b> pon una imagen de muestra del tamaño que quieras y escribe <code v-pre>{{producto.imagen}}</code> en su texto alternativo (botón derecho, Ver texto alternativo). O escribe el campo en una línea con el tamaño que quieras, ancho por alto: <code v-pre>{{producto.imagen 60x40 mm}}</code>.</li>
           <li><b>Número de página:</b> usa el de Word.</li>
         </ul>
-        <div class="pw-tags"><Button v-if="!changed && found.known.length + found.unknown.length" label="Descargar mi Word con la lista de campos" icon="pi pi-download" size="small" text @click="downloadWithFields" /><Button label="Descargar un Word de ejemplo" icon="pi pi-download" size="small" text @click="example" /></div>
+        <Button label="Descargar un Word de ejemplo" icon="pi pi-download" size="small" text @click="example" />
       </section>
     </section>
 
@@ -78,7 +79,7 @@ import { sizedImage, wordFields, wordGroups, type SheetFields, type SheetWord } 
 import { saveBlob, sheetMessage, sheetsApi } from "@/services/Fabricacion/technicalSheetsApi";
 
 /** Plantilla hecha con el Word del cliente: qué campos lleva, cuáles se pueden usar y cómo cambiar el archivo. */
-const props = defineProps<{ catalogue: SheetFields; readonly?: boolean; revisionId: number; changed: boolean }>();
+const props = defineProps<{ catalogue: SheetFields; readonly?: boolean; revisionId: number; classId: number | null; changed: boolean }>();
 const word = defineModel<SheetWord>({ required: true });
 const toast = useToast();
 const busy = ref<"" | "get" | "put">("");
@@ -116,7 +117,7 @@ async function run(kind: "get" | "put", action: () => Promise<void>) {
   try { await action(); } catch (e) { error.value = sheetMessage(e); } finally { busy.value = ""; }
 }
 const download = () => run("get", async () => saveBlob(await sheetsApi.word(props.revisionId), word.value.nombre));
-const downloadWithFields = () => run("get", async () => saveBlob(await sheetsApi.word(props.revisionId, true), word.value.nombre.replace(/(\.docx)?$/i, " con campos.docx")));
+const downloadWithFields = () => run("get", () => sheetsApi.saveWordWithFields(word.value, props.classId));
 const example = () => run("get", async () => saveBlob(await sheetsApi.wordExample(), "Ficha tecnica de ejemplo.docx"));
 const replace = (event: { files: File | File[] }) => run("put", async () => {
   const file = Array.isArray(event.files) ? event.files[0] : event.files;
