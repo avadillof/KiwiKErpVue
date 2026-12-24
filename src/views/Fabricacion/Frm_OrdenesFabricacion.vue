@@ -232,7 +232,7 @@
     <DlgEtiquetasSerie v-model:visible="serialLabelVisible" :serials="outputSerialList(form.outputSerials)" />
     <PopOrigenOF ref="originPop" />
     <DlgAnularOF v-model:visible="cancelVisible" :order="cancelOrder" @cancelled="onCancelled" />
-    <DlgProblemasConfirmar v-model="problemsVisible" :info="problems" />
+    <DlgProblemasConfirmar v-model="problemsVisible" :info="problems" :checking="problemsChecking" @fixed="onProblemRouteFixed" />
     <DlgPlanificarRecursos v-model="resourceVisible" :orderId="resourceOrderId" />
     <DlgReservasNoCaben v-model="reservationsVisible" :info="reservations" @answer="answerReservations" />
   </main>
@@ -265,7 +265,9 @@ import Tabs from "primevue/tabs";
 import Tag from "primevue/tag";
 import PopOrigenOF from "./Pop_OrigenOF.vue";
 import DlgAnularOF from "./Dlg_AnularOF.vue";
-import DlgProblemasConfirmar, { type ConfirmProblems } from "./Dlg_ProblemasConfirmar.vue";
+import DlgProblemasConfirmar from "./Dlg_ProblemasConfirmar.vue";
+import type { ConfirmProblems } from "@/services/Fabricacion/confirmProblems";
+import type { RouteFixResult } from "@/services/Fabricacion/promiseApi";
 import DlgPlanificarRecursos from "./Dlg_PlanificarRecursos.vue";
 import DlgReservasNoCaben, { type ReservationCheck } from "./Dlg_ReservasNoCaben.vue";
 import DlgCoberturaMateriales from "./Dlg_CoberturaMateriales.vue";
@@ -611,11 +613,14 @@ function answerReservations(choice: "confirm" | "review" | "cancel") {
 // Si el rechazo se debe a los centros de trabajo de la ruta, se explica en un diálogo con enlace al formulario donde corregirlo.
 const problemsVisible = ref(false);
 const problems = ref<ConfirmProblems | null>(null);
+const problemsChecking = ref(false);
+let problemsOrderId: number | null = null;
 async function explainConfirmFailure(orderId: number, error: unknown) {
   try {
     const info = await ordGet<ConfirmProblems>(`/WebGetManufacturingOrderConfirmProblems/${orderId}`);
     if (info.groups?.length) {
       problems.value = info;
+      problemsOrderId = orderId;
       problemsVisible.value = true;
       return;
     }
@@ -623,6 +628,25 @@ async function explainConfirmFailure(orderId: number, error: unknown) {
     /* sin detalle: se muestra el mensaje del servidor */
   }
   notify("error", "No se pudo confirmar; la orden sigue en borrador", ordMessage(error));
+}
+
+/** Tras corregir una ruta se vuelve a preguntar qué queda. Si no queda nada se avisa: confirmar lo decide la persona. */
+async function onProblemRouteFixed(result: RouteFixResult) {
+  notify("success", `Proceso ${result.processCode} corregido`, `Revisión ${result.revision} publicada; la ${result.previousRevision} queda obsoleta.`);
+  if (problemsOrderId == null) return;
+  problemsChecking.value = true;
+  try {
+    const info = await ordGet<ConfirmProblems>(`/WebGetManufacturingOrderConfirmProblems/${problemsOrderId}`);
+    problems.value = info;
+    if (!info.groups?.length) {
+      problemsVisible.value = false;
+      notify("success", `${info.orderCode} ya no tiene fases sin centro`, "Puedes volver a confirmarla.");
+    }
+  } catch (error) {
+    notify("error", "La ruta se ha corregido, pero no se pudo actualizar la lista", ordMessage(error));
+  } finally {
+    problemsChecking.value = false;
+  }
 }
 
 const refreshing = ref(false);

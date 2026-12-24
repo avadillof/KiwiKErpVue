@@ -1,17 +1,18 @@
 <template>
-  <main class="board-page" :class="{ 'board-monitor': view === 'monitor' || operatorAgenda }">
+  <main class="board-page" :class="{ 'board-monitor': view !== 'planning' || operatorAgenda }">
     <Toast />
     <header class="page-toolbar">
       <div class="toolbar-title">
-        <span class="toolbar-icon"><i :class="view === 'monitor' ? 'pi pi-chart-bar' : 'pi pi-th-large'"></i></span>
+        <span class="toolbar-icon"><i :class="mainTab === 'monitor' ? 'pi pi-chart-bar' : 'pi pi-th-large'"></i></span>
         <div>
           <span class="breadcrumb">KiwiKERP / Fabricación</span>
-          <h1>{{ view === "monitor" ? "Secuenciador" : "Tablero de taller" }}</h1>
+          <h1>{{ mainTab === "monitor" ? "Secuenciador" : "Planificación" }}</h1>
           <p v-if="view === 'monitor'">Qué se fabrica en cada máquina y con qué operarios, hora a hora, y qué fases están bloqueadas.</p>
           <p v-else-if="operatorAgenda && planningMode === 'timeline'">Plan en línea de tiempo. Mira la carga de la semana y el día de cada operario, y asigna las propuestas.</p>
           <p v-else-if="operatorAgenda && planningMode === 'machines'">Agenda por máquina. Mira la carga de cada día y planifica máquina, operarios y día de cada fase.</p>
           <p v-else-if="operatorAgenda">Agenda por operario. Revisa las fases y asigna la máquina y el equipo antes de empezar.</p>
-          <p v-else>Cola de órdenes de trabajo: qué puede empezar, qué no y por qué.</p>
+          <p v-else-if="view === 'planning'">Plan por fase: orden, máquina, operarios y fechas de cada una.</p>
+          <p v-else>Lista de órdenes de trabajo, también las terminadas: qué puede empezar, qué no y por qué.</p>
         </div>
       </div>
       <div class="toolbar-actions">
@@ -38,13 +39,17 @@
       </button>
     </section>
 
-    <Tabs v-model:value="view" class="board-tabs">
-      <TabList>
-        <Tab value="queue">Cola de trabajo</Tab>
-        <Tab value="planning">Planificación</Tab>
-        <Tab value="monitor">Secuenciador</Tab>
-      </TabList>
-    </Tabs>
+    <div class="board-nav">
+      <Tabs v-model:value="mainTab" class="board-tabs">
+        <TabList>
+          <Tab value="planning">Planificación</Tab>
+          <Tab value="monitor">Secuenciador</Tab>
+        </TabList>
+      </Tabs>
+      <SelectButton v-if="mainTab === 'monitor'" v-model="view" :options="sequencerViews" optionLabel="label" optionValue="value" :allowEmpty="false" aria-label="Vista del Secuenciador">
+        <template #option="{ option }"><i :class="option.icon" aria-hidden="true"></i><span>{{ option.label }}</span></template>
+      </SelectButton>
+    </div>
 
     <Dialog v-model:visible="reuseVisible" modal header="Preparación de la máquina" :style="{ width: '34rem' }" :closable="false">
       <p v-if="reuseCandidate" class="reuse-ask">
@@ -170,7 +175,7 @@
                 <Tag v-if="data.atRisk" value="En riesgo" severity="danger" class="risk-tag" />
                 <div v-if="data.alert" class="alert-chips">
                   <button v-for="reason in alertReasons(data.alert)" :key="reason" type="button" class="alert-chip" :class="{ 'is-active': blockerFilter === reason }"
-                    :title="blockerFilter === reason ? 'Quitar el filtro' : 'Filtrar la cola por este motivo'" @click.stop="toggleBlocker(reason)">
+                    :title="blockerFilter === reason ? 'Quitar el filtro' : 'Filtrar la lista por este motivo'" @click.stop="toggleBlocker(reason)">
                     <i class="pi pi-filter"></i><span>{{ reason }}</span>
                   </button>
                 </div>
@@ -411,7 +416,16 @@ const statusFilterOptions = [
   { value: "", label: "Estado: Todos" },
   ...Object.entries(WORK_ORDER_STATUS_LABELS).map(([value, label]) => ({ value, label })),
 ];
-const view = ref("queue");
+/** Lo que se ve: el cronograma del Secuenciador, su lista de OT (la antigua «Cola de trabajo») o Planificación. */
+const view = ref("monitor");
+const sequencerViews = [{ label: "Cronograma", value: "monitor", icon: "pi pi-chart-bar" }, { label: "Lista", value: "queue", icon: "pi pi-list" }];
+let lastSequencerView = "monitor";
+watch(view, (value) => { if (value !== "planning") lastSequencerView = value; });
+/** Pestaña principal: al volver al Secuenciador se recupera la vista en la que se estaba. */
+const mainTab = computed({
+  get: () => (view.value === "planning" ? "planning" : "monitor"),
+  set: (tab: string) => { view.value = tab === "planning" ? "planning" : lastSequencerView; },
+});
 const operatorAgenda = computed(() => view.value === "planning" && planningMode.value !== "phase");
 
 // Lo que el usuario deja a su gusto (pestaña, centro y estado) se recuerda y se recupera al volver.
@@ -464,7 +478,7 @@ const onLoaded = (rows: WorkOrderRow[]) => {
     if (fresh) current.value = fresh;
   }
 };
-const onLoadError = (error: unknown) => notify("error", "No se pudo cargar la cola de trabajo", ordMessage(error));
+const onLoadError = (error: unknown) => notify("error", "No se pudo cargar la lista de órdenes de trabajo", ordMessage(error));
 
 const formatDate = (value?: string | null) => (value ? value.substring(0, 10).split("-").reverse().join("/") : "");
 const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
@@ -919,7 +933,8 @@ onMounted(async () => {
 .kpi-running { color: #234e8a; background: #e5eefb; }
 .kpi-blocked { color: #8a5a14; background: #fdf0d9; }
 .kpi-risk { color: #8a2f2a; background: #fbe6e4; }
-.board-tabs { margin-top: 10px; }
+.board-nav { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; margin-top: 6px; }
+.board-tabs { flex: 1 1 auto; }
 /* Cabecera compacta compartida por el Gantt y la agenda. */
 .board-monitor { min-width: 0; padding-top: 10px; }
 .board-monitor .page-toolbar { padding: 9px 14px; gap: 8px; flex-wrap: wrap; }
@@ -933,7 +948,6 @@ onMounted(async () => {
 .board-monitor .kpi-text { grid-template-columns: auto 1fr; align-items: center; column-gap: 9px; }
 .board-monitor .kpi-text strong { grid-row: 1 / 3; font-size: 1.5rem; }
 .board-monitor .kpi-text small { font-size: .83rem; opacity: 1; }
-.board-monitor .board-tabs { margin-top: 6px; }
 .board-monitor .board-tabs :deep(.p-tab) { padding-block: 10px; }
 @media (max-width: 600px) {
   .board-monitor { padding-inline: 8px; }

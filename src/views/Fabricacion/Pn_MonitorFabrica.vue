@@ -861,7 +861,7 @@ function openSharePair(pair: SharePair) {
   pick(pair.next);
 }
 onBeforeUnmount(cancelShareClose);
-// Mismo resultado que la Cola de trabajo y que «Iniciar»: con un bloqueo real la OT está «Pendiente», no «Lista».
+// Mismo resultado que la vista Lista y que «Iniciar»: con un bloqueo real la OT está «Pendiente», no «Lista».
 const shownStatus = (j: MonitorJob) => (isBlocked(j) ? "PENDING" : j.status);
 
 const runningOf = (m: { jobs: MonitorJob[] }) => m.jobs.find((j) => j.status === "IN_PROGRESS") ?? null;

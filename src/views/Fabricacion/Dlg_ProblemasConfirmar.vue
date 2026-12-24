@@ -1,119 +1,167 @@
 <template>
-  <Dialog v-model:visible="visible" modal :header="`No se puede confirmar ${info?.orderCode ?? 'la orden'}`" :style="{ width: 'min(760px, 97vw)' }" :draggable="false" class="kiwik-dialog">
+  <Dialog v-model:visible="visible" modal :header="`No se puede confirmar ${info?.orderCode ?? 'la orden'}`" :style="{ width: 'min(960px, 97vw)' }" :draggable="false" class="kiwik-dialog">
     <template v-if="info">
-      <Message severity="warn" :closable="false" class="pc-message">
-        <b>La orden sigue en borrador.</b> {{ total === 1 ? "Una fase" : `${total} fases` }} de la ruta de
-        <template v-if="info.groups.length === 1"><b>{{ info.groups[0].productCode }}</b></template>
-        <template v-else>{{ info.groups.length }} artículos (<b>{{ info.groups.map((g) => g.productCode).join(", ") }}</b>)</template>
-        no se {{ total === 1 ? "podría" : "podrían" }} planificar, y confirmar así dejaría trabajos huérfanos en el Secuenciador.
-        <template v-if="info.groups.some((g) => g.productId !== info!.productId)"> Los componentes que hay que fabricar se confirman con la orden y también necesitan ruta utilizable.</template>
+      <Message severity="warn" :closable="false" icon="pi pi-exclamation-triangle">
+        <b>La orden sigue en borrador.</b>
+        Falta por resolver el centro de trabajo de <b>{{ total === 1 ? "1 fase" : `${total} fases` }}</b>
+        <template v-if="products.length > 1"> en <b>{{ products.length }} artículos</b>: el de la orden y los componentes que también hay que fabricar</template>.
       </Message>
-      <section v-for="g in info.groups" :key="g.productId" class="pc-group">
-        <h4>
-          <i class="pi pi-box"></i> {{ g.productCode }}
-          <small class="pc-muted">· proceso {{ g.processCode }} rev. {{ g.revision }}</small>
-          <Tag v-if="g.productId !== info.productId" value="Componente" severity="secondary" rounded />
-        </h4>
-        <DataTable :value="g.items" size="small" stripedRows class="pc-table" scrollable scrollHeight="240px">
-          <Column header="Fase" style="min-width: 260px">
-            <template #body="{ data }">
-              <span class="pc-seq">{{ data.sequence }}</span>
-              <b>{{ data.phaseCode }}</b>
-              <small class="pc-muted"> · {{ data.phaseName }}</small>
-            </template>
-          </Column>
-          <Column header="Qué pasa" style="width: 230px">
-            <template #body="{ data }">
-              <Tag :value="kindLabel(data.kind)" :severity="data.kind === 'NO_CENTER' ? 'danger' : 'warn'" rounded />
-              <small v-if="data.centerName" class="pc-muted"> {{ data.centerName }}</small>
-            </template>
-          </Column>
-        </DataTable>
-      </section>
-      <div class="pc-how">
-        <i class="pi pi-lightbulb"></i>
-        <p>
-          <template v-if="hasKind('NO_CENTER')">Asigna un <b>centro de trabajo preferente</b> a cada fase en el proceso indicado. </template>
-          <template v-if="hasKind('INACTIVE_CENTER')">Reactiva el centro o cambia el de la fase. </template>
-          <template v-if="hasKind('NO_MACHINES')">Crea o reactiva al menos una máquina en el centro. </template>
-          Si la revisión del proceso está vigente se abre en modo consulta: crea una revisión nueva, cámbiala y actívala. Después vuelve aquí y confirma de nuevo.
-        </p>
+
+      <p class="pc-how">
+        <template v-if="hasKind('NO_CENTER')">En el menú «…» del artículo, «Corregir la ruta» asigna los centros y publica una revisión nueva del proceso. </template>
+        <template v-if="hasKind('INACTIVE_CENTER')">Un centro inactivo se puede reactivar en Centros de trabajo. </template>
+        <template v-if="hasKind('NO_MACHINES')">A un centro sin máquinas activas le basta con una, en Máquinas. </template>
+      </p>
+
+      <div class="pc-tools">
+        <SelectButton v-if="products.length > 1" v-model="mode" :options="modes" optionLabel="label" optionValue="value" :allowEmpty="false" aria-label="Agrupar por" />
+        <IconField v-if="products.length > 5" class="pc-search">
+          <InputIcon class="pi pi-search" />
+          <InputText v-model="query" type="search" placeholder="Artículo, proceso, fase o centro" aria-label="Buscar" class="w-full" />
+        </IconField>
       </div>
+
+      <DataTable v-if="mode === 'product'" v-model:expandedRows="expandedProducts" :value="visibleProducts" dataKey="productId" size="small" :loading="checking"
+        :paginator="visibleProducts.length > 7" :rows="7">
+        <template #empty>Ningún artículo coincide con la búsqueda.</template>
+        <Column expander style="width: 3rem" />
+        <Column header="Artículo">
+          <template #body="{ data }">
+            <b>{{ data.productCode }}</b> <Tag v-if="data.main && products.length > 1" value="Artículo de la orden" severity="info" />
+            <small class="pc-sub">{{ data.processCode }}, rev. {{ data.revision }}</small>
+          </template>
+        </Column>
+        <Column header="Fases por resolver" style="width: 9rem"><template #body="{ data }">{{ data.items.length }}</template></Column>
+        <Column header="Qué falta" style="width: 15rem">
+          <template #body="{ data }"><div class="pc-tags"><Tag v-for="kind in data.kinds" :key="kind" :value="KIND_LABEL[kind as ProblemKind]" :severity="severity(kind)" /></div></template>
+        </Column>
+        <Column header="Acciones" style="width: 5rem">
+          <template #body="{ data }"><Button icon="pi pi-ellipsis-v" text rounded severity="secondary" :aria-label="`Acciones de ${data.productCode}`" aria-haspopup="true" @click="openMenu($event, data)" /></template>
+        </Column>
+        <template #expansion="{ data }">
+          <ul class="pc-list">
+            <li v-for="item in data.items" :key="item.sequence">
+              <span class="pc-seq">{{ item.sequence }}</span>
+              <span><b>{{ item.phaseCode }}</b> {{ item.phaseName }}</span>
+              <small>{{ KIND_LABEL[item.kind as ProblemKind] }}<template v-if="item.centerName">: {{ item.centerName }}</template></small>
+            </li>
+          </ul>
+        </template>
+      </DataTable>
+
+      <DataTable v-else v-model:expandedRows="expandedPhases" :value="visiblePhases" dataKey="key" size="small" :loading="checking" :paginator="visiblePhases.length > 7" :rows="7">
+        <template #empty>Ninguna fase coincide con la búsqueda.</template>
+        <Column expander style="width: 3rem" />
+        <Column header="Fase"><template #body="{ data }"><b>{{ data.phaseCode }}</b><small class="pc-sub">{{ data.phaseName }}</small></template></Column>
+        <Column header="Veces" style="width: 6rem"><template #body="{ data }">{{ data.count }}</template></Column>
+        <Column header="Artículos" style="width: 6rem"><template #body="{ data }">{{ data.products.length }}</template></Column>
+        <Column header="Qué falta" style="width: 17rem">
+          <template #body="{ data }"><Tag :value="KIND_LABEL[data.kind as ProblemKind]" :severity="severity(data.kind)" /><small v-if="data.centerName" class="pc-sub">{{ data.centerName }}</small></template>
+        </Column>
+        <template #expansion="{ data }">
+          <ul class="pc-list">
+            <li v-for="p in data.products" :key="p.productId"><span><b>{{ p.productCode }}</b></span><small>{{ p.sequences.length === 1 ? "Posición" : "Posiciones" }} {{ p.sequences.join(", ") }}</small></li>
+          </ul>
+        </template>
+      </DataTable>
     </template>
+    <Menu ref="menu" :model="menuItems" popup />
     <template #footer>
       <div class="dialog-footer">
         <div class="kiwik-separator"></div>
         <div>
-          <Button label="Cerrar" text severity="secondary" @click="visible = false" />
-          <Button v-if="info && hasKind('NO_MACHINES')" label="Ir a Máquinas" icon="pi pi-cog" severity="secondary" outlined @click="go('FabricacionMaquinas')" />
-          <Button v-if="info && hasKind('INACTIVE_CENTER')" label="Ir a Centros de trabajo" icon="pi pi-building" severity="secondary" outlined @click="go('FabricacionCentrosTrabajo')" />
-          <Button v-for="g in info?.groups ?? []" :key="g.productId" :label="`Abrir proceso ${g.processCode}`" icon="pi pi-sitemap" :severity="g === info?.groups[0] ? undefined : 'secondary'" :outlined="g !== info?.groups[0]" @click="openProcess(g)" />
+          <Button v-if="hasKind('NO_MACHINES')" label="Ir a Máquinas" icon="pi pi-cog" severity="secondary" outlined @click="go('FabricacionMaquinas')" />
+          <Button v-if="hasKind('INACTIVE_CENTER')" label="Ir a Centros de trabajo" icon="pi pi-building" severity="secondary" outlined @click="go('FabricacionCentrosTrabajo')" />
+          <Button label="Cerrar" @click="visible = false" />
         </div>
       </div>
     </template>
   </Dialog>
+  <DlgCorregirRuta v-model:visible="fixVisible" :productId="fixProductId" @fixed="emit('fixed', $event)" />
 </template>
 
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import Button from "primevue/button";
 import Column from "primevue/column";
 import DataTable from "primevue/datatable";
 import Dialog from "primevue/dialog";
+import IconField from "primevue/iconfield";
+import InputIcon from "primevue/inputicon";
+import InputText from "primevue/inputtext";
+import Menu from "primevue/menu";
 import Message from "primevue/message";
+import SelectButton from "primevue/selectbutton";
 import Tag from "primevue/tag";
+import DlgCorregirRuta from "./Dlg_CorregirRuta.vue";
+import { phaseRows, productRows, type ConfirmProblems, type ProblemKind, type ProductProblemRow } from "@/services/Fabricacion/confirmProblems";
+import type { RouteFixResult } from "@/services/Fabricacion/promiseApi";
 
-export interface ConfirmProblemItem { sequence: number; phaseCode: string; phaseName: string; problem: string; kind: "NO_CENTER" | "INACTIVE_CENTER" | "NO_MACHINES"; centerName: string | null }
-export interface ConfirmProblemGroup {
-  productId: number;
-  productCode: string;
-  processId: number;
-  processCode: string;
-  revisionId: number;
-  revision: string;
-  items: ConfirmProblemItem[];
-}
-export interface ConfirmProblems {
-  orderCode: string;
-  productId: number;
-  productCode: string;
-  groups: ConfirmProblemGroup[];
-}
-
-const props = defineProps<{ modelValue: boolean; info: ConfirmProblems | null }>();
-const emit = defineEmits<{ (e: "update:modelValue", v: boolean): void }>();
+const props = defineProps<{ modelValue: boolean; info: ConfirmProblems | null; checking?: boolean }>();
+const emit = defineEmits<{ (e: "update:modelValue", v: boolean): void; (e: "fixed", result: RouteFixResult): void }>();
 const router = useRouter();
 const visible = computed({ get: () => props.modelValue, set: (v: boolean) => emit("update:modelValue", v) });
 
-const kindLabel = (kind: string) => (kind === "NO_CENTER" ? "Sin centro de trabajo" : kind === "INACTIVE_CENTER" ? "Centro inactivo" : "Centro sin máquinas activas");
-const hasKind = (kind: string) => !!props.info?.groups.some((g) => g.items.some((i) => i.kind === kind));
-const total = computed(() => props.info?.groups.reduce((n, g) => n + g.items.length, 0) ?? 0);
+const KIND_LABEL: Record<ProblemKind, string> = { NO_CENTER: "Sin centro de trabajo", INACTIVE_CENTER: "Centro inactivo", NO_MACHINES: "Centro sin máquinas activas" };
+const severity = (kind: string) => (kind === "NO_CENTER" ? "danger" : "warn");
+
+const mode = ref<"product" | "phase">("product");
+const query = ref("");
+const expandedProducts = ref<Record<string, boolean>>({});
+const expandedPhases = ref<Record<string, boolean>>({});
+const products = computed(() => (props.info ? productRows(props.info) : []));
+const total = computed(() => products.value.reduce((n, g) => n + g.items.length, 0));
+const modes = computed(() => [
+  { label: `Por artículo (${products.value.length})`, value: "product" },
+  { label: `Por fase (${props.info ? phaseRows(props.info).length : 0})`, value: "phase" },
+]);
+const visibleProducts = computed(() => (props.info ? productRows(props.info, query.value) : []));
+const visiblePhases = computed(() => (props.info ? phaseRows(props.info, query.value) : []));
+const hasKind = (kind: ProblemKind) => products.value.some((g) => g.kinds.includes(kind));
+
+// Al abrir se empieza de cero; con un solo artículo sus fases salen ya desplegadas.
+watch(() => props.modelValue, (open) => {
+  if (!open) return;
+  mode.value = "product";
+  query.value = "";
+  expandedPhases.value = {};
+  expandedProducts.value = products.value.length === 1 ? { [products.value[0].productId]: true } : {};
+});
+watch(() => products.value.length, (count) => { if (count <= 1) mode.value = "product"; if (count <= 5) query.value = ""; });
+
+const menu = ref();
+const menuRow = ref<ProductProblemRow | null>(null);
+const openMenu = (event: Event, row: ProductProblemRow) => { menuRow.value = row; menu.value?.toggle(event); };
+const fixVisible = ref(false);
+const fixProductId = ref<number | null>(null);
+const menuItems = computed(() => {
+  const row = menuRow.value;
+  if (!row) return [];
+  return [
+    { label: "Corregir la ruta", icon: "pi pi-wrench", command: () => { fixProductId.value = row.productId; fixVisible.value = true; } },
+    { label: "Abrir el proceso", icon: "pi pi-sitemap", command: () => openProcess(row) },
+  ];
+});
 
 function go(name: string) {
   visible.value = false;
   void router.push({ name });
 }
-function openProcess(group: ConfirmProblemGroup) {
+function openProcess(row: ProductProblemRow) {
   visible.value = false;
-  void router.push({ name: "FabricacionProcesos", query: { abrir: String(group.processId), revision: String(group.revisionId) } });
+  void router.push({ name: "FabricacionProcesos", query: { abrir: String(row.processId), revision: String(row.revisionId) } });
 }
 </script>
 
 <style scoped>
-.pc-message { margin-bottom: 12px; }
-.pc-group { margin-bottom: 12px; }
-.pc-group h4 { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; font-size: 0.92rem; }
-.pc-group h4 i { color: #7d9e0b; }
-.pc-table { border: 1px solid #e5ecd0; border-radius: 9px; overflow: hidden; }
-.pc-seq { display: inline-grid; min-width: 28px; height: 22px; margin-right: 8px; padding: 0 6px; place-items: center; border-radius: 11px; color: #fff; background: #648506; font-size: 0.74rem; font-weight: 800; }
-.pc-muted { color: #8a93a2; }
-.pc-how { display: flex; gap: 10px; align-items: flex-start; margin-top: 12px; padding: 11px 13px; border: 1px solid #e5ecd0; border-radius: 9px; background: #f9fbf4; }
-.pc-how i { margin-top: 2px; color: #9cc10a; }
-.pc-how p { margin: 0; font-size: 0.85rem; color: #4a5565; }
-</style>
-<style>
-.kiwik-dialog .dialog-footer { width: 100%; }
-.kiwik-dialog .dialog-footer > div:last-child { display: flex; justify-content: flex-end; gap: 8px; }
-.kiwik-dialog .kiwik-separator { height: 1.5px; margin: 4px 0 12px; background: #9cc10a; }
+.pc-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; margin: 1rem 0 0.75rem; }
+.pc-search { flex: 1 1 16rem; }
+.pc-sub { display: block; color: var(--p-text-muted-color); }
+.pc-tags { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.pc-list { max-height: 16rem; margin: 0; padding: 0 0.5rem 0 3rem; overflow-y: auto; list-style: none; }
+.pc-list li { display: flex; align-items: center; gap: 0.75rem; padding: 0.35rem 0; }
+.pc-list small { margin-left: auto; color: var(--p-text-muted-color); }
+.pc-seq { min-width: 2rem; color: var(--p-text-muted-color); font-variant-numeric: tabular-nums; }
+.pc-how { margin: 0.75rem 0 0; max-width: 80ch; color: var(--p-text-muted-color); }
 </style>
