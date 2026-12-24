@@ -1,7 +1,7 @@
 <template>
   <section class="wp" ref="root">
     <header class="wp-bar">
-      <Select v-model="warehouseId" :options="warehouses" optionLabel="label" optionValue="id" placeholder="Elige un almacén" aria-label="Almacén" class="wp-warehouse" />
+      <Select v-model="warehouseId" :options="warehouses" optionLabel="label" optionValue="id" placeholder="Elige un almacén" aria-label="Almacén" class="wp-warehouse" :appendTo="overlay" />
       <SelectButton v-model="mode" :options="MODES" optionLabel="label" optionValue="value" :allowEmpty="false" :disabled="!ready" aria-label="Forma de ver el almacén">
         <template #option="{ option }"><i :class="option.icon" aria-hidden="true"></i><span>{{ option.label }}</span></template>
       </SelectButton>
@@ -21,6 +21,11 @@
           <Button v-if="problem.action" :label="problem.action.label" outlined size="small" @click="problem.action.run" />
         </div>
         <template v-if="ready && !problem">
+          <section class="wp-legend" aria-label="Leyenda de colores">
+            <div><b>Cajas: cada una es un artículo</b><span v-for="k in STATES" :key="k"><i class="wp-dot" :style="{ background: BOX[k] }" aria-hidden="true"></i>{{ STATE[k].label }}</span></div>
+            <div><b>Suelo: tipo de zona</b><span v-for="t in zoneTypes" :key="t"><i class="wp-dot wp-floor" :style="{ background: ZONE[t] ?? ZONE.EXTERNAL }" aria-hidden="true"></i>{{ TYPES[t] ?? t }}</span></div>
+            <small>Esquema hecho con tus ubicaciones y sus códigos. No está a escala.</small>
+          </section>
           <p v-if="mode === 'walk'" class="wp-hint"><span class="wp-keys">Muévete con las flechas o W A S D (Mayús, más rápido) y arrastra para mirar. </span><span class="wp-touch">Muévete con los botones y arrastra para mirar. </span>Pulsa un hueco para ver qué tiene.</p>
           <p v-else class="wp-hint">Arrastra para girar, usa la rueda para acercarte y pulsa un hueco para ver qué tiene.</p>
           <div v-if="mode === 'walk'" class="wp-pad" role="group" aria-label="Moverse por el almacén">
@@ -42,9 +47,9 @@
         <div v-else-if="place" class="wp-detail">
           <Button :label="query.trim() ? 'Volver a la búsqueda' : 'Todas las ubicaciones'" icon="pi pi-arrow-left" text size="small" severity="secondary" @click="reset" />
           <div class="wp-title"><h3>{{ place.code }}</h3><p>{{ place.name }}</p><Tag :value="TYPES[place.type] ?? place.type" severity="secondary" /><Tag v-if="place.active === false" value="Inactiva" severity="warn" /></div>
-          <Button v-if="drawn.has(place.id)" label="Llévame hasta aquí" icon="pi pi-directions" size="small" @click="guide" />
-          <p v-else class="wp-sub">Es una zona: lo que guarda está repartido en sus ubicaciones.</p>
-          <p class="wp-sub">{{ count(place.id) }}</p>
+          <div class="wp-actions"><Button label="Ver existencias" icon="pi pi-table" size="small" outlined @click="stockVisible = true" /><Button v-if="drawn.has(place.id)" label="Llévame hasta aquí" icon="pi pi-directions" size="small" @click="guide" /></div>
+          <p v-if="!drawn.has(place.id)" class="wp-sub">Es una zona: lo que guarda está repartido en sus ubicaciones.</p>
+          <p class="wp-sub">{{ drawn.has(place.id) ? count(place.id) : goods(new Set(rows.map((r) => r.productId)).size) }}</p>
           <ul class="wp-list"><li v-for="s in contents" :key="s.productId"><button type="button" :aria-label="`Ver dónde más está ${s.code}`" @click="openProduct(s)"><i class="wp-dot" :style="{ background: BOX[boxState(s)] }" aria-hidden="true"></i><span><b>{{ s.code }}</b><small>{{ s.description }}</small><small v-if="s.reserved > 0">{{ num(s.reserved) }} con reserva</small></span><em>{{ num(s.physical) }}</em></button></li></ul>
         </div>
 
@@ -60,14 +65,31 @@
             <p v-if="ready && query.trim() && !foundProducts.length && !foundPlaces.length" class="wp-sub">Nada con ese texto en este almacén.</p>
           </div>
         </template>
-
-        <footer class="wp-legend">
-          <b>Cada caja es un artículo</b>
-          <span><i class="wp-dot" :style="{ background: BOX.free }"></i>Sin reservas</span><span><i class="wp-dot" :style="{ background: BOX.part }"></i>Una parte reservada</span><span><i class="wp-dot" :style="{ background: BOX.full }"></i>Todo reservado</span>
-          <small>Esquema hecho con tus ubicaciones y sus códigos. No está a escala.</small>
-        </footer>
       </aside>
     </div>
+
+    <Dialog v-model:visible="stockVisible" modal class="kiwik-dialog" :header="`Existencias en ${place?.code ?? ''}`" :style="{ width: 'min(80rem, 95vw)' }" :draggable="false" dismissableMask :appendTo="overlay">
+      <div v-if="place" class="wp-stock">
+        <div class="wp-title"><p>{{ place.name }}</p><Tag :value="TYPES[place.type] ?? place.type" severity="secondary" /><Tag v-if="place.active === false" value="Inactiva" severity="warn" /><Tag v-if="rows.length" :value="rows.length === 1 ? '1 línea' : `${rows.length} líneas`" severity="info" /></div>
+        <GenericDataTable v-if="rows.length" :key="place.id" class="wp-table" :localRows="rows" :showPaginator="rows.length > 25" :pageSize="25">
+          <Column field="code" header="Artículo" sortable style="min-width: 11rem"><template #body="{ data }"><b>{{ data.code }}</b></template></Column>
+          <Column field="description" header="Descripción" sortable style="min-width: 15rem" />
+          <Column v-if="inside.size > 1" field="locationCode" header="Ubicación" sortable style="min-width: 9rem" />
+          <Column field="physical" header="Existencias" sortable class="wp-num" style="width: 9rem"><template #body="{ data }"><b>{{ num(Number(data.physical)) }}</b></template></Column>
+          <Column field="reserved" header="Reservado" sortable class="wp-num" style="width: 9rem"><template #body="{ data }">{{ Number(data.reserved) > 0 ? num(Number(data.reserved)) : "—" }}</template></Column>
+          <Column field="order" header="Situación" sortable style="min-width: 12rem"><template #body="{ data }"><Tag :value="STATE[data.state as State].label" :severity="STATE[data.state as State].severity" /></template></Column>
+          <Column header="" style="width: 4rem"><template #body="{ data }"><Button icon="pi pi-ellipsis-v" text rounded :aria-label="`Opciones de ${data.code}`" @click="openMenu($event, data as unknown as MapStock)" /></template></Column>
+        </GenericDataTable>
+        <div v-else class="wp-empty"><i class="pi pi-inbox" aria-hidden="true"></i><b>Ubicación vacía</b><p>Ahora mismo no guarda ningún artículo.</p></div>
+      </div>
+      <template #footer>
+        <div class="dialog-footer"><div class="kiwik-separator"></div><div>
+          <Button label="Cerrar" severity="secondary" text @click="stockVisible = false" />
+          <Button v-if="place && drawn.has(place.id)" label="Llévame hasta aquí" icon="pi pi-directions" @click="guide" />
+        </div></div>
+      </template>
+    </Dialog>
+    <Menu ref="menu" :model="menuItems" popup :appendTo="overlay" />
   </section>
 </template>
 
@@ -75,18 +97,23 @@
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import axios from "axios";
 import Button from "primevue/button";
+import Column from "primevue/column";
+import Dialog from "primevue/dialog";
 import IconField from "primevue/iconfield";
 import InputIcon from "primevue/inputicon";
 import InputText from "primevue/inputtext";
+import Menu from "primevue/menu";
+import type { MenuItem } from "primevue/menuitem";
 import Select from "primevue/select";
 import SelectButton from "primevue/selectbutton";
 import Skeleton from "primevue/skeleton";
 import Tag from "primevue/tag";
 import { useToast } from "primevue/usetoast";
+import GenericDataTable from "@/components/shared/GenericDataTable.vue";
 import { backendUrl } from "@/services/backendUrl";
 import { useAuthStore } from "@/stores/authStore";
 import { buildPlan, type MapLocation, type MapStock } from "@/libs/warehouse/warehousePlan";
-import { BOX, boxState, WarehouseScene, type Move, type SceneMode } from "@/libs/warehouse/warehouseScene";
+import { BOX, boxState, WarehouseScene, ZONE, type Move, type SceneMode } from "@/libs/warehouse/warehouseScene";
 
 /** Plano del almacén en 3D: ver qué hay en cada ubicación, buscar un artículo y recorrerlo a pie. Solo consulta. */
 const props = defineProps<{ warehouses: { id: number; label: string }[]; initialId?: number | null }>();
@@ -96,6 +123,10 @@ const toast = useToast();
 const MODES = [{ label: "Vista general", value: "general", icon: "pi pi-th-large" }, { label: "Recorrer", value: "walk", icon: "pi pi-user" }];
 const PAD: { move: Move; icon: string; label: string }[] = [{ move: "turnLeft", icon: "pi pi-replay", label: "Girar a la izquierda" }, { move: "forward", icon: "pi pi-arrow-up", label: "Avanzar" }, { move: "turnRight", icon: "pi pi-refresh", label: "Girar a la derecha" }, { move: "left", icon: "pi pi-arrow-left", label: "Paso a la izquierda" }, { move: "back", icon: "pi pi-arrow-down", label: "Retroceder" }, { move: "right", icon: "pi pi-arrow-right", label: "Paso a la derecha" }];
 const TYPES: Record<string, string> = { RECEIVING: "Recepción", STORAGE: "Almacenamiento", PRODUCTION: "Producción", QUALITY: "Control de calidad", SHIPPING: "Expediciones", QUARANTINE: "Cuarentena", EXTERNAL: "Externa" };
+/** Los mismos nombres en la leyenda y en la tabla de existencias. */
+type State = keyof typeof BOX;
+const STATE: Record<State, { label: string; severity: string }> = { free: { label: "Sin reservas", severity: "success" }, part: { label: "Una parte reservada", severity: "warn" }, full: { label: "Todo reservado", severity: "danger" } };
+const STATES: State[] = ["free", "part", "full"];
 const LIMIT = 60;
 
 const root = ref<HTMLElement>();
@@ -110,6 +141,7 @@ const unsupported = ref(false);
 const locations = shallowRef<MapLocation[]>([]);
 const stock = shallowRef<MapStock[]>([]);
 const drawn = shallowRef(new Set<number>());
+const zoneTypes = shallowRef<string[]>([]);
 
 type Problem = { icon: string; title: string; text: string; action?: { label: string; run: () => void } };
 const problem = computed<Problem | null>(() => {
@@ -124,7 +156,8 @@ const byId = computed(() => new Map(locations.value.map((l) => [l.id, l])));
 const held = computed(() => { const m = new Map<number, MapStock[]>(); for (const s of stock.value) m.set(s.locationId, [...(m.get(s.locationId) ?? []), s]); return m; });
 const num = (v: number) => v.toLocaleString("es-ES", { maximumFractionDigits: 3 });
 const sum = (list: MapStock[], key: "physical" | "reserved") => list.reduce((n, s) => n + s[key], 0);
-const count = (id: number) => { const n = held.value.get(id)?.length ?? 0; return n ? (n === 1 ? "1 artículo" : `${n} artículos`) : "Vacía"; };
+const goods = (n: number) => (n ? (n === 1 ? "1 artículo" : `${n} artículos`) : "Vacía");
+const count = (id: number) => goods(held.value.get(id)?.length ?? 0);
 
 // ------------------------------------------------------------------ buscar y elegir
 const query = ref("");
@@ -154,11 +187,29 @@ function openLocation(id: number) {
   scene.value?.paint(null);
   scene.value?.mark([id]);
   scene.value?.focus(id);
+  stockVisible.value = true;
+}
+
+// ------------------------------------------------------------------ existencias de una ubicación
+const stockVisible = ref(false);
+/** La ubicación elegida y todo lo que cuelga de ella: al pulsar una zona o estantería se ve lo que guarda entera. */
+const inside = computed(() => {
+  const ids = new Set<number>(place.value ? [place.value.id] : []);
+  for (let before = 0; before !== ids.size;) { before = ids.size; for (const l of locations.value) if (l.parentId != null && ids.has(l.parentId)) ids.add(l.id); }
+  return ids;
+});
+const rows = computed(() => stock.value.filter((s) => inside.value.has(s.locationId)).map((s) => { const state = boxState(s); return { ...s, locationCode: byId.value.get(s.locationId)?.code ?? "", state, order: STATES.indexOf(state) }; }));
+const menu = ref<InstanceType<typeof Menu>>();
+const menuItems = ref<MenuItem[]>([]);
+function openMenu(event: Event, s: MapStock) {
+  menuItems.value = [{ label: "Ver en el plano dónde está", icon: "pi pi-map-marker", command: () => { stockVisible.value = false; openProduct(s); } }];
+  menu.value?.toggle(event);
 }
 function reset() { product.value = null; place.value = null; paintSearch(); scene.value?.mark([]); }
 const paintSearch = () => scene.value?.paint(allProducts.value.length ? new Set(allProducts.value.map((s) => s.productId)) : null);
 watch(query, reset);
 function guide() {
+  stockVisible.value = false;
   if (scene.value && !scene.value.walkTo(place.value!.id)) toast.add({ severity: "warn", summary: "Plano del almacén", detail: "No hay paso hasta esa ubicación en el plano.", life: 4000 });
 }
 
@@ -188,6 +239,8 @@ async function load() {
     hovered.value = null;
     const plan = buildPlan(locations.value, stock.value);
     drawn.value = new Set(plan.cells.map((c) => c.id));
+    zoneTypes.value = [...new Set(plan.zones.map((z) => z.type))];
+    stockVisible.value = false;
     scene.value?.load(plan, stock.value);
     paintSearch();
     ready.value = true;
@@ -203,6 +256,8 @@ watch(warehouseId, () => { ready.value = false; locations.value = []; stock.valu
 watch(() => props.warehouses, (list) => { if (warehouseId.value == null) warehouseId.value = list[0]?.id ?? null; });
 
 const full = ref(false);
+/** A pantalla completa solo se ve lo que está dentro del plano: las ventanas y desplegables tienen que abrirse ahí. */
+const overlay = computed(() => (full.value && root.value ? root.value : "body"));
 const onFull = () => { full.value = document.fullscreenElement === root.value; };
 async function toggleFull() { try { if (full.value) await document.exitFullscreen(); else await root.value?.requestFullscreen(); } catch { /* el navegador no lo permite: se queda como está */ } }
 
@@ -251,16 +306,29 @@ onBeforeUnmount(() => { turn++; document.removeEventListener("fullscreenchange",
 .wp-list small { overflow: hidden; color: var(--p-text-muted-color); text-overflow: ellipsis; white-space: nowrap; }
 .wp-list em { font-style: normal; font-weight: 600; font-variant-numeric: tabular-nums; }
 .wp-dot { display: inline-block; flex: 0 0 auto; width: 0.85rem; height: 0.85rem; border-radius: 3px; }
-.wp-legend { display: flex; flex-wrap: wrap; gap: 0.3rem 0.9rem; padding-top: 0.7rem; border-top: 1px solid var(--p-content-border-color); font-size: 0.84rem; }
-.wp-legend b, .wp-legend small { flex-basis: 100%; }
+.wp-legend { position: absolute; left: 0.8rem; bottom: 0.8rem; display: grid; gap: 0.35rem; max-width: calc(100% - 12rem); padding: 0.6rem 0.8rem; border: 1px solid var(--p-content-border-color); border-radius: 10px; background: rgb(255 255 255 / 0.94); font-size: 0.86rem; pointer-events: none; }
+.wp-legend div { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.9rem; }
 .wp-legend span { display: inline-flex; align-items: center; gap: 0.35rem; }
 .wp-legend small { color: var(--p-text-muted-color); }
+.wp-floor { border: 1px solid var(--p-surface-400); }
+.wp-actions { display: flex; flex: 0 0 auto; flex-wrap: wrap; gap: 0.5rem; }
+.wp-detail > * { flex-shrink: 0; }
+.wp-stock { display: grid; gap: 0.9rem; min-width: 0; }
+.wp-table { height: auto; border: 1px solid var(--p-content-border-color); border-radius: 10px; }
+.wp-table :deep(.wp-num) { text-align: right; }
+.wp-table :deep(.wp-num .p-datatable-column-header-content) { justify-content: flex-end; }
+.wp-empty { display: grid; justify-items: center; gap: 0.4rem; padding: 2.5rem 1rem; border: 1px dashed var(--p-content-border-color); border-radius: 10px; text-align: center; }
+.wp-empty i { color: var(--p-primary-color); font-size: 1.8rem; }
+.wp-empty p { margin: 0; color: var(--p-text-muted-color); }
 @media (hover: none) { .wp-keys { display: none; } .wp-touch { display: inline; } }
 @media (max-width: 900px) {
   .wp { height: auto; }
   .wp-warehouse { flex: 1 1 100%; }
   .wp-body { grid-template-columns: minmax(0, 1fr); }
-  .wp-stage { height: 62dvh; }
+  .wp-stage { height: auto; }
+  .wp-canvas { position: relative; height: 62dvh; }
+  .wp-pad { top: calc(62dvh - 6.9rem); bottom: auto; }
+  .wp-legend { position: static; max-width: none; border-width: 1px 0 0; border-radius: 0; }
   .wp-side { border-left: 0; border-top: 1px solid var(--p-content-border-color); }
   .wp-detail, .wp-results { flex: none; max-height: 50dvh; }
 }

@@ -269,9 +269,10 @@ export class WarehouseScene {
   overview() {
     if (!this.plan) return;
     const { width: w, depth: d } = this.plan, tan = Math.tan((this.camera.fov * Math.PI) / 360);
-    const far = Math.max((d * 0.5) / tan, (w * 0.56) / tan / this.camera.aspect);
+    const far = Math.max((d * 0.54) / tan, (w * 0.56) / tan / this.camera.aspect);
     this.orbit.maxDistance = far * 2;
-    this.orbit.target.set(0, 0, d * 0.03);
+    // Algo más arriba del centro: abajo está la leyenda.
+    this.orbit.target.set(0, 0, d * 0.11);
     this.camera.position.set(-far * 0.14, far * 0.8, far * 0.7);
     this.orbit.update();
   }
