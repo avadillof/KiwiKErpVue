@@ -6,7 +6,7 @@
         <ul><li v-for="i in errors" :key="i.message + i.elementId"><button v-if="linkable && i.elementId" type="button" @click="emit('locate', i.elementId)">{{ i.message }}</button><template v-else>{{ i.message }}</template></li></ul>
       </Message>
       <Message v-if="warnings.length" severity="warn" :closable="false" icon="pi pi-exclamation-triangle">
-        <b>{{ warnings.length === 1 ? "1 dato pendiente" : `${warnings.length} datos pendientes` }}</b>
+        <b>{{ warnings.length === 1 ? "1 aviso" : `${warnings.length} avisos` }}</b>
         <ul><li v-for="i in warnings" :key="i.message + i.elementId">{{ i.message }}</li></ul>
       </Message>
     </div>
