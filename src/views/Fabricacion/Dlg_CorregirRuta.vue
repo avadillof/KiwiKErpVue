@@ -5,7 +5,7 @@
     <template v-else-if="preview">
       <div class="cr-route">
         <div><span>Ruta</span><b>{{ preview.processCode }}</b><small>{{ preview.processDescription }}</small></div>
-        <div><span>Revisión vigente</span><b>{{ preview.revision }}</b><Tag :value="preview.status === 'ACTIVE' ? 'Vigente' : preview.status" :severity="preview.status === 'ACTIVE' ? 'success' : 'warn'" /></div>
+        <div><span>Revisión</span><b>{{ preview.revision }}</b><Tag :value="preview.status === 'ACTIVE' ? 'Vigente' : draft ? 'Borrador' : 'Obsoleta'" :severity="preview.status === 'ACTIVE' ? 'success' : 'warn'" /></div>
         <div><span>Se usa en</span><b>{{ preview.productCount }} artículo(s)</b></div>
       </div>
 
@@ -14,7 +14,7 @@
         <small v-if="preview.productCount > preview.products.length">… y {{ preview.productCount - preview.products.length }} más</small>
       </div>
 
-      <div v-if="!preview.canFix" class="cr-warn"><i class="pi pi-info-circle"></i><span>{{ preview.status !== 'ACTIVE' ? 'La revisión de este artículo no está vigente: no se puede corregir desde aquí.' : 'Todas las fases tienen ya un centro de trabajo utilizable.' }}</span></div>
+      <div v-if="!preview.canFix" class="cr-warn"><i class="pi pi-info-circle"></i><span>{{ preview.status !== 'ACTIVE' && !draft ? 'La revisión de este artículo es obsoleta: no se puede corregir desde aquí.' : 'Todas las fases tienen ya un centro de trabajo utilizable.' }}</span></div>
 
       <DataTable :value="preview.operations" size="small" stripedRows class="cr-table">
         <Column field="sequence" header="Pos." style="width: 4rem" />
@@ -29,7 +29,8 @@
         <Column header="Estado" style="width: 14rem"><template #body="{ data }"><Tag v-if="data.problem" :value="data.problem" severity="danger" /><Tag v-else value="Correcta" severity="success" /></template></Column>
       </DataTable>
 
-      <p class="cr-note">★ marca los centros que el catálogo de fases admite para cada fase. Se creará la revisión {{ nextHint }} con los mismos tiempos, dependencias y datos que la actual, solo con los centros elegidos, y se publicará como vigente. La actual quedará obsoleta y los {{ preview.productCount }} artículo(s) de arriba pasarán a la nueva con sus tiempos propios. Las OF ya confirmadas no cambian: se actualizan después con «Actualizar a la revisión vigente».</p>
+      <p v-if="draft" class="cr-note">★ marca los centros que el catálogo de fases admite para cada fase. Los centros se guardan en este mismo borrador, que sigue sin publicar. No cambia nada más.</p>
+      <p v-else class="cr-note">★ marca los centros que el catálogo de fases admite para cada fase. Se creará la revisión {{ nextHint }} con los mismos tiempos, dependencias y datos que la actual, solo con los centros elegidos, y se publicará como vigente. La actual quedará obsoleta y los {{ preview.productCount }} artículo(s) de arriba pasarán a la nueva con sus tiempos propios. Las OF ya confirmadas no cambian: se actualizan después con «Actualizar a la revisión vigente».</p>
       <div v-if="saveError" class="cr-error"><i class="pi pi-exclamation-triangle"></i><span>{{ saveError }}</span></div>
     </template>
 
@@ -38,7 +39,7 @@
         <div class="kiwik-separator"></div>
         <div>
           <Button label="Cancelar" severity="secondary" text @click="visible = false" />
-          <Button label="Crear revisión y publicar" icon="pi pi-check" :loading="saving" :disabled="!preview || !preview.canFix" @click="apply" />
+          <Button :label="draft ? 'Guardar en el borrador' : 'Crear revisión y publicar'" icon="pi pi-check" :loading="saving" :disabled="!preview || !preview.canFix" @click="apply" />
         </div>
       </div>
     </template>
@@ -68,6 +69,7 @@ const saveError = ref("");
 const touched = ref(false);
 const preview = ref<RouteFixPreview | null>(null);
 const chosen = ref<Record<number, number | null>>({});
+const draft = computed(() => preview.value?.status === "DRAFT");
 
 /** Centros para una fase: primero los que el catálogo de fases admite para ella (marcados), luego el resto; sin máquinas, deshabilitados. */
 function optionsFor(op: RouteFixOperation) {

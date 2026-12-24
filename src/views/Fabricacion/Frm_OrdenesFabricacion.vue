@@ -232,7 +232,7 @@
     <DlgEtiquetasSerie v-model:visible="serialLabelVisible" :serials="outputSerialList(form.outputSerials)" />
     <PopOrigenOF ref="originPop" />
     <DlgAnularOF v-model:visible="cancelVisible" :order="cancelOrder" @cancelled="onCancelled" />
-    <DlgProblemasConfirmar v-model="problemsVisible" :info="problems" :checking="problemsChecking" @fixed="onProblemRouteFixed" />
+    <DlgProblemasConfirmar v-model="problemsVisible" :info="problems" :checking="problemsChecking" @fixed="onProblemRouteFixed" @fixed-many="onProblemRoutesFixed" />
     <DlgPlanificarRecursos v-model="resourceVisible" :orderId="resourceOrderId" />
     <DlgReservasNoCaben v-model="reservationsVisible" :info="reservations" @answer="answerReservations" />
   </main>
@@ -268,6 +268,7 @@ import DlgAnularOF from "./Dlg_AnularOF.vue";
 import DlgProblemasConfirmar from "./Dlg_ProblemasConfirmar.vue";
 import type { ConfirmProblems } from "@/services/Fabricacion/confirmProblems";
 import type { RouteFixResult } from "@/services/Fabricacion/promiseApi";
+import type { BulkResult } from "@/services/Fabricacion/routeBulkFix";
 import DlgPlanificarRecursos from "./Dlg_PlanificarRecursos.vue";
 import DlgReservasNoCaben, { type ReservationCheck } from "./Dlg_ReservasNoCaben.vue";
 import DlgCoberturaMateriales from "./Dlg_CoberturaMateriales.vue";
@@ -632,7 +633,15 @@ async function explainConfirmFailure(orderId: number, error: unknown) {
 
 /** Tras corregir una ruta se vuelve a preguntar qué queda. Si no queda nada se avisa: confirmar lo decide la persona. */
 async function onProblemRouteFixed(result: RouteFixResult) {
-  notify("success", `Proceso ${result.processCode} corregido`, `Revisión ${result.revision} publicada; la ${result.previousRevision} queda obsoleta.`);
+  notify("success", `Proceso ${result.processCode} corregido`, result.status === "DRAFT" ? `El borrador ${result.revision} sigue sin publicar.` : `Revisión ${result.revision} publicada; la ${result.previousRevision} queda obsoleta.`);
+  await recheckProblems(result.status === "DRAFT" ? 1 : 0);
+}
+async function onProblemRoutesFixed(result: BulkResult) {
+  const drafts = result.routes.filter((r) => r.status === "DRAFT").length;
+  notify("success", result.routes.length === 1 ? "1 proceso corregido" : `${result.routes.length} procesos corregidos`, drafts ? `${drafts} en borrador, sin publicar.` : "Revisiones nuevas publicadas.");
+  await recheckProblems(drafts);
+}
+async function recheckProblems(drafts: number) {
   if (problemsOrderId == null) return;
   problemsChecking.value = true;
   try {
@@ -640,10 +649,10 @@ async function onProblemRouteFixed(result: RouteFixResult) {
     problems.value = info;
     if (!info.groups?.length) {
       problemsVisible.value = false;
-      notify("success", `${info.orderCode} ya no tiene fases sin centro`, "Puedes volver a confirmarla.");
+      notify("success", `${info.orderCode} ya no tiene fases sin centro`, drafts ? "Antes de confirmarla, publica los procesos que siguen en borrador." : "Puedes volver a confirmarla.");
     }
   } catch (error) {
-    notify("error", "La ruta se ha corregido, pero no se pudo actualizar la lista", ordMessage(error));
+    notify("error", "La corrección está guardada, pero no se pudo actualizar la lista", ordMessage(error));
   } finally {
     problemsChecking.value = false;
   }

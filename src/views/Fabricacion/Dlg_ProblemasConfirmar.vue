@@ -8,7 +8,8 @@
       </Message>
 
       <p class="pc-how">
-        <template v-if="hasKind('NO_CENTER')">En el menú «…» del artículo, «Corregir la ruta» asigna los centros y publica una revisión nueva del proceso. </template>
+        <template v-if="hasKind('NO_CENTER')">En el menú «…» del artículo, «Corregir la ruta» asigna los centros de un solo proceso. </template>
+        <template v-if="products.length > 1">«Asignar en bloque» pide un centro por fase y lo aplica a todos. </template>
         <template v-if="hasKind('INACTIVE_CENTER')">Un centro inactivo se puede reactivar en Centros de trabajo. </template>
         <template v-if="hasKind('NO_MACHINES')">A un centro sin máquinas activas le basta con una, en Máquinas. </template>
       </p>
@@ -72,12 +73,14 @@
         <div>
           <Button v-if="hasKind('NO_MACHINES')" label="Ir a Máquinas" icon="pi pi-cog" severity="secondary" outlined @click="go('FabricacionMaquinas')" />
           <Button v-if="hasKind('INACTIVE_CENTER')" label="Ir a Centros de trabajo" icon="pi pi-building" severity="secondary" outlined @click="go('FabricacionCentrosTrabajo')" />
-          <Button label="Cerrar" @click="visible = false" />
+          <Button label="Cerrar" severity="secondary" text @click="visible = false" />
+          <Button v-if="products.length > 1" label="Asignar en bloque" icon="pi pi-list-check" @click="bulkVisible = true" />
         </div>
       </div>
     </template>
   </Dialog>
   <DlgCorregirRuta v-model:visible="fixVisible" :productId="fixProductId" @fixed="emit('fixed', $event)" />
+  <DlgCorregirRutas v-model:visible="bulkVisible" :revisionIds="revisionIds" @fixed="emit('fixed-many', $event)" />
 </template>
 
 <script setup lang="ts">
@@ -95,11 +98,13 @@ import Message from "primevue/message";
 import SelectButton from "primevue/selectbutton";
 import Tag from "primevue/tag";
 import DlgCorregirRuta from "./Dlg_CorregirRuta.vue";
+import DlgCorregirRutas from "./Dlg_CorregirRutas.vue";
+import type { BulkResult } from "@/services/Fabricacion/routeBulkFix";
 import { phaseRows, productRows, type ConfirmProblems, type ProblemKind, type ProductProblemRow } from "@/services/Fabricacion/confirmProblems";
 import type { RouteFixResult } from "@/services/Fabricacion/promiseApi";
 
 const props = defineProps<{ modelValue: boolean; info: ConfirmProblems | null; checking?: boolean }>();
-const emit = defineEmits<{ (e: "update:modelValue", v: boolean): void; (e: "fixed", result: RouteFixResult): void }>();
+const emit = defineEmits<{ (e: "update:modelValue", v: boolean): void; (e: "fixed", result: RouteFixResult): void; (e: "fixed-many", result: BulkResult): void }>();
 const router = useRouter();
 const visible = computed({ get: () => props.modelValue, set: (v: boolean) => emit("update:modelValue", v) });
 
@@ -133,6 +138,8 @@ watch(() => products.value.length, (count) => { if (count <= 1) mode.value = "pr
 const menu = ref();
 const menuRow = ref<ProductProblemRow | null>(null);
 const openMenu = (event: Event, row: ProductProblemRow) => { menuRow.value = row; menu.value?.toggle(event); };
+const bulkVisible = ref(false);
+const revisionIds = computed(() => [...new Set(products.value.map((g) => g.revisionId))]);
 const fixVisible = ref(false);
 const fixProductId = ref<number | null>(null);
 const menuItems = computed(() => {

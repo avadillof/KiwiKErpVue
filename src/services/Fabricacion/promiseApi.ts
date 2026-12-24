@@ -83,4 +83,4 @@ export type RouteFixPreview = {
   centers: RouteFixCenter[];
   canFix: boolean;
 };
-export type RouteFixResult = { revisionId: number; revision: string; processCode: string; previousRevision: string; products: number };
+export type RouteFixResult = { revisionId: number; revision: string; processCode: string; previousRevision: string; status?: string; products: number };
