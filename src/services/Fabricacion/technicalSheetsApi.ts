@@ -49,6 +49,8 @@ export const sheetsApi = {
   word: async (revisionId: number) => (await call("GET", `/template-revisions/${revisionId}/word`)).blob(),
   /** Descarga el Word ya subido, guardado o no en una plantilla, con una página al final que lista los campos de la clase. */
   saveWordWithFields: async (word: SheetWord, classId: number | null) => saveBlob(await (await call("GET", `/word/${word.archivo}/fields${classId ? `?classId=${classId}` : ""}`)).blob(), word.nombre.replace(/(\.docx)?$/i, " con campos.docx")),
+  /** El Word en PDF, con los campos resaltados, para enseñarlo en pantalla. */
+  wordOutline: async (archivo: string, classId: number | null) => (await call("GET", `/word/${archivo}/pdf${classId ? `?classId=${classId}` : ""}`)).blob(),
   wordExample: async () => (await call("GET", "/word-example")).blob(),
   image: async (id: string) => (await call("GET", `/images/${id}`)).blob(),
   sheets: () => json<SheetRow[]>("GET", "/sheets"),

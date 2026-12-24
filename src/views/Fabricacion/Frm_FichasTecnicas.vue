@@ -8,6 +8,13 @@
       <Button label="Fabricación" icon="pi pi-arrow-left" text severity="secondary" @click="router.push({ name: 'Fabricacion' })" />
     </header>
 
+    <section class="kpi-grid" aria-label="Resumen">
+      <button v-for="k in kpis" :key="k.label" type="button" class="kpi-card" :aria-pressed="k.active" @click="k.show">
+        <span class="kpi-icon" :class="k.tone"><i :class="k.icon" aria-hidden="true"></i></span>
+        <span class="kpi-text"><small>{{ k.label }}</small><Skeleton v-if="loading && !loaded" width="2.5rem" height="1.4rem" /><strong v-else>{{ loaded ? k.value : "—" }}</strong><em>{{ k.note }}</em></span>
+      </button>
+    </section>
+
     <section class="data-panel">
       <div class="ft-head">
         <Tabs v-model:value="tab"><TabList><Tab value="sheets">Fichas técnicas de productos</Tab><Tab value="templates">Plantillas de fichas técnicas</Tab></TabList></Tabs>
@@ -72,6 +79,7 @@ import InputText from "primevue/inputtext";
 import Menu from "primevue/menu";
 import Message from "primevue/message";
 import SelectButton from "primevue/selectbutton";
+import Skeleton from "primevue/skeleton";
 import Tab from "primevue/tab";
 import TabList from "primevue/tablist";
 import Tabs from "primevue/tabs";
@@ -100,6 +108,7 @@ const canPublish = computed(() => security.hasPermission(PERM.TECHNICAL_SHEETS_P
 
 const tab = ref("sheets");
 const loading = ref(true);
+const loaded = ref(false);
 const error = ref("");
 const sheets = ref<SheetRow[]>([]);
 const templates = ref<SheetTemplate[]>([]);
@@ -109,6 +118,7 @@ async function load() {
   error.value = "";
   try {
     [sheets.value, templates.value] = await Promise.all([sheetsApi.sheets(), sheetsApi.templates()]);
+    loaded.value = true;
     if (chosen.value) chosen.value = templates.value.find((t) => t.id === chosen.value!.id) ?? null;
   } catch (e) {
     error.value = sheetMessage(e);
@@ -119,10 +129,25 @@ async function load() {
 
 const search = ref("");
 const state = ref("all");
-const STATES = [{ label: "Todas", value: "all" }, { label: "Desactualizadas", value: "changed" }, { label: "En borrador", value: "draft" }];
+const STATES = [{ label: "Todas", value: "all" }, { label: "Al día", value: "ok" }, { label: "Desactualizadas", value: "changed" }, { label: "En borrador", value: "draft" }];
 const plain = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+const inState = (s: SheetRow, value: string) => value === "all" || (value === "ok" ? !!s.current && !s.changes.length : value === "changed" ? s.changes.length > 0 : !!s.draft);
+/** Indicadores de arriba: cada uno lleva a sus fichas o a las plantillas. */
+const kpis = computed(() => {
+  const count = (value: string) => sheets.value.filter((s) => inState(s, value)).length;
+  const inUse = templates.value.filter((t) => t.current);
+  const drafts = templates.value.filter((t) => t.draft).length;
+  const sheetKpi = (value: string, label: string, note: string, icon: string, tone: string) => ({ label, note, icon, tone, value: count(value), active: tab.value === "sheets" && state.value === value, show: () => { tab.value = "sheets"; state.value = value; search.value = ""; } });
+  return [
+    sheetKpi("all", "Artículos con ficha", "Publicada o en borrador", "pi pi-file-pdf", "total"),
+    sheetKpi("ok", "Al día", "Publicadas y sin cambios", "pi pi-check-circle", "done"),
+    sheetKpi("changed", "Desactualizadas", "Ha cambiado algo desde que se publicaron", "pi pi-exclamation-triangle", "changed"),
+    sheetKpi("draft", "En borrador", "Pendientes de publicar", "pi pi-pencil", "draft"),
+    { label: "Plantillas vigentes", note: drafts ? `${drafts} con borrador abierto` : "Ningún borrador abierto", icon: "pi pi-objects-column", tone: "templates", value: inUse.length, active: tab.value === "templates", show: () => { tab.value = "templates"; } },
+  ];
+});
 const sheetRows = computed(() => sheets.value
-  .filter((s) => plain(`${s.productCode} ${s.productDescription} ${s.className}`).includes(plain(search.value.trim())) && (state.value === "all" || (state.value === "changed" ? s.changes.length > 0 : !!s.draft)))
+  .filter((s) => plain(`${s.productCode} ${s.productDescription} ${s.className}`).includes(plain(search.value.trim())) && inState(s, state.value))
   .map((s) => ({ ...s, currentLabel: s.current?.publishedAt ?? "", stateOrder: s.changes.length ? 0 : s.draft ? 1 : 2 })));
 const templateRows = computed(() => templates.value.map((t) => ({ ...t, currentLabel: t.current?.publishedAt ?? "", draftLabel: t.draft?.number ?? "", format: (t.draft ?? t.current ?? t.revisions[0])?.word ? "Word" : "Diseñador" })));
 
@@ -209,13 +234,29 @@ onMounted(load);
 .breadcrumb { color: #5f790a; font-size: 0.76rem; font-weight: 700; }
 .toolbar-title h1 { margin: 2px 0 0; font-size: 1.45rem; }
 .toolbar-title p { margin: 3px 0 0; color: var(--p-text-muted-color); font-size: 0.88rem; }
+.kpi-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.7rem; }
+.kpi-card { display: flex; align-items: center; gap: 0.8rem; min-width: 0; padding: 0.85rem 0.95rem; border: 1px solid #dde4d1; border-radius: 12px; background: #fff; color: inherit; font: inherit; text-align: left; cursor: pointer; transition: border-color 0.15s, background-color 0.15s; }
+.kpi-card:hover { border-color: #a9c43f; background: #fbfdf7; }
+.kpi-card:focus-visible { outline: 2px solid #6f9c1f; outline-offset: 2px; }
+.kpi-card[aria-pressed="true"] { border-color: #8eaf23; background: #f6faea; }
+.kpi-icon { display: grid; place-items: center; width: 42px; height: 42px; flex: 0 0 42px; border-radius: 11px; }
+.kpi-icon i { font-size: 1.1rem; }
+.kpi-icon.total { background: #f1f6e0; color: #5f790a; }
+.kpi-icon.done { background: #dcf7e7; color: #22774a; }
+.kpi-icon.changed { background: #fdf0e3; color: #b3560f; }
+.kpi-icon.draft { background: #f0f6ff; color: #2758a5; }
+.kpi-icon.templates { background: #f2edff; color: #6941b8; }
+.kpi-text { display: grid; min-width: 0; }
+.kpi-text small { font-size: 0.85rem; font-weight: 600; }
+.kpi-text strong { font-size: 1.4rem; line-height: 1.25; }
+.kpi-text em { color: var(--p-text-muted-color); font-size: 0.78rem; font-style: normal; line-height: 1.3; }
 .data-panel { overflow: hidden; border: 1px solid #dde4d1; border-radius: 14px; background: #fff; box-shadow: 0 5px 18px rgba(31, 41, 55, 0.055); }
 .ft-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; padding: 0.35rem 1rem 0 0.5rem; border-bottom: 1px solid var(--p-content-border-color); }
 .ft-head :deep(.p-tablist-tab-list) { border: 0; }
 .ft-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; padding: 0.85rem 1rem; }
 .ft-filters :deep(.p-togglebutton:not(.p-togglebutton-checked, .p-disabled)) { color: var(--p-text-color); }
 .ft-search { flex: 1 1 260px; }
-.table-shell { height: clamp(380px, calc(100dvh - 330px), 760px); }
+.table-shell { height: clamp(380px, calc(100dvh - 435px), 760px); }
 .ft-link { padding: 0; border: 0; background: none; color: #4c6b06; font: inherit; font-weight: 700; text-align: left; cursor: pointer; }
 .ft-link:hover { text-decoration: underline; }
 .muted { color: var(--p-text-muted-color); }
@@ -223,7 +264,11 @@ onMounted(load);
 .ft-empty { display: grid; justify-items: center; gap: 0.5rem; padding: 4rem 1.5rem; text-align: center; }
 .ft-empty i { color: #8eaf23; font-size: 2.2rem; }
 .ft-empty p { margin: 0 0 0.5rem; max-width: 52ch; color: var(--p-text-muted-color); line-height: 1.5; }
+@media (max-width: 1100px) { .kpi-grid { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); } }
 @media (max-width: 640px) {
+  .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .kpi-card { gap: 0.6rem; padding: 0.7rem; }
+  .kpi-text em { display: none; }
   .page-toolbar { flex-direction: column; align-items: flex-start; gap: 8px; }
   .ft-search { flex-basis: 100%; }
 }
