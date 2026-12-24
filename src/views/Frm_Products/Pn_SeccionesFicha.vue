@@ -55,7 +55,7 @@ function verticalKeys(event: KeyboardEvent) {
 </script>
 
 <style scoped>
-.psf { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 1.5rem; align-items: start; }
+.psf { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 1rem; align-items: start; }
 .psf-nav { position: sticky; top: 0; padding: 0.75rem; border: 1px solid var(--p-content-border-color); border-radius: 10px; background: var(--p-content-background); }
 .psf-nav :deep(.p-tablist-content) { overflow: visible; }
 .psf-nav :deep(.p-tablist-tab-list) { flex-direction: column; gap: 0.15rem; border: 0; background: transparent; }
@@ -71,7 +71,7 @@ function verticalKeys(event: KeyboardEvent) {
 .psf-tab-copy small { color: var(--p-text-muted-color); font-weight: 400; }
 .psf-tab-copy small.is-warn { color: var(--p-orange-700); }
 .psf-tab-copy small i { font-size: 0.72rem; }
-.psf-panels { min-width: 0; padding: 0; background: transparent; }
+.psf-panels { align-self: stretch; min-width: 0; padding: 1rem 1.25rem 1.25rem; border: 1px solid var(--p-content-border-color); border-radius: 10px; background: var(--p-content-background); }
 .psf-panels :deep(.p-tabpanel) { padding: 0; }
 .psf-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; margin-bottom: 1.1rem; }
 .psf-head h3 { margin: 0; font-size: 1.1rem; }
