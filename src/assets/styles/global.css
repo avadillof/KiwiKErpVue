@@ -54,8 +54,16 @@ body {
   flex-direction: column !important;
   flex: 1 1 auto !important;
   height: 100% !important;
-  overflow: hidden !important; /* Evita que el contenido desborde */
+  min-height: 0 !important;
+  /* Lo que no cabe se alcanza desplazando: la cabecera y los botones se quedan fijos. */
+  overflow: hidden auto !important;
   padding: 1.5rem 2rem !important;
+}
+/* Formularios antiguos con su propio desplazamiento: queda solo el del diálogo, para no tener dos barras. */
+.kiwik-dialog .p-dialog-content > :is([style*="max-height: 80vh"], [style*="max-height:80vh"]) {
+  flex: none;
+  max-height: none !important;
+  overflow-y: visible !important;
 }
 
 
