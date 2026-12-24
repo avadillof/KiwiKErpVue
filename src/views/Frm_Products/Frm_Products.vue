@@ -177,7 +177,7 @@
     <DialogNotes v-model:visible="showNotes" :request="noteRequest" @saved="refreshTable" />
     <AttachmentsDialog v-model:visible="showAttachments" moduleFolder="ATTACHEMENTS_PRODUCTS_DOCUMENTS"
         :title="`Documentos indexados a ${productSelected?.description ?? ''}`" :entityId="productSelected?.pkid" @update:visible="onAttachmentsVisible" />
-    <Frm_Product ref="productFormRef" @saved="refreshTable" />
+    <Frm_Product ref="productFormRef" @saved="refreshTable" @documents="refreshTable" />
     <ProductImportDialog ref="productImportRef" @saved="refreshTable" />
     <Dlg_ImportarIngenieria v-if="esFabricacion && canImportIngenieria" v-model:visible="ingenieriaVisible" @saved="refreshTable" />
     <Dlg_FichaArticulo v-if="esFabricacion" v-model:visible="showSheet" :productId="sheetProduct" />

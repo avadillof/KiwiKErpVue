@@ -13,14 +13,8 @@ export type ManufacturingFacts = {
   bomInvalid: number;
   deliveryLabel: string;
   deliveryWarn: boolean;
-  technicalClass: boolean;
-  technicalTotal: number;
-  technicalFilled: number;
-  technicalMissing: number;
   certificate: boolean;
   quality: boolean;
-  /** Resumen de la ficha técnica; sin él (falta el permiso de consulta) la sección no se enseña. */
-  sheet?: { status: string; warn: boolean };
 };
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -39,12 +33,6 @@ export function manufacturingSections(f: ManufacturingFacts): FichaSection[] {
       warn: !f.process || f.pendingTimes > 0,
     },
     {
-      key: "tecnicas", group: definition, label: "Características técnicas", icon: "pi pi-sliders-h",
-      description: "Datos técnicos que pide la clase de producto.",
-      status: !f.technicalClass ? "Sin clase técnica" : f.technicalMissing ? plural(f.technicalMissing, "obligatoria sin rellenar", "obligatorias sin rellenar") : f.technicalTotal ? `${f.technicalFilled} de ${f.technicalTotal} rellenas` : "Sin características",
-      warn: f.technicalMissing > 0,
-    },
-    {
       key: "materiales", group: materials, label: "Lista de materiales", icon: "pi pi-sitemap",
       description: "Componentes de la pieza y revisiones de la lista.",
       status: f.bomInvalid ? plural(f.bomInvalid, "línea no válida", "líneas no válidas") : f.bomRevision ? `Rev. ${f.bomRevision}, ${plural(f.bomLines, "componente", "componentes")}` : f.bomLines ? "Sin guardar" : "Sin lista",
@@ -61,13 +49,32 @@ export function manufacturingSections(f: ManufacturingFacts): FichaSection[] {
       description: "Controles y certificados que exige la pieza.",
       status: [f.quality && "Control de calidad", f.certificate && "Certificado"].filter(Boolean).join(" y ") || "Sin requisitos",
     },
+  ];
+  return list.filter((item): item is FichaSection => !!item);
+}
+
+/** Documentación del artículo, se fabrique o no. Cada apartado llega solo si la persona puede consultarlo. */
+export function documentSections(f: { sheet?: { status: string; warn: boolean }; files?: { count: number | null } }): FichaSection[] {
+  const group = "Documentación";
+  const list: Array<FichaSection | false> = [
     !!f.sheet && {
-      key: "ficha", group: "Documentación", label: "Ficha técnica", icon: "pi pi-file-pdf",
+      key: "ficha", group, label: "Ficha técnica", icon: "pi pi-file-pdf",
       description: "Documento técnico del artículo, con sus revisiones y su PDF.",
       status: f.sheet.status, warn: f.sheet.warn,
     },
+    !!f.files && {
+      key: "documentos", group, label: "Otros documentos", icon: "pi pi-paperclip",
+      description: "Planos, certificados, manuales y demás archivos adjuntos al artículo.",
+      status: f.files.count === null ? "" : f.files.count ? plural(f.files.count, "documento", "documentos") : "Sin documentos",
+    },
   ];
   return list.filter((item): item is FichaSection => !!item);
+}
+
+export function fileSize(bytes: number): string {
+  if (!bytes) return "0 bytes";
+  const power = Math.min(3, Math.floor(Math.log(bytes) / Math.log(1024)));
+  return `${(bytes / 1024 ** power).toLocaleString("es-ES", { maximumFractionDigits: power ? 1 : 0 })} ${["bytes", "KB", "MB", "GB"][power]}`;
 }
 
 export function groupSections(sections: FichaSection[]) {

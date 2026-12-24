@@ -215,12 +215,6 @@
       <!-- ========================================= -->
 
       <Tabs
-        v-if="
-          product.sale ||
-          product.purchase ||
-          manufacturingTabsAvailable ||
-          warehouseControlAvailable
-        "
         v-model:value="activeTab"
         class="pf-tabs"
       >
@@ -274,6 +268,23 @@
               <i class="pi pi-chart-bar text-primary mr-2" style="font-size: 1.3rem" />
               <h4 class="m-0 text-primary font-semibold">
                 Existencias
+              </h4>
+            </div>
+          </Tab>
+          <Tab value="6">
+            <div class="flex align-items-center">
+              <i class="pi pi-sliders-h text-primary mr-2" style="font-size: 1.3rem" />
+              <h4 class="m-0 text-primary font-semibold">
+                Características técnicas
+              </h4>
+              <Tag v-if="technicalMissing" class="ml-2" severity="warn" icon="pi pi-exclamation-triangle" :value="technicalMissing === 1 ? 'Falta 1' : `Faltan ${technicalMissing}`" />
+            </div>
+          </Tab>
+          <Tab v-if="docSections.length" value="7">
+            <div class="flex align-items-center">
+              <i class="pi pi-folder-open text-primary mr-2" style="font-size: 1.3rem" />
+              <h4 class="m-0 text-primary font-semibold">
+                Documentación
               </h4>
             </div>
           </Tab>
@@ -857,118 +868,6 @@
                 >
               </template>
 
-              <template #tecnicas>
-                <Message v-if="!hasTechnicalClass" severity="info" :closable="false" icon="pi pi-info-circle">
-                  Elige arriba, en «Clase de producto», una clase concreta para ver y rellenar sus características.
-                </Message>
-                <template v-else>
-                  <p class="pf-class">{{ selectedTechnicalClass?.path }}</p>
-                  <div
-                    v-if="applicableTechnicalAttributes.length"
-                    class="technical-attributes-grid"
-                  >
-                    <div
-                      v-for="attribute in applicableTechnicalAttributes"
-                      :key="attribute.pkid"
-                      class="technical-attribute-field"
-                    >
-                      <FloatLabel v-if="attribute.dataType === 'TEXT'" variant="on">
-                        <InputText
-                          :id="`technical-${attribute.pkid}`"
-                          :modelValue="technicalValue(attribute.pkid)"
-                          class="w-full"
-                          @update:modelValue="
-                            setTechnicalValue(attribute.pkid, $event)
-                          "
-                        />
-                        <label :for="`technical-${attribute.pkid}`">{{
-                          technicalAttributeLabel(attribute)
-                        }}</label>
-                      </FloatLabel>
-                      <FloatLabel
-                        v-else-if="attribute.dataType === 'NUMBER'"
-                        variant="on"
-                      >
-                        <InputNumber
-                          :inputId="`technical-${attribute.pkid}`"
-                          :modelValue="technicalNumberValue(attribute.pkid)"
-                          class="w-full"
-                          :suffix="
-                            attribute.unit ? ` ${attribute.unit}` : undefined
-                          "
-                          :maxFractionDigits="6"
-                          @update:modelValue="
-                            setTechnicalValue(attribute.pkid, $event)
-                          "
-                        />
-                        <label :for="`technical-${attribute.pkid}`">{{
-                          technicalAttributeLabel(attribute, false)
-                        }}</label>
-                      </FloatLabel>
-                      <FloatLabel
-                        v-else-if="attribute.dataType === 'DATE'"
-                        variant="on"
-                      >
-                        <DatePicker
-                          :inputId="`technical-${attribute.pkid}`"
-                          :modelValue="technicalDateValue(attribute.pkid)"
-                          dateFormat="dd/mm/yy"
-                          showIcon
-                          class="w-full"
-                          @update:modelValue="
-                            setTechnicalDateValue(attribute.pkid, $event)
-                          "
-                        />
-                        <label :for="`technical-${attribute.pkid}`">{{
-                          technicalAttributeLabel(attribute)
-                        }}</label>
-                      </FloatLabel>
-                      <FloatLabel
-                        v-else-if="attribute.dataType === 'LIST'"
-                        variant="on"
-                      >
-                        <Select
-                          :id="`technical-${attribute.pkid}`"
-                          :modelValue="technicalValue(attribute.pkid) || null"
-                          :options="technicalAttributeOptions(attribute)"
-                          class="w-full"
-                          filter
-                          showClear
-                          @update:modelValue="
-                            setTechnicalValue(attribute.pkid, $event)
-                          "
-                        />
-                        <label :for="`technical-${attribute.pkid}`">{{
-                          technicalAttributeLabel(attribute)
-                        }}</label>
-                      </FloatLabel>
-                      <FloatLabel v-else variant="on">
-                        <Select
-                          :id="`technical-${attribute.pkid}`"
-                          :modelValue="technicalValue(attribute.pkid) || null"
-                          :options="technicalBooleanOptions"
-                          optionLabel="label"
-                          optionValue="value"
-                          showClear
-                          class="w-full"
-                          @update:modelValue="
-                            setTechnicalValue(attribute.pkid, $event)
-                          "
-                        />
-                        <label :for="`technical-${attribute.pkid}`">{{
-                          technicalAttributeLabel(attribute)
-                        }}</label>
-                      </FloatLabel>
-                    </div>
-                  </div>
-                  <div v-else class="technical-attributes-empty">
-                    <i class="pi pi-info-circle"></i>
-                    Esta clase todavía no tiene características técnicas
-                    configuradas.
-                  </div>
-                </template>
-              </template>
-
               <template #materiales>
                 <InlineMessage
                   v-if="!product.pkid"
@@ -1375,10 +1274,6 @@
                   >
                 </div>
               </template>
-
-              <template #ficha>
-                <Pn_FichaTecnica :productId="product.pkid" @state="technicalSheet = $event" />
-              </template>
             </Pn_SeccionesFicha>
           </TabPanel>
           <TabPanel v-if="warehouseControlAvailable" value="4">
@@ -1450,6 +1345,136 @@
               :manufacturable="false"
               :supplyStrategy="product.supplyStrategy"
             />
+          </TabPanel>
+
+          <!-- CARACTERÍSTICAS TÉCNICAS -->
+          <TabPanel value="6">
+            <section class="pf-technical">
+              <Message v-if="!hasTechnicalClass" severity="info" :closable="false" icon="pi pi-info-circle">
+                Elige arriba, en «Clase de producto», una clase concreta para ver y rellenar sus características.
+              </Message>
+              <template v-else>
+                <p class="pf-class">{{ selectedTechnicalClass?.path }}<small v-if="applicableTechnicalAttributes.length">{{ technicalFilled }} de {{ applicableTechnicalAttributes.length }} rellenas</small></p>
+                <div
+                  v-if="applicableTechnicalAttributes.length"
+                  class="technical-attributes-grid"
+                >
+                  <div
+                    v-for="attribute in applicableTechnicalAttributes"
+                    :key="attribute.pkid"
+                    class="technical-attribute-field"
+                  >
+                    <FloatLabel v-if="attribute.dataType === 'TEXT'" variant="on">
+                      <InputText
+                        :id="`technical-${attribute.pkid}`"
+                        :modelValue="technicalValue(attribute.pkid)"
+                        class="w-full"
+                        @update:modelValue="
+                          setTechnicalValue(attribute.pkid, $event)
+                        "
+                      />
+                      <label :for="`technical-${attribute.pkid}`">{{
+                        technicalAttributeLabel(attribute)
+                      }}</label>
+                    </FloatLabel>
+                    <FloatLabel
+                      v-else-if="attribute.dataType === 'NUMBER'"
+                      variant="on"
+                    >
+                      <InputNumber
+                        :inputId="`technical-${attribute.pkid}`"
+                        :modelValue="technicalNumberValue(attribute.pkid)"
+                        class="w-full"
+                        :suffix="
+                          attribute.unit ? ` ${attribute.unit}` : undefined
+                        "
+                        :maxFractionDigits="6"
+                        @update:modelValue="
+                          setTechnicalValue(attribute.pkid, $event)
+                        "
+                      />
+                      <label :for="`technical-${attribute.pkid}`">{{
+                        technicalAttributeLabel(attribute, false)
+                      }}</label>
+                    </FloatLabel>
+                    <FloatLabel
+                      v-else-if="attribute.dataType === 'DATE'"
+                      variant="on"
+                    >
+                      <DatePicker
+                        :inputId="`technical-${attribute.pkid}`"
+                        :modelValue="technicalDateValue(attribute.pkid)"
+                        dateFormat="dd/mm/yy"
+                        showIcon
+                        class="w-full"
+                        @update:modelValue="
+                          setTechnicalDateValue(attribute.pkid, $event)
+                        "
+                      />
+                      <label :for="`technical-${attribute.pkid}`">{{
+                        technicalAttributeLabel(attribute)
+                      }}</label>
+                    </FloatLabel>
+                    <FloatLabel
+                      v-else-if="attribute.dataType === 'LIST'"
+                      variant="on"
+                    >
+                      <Select
+                        :id="`technical-${attribute.pkid}`"
+                        :modelValue="technicalValue(attribute.pkid) || null"
+                        :options="technicalAttributeOptions(attribute)"
+                        class="w-full"
+                        filter
+                        showClear
+                        @update:modelValue="
+                          setTechnicalValue(attribute.pkid, $event)
+                        "
+                      />
+                      <label :for="`technical-${attribute.pkid}`">{{
+                        technicalAttributeLabel(attribute)
+                      }}</label>
+                    </FloatLabel>
+                    <FloatLabel v-else variant="on">
+                      <Select
+                        :id="`technical-${attribute.pkid}`"
+                        :modelValue="technicalValue(attribute.pkid) || null"
+                        :options="technicalBooleanOptions"
+                        optionLabel="label"
+                        optionValue="value"
+                        showClear
+                        class="w-full"
+                        @update:modelValue="
+                          setTechnicalValue(attribute.pkid, $event)
+                        "
+                      />
+                      <label :for="`technical-${attribute.pkid}`">{{
+                        technicalAttributeLabel(attribute)
+                      }}</label>
+                    </FloatLabel>
+                  </div>
+                </div>
+                <div v-else class="technical-attributes-empty">
+                  <i class="pi pi-info-circle"></i>
+                  Esta clase todavía no tiene características técnicas
+                  configuradas.
+                </div>
+              </template>
+            </section>
+          </TabPanel>
+
+          <!-- DOCUMENTACIÓN -->
+          <TabPanel v-if="docSections.length" value="7">
+            <Pn_SeccionesFicha v-if="docsOpened" v-model="docSection" :sections="docSections">
+              <template #ficha>
+                <Pn_FichaTecnica :productId="product.pkid" @state="technicalSheet = $event" />
+              </template>
+              <template #documentos-actions>
+                <Button v-if="product.pkid" label="Añadir documentos" icon="pi pi-plus" size="small" outlined @click="documentsPanel?.add()" />
+              </template>
+              <template #documentos>
+                <Pn_DocumentosProducto ref="documentsPanel" :productId="product.pkid || null" :title="`Documentos de ${product.code || product.description}`" @state="documentCount = $event" @changed="emit('documents')" />
+              </template>
+            </Pn_SeccionesFicha>
           </TabPanel>
         </TabPanels>
       </Tabs>
@@ -2173,8 +2198,9 @@ import axios from "axios";
 import ProductOperationsPanel from "./Pn_ProductoOperaciones.vue";
 import EffectiveRoutePreview from "./Pn_RutaEfectiva.vue";
 import Pn_SeccionesFicha from "./Pn_SeccionesFicha.vue";
+import Pn_DocumentosProducto from "./Pn_DocumentosProducto.vue";
 import Pn_FichaTecnica from "@/views/Fabricacion/Pn_FichaTecnica.vue";
-import { manufacturingSections } from "@/services/Productos/fichaSections";
+import { documentSections, manufacturingSections } from "@/services/Productos/fichaSections";
 import ToggleSwitch from "primevue/toggleswitch";
 import FileUpload from "primevue/fileupload";
 
@@ -2231,6 +2257,12 @@ const salesTaxFormRef = ref();
 const activeTab = ref("0");
 /** Sección abierta dentro de «Parámetros de Fabricación». */
 const fabSection = ref("general");
+/** Sección abierta dentro de «Documentación». No se pide nada al servidor hasta entrar en la pestaña. */
+const docSection = ref("ficha");
+const docsOpened = ref(false);
+const documentsPanel = ref<InstanceType<typeof Pn_DocumentosProducto>>();
+const documentCount = ref<number | null>(null);
+watch(activeTab, (tab) => { if (tab === "7") docsOpened.value = true; });
 const headerCollapsed = ref(false);
 const imageInput = ref<HTMLInputElement | null>(null);
 const { setRef, scrollToError } = useFormValidator();
@@ -3327,6 +3359,9 @@ const open = async (pkid?: number, initial?: Partial<Product>) => {
 
   activeTab.value = "0";
   fabSection.value = "general";
+  docSection.value = "ficha";
+  docsOpened.value = false;
+  documentCount.value = null;
   headerCollapsed.value = false;
 
   visible.value = true;
@@ -4580,7 +4615,7 @@ const save = async () => {
       )
     : null;
   if (missingTechnical) {
-    if (manufacturingTabsAvailable.value) goTo("2", "tecnicas");
+    goTo("6");
     toast.add({
       severity: "warn",
       summary: "Característica obligatoria",
@@ -4753,7 +4788,7 @@ watch(
     ) {
       activeTab.value = "2";
     } else {
-      activeTab.value = "";
+      activeTab.value = warehouseControlAvailable.value ? "4" : "6";
     }
   },
 
@@ -4806,7 +4841,7 @@ watch(
           ? "1"
           : manufacturingTabsAvailable.value
             ? "2"
-            : "";
+            : "6";
     }
   },
 );
@@ -4814,7 +4849,6 @@ watch(
   () => isWarehouseManagedProduct.value,
   (managed) => {
     if (managed) {
-      if (!activeTab.value) activeTab.value = "4";
       return;
     }
     // Un producto no almacenable no puede llevar control de serie ni de lotes.
@@ -4827,13 +4861,15 @@ watch(
           ? "1"
           : manufacturingTabsAvailable.value
             ? "2"
-            : "";
+            : "6";
     }
   },
 );
 
 const emit = defineEmits<{
   saved: [];
+  /** Se han añadido o quitado documentos adjuntos: no depende de guardar el producto. */
+  documents: [];
 }>();
 
 const filteredProductCategoryTypes = computed(() => {
@@ -5115,7 +5151,7 @@ const technicalAttributeLabel = (
   includeUnit = true,
 ) =>
   `${attribute.name}${includeUnit && attribute.unit ? ` (${attribute.unit})` : ""}${
-    attribute.required ? " *" : ""
+    attribute.required && isManufacturingStrategy.value ? " *" : ""
   }`;
 
 const invoicingPolicies = [
@@ -5213,12 +5249,42 @@ const hasTechnicalClass = computed(
     selectedTechnicalClass.value.code !== "PRODUCT",
 );
 const technicalSheet = ref({ status: "", warn: false });
-const fabSections = computed(() => {
-  const attributes = hasTechnicalClass.value
-    ? applicableTechnicalAttributes.value
-    : [];
-  const filled = attributes.filter((item) => technicalValue(item.pkid).trim());
-  return manufacturingSections({
+const technicalFilled = computed(
+  () =>
+    applicableTechnicalAttributes.value.filter((item) =>
+      technicalValue(item.pkid).trim(),
+    ).length,
+);
+/** Las obligatorias solo se exigen si el producto se fabrica, igual que al guardar. */
+const technicalMissing = computed(() =>
+  hasTechnicalClass.value && isManufacturingStrategy.value
+    ? applicableTechnicalAttributes.value.filter(
+        (item) => item.required && !technicalValue(item.pkid).trim(),
+      ).length
+    : 0,
+);
+const docSections = computed(() =>
+  documentSections({
+    sheet:
+      securityStore.isApplicationModuleEnabled("MANUFACTURING") &&
+      securityStore.hasPermission(PERM.TECHNICAL_SHEETS_VIEW)
+        ? technicalSheet.value
+        : undefined,
+    files: securityStore.hasPermission(PERM.PROD_DOCS)
+      ? { count: documentCount.value }
+      : undefined,
+  }),
+);
+watch(
+  [docSections, docSection],
+  ([sections]) => {
+    if (sections.length && !sections.some((item) => item.key === docSection.value))
+      docSection.value = sections[0].key;
+  },
+  { immediate: true },
+);
+const fabSections = computed(() =>
+  manufacturingSections({
     phantom: isLogicalManufacturingProduct.value,
     natureLabel: selectedManufacturingNature.value?.label ?? "",
     process: !!product.value.manufacturingProcessRevisionId,
@@ -5230,19 +5296,10 @@ const fabSections = computed(() => {
     bomInvalid: invalidBomLineCount.value,
     deliveryLabel: manufacturingMaterialAssignmentLabel.value,
     deliveryWarn: manufacturingMaterialAssignmentSeverity.value === "warn",
-    technicalClass: hasTechnicalClass.value,
-    technicalTotal: attributes.length,
-    technicalFilled: filled.length,
-    technicalMissing: attributes.filter(
-      (item) => item.required && !technicalValue(item.pkid).trim(),
-    ).length,
     certificate: !!product.value.manufacturingCertificateRequired,
     quality: !!product.value.manufacturingQualityControl,
-    sheet: securityStore.hasPermission(PERM.TECHNICAL_SHEETS_VIEW)
-      ? technicalSheet.value
-      : undefined,
-  });
-});
+  }),
+);
 /** Si la sección abierta deja de existir (p. ej. al pasar a conjunto fantasma), se vuelve a General. */
 watch(fabSections, (sections) => {
   if (!sections.some((item) => item.key === fabSection.value))
@@ -5736,9 +5793,22 @@ const handleImageSelected = (event: Event) => {
 .pf-identity-grid :deep(.p-button-text .p-button-label) {
   white-space: nowrap;
 }
+.pf-technical {
+  padding: 1.1rem 1.25rem 1.25rem;
+  border: 1px solid var(--p-content-border-color);
+  border-radius: 10px;
+}
 .pf-class {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.3rem 0.9rem;
   margin: 0 0 1rem;
   font-weight: 600;
+}
+.pf-class small {
+  color: var(--p-text-muted-color);
+  font-weight: 400;
 }
 .pf-next {
   display: inline-flex;
