@@ -37,6 +37,7 @@
     <Tabs v-model:value="activeTab" class="warehouse-tabs">
       <TabList>
         <Tab value="stock"><i class="pi pi-box"></i> Existencias</Tab>
+        <Tab value="map"><i class="pi pi-map"></i> Plano 3D</Tab>
         <Tab value="serials"><i class="pi pi-qrcode"></i> Números de serie</Tab>
         <Tab value="movements"
           ><i class="pi pi-arrow-right-arrow-left"></i> Movimientos</Tab
@@ -725,6 +726,15 @@
               </template>
             </Column>
           </GenericDataTable>
+        </TabPanel>
+
+        <TabPanel value="map">
+          <PnPlanoAlmacen
+            v-if="mapOpened"
+            :warehouses="options.warehouses"
+            :initialId="warehouseFilter"
+            @locations="openLocationMaster"
+          />
         </TabPanel>
 
         <TabPanel value="master">
@@ -1992,6 +2002,7 @@
 <script setup lang="ts">
 import {
   computed,
+  defineAsyncComponent,
   defineComponent,
   h,
   onMounted,
@@ -2068,11 +2079,26 @@ const canReconcile = computed(() =>
 );
 const activeTab = ref("stock"),
   activeMasterTab = ref("warehouses"),
+  mapOpened = ref(false),
   saving = ref(false),
   warehouseFilter = ref<number | null>(null),
   productSuggestions = ref<any[]>([]),
   availableSerialOptions = ref<any[]>([]),
   loadingAvailableSerials = ref(false);
+/** El plano trae la librería 3D: no se descarga hasta abrir su pestaña. */
+const PnPlanoAlmacen = defineAsyncComponent(
+  () => import("./Pn_PlanoAlmacen.vue"),
+);
+watch(
+  () => activeTab.value,
+  (tab) => {
+    if (tab === "map") mapOpened.value = true;
+  },
+);
+function openLocationMaster() {
+  activeTab.value = "master";
+  activeMasterTab.value = "locations";
+}
 let availableSerialRequest = 0;
 const stockTable = ref<any>(),
   reconciliationTable = ref<any>(),
