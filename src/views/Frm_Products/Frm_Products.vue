@@ -137,7 +137,7 @@
                             </template>
                         </tbody>
                     </table>
-                    <small>Detalle por ubicación y fabricación: pestaña «Existencias y fabricación» de la ficha.</small>
+                    <small>Detalle por ubicación: pestaña «Existencias» de la ficha.</small>
                 </div>
             </Popover>
 

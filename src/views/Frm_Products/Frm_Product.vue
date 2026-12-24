@@ -14,36 +14,22 @@
       },
     }"
   >
-    <div style="max-height: 80vh; overflow-y: auto">
-      <!-- ========================================= -->
-      <!-- DATOS GENERALES                          -->
-      <!-- ========================================= -->
-
-      <Panel>
+    <div>
+      <Panel v-model:collapsed="headerCollapsed" toggleable class="pf-identity">
         <template #header>
-          <div class="flex align-items-center gap-2">
-            <div
-              class="flex align-items-center justify-content-center bg-primary-100 border-circle"
-              style="width: 32px; height: 32px"
-            >
-              <i class="pi pi-box text-primary"></i>
-            </div>
-
-            <span class="font-bold"> Datos Generales. </span>
+          <div class="pf-title">
+            <b>{{ headerTitle }}</b>
+            <Tag v-if="!product.active" value="Inactivo" severity="danger" />
           </div>
         </template>
 
-        <div class="grid p-fluid">
-          <!-- ========================================= -->
-          <!-- IMAGEN                                    -->
-          <!-- ========================================= -->
-
+        <div class="pf-identity-grid">
           <div class="flex flex-column align-items-center">
             <div
               class="border-1 surface-border border-round-lg flex align-items-center justify-content-center"
               style="
-                width: 150px;
-                height: 150px;
+                width: 132px;
+                height: 132px;
                 background: var(--surface-ground);
                 overflow: hidden;
               "
@@ -63,9 +49,10 @@
             </div>
 
             <Button
-              label="Seleccionar imagen"
+              :label="product.image ? 'Cambiar imagen' : 'Añadir imagen'"
               icon="pi pi-upload"
               severity="secondary"
+              text
               size="small"
               class="mt-2"
               @click="selectImage"
@@ -80,299 +67,145 @@
             />
           </div>
 
-          <!-- ========================================= -->
-          <!-- DATOS DEL PRODUCTO                       -->
-          <!-- ========================================= -->
-
-          <div class="col-12 md:col-10">
-            <!-- ===================================== -->
-            <!-- CÓDIGO / DESCRIPCIONES                -->
-            <!-- ===================================== -->
-
-            <div class="grid">
-              <!-- CÓDIGO -->
-              <div class="col-12 md:col-12">
-                <InputGroup>
-                  <FloatLabel variant="on" class="w-2">
-                    <InputText
-                      id="code"
-                      v-model="product.code"
-                      maxlength="45"
-                      class="w-full"
-                    />
-
-                    <label for="code"> Código </label>
-                  </FloatLabel>
-
-                  <Button
-                    icon="pi pi-id-card"
-                    @click="generateCode"
-                    :disabled="!!product.pkid"
-                    severity="secondary"
-                  />
-
-                  <div class="flex align-items-center gap-2 ml-3">
-                    <Checkbox id="active" v-model="product.active" binary />
-
-                    <label for="active"> ¿ Activo ? </label>
-                  </div>
-                </InputGroup>
-
-                <InlineMessage v-if="errors.code" severity="error">
-                  {{ errors.code }}
-                </InlineMessage>
-
-                <!-- ACTIVO -->
-              </div>
-
-              <!-- DESCRIPCIÓN -->
-              <div class="col-12 md:col-12">
-                <FloatLabel variant="on" class="w-8">
-                  <InputText
-                    id="description"
-                    v-model="product.description"
-                    maxlength="145"
-                    class="w-full"
-                  />
-
-                  <label for="description"> Descripción </label>
-                </FloatLabel>
-
-                <InlineMessage v-if="errors.description" severity="error">
-                  {{ errors.description }}
-                </InlineMessage>
-              </div>
-
-              <!-- DESCRIPCIÓN OTRO IDIOMA -->
-              <div class="col-12 md:col-12">
-                <FloatLabel variant="on" class="w-8">
-                  <InputText
-                    id="descriptionEn"
-                    v-model="product.descriptionEn"
-                    maxlength="145"
-                    class="w-full"
-                  />
-
-                  <label for="descriptionEn"> Descripción (Otro Idioma) </label>
-                </FloatLabel>
-
-                <InlineMessage v-if="errors.descriptionEn" severity="error">
-                  {{ errors.descriptionEn }}
-                </InlineMessage>
-              </div>
-            </div>
-
-            <!-- ===================================== -->
-            <!-- ACTIVO / FECHA / CÓDIGO BARRAS        -->
-            <!-- ===================================== -->
-
-            <div class="grid mt-1">
-              <!-- FECHA DE ALTA -->
-              <div class="col-12 md:col-3">
-                <FloatLabel variant="on" class="w-full">
-                  <DatePicker
-                    id="dateUp"
-                    v-model="product.dateUp"
-                    class="w-full"
-                    showIcon
-                    iconDisplay="input"
-                    dateFormat="dd/mm/yy"
-                  />
-
-                  <label for="dateUp"> Fecha de Alta </label>
-                </FloatLabel>
-
-                <InlineMessage v-if="errors.dateUp" severity="error">
-                  {{ errors.dateUp }}
-                </InlineMessage>
-              </div>
-
-              <!-- CÓDIGO DE BARRAS -->
-              <div class="col-12 md:col-4">
-                <FloatLabel variant="on" class="w-full">
-                  <InputText
-                    id="barcode"
-                    v-model="product.barcode"
-                    maxlength="25"
-                    class="w-full"
-                  />
-
-                  <label for="barcode"> Código de Barras </label>
-                </FloatLabel>
-
-                <InlineMessage v-if="errors.barcode" severity="error">
-                  {{ errors.barcode }}
-                </InlineMessage>
-              </div>
-            </div>
-
-            <!-- ===================================== -->
-            <!-- Tipo/ CATEGORÍA / FAMILIA                   -->
-            <!-- ===================================== -->
-
-            <div class="grid mt-1">
-              <!-- TIPO DE PRODUCTO -->
-              <div class="col-12 md:col-3">
+          <div class="grid">
+            <div class="col-12 md:col-6 lg:col-4">
+              <InputGroup>
                 <FloatLabel variant="on">
+                  <InputText id="code" v-model="product.code" maxlength="45" class="w-full" />
+                  <label for="code">Código</label>
+                </FloatLabel>
+                <Button icon="pi pi-id-card" severity="secondary" title="Generar código" aria-label="Generar código" :disabled="!!product.pkid" @click="generateCode" />
+              </InputGroup>
+              <Message v-if="errors.code" severity="error" size="small" variant="simple">{{ errors.code }}</Message>
+            </div>
+            <div class="col-12 md:col-6 lg:col-3">
+              <FloatLabel variant="on">
+                <InputText id="barcode" v-model="product.barcode" maxlength="25" class="w-full" />
+                <label for="barcode">Código de barras</label>
+              </FloatLabel>
+              <Message v-if="errors.barcode" severity="error" size="small" variant="simple">{{ errors.barcode }}</Message>
+            </div>
+            <div class="col-12 md:col-6 lg:col-3">
+              <FloatLabel variant="on">
+                <DatePicker inputId="dateUp" v-model="product.dateUp" class="w-full" showIcon iconDisplay="input" dateFormat="dd/mm/yy" />
+                <label for="dateUp">Fecha de alta</label>
+              </FloatLabel>
+              <Message v-if="errors.dateUp" severity="error" size="small" variant="simple">{{ errors.dateUp }}</Message>
+            </div>
+            <div class="col-12 md:col-6 lg:col-2 flex align-items-center">
+              <div class="flex align-items-center gap-2">
+                <ToggleSwitch inputId="active" v-model="product.active" />
+                <label for="active">Activo</label>
+              </div>
+            </div>
+            <div class="col-12 lg:col-6">
+              <FloatLabel variant="on">
+                <InputText id="description" v-model="product.description" maxlength="145" class="w-full" />
+                <label for="description">Descripción</label>
+              </FloatLabel>
+              <Message v-if="errors.description" severity="error" size="small" variant="simple">{{ errors.description }}</Message>
+            </div>
+            <div class="col-12 lg:col-6">
+              <FloatLabel variant="on">
+                <InputText id="descriptionEn" v-model="product.descriptionEn" maxlength="145" class="w-full" />
+                <label for="descriptionEn">Descripción (otro idioma)</label>
+              </FloatLabel>
+              <Message v-if="errors.descriptionEn" severity="error" size="small" variant="simple">{{ errors.descriptionEn }}</Message>
+            </div>
+            <div class="col-12 md:col-6 lg:col-3">
+              <FloatLabel variant="on">
+                <Select id="productCategory" v-model="product.productCategoryId" :options="productCategories" optionLabel="description" optionValue="pkid" class="w-full" filter />
+                <label for="productCategory">Tipo logístico</label>
+              </FloatLabel>
+              <Message v-if="errors.productCategoryId" severity="error" size="small" variant="simple">{{ errors.productCategoryId }}</Message>
+            </div>
+            <div class="col-12 md:col-6 lg:col-3">
+              <FloatLabel variant="on">
+                <Select id="category" v-model="product.categoryId" :options="filteredProductCategoryTypes" optionLabel="description" optionValue="pkid" class="w-full" filter />
+                <label for="category">Tipo comercial</label>
+              </FloatLabel>
+              <Message v-if="errors.categoryId" severity="error" size="small" variant="simple">{{ errors.categoryId }}</Message>
+            </div>
+            <div class="col-12 md:col-6 lg:col-3">
+              <InputGroup class="technical-class-input-group">
+                <FloatLabel variant="on" class="technical-class-select">
                   <Select
-                    id="productCategory"
-                    v-model="product.productCategoryId"
-                    :options="productCategories"
+                    id="technicalClass"
+                    v-model="product.technicalClassId"
+                    :options="productTechnicalClasses"
+                    optionLabel="path"
+                    optionValue="pkid"
+                    class="w-full"
+                    filter
+                  />
+                  <label for="technicalClass"> Clase de producto </label>
+                </FloatLabel>
+                <Button
+                  v-if="securityStore.hasPermission(PERM.PROD_MASTER_EDIT)"
+                  icon="pi pi-cog"
+                  severity="secondary"
+                  class="technical-class-action"
+                  title="Mantener clases de producto"
+                  aria-label="Mantener clases de producto"
+                  @click="openTechnicalClassMaintenance"
+                />
+                <Button
+                  v-if="securityStore.hasPermission(PERM.PROD_MASTER_EDIT)"
+                  icon="pi pi-plus"
+                  severity="secondary"
+                  class="technical-class-action"
+                  title="Crear clase de producto"
+                  aria-label="Crear clase de producto"
+                  @click="openNewTechnicalClass"
+                />
+              </InputGroup>
+            </div>
+            <div class="col-12 md:col-6 lg:col-3">
+              <InputGroup>
+                <FloatLabel variant="on" class="w-full">
+                  <Select
+                    id="family"
+                    v-model="product.familyId"
+                    :options="families"
                     optionLabel="description"
                     optionValue="pkid"
                     class="w-full"
                     filter
                   />
 
-                  <label for="productCategory"> Tipo logístico </label>
+                  <label for="family"> Familia </label>
                 </FloatLabel>
 
-                <InlineMessage v-if="errors.productCategoryId" severity="error">
-                  {{ errors.productCategoryId }}
-                </InlineMessage>
+                <Button
+                  v-if="
+                    securityStore.hasPermission(PERM.FAM_EDIT) &&
+                    securityStore.hasPermission(PERM.PROD_FAMILIES_NAV)
+                  "
+                  icon="pi pi-plus"
+                  severity="secondary"
+                  @click="openNewFamily"
+                />
+              </InputGroup>
+            </div>
+            <div class="col-12 md:col-6 lg:col-3">
+              <FloatLabel variant="on">
+                <Select id="supplyStrategy" v-model="product.supplyStrategy" :options="availableSupplyStrategies" optionLabel="label" optionValue="value" class="w-full" />
+                <label for="supplyStrategy">Estrategia de suministro</label>
+              </FloatLabel>
+            </div>
+            <div class="col-12 md:col-6 lg:col-6 flex align-items-center flex-wrap gap-5">
+              <div class="flex align-items-center gap-2">
+                <ToggleSwitch inputId="sale" v-model="product.sale" />
+                <label for="sale">Para vender</label>
               </div>
-
-              <!-- CATEGORÍA -->
-              <div class="col-12 md:col-3">
-                <FloatLabel variant="on">
-                  <Select
-                    id="category"
-                    v-model="product.categoryId"
-                    :options="filteredProductCategoryTypes"
-                    optionLabel="description"
-                    optionValue="pkid"
-                    class="w-full"
-                    filter
-                  />
-
-                  <label for="category"> Tipo comercial </label>
-                </FloatLabel>
-
-                <InlineMessage v-if="errors.categoryId" severity="error">
-                  {{ errors.categoryId }}
-                </InlineMessage>
-              </div>
-
-              <!-- CLASE TÉCNICA -->
-              <div class="col-12 md:col-4">
-                <InputGroup class="technical-class-input-group">
-                  <FloatLabel variant="on" class="technical-class-select">
-                    <Select
-                      id="technicalClass"
-                      v-model="product.technicalClassId"
-                      :options="productTechnicalClasses"
-                      optionLabel="path"
-                      optionValue="pkid"
-                      class="w-full"
-                      filter
-                    />
-                    <label for="technicalClass"> Clase de producto </label>
-                  </FloatLabel>
-                  <Button
-                    v-if="securityStore.hasPermission(PERM.PROD_MASTER_EDIT)"
-                    icon="pi pi-cog"
-                    severity="secondary"
-                    class="technical-class-action"
-                    title="Mantener clases de producto"
-                    aria-label="Mantener clases de producto"
-                    @click="openTechnicalClassMaintenance"
-                  />
-                  <Button
-                    v-if="securityStore.hasPermission(PERM.PROD_MASTER_EDIT)"
-                    icon="pi pi-plus"
-                    severity="secondary"
-                    class="technical-class-action"
-                    title="Crear clase de producto"
-                    aria-label="Crear clase de producto"
-                    @click="openNewTechnicalClass"
-                  />
-                </InputGroup>
-              </div>
-
-              <!-- FAMILIA -->
-              <div class="col-12 md:col-2">
-                <InputGroup>
-                  <FloatLabel variant="on" class="w-full">
-                    <Select
-                      id="family"
-                      v-model="product.familyId"
-                      :options="families"
-                      optionLabel="description"
-                      optionValue="pkid"
-                      class="w-full"
-                      filter
-                    />
-
-                    <label for="family"> Familia </label>
-                  </FloatLabel>
-
-                  <Button
-                    v-if="
-                      securityStore.hasPermission(PERM.FAM_EDIT) &&
-                      securityStore.hasPermission(PERM.PROD_FAMILIES_NAV)
-                    "
-                    icon="pi pi-plus"
-                    severity="secondary"
-                    @click="openNewFamily"
-                  />
-                </InputGroup>
+              <div class="flex align-items-center gap-2">
+                <ToggleSwitch inputId="purchase" v-model="product.purchase" />
+                <label for="purchase">Para comprar</label>
               </div>
             </div>
-          </div>
-        </div>
-      </Panel>
-
-      <!-- ========================================= -->
-      <!-- CONFIGURACIÓN COMERCIAL                   -->
-      <!-- ========================================= -->
-
-      <Panel style="margin-top: 20px; margin-bottom: 20px">
-        <template #header>
-          <div class="flex align-items-center gap-2">
-            <div
-              class="flex align-items-center justify-content-center bg-primary-100 border-circle"
-              style="width: 32px; height: 32px"
-            >
-              <i class="pi pi-shopping-cart text-primary"></i>
+            <div v-if="strategyTypeConflict" class="col-12">
+              <Message severity="warn" :closable="false">{{ strategyTypeConflict }}</Message>
             </div>
-
-            <span class="font-bold"> Configuración Comercial. </span>
-          </div>
-        </template>
-
-        <div class="grid p-fluid">
-          <div class="col-12 md:col-3">
-            <div class="flex align-items-center gap-2">
-              <Checkbox id="sale" v-model="product.sale" binary />
-
-              <label for="sale"> ¿ Para vender ? </label>
-            </div>
-          </div>
-
-          <div class="col-12 md:col-3">
-            <div class="flex align-items-center gap-2">
-              <Checkbox id="purchase" v-model="product.purchase" binary />
-
-              <label for="purchase"> ¿ Para comprar ? </label>
-            </div>
-          </div>
-          <div class="col-12 md:col-4">
-            <FloatLabel variant="on">
-              <Select
-                id="supplyStrategy"
-                v-model="product.supplyStrategy"
-                :options="availableSupplyStrategies"
-                optionLabel="label"
-                optionValue="value"
-                class="w-full"
-              />
-              <label for="supplyStrategy">Estrategia de suministro</label>
-            </FloatLabel>
-          </div>
-          <div v-if="strategyTypeConflict" class="col-12">
-            <InlineMessage severity="warn" class="w-full">
-              {{ strategyTypeConflict }}
-            </InlineMessage>
           </div>
         </div>
       </Panel>
@@ -389,7 +222,7 @@
           warehouseControlAvailable
         "
         v-model:value="activeTab"
-        style="min-height: 400px"
+        class="pf-tabs"
       >
         <TabList>
           <Tab v-if="product.sale" value="0">
@@ -400,7 +233,7 @@
               />
 
               <h4 class="m-0 text-primary font-semibold">
-                Parámetros de Ventas.
+                Parámetros de Ventas
               </h4>
             </div>
           </Tab>
@@ -413,7 +246,7 @@
               />
 
               <h4 class="m-0 text-primary font-semibold">
-                Parámetros de Compras.
+                Parámetros de Compras
               </h4>
             </div>
           </Tab>
@@ -424,18 +257,7 @@
                 style="font-size: 1.3rem"
               />
               <h4 class="m-0 text-primary font-semibold">
-                Parámetros de Fabricación.
-              </h4>
-            </div>
-          </Tab>
-          <Tab v-if="manufacturingTabsAvailable" value="3">
-            <div class="flex align-items-center">
-              <i
-                class="pi pi-sitemap text-primary mr-2"
-                style="font-size: 1.3rem"
-              />
-              <h4 class="m-0 text-primary font-semibold">
-                Lista de materiales.
+                Parámetros de Fabricación
               </h4>
             </div>
           </Tab>
@@ -443,7 +265,7 @@
             <div class="flex align-items-center">
               <i class="pi pi-box text-primary mr-2" style="font-size: 1.3rem" />
               <h4 class="m-0 text-primary font-semibold">
-                Control de almacén y trazabilidad.
+                Control de almacén y trazabilidad
               </h4>
             </div>
           </Tab>
@@ -451,7 +273,7 @@
             <div class="flex align-items-center">
               <i class="pi pi-chart-bar text-primary mr-2" style="font-size: 1.3rem" />
               <h4 class="m-0 text-primary font-semibold">
-                Existencias y fabricación.
+                Existencias
               </h4>
             </div>
           </Tab>
@@ -793,321 +615,705 @@
           </TabPanel>
 
           <TabPanel v-if="manufacturingTabsAvailable" value="2">
-            <Panel v-if="isManufacturingStrategy" class="manufacturing-panel">
-              <template #header>
-                <div class="manufacturing-panel__header">
-                  <div class="manufacturing-panel__icon">
-                    <i class="pi pi-cog"></i>
-                  </div>
-                  <div>
-                    <b>Parámetros de fabricación</b
-                    ><small
-                      >Características generales aplicables a cualquier producto
-                      fabricado.</small
-                    >
-                  </div>
-                  <Button
-                    label="Hoja de ruta de fabricación"
-                    icon="pi pi-file-pdf"
-                    size="small"
-                    class="route-sheet-button"
-                    :disabled="!routeSheetAvailable"
-                    v-tooltip.top="routeSheetHint"
-                    @click="openRouteSheet"
-                  />
-                </div>
-              </template>
-              <div class="manufacturing-nature-row">
-                <FloatLabel variant="on">
-                  <Select
-                    id="manufacturingNature"
-                    v-model="product.manufacturingNature"
-                    :options="manufacturingNatures"
-                    optionLabel="label"
-                    optionValue="value"
-                    class="w-full"
-                  />
-                  <label for="manufacturingNature"
-                    >Naturaleza de fabricación</label
-                  >
-                </FloatLabel>
-                <small>{{ selectedManufacturingNature?.description }}</small>
-              </div>
-              <InlineMessage
-                v-if="isLogicalManufacturingProduct"
-                severity="info"
-                class="w-full mb-3"
-              >
-                Este conjunto sólo organiza la formación. No genera existencia,
-                número de serie, lote, certificado ni controles propios; sus
-                componentes se desplegarán en el conjunto físico superior.
-              </InlineMessage>
-              <div
-                v-if="!isLogicalManufacturingProduct"
-                class="manufacturing-process-row"
-              >
-                <FloatLabel variant="on">
-                  <Select
-                    id="manufacturingProcessRevision"
-                    v-model="product.manufacturingProcessRevisionId"
-                    :options="manufacturingProcesses"
-                    optionLabel="displayName"
-                    optionValue="revisionId"
-                    filter
-                    showClear
-                    class="w-full"
-                  >
-                    <template #value="{ value, placeholder }">
-                      <span v-if="selectedProcessOption" class="process-option">
-                        <span>{{ selectedProcessOption.displayName }}</span>
-                        <Tag
-                          v-if="selectedProcessOption.status === 'OBSOLETE'"
-                          value="Obsoleta"
-                          severity="warn"
-                          rounded
-                        />
-                      </span>
-                      <span v-else>{{ value ? "" : placeholder }}&nbsp;</span>
-                    </template>
-                    <template #option="{ option }">
-                      <span class="process-option">
-                        <span>{{ option.displayName }}</span>
-                        <Tag
-                          v-if="option.status === 'OBSOLETE'"
-                          value="Obsoleta"
-                          severity="warn"
-                          rounded
-                        />
-                        <Tag
-                          v-else-if="option.status === 'ACTIVE'"
-                          value="Vigente"
-                          severity="success"
-                          rounded
-                        />
-                      </span>
-                    </template>
-                  </Select>
-                  <label for="manufacturingProcessRevision"
-                    >Proceso de fabricación preferente</label
-                  >
-                </FloatLabel>
-                <small
-                  >Se aplicará a esta pieza y aparecerá en su lista de
-                  materiales.</small
-                >
-              </div>
-              <div
-                v-if="
-                  !isLogicalManufacturingProduct &&
-                  product.manufacturingProcessRevisionId
-                "
-                class="manufacturing-times-card"
-              >
-                <div class="manufacturing-times-card__header">
-                  <div>
-                    <b>Tiempos teóricos de esta pieza</b>
-                    <small>
-                      Cada fase hereda el valor de la revisión. Personaliza sólo
-                      las diferencias de esta referencia.
-                    </small>
-                  </div>
-                  <Tag
-                    :value="`${manufacturingApplicableCount} de ${manufacturingTimeRows.length} fases`"
-                    severity="secondary"
-                  />
-                </div>
-                <DataTable
-                  :value="manufacturingTimeRows"
-                  :loading="manufacturingTimesLoading"
-                  dataKey="operationId"
-                  scrollable
-                  class="manufacturing-times-table"
-                >
-                  <template #empty>
-                    <div class="p-4 text-center text-color-secondary">
-                      La revisión seleccionada todavía no tiene fases.
-                    </div>
-                  </template>
-                  <Column header="Fase" frozen style="min-width: 260px">
-                    <template #body="{ data }">
-                      <div class="manufacturing-time-phase">
-                        <b>{{ data.sequence }} · {{ data.phaseCode }}</b>
-                        <span>{{ data.description || data.phaseDescription }}</span>
-                      </div>
-                    </template>
-                  </Column>
-                  <Column header="Aplicación" style="min-width: 165px">
-                    <template #body="{ data }">
-                      <div class="manufacturing-application-field">
-                        <Checkbox
-                          :modelValue="data.enabled"
-                          binary
-                          :disabled="!data.optional"
-                          @update:modelValue="
-                            setManufacturingOperationEnabled(data, $event)
-                          "
-                        />
-                        <Tag
-                          :value="
-                            data.optional
-                              ? data.enabled
-                                ? 'Opcional aplicada'
-                                : 'Opcional omitida'
-                              : 'Obligatoria'
-                          "
-                          :severity="
-                            data.optional
-                              ? data.enabled
-                                ? 'success'
-                                : 'secondary'
-                              : 'info'
-                          "
-                        />
-                      </div>
-                    </template>
-                  </Column>
-                  <Column
-                    v-for="column in manufacturingTimeColumns"
-                    :key="column.key"
-                    :header="column.label"
-                    style="min-width: 190px"
-                  >
-                    <template #body="{ data }">
-                      <div class="manufacturing-time-field">
-                        <InputNumber
-                          :modelValue="manufacturingTimeValue(data, column.key)"
-                          :min="0"
-                          :maxFractionDigits="3"
-                          suffix=" min"
-                          fluid
-                          :disabled="!data.enabled"
-                          @update:modelValue="
-                            setManufacturingTime(data, column.key, $event)
-                          "
-                        />
-                        <div>
-                          <Tag
-                            :value="manufacturingTimeOriginLabel(data, column.key)"
-                            :severity="manufacturingTimeOriginSeverity(data, column.key)"
-                          />
-                          <Button
-                            v-if="data[column.key] !== null"
-                            icon="pi pi-undo"
-                            text
-                            rounded
-                            size="small"
-                            :disabled="!data.enabled"
-                            title="Restablecer valor heredado"
-                            aria-label="Restablecer valor heredado"
-                            @click="resetManufacturingTime(data, column.key)"
-                          />
-                        </div>
-                      </div>
-                    </template>
-                  </Column>
-                  <template #footer>
-                    <div class="manufacturing-times-summary">
-                      <span><b>Totales simples para 1 unidad</b></span>
-                      <span
-                        v-for="column in manufacturingTimeColumns"
-                        :key="`total-${column.key}`"
-                      >
-                        {{ column.shortLabel }}:
-                        <b>{{ formatManufacturingMinutes(manufacturingTimeTotals[column.key]) }}</b>
-                      </span>
-                    </div>
-                  </template>
-                </DataTable>
-                <EffectiveRoutePreview
-                  :levels="manufacturingEffectiveLevels"
-                  :omitted-count="manufacturingOmittedCount"
+            <Pn_SeccionesFicha v-model="fabSection" :sections="fabSections">
+              <template #general-actions>
+                <Button
+                  label="Hoja de ruta de fabricación"
+                  icon="pi pi-file-pdf"
+                  size="small"
+                  outlined
+                  :disabled="!routeSheetAvailable"
+                  v-tooltip.top="routeSheetHint"
+                  @click="openRouteSheet"
                 />
-                <div class="manufacturing-material-card">
-                  <div class="manufacturing-material-policy-card">
-                    <div class="manufacturing-material-policy-card__copy">
-                      <b>Política de disponibilidad de materiales</b>
-                      <small>{{ manufacturingMaterialPolicyDescription }}</small>
-                    </div>
-                    <FloatLabel variant="on">
-                      <Select
-                        id="manufacturingMaterialAvailabilityPolicy"
-                        v-model="manufacturingMaterialAvailabilityPolicy"
-                        :options="manufacturingMaterialPolicies"
-                        optionLabel="label"
-                        optionValue="value"
-                        class="manufacturing-material-policy"
-                      />
-                      <label for="manufacturingMaterialAvailabilityPolicy">
-                        Cuándo exigir disponibilidad
-                      </label>
-                    </FloatLabel>
-                  </div>
-                  <div class="manufacturing-material-card__header">
+              </template>
+              <template #general>
+                <div class="manufacturing-nature-row">
+                  <FloatLabel variant="on">
+                    <Select
+                      id="manufacturingNature"
+                      v-model="product.manufacturingNature"
+                      :options="manufacturingNatures"
+                      optionLabel="label"
+                      optionValue="value"
+                      class="w-full"
+                    />
+                    <label for="manufacturingNature"
+                      >Naturaleza de fabricación</label
+                    >
+                  </FloatLabel>
+                  <small>{{ selectedManufacturingNature?.description }}</small>
+                </div>
+                <InlineMessage
+                  v-if="isLogicalManufacturingProduct"
+                  severity="info"
+                  class="w-full mb-3"
+                >
+                  Este conjunto sólo organiza la formación. No genera existencia,
+                  número de serie, lote, certificado ni controles propios; sus
+                  componentes se desplegarán en el conjunto físico superior.
+                </InlineMessage>
+                <ProductOperationsPanel
+                  v-if="product.pkid"
+                  :productId="product.pkid"
+                  :storable="false"
+                  :manufacturable="true"
+                  :supplyStrategy="product.supplyStrategy"
+                />
+              </template>
+
+              <template #proceso>
+                <div
+                  class="manufacturing-process-row"
+                >
+                  <FloatLabel variant="on">
+                    <Select
+                      id="manufacturingProcessRevision"
+                      v-model="product.manufacturingProcessRevisionId"
+                      :options="manufacturingProcesses"
+                      optionLabel="displayName"
+                      optionValue="revisionId"
+                      filter
+                      showClear
+                      class="w-full"
+                    >
+                      <template #value="{ value, placeholder }">
+                        <span v-if="selectedProcessOption" class="process-option">
+                          <span>{{ selectedProcessOption.displayName }}</span>
+                          <Tag
+                            v-if="selectedProcessOption.status === 'OBSOLETE'"
+                            value="Obsoleta"
+                            severity="warn"
+                            rounded
+                          />
+                        </span>
+                        <span v-else>{{ value ? "" : placeholder }}&nbsp;</span>
+                      </template>
+                      <template #option="{ option }">
+                        <span class="process-option">
+                          <span>{{ option.displayName }}</span>
+                          <Tag
+                            v-if="option.status === 'OBSOLETE'"
+                            value="Obsoleta"
+                            severity="warn"
+                            rounded
+                          />
+                          <Tag
+                            v-else-if="option.status === 'ACTIVE'"
+                            value="Vigente"
+                            severity="success"
+                            rounded
+                          />
+                        </span>
+                      </template>
+                    </Select>
+                    <label for="manufacturingProcessRevision"
+                      >Proceso de fabricación preferente</label
+                    >
+                  </FloatLabel>
+                  <small
+                    >Se aplicará a esta pieza y aparecerá en su lista de
+                    materiales.</small
+                  >
+                </div>
+                <div v-if="product.manufacturingProcessRevisionId" class="manufacturing-times-card">
+                  <div class="manufacturing-times-card__header">
                     <div>
-                      <b>Entrega y consumo por componente</b>
+                      <b>Tiempos teóricos de esta pieza</b>
                       <small>
-                        Define cuándo se prepara cada componente para producción
-                        y en qué fase se consume realmente.
+                        Cada fase hereda el valor de la revisión. Personaliza sólo
+                        las diferencias de esta referencia.
                       </small>
                     </div>
-                    <div class="manufacturing-material-card__actions">
-                      <Tag
-                        :value="manufacturingMaterialAssignmentLabel"
-                        :severity="manufacturingMaterialAssignmentSeverity"
-                      />
-                    </div>
+                    <Tag
+                      :value="`${manufacturingApplicableCount} de ${manufacturingTimeRows.length} fases`"
+                      severity="secondary"
+                    />
                   </div>
-                  <InlineMessage
-                    v-if="!selectedBomId && !bomForm.lines.length"
-                    severity="info"
-                    class="w-full"
-                  >
-                    Añade y guarda una lista de materiales para configurar su
-                    entrega a las fases.
-                  </InlineMessage>
                   <DataTable
-                    v-if="selectedBomId || bomForm.lines.length"
-                    :value="manufacturingMaterialRows"
-                    :loading="manufacturingMaterialsLoading"
-                    dataKey="componentId"
+                    :value="manufacturingTimeRows"
+                    :loading="manufacturingTimesLoading"
+                    dataKey="operationId"
                     scrollable
-                    class="manufacturing-material-table"
+                    class="manufacturing-times-table"
                   >
                     <template #empty>
                       <div class="p-4 text-center text-color-secondary">
-                        La revisión seleccionada no tiene componentes directos.
+                        La revisión seleccionada todavía no tiene fases.
                       </div>
                     </template>
-                    <Column header="Componente" frozen style="min-width: 300px">
+                    <Column header="Fase" frozen style="min-width: 260px">
                       <template #body="{ data }">
-                        <div class="manufacturing-material-component">
-                          <b>{{ data.sequence }} · {{ data.componentCode }}</b>
-                          <span>{{ data.componentDescription }}</span>
-                          <small>{{ formatBomQuantity(data.quantity) }} {{ data.uomDescription }}</small>
+                        <div class="manufacturing-time-phase">
+                          <b>{{ data.sequence }} · {{ data.phaseCode }}</b>
+                          <span>{{ data.description || data.phaseDescription }}</span>
+                        </div>
+                      </template>
+                    </Column>
+                    <Column header="Aplicación" style="min-width: 165px">
+                      <template #body="{ data }">
+                        <div class="manufacturing-application-field">
+                          <Checkbox
+                            :modelValue="data.enabled"
+                            binary
+                            :disabled="!data.optional"
+                            @update:modelValue="
+                              setManufacturingOperationEnabled(data, $event)
+                            "
+                          />
+                          <Tag
+                            :value="
+                              data.optional
+                                ? data.enabled
+                                  ? 'Opcional aplicada'
+                                  : 'Opcional omitida'
+                                : 'Obligatoria'
+                            "
+                            :severity="
+                              data.optional
+                                ? data.enabled
+                                  ? 'success'
+                                  : 'secondary'
+                                : 'info'
+                            "
+                          />
                         </div>
                       </template>
                     </Column>
                     <Column
-                      header="Preparar / entregar antes de"
-                      style="min-width: 310px"
+                      v-for="column in manufacturingTimeColumns"
+                      :key="column.key"
+                      :header="column.label"
+                      style="min-width: 190px"
                     >
                       <template #body="{ data }">
-                        <Select
-                          v-model="data.availableOperationId"
-                          :options="manufacturingMaterialOperationOptions"
-                          optionLabel="label"
-                          optionValue="value"
-                          placeholder="Seleccionar operación"
-                          filter
-                          class="w-full"
-                        />
+                        <div class="manufacturing-time-field">
+                          <InputNumber
+                            :modelValue="manufacturingTimeValue(data, column.key)"
+                            :min="0"
+                            :maxFractionDigits="3"
+                            suffix=" min"
+                            fluid
+                            :disabled="!data.enabled"
+                            @update:modelValue="
+                              setManufacturingTime(data, column.key, $event)
+                            "
+                          />
+                          <div>
+                            <Tag
+                              :value="manufacturingTimeOriginLabel(data, column.key)"
+                              :severity="manufacturingTimeOriginSeverity(data, column.key)"
+                            />
+                            <Button
+                              v-if="data[column.key] !== null"
+                              icon="pi pi-undo"
+                              text
+                              rounded
+                              size="small"
+                              :disabled="!data.enabled"
+                              title="Restablecer valor heredado"
+                              aria-label="Restablecer valor heredado"
+                              @click="resetManufacturingTime(data, column.key)"
+                            />
+                          </div>
+                        </div>
                       </template>
                     </Column>
-                    <Column header="Se consume en" style="min-width: 310px">
-                      <template #body="{ data }">
-                        <div class="manufacturing-material-consumption">
+                    <template #footer>
+                      <div class="manufacturing-times-summary">
+                        <span><b>Totales simples para 1 unidad</b></span>
+                        <span
+                          v-for="column in manufacturingTimeColumns"
+                          :key="`total-${column.key}`"
+                        >
+                          {{ column.shortLabel }}:
+                          <b>{{ formatManufacturingMinutes(manufacturingTimeTotals[column.key]) }}</b>
+                        </span>
+                      </div>
+                    </template>
+                  </DataTable>
+                  <EffectiveRoutePreview
+                    :levels="manufacturingEffectiveLevels"
+                    :omitted-count="manufacturingOmittedCount"
+                  />
+                  <InlineMessage
+                    v-if="manufacturingPendingTimeCount"
+                    severity="warn"
+                    class="w-full"
+                  >
+                    Hay {{ manufacturingPendingTimeCount }} valor(es) pendiente(s)
+                    de configurar.
+                  </InlineMessage>
+                  <small class="manufacturing-times-note">
+                    Estos totales son una suma teórica para una unidad. No estiman
+                    la fecha final cuando existen ramas paralelas, calendarios o
+                    recursos compartidos.
+                  </small>
+                </div>
+                <small class="manufacturing-hint"
+                  ><i class="pi pi-info-circle"></i> La futura orden conservará
+                  una copia de la ruta y de los tiempos efectivos; los tiempos
+                  reales se registrarán por separado.</small
+                >
+              </template>
+
+              <template #tecnicas>
+                <Message v-if="!hasTechnicalClass" severity="info" :closable="false" icon="pi pi-info-circle">
+                  Elige arriba, en «Clase de producto», una clase concreta para ver y rellenar sus características.
+                </Message>
+                <template v-else>
+                  <p class="pf-class">{{ selectedTechnicalClass?.path }}</p>
+                  <div
+                    v-if="applicableTechnicalAttributes.length"
+                    class="technical-attributes-grid"
+                  >
+                    <div
+                      v-for="attribute in applicableTechnicalAttributes"
+                      :key="attribute.pkid"
+                      class="technical-attribute-field"
+                    >
+                      <FloatLabel v-if="attribute.dataType === 'TEXT'" variant="on">
+                        <InputText
+                          :id="`technical-${attribute.pkid}`"
+                          :modelValue="technicalValue(attribute.pkid)"
+                          class="w-full"
+                          @update:modelValue="
+                            setTechnicalValue(attribute.pkid, $event)
+                          "
+                        />
+                        <label :for="`technical-${attribute.pkid}`">{{
+                          technicalAttributeLabel(attribute)
+                        }}</label>
+                      </FloatLabel>
+                      <FloatLabel
+                        v-else-if="attribute.dataType === 'NUMBER'"
+                        variant="on"
+                      >
+                        <InputNumber
+                          :inputId="`technical-${attribute.pkid}`"
+                          :modelValue="technicalNumberValue(attribute.pkid)"
+                          class="w-full"
+                          :suffix="
+                            attribute.unit ? ` ${attribute.unit}` : undefined
+                          "
+                          :maxFractionDigits="6"
+                          @update:modelValue="
+                            setTechnicalValue(attribute.pkid, $event)
+                          "
+                        />
+                        <label :for="`technical-${attribute.pkid}`">{{
+                          technicalAttributeLabel(attribute, false)
+                        }}</label>
+                      </FloatLabel>
+                      <FloatLabel
+                        v-else-if="attribute.dataType === 'DATE'"
+                        variant="on"
+                      >
+                        <DatePicker
+                          :inputId="`technical-${attribute.pkid}`"
+                          :modelValue="technicalDateValue(attribute.pkid)"
+                          dateFormat="dd/mm/yy"
+                          showIcon
+                          class="w-full"
+                          @update:modelValue="
+                            setTechnicalDateValue(attribute.pkid, $event)
+                          "
+                        />
+                        <label :for="`technical-${attribute.pkid}`">{{
+                          technicalAttributeLabel(attribute)
+                        }}</label>
+                      </FloatLabel>
+                      <FloatLabel
+                        v-else-if="attribute.dataType === 'LIST'"
+                        variant="on"
+                      >
+                        <Select
+                          :id="`technical-${attribute.pkid}`"
+                          :modelValue="technicalValue(attribute.pkid) || null"
+                          :options="technicalAttributeOptions(attribute)"
+                          class="w-full"
+                          filter
+                          showClear
+                          @update:modelValue="
+                            setTechnicalValue(attribute.pkid, $event)
+                          "
+                        />
+                        <label :for="`technical-${attribute.pkid}`">{{
+                          technicalAttributeLabel(attribute)
+                        }}</label>
+                      </FloatLabel>
+                      <FloatLabel v-else variant="on">
+                        <Select
+                          :id="`technical-${attribute.pkid}`"
+                          :modelValue="technicalValue(attribute.pkid) || null"
+                          :options="technicalBooleanOptions"
+                          optionLabel="label"
+                          optionValue="value"
+                          showClear
+                          class="w-full"
+                          @update:modelValue="
+                            setTechnicalValue(attribute.pkid, $event)
+                          "
+                        />
+                        <label :for="`technical-${attribute.pkid}`">{{
+                          technicalAttributeLabel(attribute)
+                        }}</label>
+                      </FloatLabel>
+                    </div>
+                  </div>
+                  <div v-else class="technical-attributes-empty">
+                    <i class="pi pi-info-circle"></i>
+                    Esta clase todavía no tiene características técnicas
+                    configuradas.
+                  </div>
+                </template>
+              </template>
+
+              <template #materiales>
+                <InlineMessage
+                  v-if="!product.pkid"
+                  severity="info"
+                  class="w-full"
+                >
+                  Guarda primero el producto para poder definir su lista de
+                  materiales.
+                </InlineMessage>
+                <template v-else>
+                  <div class="bom-revision-card">
+                    <div class="bom-toolbar">
+                      <div>
+                        <span class="bom-section-icon">
+                          <i class="pi pi-file-edit"></i>
+                        </span>
+                        <span>
+                          <b>Revisión de la lista</b>
+                          <small
+                            >Sólo puede existir una revisión vigente por
+                            producto.</small
+                          >
+                        </span>
+                      </div>
+                      <div class="bom-toolbar__actions">
+                        <div class="bom-toolbar__group bom-toolbar__revision">
+                          <span class="bom-toolbar__group-label">Revisión seleccionada</span>
+                          <div class="bom-toolbar__revision-controls">
+                            <Select
+                              v-model="selectedBomId"
+                              :options="productBoms"
+                              optionLabel="displayLabel"
+                              optionValue="pkid"
+                              placeholder="Seleccionar revisión"
+                              @change="selectBomRevision"
+                            />
+                            <Button
+                              label="Nueva revisión"
+                              icon="pi pi-plus"
+                              outlined
+                              @click="newBomRevision"
+                            />
+                            <Button
+                              v-if="bomForm.pkid"
+                              icon="pi pi-trash"
+                              severity="danger"
+                              text
+                              rounded
+                              title="Eliminar revisión"
+                              aria-label="Eliminar revisión"
+                              @click="confirmDeleteBom"
+                            />
+                          </div>
+                        </div>
+                        <div class="bom-toolbar__group bom-toolbar__tools">
+                          <span class="bom-toolbar__group-label">Herramientas</span>
+                          <Button
+                            label="Acciones"
+                            icon="pi pi-ellipsis-v"
+                            outlined
+                            aria-haspopup="true"
+                            aria-controls="bom-actions-menu"
+                            @click="toggleBomActions"
+                          />
+                          <Menu
+                            id="bom-actions-menu"
+                            ref="bomActionsMenu"
+                            :model="bomActionItems"
+                            popup
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    <div class="bom-header-grid">
+                      <FloatLabel variant="on">
+                        <InputText
+                          id="bomRevision"
+                          v-model="bomForm.revision"
+                          maxlength="30"
+                          class="w-full"
+                        />
+                        <label for="bomRevision">Revisión *</label>
+                      </FloatLabel>
+                      <FloatLabel variant="on">
+                        <Select
+                          id="bomStatus"
+                          v-model="bomForm.status"
+                          :options="bomStatuses"
+                          optionLabel="label"
+                          optionValue="value"
+                          class="w-full"
+                        />
+                        <label for="bomStatus">Estado</label>
+                      </FloatLabel>
+                      <FloatLabel variant="on">
+                        <DatePicker
+                          inputId="bomValidFrom"
+                          v-model="bomForm.validFrom"
+                          dateFormat="dd/mm/yy"
+                          showIcon
+                          class="w-full"
+                        />
+                        <label for="bomValidFrom">Válida desde</label>
+                      </FloatLabel>
+                      <FloatLabel variant="on">
+                        <DatePicker
+                          inputId="bomValidTo"
+                          v-model="bomForm.validTo"
+                          dateFormat="dd/mm/yy"
+                          showIcon
+                          class="w-full"
+                        />
+                        <label for="bomValidTo">Válida hasta</label>
+                      </FloatLabel>
+                      <FloatLabel variant="on" class="bom-description">
+                        <InputText
+                          id="bomDescription"
+                          v-model="bomForm.description"
+                          maxlength="255"
+                          class="w-full"
+                        />
+                        <label for="bomDescription">Descripción</label>
+                      </FloatLabel>
+                    </div>
+                  </div>
+
+                  <div class="bom-components-card">
+                    <div class="bom-lines-header">
+                      <div>
+                        <span class="bom-section-icon">
+                          <i class="pi pi-box"></i>
+                        </span>
+                        <span>
+                          <b>Componentes directos</b>
+                          <small
+                            >Los subconjuntos con lista vigente se despliegan en
+                            el árbol inferior.</small
+                          >
+                        </span>
+                      </div>
+                      <Button
+                        label="Añadir componente"
+                        icon="pi pi-plus"
+                        size="small"
+                        @click="addBomLine"
+                      />
+                    </div>
+                    <Message
+                      v-if="invalidBomLineCount && bomForm.status === 'OBSOLETE'"
+                      severity="info"
+                      :closable="false"
+                      icon="pi pi-info-circle"
+                      class="mb-3"
+                      >Esta revisión se retira como obsoleta con
+                      {{ invalidBomLineCount }}
+                      {{ invalidBomLineCount === 1 ? "línea no válida" : "líneas no válidas" }}.
+                      Para volver a activarla o ponerla en borrador tendrás que
+                      corregirlas.</Message
+                    >
+                    <Message
+                      v-else-if="invalidBomLineCount"
+                      severity="error"
+                      :closable="false"
+                      icon="pi pi-exclamation-triangle"
+                      class="mb-3"
+                      >Lista de materiales no válida: {{ invalidBomLineCount }}
+                      {{ invalidBomLineCount === 1 ? "línea no cumple" : "líneas no cumplen" }}
+                      la regla de componentes almacenables con gestión de stock.
+                      Sigue visible para que la corrijas; no se podrá guardar ni
+                      publicar hasta entonces (sí retirarla como obsoleta).</Message
+                    >
+                    <DataTable
+                      :value="bomForm.lines"
+                      dataKey="rowKey"
+                      scrollable
+                      :rowClass="(line: BomLine) => (line.bomIssue ? 'bom-line-invalid' : '')"
+                      class="bom-lines-table"
+                    >
+                      <template #empty
+                        ><div class="p-4 text-center text-color-secondary">
+                          Añade el primer componente de la lista.
+                        </div></template
+                      >
+                      <Column header="Posición" style="width: 105px"
+                        ><template #body="{ data }"
+                          ><InputNumber
+                            v-model="data.sequence"
+                            :min="1"
+                            :useGrouping="false"
+                            fluid /></template
+                      ></Column>
+                      <Column
+                        header="Producto / componente"
+                        style="min-width: 330px"
+                        ><template #body="{ data }"
+                          ><ProductLookup
+                            v-model="data.componentId"
+                            mode="bom"
+                            :label="bomComponentLabel(data)"
+                            @selected="selectBomComponent(data, $event)"
+                            @cleared="clearBomComponent(data)"
+                          />
+                          <small v-if="data.bomIssue" class="bom-line-issue">
+                            <i class="pi pi-exclamation-triangle"></i>
+                            {{ data.bomIssue }}
+                          </small>
+                          <small
+                            v-if="bomInnerText(data)"
+                            class="bom-branch-label"
+                          >
+                            <i class="pi pi-sitemap"></i>
+                            También {{ bomInnerText(data) }}. Se suman.
+                          </small></template
+                        ></Column
+                      >
+                      <Column header="Cantidad" style="width: 130px"
+                        ><template #body="{ data }"
+                          ><InputNumber
+                            v-model="data.quantity"
+                            :min="0.000001"
+                            :maxFractionDigits="6"
+                            fluid /></template
+                      ></Column>
+                      <Column header="Unidad" style="min-width: 180px"
+                        ><template #body="{ data }"
+                          ><Select
+                            v-model="data.uomId"
+                            :options="units"
+                            optionLabel="description"
+                            optionValue="pkid"
+                            filter
+                            fluid /></template
+                      ></Column>
+                      <Column header="Notas" style="width: 150px"
+                        ><template #body="{ data }"
+                          ><Button
+                            :label="data.notes ? 'Ver notas' : 'Añadir nota'"
+                            :icon="data.notes ? 'pi pi-comment' : 'pi pi-plus'"
+                            :severity="data.notes ? 'primary' : 'secondary'"
+                            :outlined="!data.notes"
+                            size="small"
+                            @click="openBomLineNotes(data)" /></template
+                      ></Column>
+                      <Column style="width: 55px"
+                        ><template #body="{ index }"
+                          ><Button
+                            icon="pi pi-trash"
+                            severity="danger"
+                            text
+                            rounded
+                            @click="removeBomLine(index)" /></template
+                      ></Column>
+                    </DataTable>
+                  </div>
+
+                  <Pn_ArbolMateriales
+                    v-if="bomTreeNodes.length"
+                    v-model:expandedKeys="bomExpandedKeys"
+                    :nodes="bomTreeNodes"
+                    :editable="securityStore.hasPermission(PERM.PROD_EDIT)"
+                    @tracked="applyBomTracking"
+                  />
+
+                  <div class="bom-actions">
+                    <Button
+                      label="Guardar lista de materiales"
+                      icon="pi pi-check"
+                      @click="saveBom()"
+                    />
+                  </div>
+                </template>
+              </template>
+
+              <template #entrega>
+                <Message v-if="!product.manufacturingProcessRevisionId" severity="info" :closable="false" icon="pi pi-info-circle">
+                  <span class="pf-next">Elige primero el proceso de fabricación: los componentes se entregan y consumen en sus fases.<Button label="Ir a Proceso y tiempos" size="small" text @click="fabSection = 'proceso'" /></span>
+                </Message>
+                <div v-else class="manufacturing-material-card">
+                    <div class="manufacturing-material-policy-card">
+                      <div class="manufacturing-material-policy-card__copy">
+                        <b>Política de disponibilidad de materiales</b>
+                        <small>{{ manufacturingMaterialPolicyDescription }}</small>
+                      </div>
+                      <FloatLabel variant="on">
+                        <Select
+                          id="manufacturingMaterialAvailabilityPolicy"
+                          v-model="manufacturingMaterialAvailabilityPolicy"
+                          :options="manufacturingMaterialPolicies"
+                          optionLabel="label"
+                          optionValue="value"
+                          class="manufacturing-material-policy"
+                        />
+                        <label for="manufacturingMaterialAvailabilityPolicy">
+                          Cuándo exigir disponibilidad
+                        </label>
+                      </FloatLabel>
+                    </div>
+                    <div class="manufacturing-material-card__header">
+                      <div>
+                        <b>Entrega y consumo por componente</b>
+                        <small>
+                          Define cuándo se prepara cada componente para producción
+                          y en qué fase se consume realmente.
+                        </small>
+                      </div>
+                      <div class="manufacturing-material-card__actions">
+                        <Tag
+                          :value="manufacturingMaterialAssignmentLabel"
+                          :severity="manufacturingMaterialAssignmentSeverity"
+                        />
+                      </div>
+                    </div>
+                    <Message v-if="!selectedBomId && !bomForm.lines.length" severity="info" :closable="false" icon="pi pi-info-circle">
+                    <span class="pf-next">Añade y guarda una lista de materiales para configurar su entrega a las fases.<Button label="Ir a la lista" size="small" text @click="fabSection = 'materiales'" /></span>
+                  </Message>
+                    <DataTable
+                      v-if="selectedBomId || bomForm.lines.length"
+                      :value="manufacturingMaterialRows"
+                      :loading="manufacturingMaterialsLoading"
+                      dataKey="componentId"
+                      scrollable
+                      class="manufacturing-material-table"
+                    >
+                      <template #empty>
+                        <div class="p-4 text-center text-color-secondary">
+                          La revisión seleccionada no tiene componentes directos.
+                        </div>
+                      </template>
+                      <Column header="Componente" frozen style="min-width: 300px">
+                        <template #body="{ data }">
+                          <div class="manufacturing-material-component">
+                            <b>{{ data.sequence }} · {{ data.componentCode }}</b>
+                            <span>{{ data.componentDescription }}</span>
+                            <small>{{ formatBomQuantity(data.quantity) }} {{ data.uomDescription }}</small>
+                          </div>
+                        </template>
+                      </Column>
+                      <Column
+                        header="Preparar / entregar antes de"
+                        style="min-width: 310px"
+                      >
+                        <template #body="{ data }">
                           <Select
-                            v-model="data.consumeOperationId"
+                            v-model="data.availableOperationId"
                             :options="manufacturingMaterialOperationOptions"
                             optionLabel="label"
                             optionValue="value"
@@ -1115,463 +1321,59 @@
                             filter
                             class="w-full"
                           />
-                          <small
-                            v-if="manufacturingMaterialRowError(data)"
-                            class="manufacturing-material-error"
-                          >
-                            <i class="pi pi-exclamation-triangle"></i>
-                            {{ manufacturingMaterialRowError(data) }}
-                          </small>
-                        </div>
-                      </template>
-                    </Column>
-                  </DataTable>
-                  <small class="manufacturing-times-note">
-                    Los conjuntos fantasma siguen siendo agrupadores lógicos:
-                    en la orden se desplegarán sus componentes físicos.
-                  </small>
-                </div>
-                <InlineMessage
-                  v-if="manufacturingPendingTimeCount"
-                  severity="warn"
-                  class="w-full"
-                >
-                  Hay {{ manufacturingPendingTimeCount }} valor(es) pendiente(s)
-                  de configurar.
-                </InlineMessage>
-                <small class="manufacturing-times-note">
-                  Estos totales son una suma teórica para una unidad. No estiman
-                  la fecha final cuando existen ramas paralelas, calendarios o
-                  recursos compartidos.
-                </small>
-              </div>
-              <div class="manufacturing-options">
-                <label
-                  ><Checkbox
-                    v-model="product.manufacturingCertificateRequired"
-                    binary
-                    :disabled="isLogicalManufacturingProduct"
-                  />
-                  Necesita certificado</label
-                >
-                <label
-                  ><Checkbox
-                    v-model="product.manufacturingQualityControl"
-                    binary
-                    :disabled="isLogicalManufacturingProduct"
-                  />
-                  Control de calidad</label
-                >
-              </div>
-              <small class="manufacturing-hint"
-                ><i class="pi pi-info-circle"></i> La futura orden conservará
-                una copia de la ruta y de los tiempos efectivos; los tiempos
-                reales se registrarán por separado.</small
-              >
-            </Panel>
-
-            <Panel
-              v-if="
-                isManufacturingStrategy &&
-                selectedTechnicalClass &&
-                selectedTechnicalClass.code !== 'PRODUCT'
-              "
-              class="technical-attributes-panel"
-            >
-              <template #header>
-                <div class="manufacturing-panel__header">
-                  <div class="manufacturing-panel__icon">
-                    <i class="pi pi-sliders-h"></i>
-                  </div>
-                  <div>
-                    <b>Características técnicas</b>
-                    <small>{{
-                      selectedTechnicalClass?.path || "Producto"
-                    }}</small>
-                  </div>
+                        </template>
+                      </Column>
+                      <Column header="Se consume en" style="min-width: 310px">
+                        <template #body="{ data }">
+                          <div class="manufacturing-material-consumption">
+                            <Select
+                              v-model="data.consumeOperationId"
+                              :options="manufacturingMaterialOperationOptions"
+                              optionLabel="label"
+                              optionValue="value"
+                              placeholder="Seleccionar operación"
+                              filter
+                              class="w-full"
+                            />
+                            <small
+                              v-if="manufacturingMaterialRowError(data)"
+                              class="manufacturing-material-error"
+                            >
+                              <i class="pi pi-exclamation-triangle"></i>
+                              {{ manufacturingMaterialRowError(data) }}
+                            </small>
+                          </div>
+                        </template>
+                      </Column>
+                    </DataTable>
+                    <small class="manufacturing-times-note">
+                      Los conjuntos fantasma siguen siendo agrupadores lógicos:
+                      en la orden se desplegarán sus componentes físicos.
+                    </small>
                 </div>
               </template>
 
-              <div
-                v-if="applicableTechnicalAttributes.length"
-                class="technical-attributes-grid"
-              >
-                <div
-                  v-for="attribute in applicableTechnicalAttributes"
-                  :key="attribute.pkid"
-                  class="technical-attribute-field"
-                >
-                  <FloatLabel v-if="attribute.dataType === 'TEXT'" variant="on">
-                    <InputText
-                      :id="`technical-${attribute.pkid}`"
-                      :modelValue="technicalValue(attribute.pkid)"
-                      class="w-full"
-                      @update:modelValue="
-                        setTechnicalValue(attribute.pkid, $event)
-                      "
+              <template #calidad>
+                <div class="manufacturing-options">
+                  <label
+                    ><Checkbox
+                      v-model="product.manufacturingCertificateRequired"
+                      binary
+                      :disabled="isLogicalManufacturingProduct"
                     />
-                    <label :for="`technical-${attribute.pkid}`">{{
-                      technicalAttributeLabel(attribute)
-                    }}</label>
-                  </FloatLabel>
-                  <FloatLabel
-                    v-else-if="attribute.dataType === 'NUMBER'"
-                    variant="on"
+                    Necesita certificado</label
                   >
-                    <InputNumber
-                      :inputId="`technical-${attribute.pkid}`"
-                      :modelValue="technicalNumberValue(attribute.pkid)"
-                      class="w-full"
-                      :suffix="
-                        attribute.unit ? ` ${attribute.unit}` : undefined
-                      "
-                      :maxFractionDigits="6"
-                      @update:modelValue="
-                        setTechnicalValue(attribute.pkid, $event)
-                      "
+                  <label
+                    ><Checkbox
+                      v-model="product.manufacturingQualityControl"
+                      binary
+                      :disabled="isLogicalManufacturingProduct"
                     />
-                    <label :for="`technical-${attribute.pkid}`">{{
-                      technicalAttributeLabel(attribute, false)
-                    }}</label>
-                  </FloatLabel>
-                  <FloatLabel
-                    v-else-if="attribute.dataType === 'DATE'"
-                    variant="on"
+                    Control de calidad</label
                   >
-                    <DatePicker
-                      :inputId="`technical-${attribute.pkid}`"
-                      :modelValue="technicalDateValue(attribute.pkid)"
-                      dateFormat="dd/mm/yy"
-                      showIcon
-                      class="w-full"
-                      @update:modelValue="
-                        setTechnicalDateValue(attribute.pkid, $event)
-                      "
-                    />
-                    <label :for="`technical-${attribute.pkid}`">{{
-                      technicalAttributeLabel(attribute)
-                    }}</label>
-                  </FloatLabel>
-                  <FloatLabel
-                    v-else-if="attribute.dataType === 'LIST'"
-                    variant="on"
-                  >
-                    <Select
-                      :id="`technical-${attribute.pkid}`"
-                      :modelValue="technicalValue(attribute.pkid) || null"
-                      :options="technicalAttributeOptions(attribute)"
-                      class="w-full"
-                      filter
-                      showClear
-                      @update:modelValue="
-                        setTechnicalValue(attribute.pkid, $event)
-                      "
-                    />
-                    <label :for="`technical-${attribute.pkid}`">{{
-                      technicalAttributeLabel(attribute)
-                    }}</label>
-                  </FloatLabel>
-                  <FloatLabel v-else variant="on">
-                    <Select
-                      :id="`technical-${attribute.pkid}`"
-                      :modelValue="technicalValue(attribute.pkid) || null"
-                      :options="technicalBooleanOptions"
-                      optionLabel="label"
-                      optionValue="value"
-                      showClear
-                      class="w-full"
-                      @update:modelValue="
-                        setTechnicalValue(attribute.pkid, $event)
-                      "
-                    />
-                    <label :for="`technical-${attribute.pkid}`">{{
-                      technicalAttributeLabel(attribute)
-                    }}</label>
-                  </FloatLabel>
-                </div>
-              </div>
-              <div v-else class="technical-attributes-empty">
-                <i class="pi pi-info-circle"></i>
-                Esta clase todavía no tiene características técnicas
-                configuradas.
-              </div>
-            </Panel>
-          </TabPanel>
-
-          <TabPanel v-if="manufacturingTabsAvailable" value="3">
-            <Panel class="bom-panel">
-              <InlineMessage
-                v-if="!product.pkid"
-                severity="info"
-                class="w-full"
-              >
-                Guarda primero el producto para poder definir su lista de
-                materiales.
-              </InlineMessage>
-              <template v-else>
-                <div class="bom-revision-card">
-                  <div class="bom-toolbar">
-                    <div>
-                      <span class="bom-section-icon">
-                        <i class="pi pi-file-edit"></i>
-                      </span>
-                      <span>
-                        <b>Revisión de la lista</b>
-                        <small
-                          >Sólo puede existir una revisión vigente por
-                          producto.</small
-                        >
-                      </span>
-                    </div>
-                    <div class="bom-toolbar__actions">
-                      <div class="bom-toolbar__group bom-toolbar__revision">
-                        <span class="bom-toolbar__group-label">Revisión seleccionada</span>
-                        <div class="bom-toolbar__revision-controls">
-                          <Select
-                            v-model="selectedBomId"
-                            :options="productBoms"
-                            optionLabel="displayLabel"
-                            optionValue="pkid"
-                            placeholder="Seleccionar revisión"
-                            @change="selectBomRevision"
-                          />
-                          <Button
-                            label="Nueva revisión"
-                            icon="pi pi-plus"
-                            outlined
-                            @click="newBomRevision"
-                          />
-                          <Button
-                            v-if="bomForm.pkid"
-                            icon="pi pi-trash"
-                            severity="danger"
-                            text
-                            rounded
-                            title="Eliminar revisión"
-                            aria-label="Eliminar revisión"
-                            @click="confirmDeleteBom"
-                          />
-                        </div>
-                      </div>
-                      <div class="bom-toolbar__group bom-toolbar__tools">
-                        <span class="bom-toolbar__group-label">Herramientas</span>
-                        <Button
-                          label="Acciones"
-                          icon="pi pi-ellipsis-v"
-                          outlined
-                          aria-haspopup="true"
-                          aria-controls="bom-actions-menu"
-                          @click="toggleBomActions"
-                        />
-                        <Menu
-                          id="bom-actions-menu"
-                          ref="bomActionsMenu"
-                          :model="bomActionItems"
-                          popup
-                        />
-                      </div>
-                    </div>
-                  </div>
-
-                  <div class="bom-header-grid">
-                    <FloatLabel variant="on">
-                      <InputText
-                        id="bomRevision"
-                        v-model="bomForm.revision"
-                        maxlength="30"
-                        class="w-full"
-                      />
-                      <label for="bomRevision">Revisión *</label>
-                    </FloatLabel>
-                    <FloatLabel variant="on">
-                      <Select
-                        id="bomStatus"
-                        v-model="bomForm.status"
-                        :options="bomStatuses"
-                        optionLabel="label"
-                        optionValue="value"
-                        class="w-full"
-                      />
-                      <label for="bomStatus">Estado</label>
-                    </FloatLabel>
-                    <FloatLabel variant="on">
-                      <DatePicker
-                        inputId="bomValidFrom"
-                        v-model="bomForm.validFrom"
-                        dateFormat="dd/mm/yy"
-                        showIcon
-                        class="w-full"
-                      />
-                      <label for="bomValidFrom">Válida desde</label>
-                    </FloatLabel>
-                    <FloatLabel variant="on">
-                      <DatePicker
-                        inputId="bomValidTo"
-                        v-model="bomForm.validTo"
-                        dateFormat="dd/mm/yy"
-                        showIcon
-                        class="w-full"
-                      />
-                      <label for="bomValidTo">Válida hasta</label>
-                    </FloatLabel>
-                    <FloatLabel variant="on" class="bom-description">
-                      <InputText
-                        id="bomDescription"
-                        v-model="bomForm.description"
-                        maxlength="255"
-                        class="w-full"
-                      />
-                      <label for="bomDescription">Descripción</label>
-                    </FloatLabel>
-                  </div>
-                </div>
-
-                <div class="bom-components-card">
-                  <div class="bom-lines-header">
-                    <div>
-                      <span class="bom-section-icon">
-                        <i class="pi pi-box"></i>
-                      </span>
-                      <span>
-                        <b>Componentes directos</b>
-                        <small
-                          >Los subconjuntos con lista vigente se despliegan en
-                          el árbol inferior.</small
-                        >
-                      </span>
-                    </div>
-                    <Button
-                      label="Añadir componente"
-                      icon="pi pi-plus"
-                      size="small"
-                      @click="addBomLine"
-                    />
-                  </div>
-                  <Message
-                    v-if="invalidBomLineCount && bomForm.status === 'OBSOLETE'"
-                    severity="info"
-                    :closable="false"
-                    icon="pi pi-info-circle"
-                    class="mb-3"
-                    >Esta revisión se retira como obsoleta con
-                    {{ invalidBomLineCount }}
-                    {{ invalidBomLineCount === 1 ? "línea no válida" : "líneas no válidas" }}.
-                    Para volver a activarla o ponerla en borrador tendrás que
-                    corregirlas.</Message
-                  >
-                  <Message
-                    v-else-if="invalidBomLineCount"
-                    severity="error"
-                    :closable="false"
-                    icon="pi pi-exclamation-triangle"
-                    class="mb-3"
-                    >Lista de materiales no válida: {{ invalidBomLineCount }}
-                    {{ invalidBomLineCount === 1 ? "línea no cumple" : "líneas no cumplen" }}
-                    la regla de componentes almacenables con gestión de stock.
-                    Sigue visible para que la corrijas; no se podrá guardar ni
-                    publicar hasta entonces (sí retirarla como obsoleta).</Message
-                  >
-                  <DataTable
-                    :value="bomForm.lines"
-                    dataKey="rowKey"
-                    scrollable
-                    :rowClass="(line: BomLine) => (line.bomIssue ? 'bom-line-invalid' : '')"
-                    class="bom-lines-table"
-                  >
-                    <template #empty
-                      ><div class="p-4 text-center text-color-secondary">
-                        Añade el primer componente de la lista.
-                      </div></template
-                    >
-                    <Column header="Posición" style="width: 105px"
-                      ><template #body="{ data }"
-                        ><InputNumber
-                          v-model="data.sequence"
-                          :min="1"
-                          :useGrouping="false"
-                          fluid /></template
-                    ></Column>
-                    <Column
-                      header="Producto / componente"
-                      style="min-width: 330px"
-                      ><template #body="{ data }"
-                        ><ProductLookup
-                          v-model="data.componentId"
-                          mode="bom"
-                          :label="bomComponentLabel(data)"
-                          @selected="selectBomComponent(data, $event)"
-                          @cleared="clearBomComponent(data)"
-                        />
-                        <small v-if="data.bomIssue" class="bom-line-issue">
-                          <i class="pi pi-exclamation-triangle"></i>
-                          {{ data.bomIssue }}
-                        </small>
-                        <small
-                          v-if="bomInnerText(data)"
-                          class="bom-branch-label"
-                        >
-                          <i class="pi pi-sitemap"></i>
-                          También {{ bomInnerText(data) }}. Se suman.
-                        </small></template
-                      ></Column
-                    >
-                    <Column header="Cantidad" style="width: 130px"
-                      ><template #body="{ data }"
-                        ><InputNumber
-                          v-model="data.quantity"
-                          :min="0.000001"
-                          :maxFractionDigits="6"
-                          fluid /></template
-                    ></Column>
-                    <Column header="Unidad" style="min-width: 180px"
-                      ><template #body="{ data }"
-                        ><Select
-                          v-model="data.uomId"
-                          :options="units"
-                          optionLabel="description"
-                          optionValue="pkid"
-                          filter
-                          fluid /></template
-                    ></Column>
-                    <Column header="Notas" style="width: 150px"
-                      ><template #body="{ data }"
-                        ><Button
-                          :label="data.notes ? 'Ver notas' : 'Añadir nota'"
-                          :icon="data.notes ? 'pi pi-comment' : 'pi pi-plus'"
-                          :severity="data.notes ? 'primary' : 'secondary'"
-                          :outlined="!data.notes"
-                          size="small"
-                          @click="openBomLineNotes(data)" /></template
-                    ></Column>
-                    <Column style="width: 55px"
-                      ><template #body="{ index }"
-                        ><Button
-                          icon="pi pi-trash"
-                          severity="danger"
-                          text
-                          rounded
-                          @click="removeBomLine(index)" /></template
-                    ></Column>
-                  </DataTable>
-                </div>
-
-                <Pn_ArbolMateriales
-                  v-if="bomTreeNodes.length"
-                  v-model:expandedKeys="bomExpandedKeys"
-                  :nodes="bomTreeNodes"
-                  :editable="securityStore.hasPermission(PERM.PROD_EDIT)"
-                  @tracked="applyBomTracking"
-                />
-
-                <div class="bom-actions">
-                  <Button
-                    label="Guardar lista de materiales"
-                    icon="pi pi-check"
-                    @click="saveBom()"
-                  />
                 </div>
               </template>
-            </Panel>
+            </Pn_SeccionesFicha>
           </TabPanel>
           <TabPanel v-if="warehouseControlAvailable" value="4">
             <Panel class="stock-traceability-panel">
@@ -1638,8 +1440,8 @@
           <TabPanel v-if="operationsTabAvailable" value="5">
             <ProductOperationsPanel
               :productId="product.pkid || null"
-              :storable="warehouseControlAvailable"
-              :manufacturable="manufacturingTabsAvailable"
+              :storable="true"
+              :manufacturable="false"
               :supplyStrategy="product.supplyStrategy"
             />
           </TabPanel>
@@ -1648,15 +1450,19 @@
     </div>
 
     <template #footer>
-      <Button
-        v-if="securityStore.hasPermission(PERM.PROD_DOCS)"
-        label="Guardar"
-        icon="pi pi-check"
-        @click="save"
-      />
+      <div class="dialog-footer">
+        <div class="kiwik-separator"></div>
+        <div>
+          <Button label="Cancelar" severity="secondary" text @click="visible = false" />
+          <Button
+            v-if="securityStore.hasPermission(PERM.PROD_DOCS)"
+            label="Guardar"
+            icon="pi pi-check"
+            @click="save"
+          />
+        </div>
+      </div>
     </template>
-
-    <div class="kiwik-separator" style="margin-top: 10px"></div>
   </Dialog>
 
   <Frm_FamiliaProductos ref="familiaProductosRef" @saved="handleFamilySaved" />
@@ -2360,6 +2166,9 @@ import { ref, watch, computed } from "vue";
 import axios from "axios";
 import ProductOperationsPanel from "./Pn_ProductoOperaciones.vue";
 import EffectiveRoutePreview from "./Pn_RutaEfectiva.vue";
+import Pn_SeccionesFicha from "./Pn_SeccionesFicha.vue";
+import { manufacturingSections } from "@/services/Productos/fichaSections";
+import ToggleSwitch from "primevue/toggleswitch";
 import FileUpload from "primevue/fileupload";
 
 import Dialog from "primevue/dialog";
@@ -2413,6 +2222,9 @@ const familiaProductosRef = ref();
 const visible = ref(false);
 const salesTaxFormRef = ref();
 const activeTab = ref("0");
+/** Sección abierta dentro de «Parámetros de Fabricación». */
+const fabSection = ref("general");
+const headerCollapsed = ref(false);
 const imageInput = ref<HTMLInputElement | null>(null);
 const { setRef, scrollToError } = useFormValidator();
 const categories = ref<any[]>([]);
@@ -2933,9 +2745,9 @@ const warehouseControlAvailable = computed(() => {
       product.value.manufacturingSerialNumber === true)
   );
 });
-/** Pestaña de consulta con las existencias y la fabricación del artículo, para no salir al módulo de Almacén o Fabricación. */
+/** Pestaña de consulta de existencias. La fabricación en curso se ve en «Parámetros de Fabricación», sección General. */
 const operationsTabAvailable = computed(
-  () => !!product.value.pkid && (warehouseControlAvailable.value || manufacturingTabsAvailable.value),
+  () => !!product.value.pkid && warehouseControlAvailable.value,
 );
 const selectedManufacturingNature = computed(() =>
   manufacturingNatures.find(
@@ -3490,6 +3302,10 @@ const validate = async (): Promise<boolean> => {
     setError("uomIdPurchases", "Obligatorio");
   }
 
+  const failed = firstError as ErrorKey | "";
+  if (failed === "uomId") goTo("0");
+  else if (failed === "uomIdPurchases") goTo("1");
+  else if (failed) headerCollapsed.value = false;
   await scrollToError(firstError);
   return valid;
 };
@@ -3503,6 +3319,8 @@ const open = async (pkid?: number, initial?: Partial<Product>) => {
   bomForm.value = createEmptyBom();
 
   activeTab.value = "0";
+  fabSection.value = "general";
+  headerCollapsed.value = false;
 
   visible.value = true;
 
@@ -4723,6 +4541,7 @@ const save = async () => {
     product.value.manufacturingLotTracking = false;
   }
   if (product.value.manufacturingSerialNumber && !serialUnitAllowed.value && !isLogicalManufacturingProduct.value && isWarehouseManagedProduct.value) {
+    goTo("4");
     toast.add({
       severity: "warn",
       summary: "Control por número de serie no válido",
@@ -4732,6 +4551,7 @@ const save = async () => {
     return;
   }
   if (strategyTypeConflict.value) {
+    headerCollapsed.value = false;
     toast.add({
       severity: "warn",
       summary: "Estrategia de suministro no válida",
@@ -4741,7 +4561,10 @@ const save = async () => {
     return;
   }
   if (!(await validate())) return;
-  if (!validateManufacturingMaterialOperations()) return;
+  if (!validateManufacturingMaterialOperations()) {
+    goTo("2", "entrega");
+    return;
+  }
 
   const missingTechnical = isManufacturingStrategy.value
     ? applicableTechnicalAttributes.value.find(
@@ -4750,6 +4573,7 @@ const save = async () => {
       )
     : null;
   if (missingTechnical) {
+    if (manufacturingTabsAvailable.value) goTo("2", "tecnicas");
     toast.add({
       severity: "warn",
       summary: "Característica obligatoria",
@@ -4760,6 +4584,7 @@ const save = async () => {
   }
 
   if (product.value.purchaseSuppliers.some((item) => !item.supplierId)) {
+    if (product.value.purchase) goTo("1");
     toast.add({
       severity: "warn",
       summary: "Proveedor pendiente",
@@ -4816,7 +4641,10 @@ const save = async () => {
     const hasBomToSave = Boolean(
       savedProductId && (bomForm.value.pkid || bomForm.value.lines.length > 0),
     );
-    if (hasBomToSave && !(await saveBom(false))) return;
+    if (hasBomToSave && !(await saveBom(false))) {
+      if (manufacturingTabsAvailable.value) goTo("2", "materiales");
+      return;
+    }
 
     const savedBomId = selectedBomId.value;
     const hasMaterialOperationsToSave = Boolean(
@@ -5367,6 +5195,54 @@ watch(
   },
 );
 
+const headerTitle = computed(
+  () =>
+    [product.value.code, product.value.description].filter(Boolean).join(" — ") ||
+    "Datos generales",
+);
+const hasTechnicalClass = computed(
+  () =>
+    !!selectedTechnicalClass.value &&
+    selectedTechnicalClass.value.code !== "PRODUCT",
+);
+const fabSections = computed(() => {
+  const attributes = hasTechnicalClass.value
+    ? applicableTechnicalAttributes.value
+    : [];
+  const filled = attributes.filter((item) => technicalValue(item.pkid).trim());
+  return manufacturingSections({
+    phantom: isLogicalManufacturingProduct.value,
+    natureLabel: selectedManufacturingNature.value?.label ?? "",
+    process: !!product.value.manufacturingProcessRevisionId,
+    phases: manufacturingTimeRows.value.length,
+    applicablePhases: manufacturingApplicableCount.value,
+    pendingTimes: manufacturingPendingTimeCount.value,
+    bomRevision: bomForm.value.pkid ? bomForm.value.revision : null,
+    bomLines: bomForm.value.lines.length,
+    bomInvalid: invalidBomLineCount.value,
+    deliveryLabel: manufacturingMaterialAssignmentLabel.value,
+    deliveryWarn: manufacturingMaterialAssignmentSeverity.value === "warn",
+    technicalClass: hasTechnicalClass.value,
+    technicalTotal: attributes.length,
+    technicalFilled: filled.length,
+    technicalMissing: attributes.filter(
+      (item) => item.required && !technicalValue(item.pkid).trim(),
+    ).length,
+    certificate: !!product.value.manufacturingCertificateRequired,
+    quality: !!product.value.manufacturingQualityControl,
+  });
+});
+/** Si la sección abierta deja de existir (p. ej. al pasar a conjunto fantasma), se vuelve a General. */
+watch(fabSections, (sections) => {
+  if (!sections.some((item) => item.key === fabSection.value))
+    fabSection.value = "general";
+});
+/** Al rechazar el guardado, lleva a la pestaña o sección donde está lo que hay que corregir. */
+const goTo = (tab: string, section?: string) => {
+  activeTab.value = tab;
+  if (section) fabSection.value = section;
+};
+
 defineExpose({
   open,
 });
@@ -5814,6 +5690,44 @@ const handleImageSelected = (event: Event) => {
 </script>
 
 <style scoped>
+.pf-identity {
+  margin-bottom: 1rem;
+}
+.pf-title {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+.pf-title b {
+  font-size: 1.05rem;
+}
+.pf-identity-grid {
+  display: grid;
+  grid-template-columns: 132px minmax(0, 1fr);
+  gap: 1.5rem;
+}
+.pf-tabs {
+  min-height: 400px;
+}
+.pf-tabs :deep(.p-tab) {
+  font-family: inherit;
+}
+.pf-tabs > :deep(.p-tabpanels) {
+  padding: 1.25rem 0 0;
+}
+.pf-identity-grid :deep(.p-button-text .p-button-label) {
+  white-space: nowrap;
+}
+.pf-class {
+  margin: 0 0 1rem;
+  font-weight: 600;
+}
+.pf-next {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
 .serial-label-option {
   display: flex;
   flex-direction: column;
@@ -6075,11 +5989,6 @@ const handleImageSelected = (event: Event) => {
   align-items: center;
   gap: 0.55rem;
 }
-.technical-attributes-panel {
-  margin: 0 0 20px;
-  border-left: 4px solid #2e69d1;
-  background: linear-gradient(90deg, #f8fbff 0, var(--surface-0) 22%);
-}
 .technical-attributes-header,
 .technical-attributes-editor-intro {
   display: flex;
@@ -6136,10 +6045,6 @@ const handleImageSelected = (event: Event) => {
 .technical-attributes-editor {
   font-size: 0.86rem;
 }
-.manufacturing-panel {
-  margin: 0 0 20px;
-  border-left: 4px solid var(--primary-color);
-}
 .stock-traceability-panel {
   margin-top: 1rem;
   border-left: 4px solid var(--primary-color);
@@ -6149,12 +6054,6 @@ const handleImageSelected = (event: Event) => {
   align-items: center;
   gap: 0.75rem;
   width: 100%;
-}
-.manufacturing-panel__header .route-sheet-button {
-  margin-left: auto;
-  background: #9cc10a;
-  border-color: #9cc10a;
-  color: #1f2d29;
 }
 .manufacturing-panel__header b,
 .manufacturing-panel__header small {
@@ -6375,9 +6274,6 @@ const handleImageSelected = (event: Event) => {
   margin-right: 0.35rem;
   color: var(--primary-color);
 }
-.bom-panel {
-  min-height: 360px;
-}
 .bom-revision-card,
 .bom-components-card {
   border: 1px solid var(--surface-border);
@@ -6573,6 +6469,9 @@ const handleImageSelected = (event: Event) => {
   border-top: 1px solid var(--primary-color);
 }
 @media (max-width: 900px) {
+  .pf-identity-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .supplier-section__header {
     align-items: flex-start;
     flex-direction: column;
