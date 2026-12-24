@@ -1104,10 +1104,12 @@
                         </span>
                         <span>
                           <b>Componentes directos</b>
-                          <small
-                            >Los subconjuntos con lista vigente se despliegan en
-                            el árbol inferior.</small
-                          >
+                          <small>
+                            {{ bomForm.lines.length }}
+                            {{ bomForm.lines.length === 1 ? "línea" : "líneas" }}. Los
+                            subconjuntos con lista vigente se despliegan en el
+                            árbol inferior.
+                          </small>
                         </span>
                       </div>
                       <Button
@@ -6283,14 +6285,14 @@ const handleImageSelected = (event: Event) => {
 }
 .bom-revision-card,
 .bom-components-card {
-  border: 1px solid var(--surface-border);
+  border: 1px solid var(--p-content-border-color);
   border-radius: 12px;
-  background: var(--surface-card);
+  background: var(--p-content-background);
 }
 .bom-revision-card {
   padding: 1.1rem 1.15rem 0.1rem;
-  border-left: 4px solid var(--primary-color);
-  background: color-mix(in srgb, var(--primary-color) 4%, var(--surface-card));
+  border-left: 4px solid var(--p-primary-color);
+  background: color-mix(in srgb, var(--p-primary-color) 4%, var(--p-content-background));
 }
 .bom-components-card {
   margin-top: 1rem;
@@ -6321,12 +6323,12 @@ const handleImageSelected = (event: Event) => {
   flex: 0 0 2.35rem;
   place-items: center;
   border-radius: 10px;
-  color: var(--primary-color-text);
-  background: var(--primary-color);
+  color: var(--p-primary-contrast-color);
+  background: var(--p-primary-color);
 }
 .bom-toolbar small,
 .bom-lines-header small {
-  color: var(--text-color-secondary);
+  color: var(--p-text-muted-color);
 }
 .bom-toolbar__actions {
   display: flex;
@@ -6340,7 +6342,7 @@ const handleImageSelected = (event: Event) => {
   gap: 0.35rem;
 }
 .bom-toolbar__group-label {
-  color: var(--text-color-secondary);
+  color: var(--p-text-muted-color);
   font-size: 0.68rem;
   font-weight: 750;
   letter-spacing: 0.04em;
@@ -6356,7 +6358,7 @@ const handleImageSelected = (event: Event) => {
 }
 .bom-toolbar__tools {
   padding-left: 0.8rem;
-  border-left: 1px solid var(--surface-border);
+  border-left: 1px solid var(--p-content-border-color);
 }
 .bom-header-grid {
   display: grid;
@@ -6390,7 +6392,7 @@ const handleImageSelected = (event: Event) => {
   align-items: center;
   gap: 0.35rem;
   margin-top: 0.35rem;
-  color: var(--orange-700);
+  color: var(--p-orange-700);
   font-weight: 600;
 }
 .bom-branch-label i {
@@ -6407,15 +6409,15 @@ const handleImageSelected = (event: Event) => {
   padding: 0.75rem 0.9rem;
   border-radius: 8px;
   font-weight: 600;
-  color: var(--text-color);
-  background: var(--surface-50);
+  color: var(--p-text-color);
+  background: var(--p-surface-50);
 }
 .bom-notes-dialog__component i {
-  color: var(--primary-color);
+  color: var(--p-primary-color);
 }
 .bom-notes-dialog > small {
   justify-self: end;
-  color: var(--text-color-secondary);
+  color: var(--p-text-muted-color);
 }
 .bom-copy-dialog {
   display: grid;
@@ -6450,12 +6452,12 @@ const handleImageSelected = (event: Event) => {
   gap: 0.8rem;
   padding: 0.85rem 1rem;
   margin-bottom: 1rem;
-  border: 1px solid var(--surface-border);
+  border: 1px solid var(--p-content-border-color);
   border-radius: 10px;
-  background: var(--surface-50);
+  background: var(--p-surface-50);
 }
 .bom-where-used-heading > i {
-  color: var(--primary-color);
+  color: var(--p-primary-color);
   font-size: 1.35rem;
 }
 .bom-where-used-heading span {
@@ -6463,7 +6465,7 @@ const handleImageSelected = (event: Event) => {
   gap: 0.2rem;
 }
 .bom-where-used-heading small {
-  color: var(--text-color-secondary);
+  color: var(--p-text-muted-color);
 }
 .bom-where-used-table {
   min-height: 260px;
@@ -6473,7 +6475,7 @@ const handleImageSelected = (event: Event) => {
   justify-content: flex-end;
   padding-top: 1rem;
   margin-top: 1rem;
-  border-top: 1px solid var(--primary-color);
+  border-top: 1px solid var(--p-primary-color);
 }
 @media (max-width: 900px) {
   .pf-identity-grid {
@@ -6517,7 +6519,7 @@ const handleImageSelected = (event: Event) => {
   .bom-toolbar__tools {
     padding-top: 0.75rem;
     padding-left: 0;
-    border-top: 1px solid var(--surface-border);
+    border-top: 1px solid var(--p-content-border-color);
     border-left: 0;
   }
   .bom-header-grid {
