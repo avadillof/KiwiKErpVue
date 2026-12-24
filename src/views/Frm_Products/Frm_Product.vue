@@ -1375,6 +1375,10 @@
                   >
                 </div>
               </template>
+
+              <template #ficha>
+                <Pn_FichaTecnica :productId="product.pkid" @state="technicalSheet = $event" />
+              </template>
             </Pn_SeccionesFicha>
           </TabPanel>
           <TabPanel v-if="warehouseControlAvailable" value="4">
@@ -2169,6 +2173,7 @@ import axios from "axios";
 import ProductOperationsPanel from "./Pn_ProductoOperaciones.vue";
 import EffectiveRoutePreview from "./Pn_RutaEfectiva.vue";
 import Pn_SeccionesFicha from "./Pn_SeccionesFicha.vue";
+import Pn_FichaTecnica from "@/views/Fabricacion/Pn_FichaTecnica.vue";
 import { manufacturingSections } from "@/services/Productos/fichaSections";
 import ToggleSwitch from "primevue/toggleswitch";
 import FileUpload from "primevue/fileupload";
@@ -5207,6 +5212,7 @@ const hasTechnicalClass = computed(
     !!selectedTechnicalClass.value &&
     selectedTechnicalClass.value.code !== "PRODUCT",
 );
+const technicalSheet = ref({ status: "", warn: false });
 const fabSections = computed(() => {
   const attributes = hasTechnicalClass.value
     ? applicableTechnicalAttributes.value
@@ -5232,6 +5238,9 @@ const fabSections = computed(() => {
     ).length,
     certificate: !!product.value.manufacturingCertificateRequired,
     quality: !!product.value.manufacturingQualityControl,
+    sheet: securityStore.hasPermission(PERM.TECHNICAL_SHEETS_VIEW)
+      ? technicalSheet.value
+      : undefined,
   });
 });
 /** Si la sección abierta deja de existir (p. ej. al pasar a conjunto fantasma), se vuelve a General. */

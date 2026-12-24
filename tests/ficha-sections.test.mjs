@@ -14,6 +14,10 @@ test('pieza completa: seis secciones en tres grupos y ningún aviso', () => {
 test('un conjunto fantasma no enseña proceso, entrega ni calidad', () => {
     assert.deepEqual(manufacturingSections({ ...base, phantom: true }).map(s => s.key), ['general', 'tecnicas', 'materiales']);
 });
+test('la ficha técnica solo sale con permiso, también en un fantasma', () => {
+    assert.equal(get({}, 'ficha'), undefined);
+    assert.equal(get({ phantom: true, sheet: { status: 'Desactualizada', warn: true } }, 'ficha').warn, true);
+});
 test('avisa de lo que falta', () => {
     assert.deepEqual([get({ process: false }, 'proceso').status, get({ process: false }, 'proceso').warn], ['Sin proceso', true]);
     assert.equal(get({ pendingTimes: 1 }, 'proceso').status, '1 tiempo sin definir');

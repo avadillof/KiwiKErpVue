@@ -19,6 +19,8 @@ export type ManufacturingFacts = {
   technicalMissing: number;
   certificate: boolean;
   quality: boolean;
+  /** Resumen de la ficha técnica; sin él (falta el permiso de consulta) la sección no se enseña. */
+  sheet?: { status: string; warn: boolean };
 };
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -58,6 +60,11 @@ export function manufacturingSections(f: ManufacturingFacts): FichaSection[] {
       key: "calidad", group: control, label: "Calidad y certificados", icon: "pi pi-verified",
       description: "Controles y certificados que exige la pieza.",
       status: [f.quality && "Control de calidad", f.certificate && "Certificado"].filter(Boolean).join(" y ") || "Sin requisitos",
+    },
+    !!f.sheet && {
+      key: "ficha", group: "Documentación", label: "Ficha técnica", icon: "pi pi-file-pdf",
+      description: "Documento técnico del artículo, con sus revisiones y su PDF.",
+      status: f.sheet.status, warn: f.sheet.warn,
     },
   ];
   return list.filter((item): item is FichaSection => !!item);
