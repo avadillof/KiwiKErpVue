@@ -12,8 +12,9 @@
           <Button label="Descargar un Word de ejemplo" icon="pi pi-download" size="small" text @click="example" />
         </div>
         <Message v-if="reading" severity="secondary" :closable="false" icon="pi pi-spin pi-spinner">Leyendo el Word…</Message>
+        <Message v-else-if="word && !found" severity="info" :closable="false" icon="pi pi-file-word"><b>{{ word.nombre }}</b> todavía no lleva campos. Crea la plantilla y te daremos este mismo Word con los campos de la clase para que los coloques.</Message>
         <Message v-else-if="word" severity="success" :closable="false" icon="pi pi-file-word"><b>{{ word.nombre }}</b>: {{ found === 1 ? "1 campo encontrado" : `${found} campos encontrados` }}. Al crearla podrás ver cuáles son y probarla con un artículo.</Message>
-        <small v-else class="td-hint">Escribe en tu Word los campos donde quieras cada dato, por ejemplo <code v-pre>{{producto.codigo}}</code>. El de ejemplo ya los trae puestos.</small>
+        <small v-else class="td-hint">Súbelo tal como lo tienes: los campos se pueden poner después. Si no tienes ninguno, descarga el de ejemplo, que ya los trae.</small>
       </div>
       <div class="td-row">
         <FloatLabel variant="on"><InputText id="td-code" v-model="form.code" :maxlength="50" fluid :invalid="tried && !form.code.trim()" /><label for="td-code">Código</label></FloatLabel>

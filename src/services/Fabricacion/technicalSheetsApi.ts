@@ -46,7 +46,8 @@ export const sheetsApi = {
   uploadImage: async (file: File) => { const form = new FormData(); form.append("file", file); return (await json<{ id: string }>("POST", "/images", form)).id; },
   /** Comprueba y guarda el Word del cliente; todavía no crea ni cambia ninguna plantilla. */
   uploadWord: async (file: File) => { const form = new FormData(); form.append("file", file); return (await json<{ definition: SheetWord }>("POST", "/word", form)).definition; },
-  word: async (revisionId: number) => (await call("GET", `/template-revisions/${revisionId}/word`)).blob(),
+  /** Con `fields`, lleva al final una página con los campos que se pueden usar. */
+  word: async (revisionId: number, fields = false) => (await call("GET", `/template-revisions/${revisionId}/word${fields ? "?fields=true" : ""}`)).blob(),
   wordExample: async () => (await call("GET", "/word-example")).blob(),
   image: async (id: string) => (await call("GET", `/images/${id}`)).blob(),
   sheets: () => json<SheetRow[]>("GET", "/sheets"),

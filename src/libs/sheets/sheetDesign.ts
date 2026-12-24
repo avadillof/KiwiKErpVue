@@ -201,6 +201,10 @@ export function wordGroups(catalogue: SheetFields) {
     ...groups,
   ].filter((g) => g.items.length);
 }
+/** Un campo de imagen puede llevar su tamaño máximo en milímetros: {{producto.imagen 60x40}}. Sin alto, el que toque. */
+export function sizedImage(token: string, width: number | null, height: number | null): string {
+  return width ? token.replace("}}", ` ${width}${height ? `x${height}` : ""}}}`) : token;
+}
 /** Lo que se ha encontrado en el Word, con su nombre; y lo que no existe en el catálogo de la clase. */
 export function wordFields(word: SheetWord, catalogue: SheetFields) {
   const known: string[] = [], unknown: string[] = [];
