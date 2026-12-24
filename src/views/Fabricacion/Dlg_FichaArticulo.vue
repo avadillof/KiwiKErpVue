@@ -85,7 +85,7 @@ import { useConfirm } from "primevue/useconfirm";
 import { useToast } from "primevue/usetoast";
 import { PERM } from "@/services/Frm_Main/permissions";
 import { useSecurityStore } from "@/stores/securityStore";
-import { day, pdfBlob, rev, sheetMessage, sheetsApi, STATUS, type ProductOption, type ProductSheet, type SheetIssue, type SheetRevision } from "@/services/Fabricacion/technicalSheetsApi";
+import { day, pdfBlob, rev, saveBlob, sheetMessage, sheetsApi, STATUS, type ProductOption, type ProductSheet, type SheetIssue, type SheetRevision } from "@/services/Fabricacion/technicalSheetsApi";
 import ArticuloFicha from "./Sel_ArticuloFicha.vue";
 import VistaPdf from "./Pn_VistaPdf.vue";
 
@@ -238,11 +238,7 @@ function discard() {
   });
 }
 function download() {
-  const url = URL.createObjectURL(blob.value!), a = document.createElement("a");
-  a.href = url;
-  a.download = `Ficha tecnica ${sheet.value!.productCode.replace(/[^\w.-]+/g, "_")} Rev ${String(shown.value!.number).padStart(2, "0")}.pdf`;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  saveBlob(blob.value!, `Ficha tecnica ${sheet.value!.productCode.replace(/[^\w.-]+/g, "_")} Rev ${String(shown.value!.number).padStart(2, "0")}.pdf`);
 }
 </script>
 

@@ -21,8 +21,12 @@ export interface SheetDesign {
   formato: "A4"; orientacion: "vertical" | "horizontal"; margenMm: number; cabeceraMm: number; pieMm: number;
   cabecera: SheetElement[]; pie: SheetElement[]; paginas: { elementos: SheetElement[] }[];
 }
+/** Plantilla hecha con el Word del cliente: el archivo está en el Back y aquí solo se sabe qué usa. */
+export interface SheetWord { formato: "word"; archivo: string; nombre: string; tabla: boolean; campos?: string[]; imagenes?: string[]; tipografias?: string[] }
+export type SheetDefinition = SheetDesign | SheetWord;
+export const isWord = (d: SheetDefinition | null | undefined): d is SheetWord => d?.formato === "word";
 export type SheetAttribute = { code: string; name: string; type: string; unit: string; required: boolean };
-export type SheetFields = { fields: Record<string, string>; attributes: SheetAttribute[] };
+export type SheetFields = { fields: Record<string, string>; attributes: SheetAttribute[]; images?: Record<string, string> };
 
 export const pageSize = (d: Pick<SheetDesign, "orientacion">) => (d.orientacion === "horizontal" ? { w: 297, h: 210 } : { w: 210, h: 297 });
 export const newId = () => `e${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
@@ -187,6 +191,26 @@ export function fieldGroups(catalogue: SheetFields) {
     group("Empresa", "empresa."),
     group("Documento", "ficha."),
   ].filter((g) => g.items.length);
+}
+/** Campos que se pueden escribir en un Word, agrupados. El número de página no está: se usa el de Word. */
+export function wordGroups(catalogue: SheetFields) {
+  const groups = fieldGroups({ ...catalogue, fields: Object.fromEntries(Object.entries(catalogue.fields).filter(([k]) => !k.startsWith("ficha.pagina"))) });
+  return [
+    { label: "Tabla de características", items: [{ label: "Nombre de la característica", value: "{{caracteristica.nombre}}" }, { label: "Valor", value: "{{caracteristica.valor}}" }, { label: "Unidad", value: "{{caracteristica.unidad}}" }] },
+    { label: "Imágenes", items: Object.entries(catalogue.images ?? {}).map(([k, label]) => ({ label, value: `{{${k}}}` })) },
+    ...groups,
+  ].filter((g) => g.items.length);
+}
+/** Lo que se ha encontrado en el Word, con su nombre; y lo que no existe en el catálogo de la clase. */
+export function wordFields(word: SheetWord, catalogue: SheetFields) {
+  const known: string[] = [], unknown: string[] = [];
+  for (const token of word.campos ?? []) {
+    const name = fieldName(token, catalogue);
+    if (name) known.push(token.startsWith("empresa.") ? `Empresa: ${name.toLowerCase()}` : name); else unknown.push(`{{${token}}}`);
+  }
+  if (word.tabla) known.push("Tabla de características");
+  for (const image of word.imagenes ?? []) known.push(image === "producto" ? "Imagen del producto" : "Logotipo de la empresa");
+  return { known, unknown };
 }
 const NAMES: Record<SheetElementType, string> = { texto: "Texto", campo: "Campo", imagen: "Imagen", linea: "Línea", rect: "Rectángulo", tabla: "Tabla de características" };
 export function elementName(e: SheetElement, catalogue: SheetFields): string {

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { align, allElements, canvasText, continuable, duplicate, fieldGroups, listOf, newElement, removeElements, removePage, setOrientation, starterDesign } from "../src/libs/sheets/sheetDesign.ts";
+import { align, allElements, canvasText, continuable, duplicate, fieldGroups, listOf, newElement, removeElements, removePage, setOrientation, starterDesign, wordFields, wordGroups } from "../src/libs/sheets/sheetDesign.ts";
 
 const catalogue = { fields: { "producto.codigo": "Código", "empresa.nombre": "Nombre", "ficha.revision": "Revisión" }, attributes: [{ code: "DIAMETRO", name: "Diámetro", type: "NUMBER", unit: "mm", required: true }] };
 const inside = (d) => { const [w, h] = d.orientacion === "vertical" ? [210, 297] : [297, 210]; return allElements(d).every((e) => e.xMm >= 0 && e.yMm >= 0 && e.xMm + e.wMm <= w && e.yMm + e.hMm <= h); };
@@ -41,6 +41,13 @@ test("una tabla solo continúa otra anterior, y al quitarla se suelta", () => {
   removePage(d, 0);
   assert.equal(second.continuaDe, undefined);
   assert.equal(d.paginas.length, 1);
+});
+test("de un Word se separan los campos que existen de los que no, y no se ofrece el número de página", () => {
+  const c = { ...catalogue, fields: { ...catalogue.fields, "ficha.pagina": "Número de página" }, images: { "producto.imagen": "Imagen del producto" } };
+  assert.deepEqual(wordFields({ formato: "word", archivo: "x", nombre: "a.docx", tabla: true, campos: ["producto.codigo", "empresa.nombre", "atributo.diametro", "atributo.CPU"], imagenes: ["producto"] }, c),
+    { known: ["Código", "Empresa: nombre", "Diámetro", "Tabla de características", "Imagen del producto"], unknown: ["{{atributo.CPU}}"] });
+  const values = wordGroups(c).flatMap((g) => g.items.map((i) => i.value));
+  assert.ok(values.includes("{{producto.imagen}}") && values.includes("{{caracteristica.valor}}") && !values.includes("{{ficha.pagina}}"));
 });
 test("lo bloqueado no se elimina", () => {
   const d = starterDesign(), [a, b] = d.cabecera;

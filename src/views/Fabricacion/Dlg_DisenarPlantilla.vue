@@ -14,7 +14,8 @@
       <Message v-if="error" severity="error" :closable="false">{{ error }}</Message>
       <Skeleton v-if="loading" class="flex-1" height="100%" />
       <template v-else-if="design">
-        <DisenadorFicha v-show="view === 'design'" ref="designer" :key="revisionId ?? 0" v-model="design" :catalogue="catalogue" :readonly="!editable" />
+        <PlantillaWord v-if="isWord(design)" v-show="view === 'design'" v-model="design" :catalogue="catalogue" :readonly="!editable" :revisionId="revisionId!" :changed="dirty" />
+        <DisenadorFicha v-else v-show="view === 'design'" ref="designer" :key="revisionId ?? 0" v-model="design" :catalogue="catalogue" :readonly="!editable" />
         <div v-if="view === 'preview'" class="tp-preview">
           <div class="tp-product">
             <label for="tp-article">Artículo de ejemplo</label>
@@ -22,7 +23,7 @@
             <p>La vista previa es el PDF real, con los datos actuales del artículo. No se guarda nada.</p>
             <Button v-if="article" label="Actualizar" icon="pi pi-refresh" size="small" severity="secondary" outlined :loading="previewing" @click="runPreview" />
           </div>
-          <VistaPdf :blob="blob" :issues="issues" :loading="previewing" linkable empty="Elige un artículo para ver cómo queda la ficha con sus datos." @locate="locate" />
+          <VistaPdf :blob="blob" :issues="issues" :loading="previewing" :linkable="!isWord(design)" empty="Elige un artículo para ver cómo queda la ficha con sus datos." @locate="locate" />
         </div>
       </template>
     </div>
@@ -49,9 +50,10 @@ import SelectButton from "primevue/selectbutton";
 import Skeleton from "primevue/skeleton";
 import { useConfirm } from "primevue/useconfirm";
 import { useToast } from "primevue/usetoast";
-import type { SheetDesign, SheetFields } from "@/libs/sheets/sheetDesign";
+import { isWord, type SheetDefinition, type SheetFields } from "@/libs/sheets/sheetDesign";
 import { pdfBlob, rev, sheetMessage, sheetsApi, STATUS, type ProductOption, type SheetIssue, type SheetTemplate } from "@/services/Fabricacion/technicalSheetsApi";
 import DisenadorFicha from "./Pn_DisenadorFicha.vue";
+import PlantillaWord from "./Pn_PlantillaWord.vue";
 import ArticuloFicha from "./Sel_ArticuloFicha.vue";
 import VistaPdf from "./Pn_VistaPdf.vue";
 
@@ -60,11 +62,11 @@ const emit = defineEmits<{ saved: [] }>();
 const visible = defineModel<boolean>("visible", { required: true });
 const toast = useToast();
 const confirm = useConfirm();
-const VIEWS = [{ label: "Diseño", value: "design" }, { label: "Vista previa", value: "preview" }];
+const VIEWS = computed(() => [{ label: isWord(design.value) ? "Word y campos" : "Diseño", value: "design" }, { label: "Vista previa", value: "preview" }]);
 
 const view = ref<"design" | "preview">("design");
 const revisionId = ref<number | null>(null);
-const design = ref<SheetDesign | null>(null);
+const design = ref<SheetDefinition | null>(null);
 const stored = ref("");
 const catalogue = ref<SheetFields>({ fields: {}, attributes: [] });
 const loading = ref(false);

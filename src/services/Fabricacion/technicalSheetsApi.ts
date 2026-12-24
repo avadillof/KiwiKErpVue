@@ -2,10 +2,10 @@
 import { backendUrl } from "@/services/backendUrl";
 import { useAuthStore } from "@/stores/authStore";
 import { HrApiError, hrMessage } from "@/services/RecursosHumanos/hrApi";
-import type { SheetDesign, SheetFields } from "@/libs/sheets/sheetDesign";
+import type { SheetDefinition, SheetFields, SheetWord } from "@/libs/sheets/sheetDesign";
 
 export type SheetStatus = "DRAFT" | "CURRENT" | "OBSOLETE";
-export type TemplateRevision = { id: number; number: number; status: SheetStatus; version: number; reason: string; createdAt: string; createdBy: string; updatedAt: string; updatedBy: string; publishedAt: string | null; publishedBy: string | null };
+export type TemplateRevision = { id: number; number: number; status: SheetStatus; version: number; reason: string; createdAt: string; createdBy: string; updatedAt: string; updatedBy: string; publishedAt: string | null; publishedBy: string | null; word: boolean };
 export type SheetTemplate = { id: number; code: string; name: string; description: string | null; classId: number | null; className: string | null; classDefault: boolean; productCount: number; current: TemplateRevision | null; draft: TemplateRevision | null; revisions: TemplateRevision[] };
 export type TemplateHeader = { code: string; name: string; description: string | null; classId: number | null; classDefault: boolean };
 export type SheetRevision = { id: number; number: number; status: SheetStatus; version: number; reason: string; createdAt: string; createdBy: string; publishedAt: string | null; publishedBy: string | null; templateRevision: number; templateId: number; templateCode: string; templateName: string; hasPdf: boolean };
@@ -32,18 +32,22 @@ const json = async <T>(method: string, path: string, body?: unknown) => (await c
 export const sheetMessage = hrMessage;
 export const sheetsApi = {
   templates: () => json<SheetTemplate[]>("GET", "/templates"),
-  design: async (revisionId: number) => (await json<{ definition: SheetDesign }>("GET", `/template-revisions/${revisionId}`)).definition,
+  design: async (revisionId: number) => (await json<{ definition: SheetDefinition }>("GET", `/template-revisions/${revisionId}`)).definition,
   fields: (classId: number | null) => json<SheetFields>("GET", `/fields${classId ? `?classId=${classId}` : ""}`),
-  createTemplate: (header: TemplateHeader, definition: SheetDesign) => json<SheetTemplate>("POST", "/templates", { ...header, definition }),
+  createTemplate: (header: TemplateHeader, definition: SheetDefinition) => json<SheetTemplate>("POST", "/templates", { ...header, definition }),
   copyTemplate: (header: TemplateHeader, copyRevisionId: number) => json<SheetTemplate>("POST", "/templates", { ...header, copyRevisionId }),
   updateTemplate: (id: number, header: TemplateHeader) => json<SheetTemplate>("PUT", `/templates/${id}`, header),
-  saveDesign: (id: number, version: number, definition: SheetDesign) => json<SheetTemplate>("PUT", `/templates/${id}/draft`, { version, definition }),
+  saveDesign: (id: number, version: number, definition: SheetDefinition) => json<SheetTemplate>("PUT", `/templates/${id}/draft`, { version, definition }),
   newTemplateRevision: (id: number, reason: string) => json<SheetTemplate>("POST", `/templates/${id}/revisions`, { reason }),
   discardTemplateDraft: (id: number, version: number) => json<{ exists: boolean }>("DELETE", `/templates/${id}/draft?version=${version}`),
   publishTemplate: (id: number, version: number) => json<SheetTemplate>("POST", `/templates/${id}/publish`, { version }),
   retireTemplate: (id: number) => json<SheetTemplate>("POST", `/templates/${id}/retire`, {}),
-  previewDesign: (definition: SheetDesign, productId: number) => json<SheetPreview>("POST", "/templates/preview", { definition, productId }),
+  previewDesign: (definition: SheetDefinition, productId: number) => json<SheetPreview>("POST", "/templates/preview", { definition, productId }),
   uploadImage: async (file: File) => { const form = new FormData(); form.append("file", file); return (await json<{ id: string }>("POST", "/images", form)).id; },
+  /** Comprueba y guarda el Word del cliente; todavía no crea ni cambia ninguna plantilla. */
+  uploadWord: async (file: File) => { const form = new FormData(); form.append("file", file); return (await json<{ definition: SheetWord }>("POST", "/word", form)).definition; },
+  word: async (revisionId: number) => (await call("GET", `/template-revisions/${revisionId}/word`)).blob(),
+  wordExample: async () => (await call("GET", "/word-example")).blob(),
   image: async (id: string) => (await call("GET", `/images/${id}`)).blob(),
   sheets: () => json<SheetRow[]>("GET", "/sheets"),
   products: (search: string) => json<ProductOption[]>("GET", `/products?search=${encodeURIComponent(search)}`),
@@ -62,4 +66,11 @@ export const STATUS: Record<SheetStatus, { label: string; severity: string }> = 
 };
 export const rev = (n: number) => `Rev. ${String(n).padStart(2, "0")}`;
 export const day = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("es-ES", { day: "2-digit", month: "2-digit", year: "numeric" }) : "—");
+export function saveBlob(blob: Blob, name: string) {
+  const url = URL.createObjectURL(blob), a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 export const pdfBlob = (base64: string) => new Blob([Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))], { type: "application/pdf" });

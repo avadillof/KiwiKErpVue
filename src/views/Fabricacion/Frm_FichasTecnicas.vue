@@ -37,10 +37,11 @@
       </template>
 
       <template v-else>
-        <div v-if="!loading && !templates.length && !error" class="ft-empty"><i class="pi pi-objects-column" aria-hidden="true"></i><b>Todavía no hay plantillas</b><p>Una plantilla es el diseño A4 de la ficha. Con una por clase de producto tienes las fichas de todos sus artículos.</p><Button v-if="canEdit" label="Nueva plantilla" outlined size="small" @click="create" /></div>
+        <div v-if="!loading && !templates.length && !error" class="ft-empty"><i class="pi pi-objects-column" aria-hidden="true"></i><b>Todavía no hay plantillas</b><p>Sube el Word que ya usas y escribe en él los campos, o diseña la ficha aquí. Con una por clase de producto tienes las fichas de todos sus artículos.</p><Button v-if="canEdit" label="Nueva plantilla" outlined size="small" @click="create" /></div>
         <div v-else class="table-shell">
           <GenericDataTable :localRows="templateRows" :showPaginator="true" :pageSize="25">
             <Column field="name" header="Plantilla" sortable style="min-width: 15rem"><template #body="{ data }"><button type="button" class="ft-link" @click="openDesign(data as unknown as SheetTemplate)">{{ data.name }}</button><br /><small class="muted">{{ data.code }}</small></template></Column>
+            <Column field="format" header="Hecha con" sortable style="min-width: 8rem" />
             <Column field="className" header="Clase de producto" sortable style="min-width: 13rem"><template #body="{ data }"><span class="ft-tags">{{ data.className ?? "Cualquiera" }}<Tag v-if="data.classDefault" value="Por defecto" severity="success" /></span></template></Column>
             <Column field="currentLabel" header="Vigente" sortable style="min-width: 10rem"><template #body="{ data }"><template v-if="data.current">{{ rev(data.current.number) }} <small class="muted">{{ day(data.current.publishedAt) }}</small></template><span v-else class="muted">Ninguna</span></template></Column>
             <Column field="draftLabel" header="Borrador" sortable style="min-width: 9rem"><template #body="{ data }"><Tag v-if="data.draft" severity="warn" :value="rev(data.draft.number)" /><span v-else class="muted">—</span></template></Column>
@@ -55,7 +56,7 @@
     <FichaArticulo v-model:visible="sheetVisible" :productId="sheetProduct" @changed="load" />
     <DatosPlantilla v-model:visible="headerVisible" :mode="headerMode" :template="chosen" :classes="classes" @saved="onHeaderSaved" />
     <DisenarPlantilla v-model:visible="designVisible" :template="chosen" :canEdit="canEdit" :canPublish="canPublish" @saved="load" />
-    <MotivoRevision v-model:visible="reasonVisible" :header="`Nueva revisión de ${chosen?.name ?? ''}`" text="Se abre un borrador con el diseño actual. La revisión vigente se sigue usando hasta que publiques la nueva." :action="newRevision" />
+    <MotivoRevision v-model:visible="reasonVisible" :header="`Nueva revisión de ${chosen?.name ?? ''}`" text="Se abre un borrador igual que la revisión actual, para cambiarlo. La revisión vigente se sigue usando hasta que publiques la nueva." :action="newRevision" />
   </main>
 </template>
 
@@ -123,7 +124,7 @@ const plain = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").
 const sheetRows = computed(() => sheets.value
   .filter((s) => plain(`${s.productCode} ${s.productDescription} ${s.className}`).includes(plain(search.value.trim())) && (state.value === "all" || (state.value === "changed" ? s.changes.length > 0 : !!s.draft)))
   .map((s) => ({ ...s, currentLabel: s.current?.publishedAt ?? "", stateOrder: s.changes.length ? 0 : s.draft ? 1 : 2 })));
-const templateRows = computed(() => templates.value.map((t) => ({ ...t, currentLabel: t.current?.publishedAt ?? "", draftLabel: t.draft?.number ?? "" })));
+const templateRows = computed(() => templates.value.map((t) => ({ ...t, currentLabel: t.current?.publishedAt ?? "", draftLabel: t.draft?.number ?? "", format: (t.draft ?? t.current ?? t.revisions[0])?.word ? "Word" : "Diseñador" })));
 
 // ------------------------------------------------------------------ menú «…»
 const menu = ref<InstanceType<typeof Menu>>();
@@ -133,7 +134,7 @@ const sheetMenu = (s: SheetRow): MenuItem[] => [
   { label: "Abrir la ficha", icon: "pi pi-file-pdf", command: () => openSheet(s.productId) },
 ];
 function templateMenu(t: SheetTemplate): MenuItem[] {
-  const items: MenuItem[] = [{ label: t.draft && canEdit.value ? "Editar el diseño" : "Ver el diseño", icon: t.draft && canEdit.value ? "pi pi-pencil" : "pi pi-eye", command: () => openDesign(t) }];
+  const items: MenuItem[] = [{ label: t.draft && canEdit.value ? "Editar la plantilla" : "Ver la plantilla", icon: t.draft && canEdit.value ? "pi pi-pencil" : "pi pi-eye", command: () => openDesign(t) }];
   if (canEdit.value) {
     if (!t.draft) items.push({ label: "Nueva revisión", icon: "pi pi-plus", command: () => { chosen.value = t; reasonVisible.value = true; } });
     items.push({ label: "Datos y clase", icon: "pi pi-sliders-h", command: () => openHeader("edit", t) }, { label: "Duplicar", icon: "pi pi-copy", command: () => openHeader("copy", t) });
