@@ -11,7 +11,7 @@
       <Column field="size" header="Tamaño" sortable style="width: 9rem"><template #body="{ data }">{{ fileSize(Number(data.size)) }}</template></Column>
       <Column header="" style="width: 4rem"><template #body="{ data }"><Button icon="pi pi-ellipsis-v" text rounded :aria-label="`Opciones de ${data.name}`" @click="openMenu($event, data as unknown as ProductFile)" /></template></Column>
     </GenericDataTable>
-    <div v-else class="pd-empty"><i class="pi pi-paperclip" aria-hidden="true"></i><b>Sin documentos</b><p>Adjunta planos, certificados, manuales o cualquier archivo de este artículo.</p><Button label="Añadir documentos" icon="pi pi-plus" size="small" outlined @click="adding = true" /></div>
+    <div v-else class="pd-empty"><i class="pi pi-paperclip" aria-hidden="true"></i><b>Sin documentos</b><p>Adjunta certificados, manuales o cualquier archivo de este artículo.</p><Button label="Añadir documentos" icon="pi pi-plus" size="small" outlined @click="adding = true" /></div>
   </template>
 
   <Menu ref="menu" :model="items" popup />
@@ -41,8 +41,8 @@ import { fileSize } from "@/services/Productos/fichaSections";
 /** Documentos adjuntos del artículo: los mismos de siempre (menú «Documentos» del listado), dentro de su ficha. */
 type ProductFile = { name: string; extension: string; size: number };
 const FOLDER = "ATTACHEMENTS_PRODUCTS_DOCUMENTS";
-const props = defineProps<{ productId: number | null; title: string }>();
-const emit = defineEmits<{ state: [files: number | null]; changed: [] }>();
+const props = defineProps<{ productId: number | null; title: string; /** Se puede pasar un PDF a los planos del artículo. */ toDrawing?: boolean }>();
+const emit = defineEmits<{ state: [files: number | null]; changed: []; drawing: [file: File] }>();
 const toast = useToast();
 const confirm = useConfirm();
 const files = ref<ProductFile[]>([]);
@@ -87,6 +87,7 @@ function openMenu(event: Event, file: ProductFile) {
   items.value = [
     ...(viewable(file) ? [{ label: "Ver", icon: "pi pi-eye", command: () => view(file) }] : []),
     { label: "Descargar", icon: "pi pi-download", command: () => void download(file) },
+    ...(props.toDrawing && file.extension.toLowerCase() === "pdf" ? [{ label: "Convertir en plano", icon: "pi pi-compass", command: () => void convert(file) }] : []),
     { separator: true },
     { label: "Eliminar", icon: "pi pi-trash", command: () => remove(file) },
   ];
@@ -104,6 +105,16 @@ async function download(file: ProductFile) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   } catch {
     toast.add({ severity: "error", summary: "Documentos", detail: `No se ha podido descargar ${file.name}.`, life: 5000 });
+  }
+}
+/** Copia el PDF a un plano nuevo. El adjunto se queda donde está. */
+async function convert(file: ProductFile) {
+  try {
+    const response = await fetch(link("download", file));
+    if (!response.ok) throw new Error();
+    emit("drawing", new File([await response.blob()], file.name, { type: "application/pdf" }));
+  } catch {
+    toast.add({ severity: "error", summary: "Documentos", detail: `No se ha podido leer ${file.name}.`, life: 5000 });
   }
 }
 function remove(file: ProductFile) {

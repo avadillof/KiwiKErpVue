@@ -35,6 +35,9 @@ export const PERM = {
   PROD_TAX: 'PROSER_GEN_0078', // acceder a Impuestos
   PROD_MASTER_EDIT: 'PROSER_GEN_0080', // cambios ficha general
   PROD_IMPORT: 'PROSER_GEN_0085', // importar productos y servicios desde Excel
+  DRAWINGS_VIEW: 'PROSER_GEN_0086', // consultar planos
+  DRAWINGS_EDIT: 'PROSER_GEN_0087', // subir y modificar planos y sus categorías
+  DRAWINGS_PUBLISH: 'PROSER_GEN_0088', // publicar planos
   PROD_DOC_DELETE: 'PROSER_GEN_0014',
   PROD_DOC_UPLOAD: 'PROSER_GEN_0015',
   PROD_DELETE: 'PROSER_GEN_0016', // NUEVO (antes se reusaba 0001 para borrar)

@@ -10,6 +10,8 @@
                 </div>
             </div>
             <nav class="header-actions" aria-label="Navegación">
+                <Button v-if="securityStore.hasPermission(PERM.DRAWINGS_VIEW)" label="Planos" icon="pi pi-compass" severity="secondary" text
+                    @click="router.push({ name: 'Planos', query: esFabricacion ? { from: 'fabricacion' } : {} })" />
                 <Button :label="moduloOrigen" icon="pi pi-arrow-left" severity="secondary" text
                     @click="volver" />
                 <Button label="Inicio" icon="pi pi-home" severity="secondary" text

@@ -11,7 +11,7 @@
       </Message>
     </div>
     <Skeleton v-if="loading" class="pdf-frame" height="auto" />
-    <iframe v-else-if="url" class="pdf-frame" :src="`${url}#view=FitH&navpanes=0`" :title="title"></iframe>
+    <iframe v-else-if="url" class="pdf-frame" :src="`${url}#view=${whole ? 'Fit' : 'FitH'}&navpanes=0`" :title="title"></iframe>
     <div v-else class="pdf-frame pdf-empty"><i class="pi pi-file-pdf" aria-hidden="true"></i><p>{{ empty }}</p></div>
   </section>
 </template>
@@ -22,7 +22,7 @@ import Message from "primevue/message";
 import Skeleton from "primevue/skeleton";
 import type { SheetIssue } from "@/services/Fabricacion/technicalSheetsApi";
 
-const props = withDefaults(defineProps<{ blob: Blob | null; issues?: SheetIssue[]; loading?: boolean; empty?: string; title?: string; linkable?: boolean }>(), { issues: () => [], empty: "", title: "Ficha técnica en PDF" });
+const props = withDefaults(defineProps<{ blob: Blob | null; issues?: SheetIssue[]; loading?: boolean; empty?: string; title?: string; linkable?: boolean; /** Página entera a la vista, en vez de ajustada al ancho. */ whole?: boolean }>(), { issues: () => [], empty: "", title: "Ficha técnica en PDF" });
 const emit = defineEmits<{ locate: [elementId: string] }>();
 const errors = computed(() => props.issues.filter((i) => i.level === "ERROR"));
 const warnings = computed(() => props.issues.filter((i) => i.level === "WARNING"));

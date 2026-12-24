@@ -1468,11 +1468,17 @@
               <template #ficha>
                 <Pn_FichaTecnica :productId="product.pkid" @state="technicalSheet = $event" />
               </template>
+              <template #planos-actions>
+                <Button v-if="product.pkid && securityStore.hasPermission(PERM.DRAWINGS_EDIT)" label="Nuevo plano" icon="pi pi-plus" size="small" outlined @click="drawingsPanel?.create()" />
+              </template>
+              <template #planos>
+                <Pn_PlanosProducto ref="drawingsPanel" :product="{ id: product.pkid || null, code: product.code, description: product.description }" @state="drawingsState = $event" />
+              </template>
               <template #documentos-actions>
                 <Button v-if="product.pkid" label="Añadir documentos" icon="pi pi-plus" size="small" outlined @click="documentsPanel?.add()" />
               </template>
               <template #documentos>
-                <Pn_DocumentosProducto ref="documentsPanel" :productId="product.pkid || null" :title="`Documentos de ${product.code || product.description}`" @state="documentCount = $event" @changed="emit('documents')" />
+                <Pn_DocumentosProducto ref="documentsPanel" :productId="product.pkid || null" :title="`Documentos de ${product.code || product.description}`" @state="documentCount = $event" @changed="emit('documents')" :toDrawing="canConvert" @drawing="convertToDrawing" />
               </template>
             </Pn_SeccionesFicha>
           </TabPanel>
@@ -2199,6 +2205,7 @@ import ProductOperationsPanel from "./Pn_ProductoOperaciones.vue";
 import EffectiveRoutePreview from "./Pn_RutaEfectiva.vue";
 import Pn_SeccionesFicha from "./Pn_SeccionesFicha.vue";
 import Pn_DocumentosProducto from "./Pn_DocumentosProducto.vue";
+import Pn_PlanosProducto from "./Planos/Pn_PlanosProducto.vue";
 import Pn_FichaTecnica from "@/views/Fabricacion/Pn_FichaTecnica.vue";
 import { documentSections, manufacturingSections } from "@/services/Productos/fichaSections";
 import ToggleSwitch from "primevue/toggleswitch";
@@ -2262,6 +2269,17 @@ const docSection = ref("ficha");
 const docsOpened = ref(false);
 const documentsPanel = ref<InstanceType<typeof Pn_DocumentosProducto>>();
 const documentCount = ref<number | null>(null);
+const drawingsPanel = ref<InstanceType<typeof Pn_PlanosProducto>>();
+const drawingsState = ref({ status: "", warn: false });
+const canConvert = computed(
+  () =>
+    securityStore.hasPermission(PERM.DRAWINGS_VIEW) &&
+    securityStore.hasPermission(PERM.DRAWINGS_EDIT),
+);
+function convertToDrawing(file: File) {
+  docSection.value = "planos";
+  void drawingsPanel.value?.create(file);
+}
 watch(activeTab, (tab) => { if (tab === "7") docsOpened.value = true; });
 const headerCollapsed = ref(false);
 const imageInput = ref<HTMLInputElement | null>(null);
@@ -5270,6 +5288,9 @@ const docSections = computed(() =>
       securityStore.hasPermission(PERM.TECHNICAL_SHEETS_VIEW)
         ? technicalSheet.value
         : undefined,
+    drawings: securityStore.hasPermission(PERM.DRAWINGS_VIEW)
+      ? drawingsState.value
+      : undefined,
     files: securityStore.hasPermission(PERM.PROD_DOCS)
       ? { count: documentCount.value }
       : undefined,

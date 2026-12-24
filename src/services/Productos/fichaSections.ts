@@ -54,7 +54,7 @@ export function manufacturingSections(f: ManufacturingFacts): FichaSection[] {
 }
 
 /** Documentación del artículo, se fabrique o no. Cada apartado llega solo si la persona puede consultarlo. */
-export function documentSections(f: { sheet?: { status: string; warn: boolean }; files?: { count: number | null } }): FichaSection[] {
+export function documentSections(f: { sheet?: { status: string; warn: boolean }; drawings?: { status: string; warn: boolean }; files?: { count: number | null } }): FichaSection[] {
   const group = "Documentación";
   const list: Array<FichaSection | false> = [
     !!f.sheet && {
@@ -62,9 +62,14 @@ export function documentSections(f: { sheet?: { status: string; warn: boolean };
       description: "Documento técnico del artículo, con sus revisiones y su PDF.",
       status: f.sheet.status, warn: f.sheet.warn,
     },
+    !!f.drawings && {
+      key: "planos", group, label: "Planos", icon: "pi pi-compass",
+      description: "Planos en PDF del artículo, por categorías y con sus revisiones.",
+      status: f.drawings.status, warn: f.drawings.warn,
+    },
     !!f.files && {
       key: "documentos", group, label: "Otros documentos", icon: "pi pi-paperclip",
-      description: "Planos, certificados, manuales y demás archivos adjuntos al artículo.",
+      description: "Certificados, manuales y demás archivos adjuntos al artículo.",
       status: f.files.count === null ? "" : f.files.count ? plural(f.files.count, "documento", "documentos") : "Sin documentos",
     },
   ];

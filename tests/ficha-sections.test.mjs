@@ -20,6 +20,7 @@ test('documentación: cada apartado solo con su permiso y sin depender de fabric
     const both = documentSections({ sheet: { status: 'Desactualizada', warn: true }, files: { count: 0 } });
     assert.deepEqual(both.map(s => s.status), ['Desactualizada', 'Sin documentos']);
     assert.equal(both[0].warn, true);
+    assert.deepEqual(documentSections({ sheet: { status: '', warn: false }, drawings: { status: '3 planos', warn: false }, files: { count: 0 } }).map(s => s.key), ['ficha', 'planos', 'documentos']);
 });
 test('tamaño de los archivos', () => {
     assert.deepEqual([0, 900, 1536, 5 * 1024 * 1024].map(fileSize), ['0 bytes', '900 bytes', '1,5 KB', '5 MB']);

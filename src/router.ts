@@ -328,6 +328,12 @@ const routes = [
         component: () => import('./views/Frm_Products/Frm_FamiliasProductos/Frm_FamiliasProductos.vue')
       },
       {
+        path: '/Frm_Products/Planos',
+        name: 'Planos',
+        meta: { perm: PERM.DRAWINGS_VIEW },
+        component: () => import('./views/Frm_Products/Planos/Frm_Planos.vue')
+      },
+      {
         path: '/configuracion/etiquetas',
         name: 'Etiquetas',
         meta: { perm: PERM.PROD_FAMILIES_NAV },
