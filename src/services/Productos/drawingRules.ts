@@ -18,3 +18,9 @@ export function fromFileName(name: string): { code: string; label: string } {
   const base = name.replace(/\.pdf$/i, "").trim(), found = /[\s._-]*\brev(?:isi[oó]n)?[\s._-]*([a-z]{1,2}|\d{1,3})$/i.exec(base.replace(/_/g, " "));
   return { code: (found ? base.slice(0, found.index) : base).trim().toUpperCase().slice(0, 60), label: found ? found[1].toUpperCase() : "" };
 }
+
+/** Códigos de un texto pegado. En varias líneas (una columna de Excel) cada una es un código, aunque lleve espacios o vengan más columnas detrás. */
+export function pastedCodes(text: string): string[] {
+  const parts = text.split(/[\n\r;,]+/).map((line) => line.split("\t")[0].trim()).filter(Boolean);
+  return [...new Map(parts.map((p) => [p.toUpperCase(), p])).values()];
+}

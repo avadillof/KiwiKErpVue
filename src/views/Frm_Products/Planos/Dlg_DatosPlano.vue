@@ -13,17 +13,7 @@
         <FloatLabel variant="on"><Select v-model="categoryId" inputId="pl-category" :options="usable" optionLabel="name" optionValue="id" fluid :invalid="tried && !categoryId" /><label for="pl-category">Categoría</label></FloatLabel>
         <small v-if="!usable.length" class="pl-hint">No hay categorías activas. Créalas en Artículos y servicios, Planos, pestaña «Categorías».</small>
       </div>
-      <div>
-        <FloatLabel variant="on">
-          <AutoComplete v-model="products" inputId="pl-products" multiple :suggestions="options" :optionLabel="productLabel" dataKey="id" forceSelection completeOnFocus :delay="250" fluid :invalid="tried && !products.length" @complete="search">
-            <template #chip="{ value }">{{ value.code }}</template>
-            <template #option="{ option }"><div class="pl-opt"><b>{{ option.code }}</b><span>{{ option.description }}</span></div></template>
-            <template #empty>No hay artículos con ese texto.</template>
-          </AutoComplete>
-          <label for="pl-products">Artículos que usan este plano</label>
-        </FloatLabel>
-        <small class="pl-hint">Un plano puede servir para varios artículos. Al publicar otra revisión cambia en todos.</small>
-      </div>
+      <ArticulosPlano v-model="products" :invalid="tried && !products.length" />
       <label v-if="!drawing && canPublish" class="pl-check"><ToggleSwitch v-model="publishNow" inputId="pl-now" /><span><b>Publicar al guardar</b><small>Queda vigente desde ahora. Si no, se guarda como borrador.</small></span></label>
     </form>
     <template #footer>
@@ -37,7 +27,6 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import AutoComplete from "primevue/autocomplete";
 import Button from "primevue/button";
 import Dialog from "primevue/dialog";
 import FloatLabel from "primevue/floatlabel";
@@ -47,6 +36,7 @@ import Select from "primevue/select";
 import ToggleSwitch from "primevue/toggleswitch";
 import { fromFileName } from "@/services/Productos/drawingRules";
 import { drawingMessage, drawingsApi, type Drawing, type DrawingCategory, type DrawingProduct } from "@/services/Productos/drawingsApi";
+import ArticulosPlano from "./Sel_ArticulosPlano.vue";
 import ArchivoPlano from "./Sel_ArchivoPlano.vue";
 
 /** Alta de un plano con su primera revisión, o sus datos generales (que no necesitan revisión nueva). */
@@ -85,19 +75,6 @@ function suggest(chosen: File) {
   if (!label.value.trim()) label.value = found.label;
 }
 
-const productLabel = (p: DrawingProduct) => `${p.code} — ${p.description}`;
-const options = ref<DrawingProduct[]>([]);
-let last = 0;
-async function search(event: { query: string }) {
-  const mine = ++last;
-  try {
-    const found = await drawingsApi.products(event.query ?? "");
-    if (mine === last) options.value = found.filter((p) => !products.value.some((x) => x.id === p.id));
-  } catch (e) {
-    if (mine === last) { options.value = []; error.value = drawingMessage(e); }
-  }
-}
-
 async function save() {
   tried.value = true;
   if (!code.value.trim() || !title.value.trim() || !categoryId.value || !products.value.length || (!props.drawing && (!file.value || !label.value.trim()))) return;
@@ -126,8 +103,6 @@ async function save() {
 .pl { display: flex; flex-direction: column; gap: 1.15rem; padding-top: 0.35rem; }
 .pl-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; }
 .pl-hint { display: block; margin-top: 0.4rem; color: var(--p-text-muted-color); }
-.pl-opt { display: grid; grid-template-columns: auto 1fr; gap: 0.6rem; }
-.pl-opt span { color: var(--p-text-muted-color); }
 .pl-check { display: flex; align-items: flex-start; gap: 0.75rem; }
 .pl-check span { display: grid; gap: 0.15rem; }
 .pl-check small { color: var(--p-text-muted-color); }
