@@ -22,7 +22,7 @@
         </div>
         <template v-if="ready && !problem">
           <section class="wp-legend" aria-label="Leyenda de colores">
-            <div><b>Cajas: cada una es un artículo</b><span v-for="k in STATES" :key="k"><i class="wp-dot" :style="{ background: BOX[k] }" aria-hidden="true"></i>{{ STATE[k].label }}</span></div>
+            <div><b>Color de la caja o de su tapa</b><span v-for="k in STATES" :key="k"><i class="wp-dot" :style="{ background: BOX[k] }" aria-hidden="true"></i>{{ STATE[k].label }}</span></div>
             <div><b>Suelo: tipo de zona</b><span v-for="t in zoneTypes" :key="t"><i class="wp-dot wp-floor" :style="{ background: ZONE[t] ?? ZONE.EXTERNAL }" aria-hidden="true"></i>{{ TYPES[t] ?? t }}</span></div>
             <small>Esquema hecho con tus ubicaciones y sus códigos. No está a escala.</small>
           </section>

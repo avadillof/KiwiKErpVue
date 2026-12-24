@@ -1,5 +1,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { cardboard, cartons, cladding, concrete, contact, crateShape, deck, dice, forklift, gate, hazard, palletJack, palletShape, plastic, steel, upright, wood } from "./warehouseMaterials";
 import { free, LEVEL, obstacles, route, standingPoint, type MapStock, type Obstacle, type PlanCell, type PlanRack, type Point, type WarehousePlan } from "./warehousePlan";
 
 export type SceneMode = "general" | "walk";
@@ -25,8 +27,11 @@ export class WarehouseScene {
   private world = new THREE.Group();
   private plan: WarehousePlan | null = null;
   private blocked: Obstacle[] = [];
-  private boxes: THREE.InstancedMesh | null = null;
+  /** Lo que lleva el color de las reservas (cubetas y tapas) y el cartón, que solo se apaga al buscar. */
+  private tinted: { mesh: THREE.InstancedMesh; owners: MapStock[]; plain: boolean }[] = [];
   private boxOwner: MapStock[] = [];
+  /** Techo, cerchas y lámparas: solo al recorrerlo, porque desde arriba taparían el almacén. */
+  private roof = new THREE.Group();
   private targets: THREE.InstancedMesh | null = null;
   /** Etiquetas de las cajas: de lejos no se leen y taparían los colores, así que solo se ven de cerca. */
   private labels = new THREE.Group();
@@ -47,15 +52,22 @@ export class WarehouseScene {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.autoUpdate = false;
-    this.renderer.toneMapping = THREE.NoToneMapping;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    // Este mapeo respeta los colores de partida: los de las reservas tienen que parecerse a los de la leyenda.
+    this.renderer.toneMapping = THREE.NeutralToneMapping;
     const canvas = this.renderer.domElement;
     canvas.tabIndex = 0;
     canvas.setAttribute("role", "application");
     canvas.setAttribute("aria-label", "Plano del almacén en 3D. En modo recorrer, muévete con las flechas o con W, A, S y D. La lista de la derecha da acceso a las mismas ubicaciones.");
     canvas.style.cssText = "display:block;width:100%;height:100%;touch-action:none;outline-color:#6f9c1f;outline-offset:-3px";
     host.appendChild(canvas);
-    this.scene.background = new THREE.Color("#eef2e6");
-    this.scene.add(new THREE.HemisphereLight("#ffffff", "#c9cfbd", 2.1), this.world, this.marker);
+    this.scene.background = new THREE.Color("#dfe4d8");
+    const light = new THREE.PMREMGenerator(this.renderer), room = new RoomEnvironment();
+    this.scene.environment = light.fromScene(room, 0.04).texture;
+    this.scene.environmentIntensity = 0.55;
+    room.dispose();
+    light.dispose();
+    this.scene.add(new THREE.HemisphereLight("#ffffff", "#c4c6bc", 1.15), this.world, this.marker);
     this.orbit = new OrbitControls(this.camera, canvas);
     this.orbit.maxPolarAngle = Math.PI / 2.15;
     this.orbit.minDistance = 4;
@@ -81,6 +93,7 @@ export class WarehouseScene {
     window.removeEventListener("blur", this.release);
     this.orbit.dispose();
     clear(this.scene);
+    this.scene.environment?.dispose();
     this.renderer.dispose();
     this.renderer.forceContextLoss();
     this.renderer.domElement.remove();
@@ -105,54 +118,126 @@ export class WarehouseScene {
   }
 
   private hall(plan: WarehousePlan) {
-    const { width: w, depth: d } = plan, high = Math.max(4.5, ...plan.racks.map((r) => r.height + 1.6));
-    const sun = new THREE.DirectionalLight("#fff8e8", 1.7), reach = Math.hypot(w, d) / 2 + 3;
-    sun.position.set(-w * 0.35, 40, d * 0.45);
+    const { width: w, depth: d } = plan, high = Math.max(5.2, ...plan.racks.map((r) => r.height + 2));
+    const sun = new THREE.DirectionalLight("#fff4df", 2.1), reach = Math.hypot(w, d) / 2 + 3;
+    sun.position.set(-w * 0.3, 40, d * 0.4);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
-    sun.shadow.normalBias = 0.05;
+    sun.shadow.mapSize.set(4096, 4096);
+    sun.shadow.normalBias = 0.04;
+    sun.shadow.radius = 3;
     Object.assign(sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: 160 });
     this.world.add(sun);
-    const floor = plate(w, d, "#e4e6de");
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(w, d), concrete(w, d));
+    floor.rotation.x = -Math.PI / 2;
     floor.receiveShadow = true;
     this.world.add(floor);
     // Paredes que solo se ven por dentro: desde fuera no tapan, y al recorrerlo cierran la nave.
-    const wall = new THREE.MeshLambertMaterial({ color: "#f5f6f0", side: THREE.FrontSide });
     for (const [x, z, long, turn] of [[0, -d / 2, w, 0], [0, d / 2, w, Math.PI], [-w / 2, 0, d, Math.PI / 2], [w / 2, 0, d, -Math.PI / 2]]) {
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(long, high), wall);
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(long, high), cladding(long));
       m.position.set(x, high / 2, z);
       m.rotation.y = turn;
+      m.receiveShadow = true;
       this.world.add(m);
     }
-    const door = new THREE.Mesh(new THREE.PlaneGeometry(4, 3.2), new THREE.MeshLambertMaterial({ color: "#8ea26a" }));
-    door.position.set(plan.door.x, 1.6, d / 2 - 0.02);
-    door.rotation.y = Math.PI;
-    this.world.add(door);
-    const entry = words("Entrada", 3, 0.8, { color: "#6b7657" });
-    entry.rotation.x = -Math.PI / 2;
-    entry.position.set(plan.door.x, 0.025, plan.door.z + 0.6);
-    this.world.add(entry);
+    this.entrance(plan);
+    this.ceiling(w, d, high);
+    const lines = new Map<string, number[][]>();
     for (const zone of plan.zones) {
-      const area = plate(zone.w, zone.d, ZONE[zone.type] ?? ZONE.EXTERNAL);
-      area.position.set(zone.x, 0.01, zone.z);
+      const color = ZONE[zone.type] ?? ZONE.EXTERNAL;
+      // Pintura de suelo: un velo del color de la zona, que deja ver el hormigón, y su franja alrededor.
+      const area = new THREE.Mesh(new THREE.PlaneGeometry(zone.w, zone.d), new THREE.MeshStandardMaterial({ color, roughness: 0.6, transparent: true, opacity: 0.62, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+      area.rotation.x = -Math.PI / 2;
+      area.position.set(zone.x, 0.006, zone.z);
       area.receiveShadow = true;
+      const band = 0.12, list = lines.get(color) ?? [];
+      for (const side of [-1, 1]) list.push([zone.x, 0.008, zone.z + side * (zone.d / 2 - band / 2), zone.w, 0.012, band], [zone.x + side * (zone.w / 2 - band / 2), 0.008, zone.z, band, 0.012, zone.d]);
+      lines.set(color, list);
       const title = words(zone.name, Math.min(zone.w - 0.8, 11), 1.15, { color: INK, left: true });
       title.rotation.x = -Math.PI / 2;
       title.position.set(zone.x - zone.w / 2 + 0.5 + Math.min(zone.w - 0.8, 11) / 2, 0.02, zone.z + zone.d / 2 - 0.85);
       this.world.add(area, title);
     }
+    for (const [color, list] of lines) this.world.add(bricks(list, steel("#" + new THREE.Color(color).offsetHSL(0, 0.18, -0.24).getHexString(), 0.6, 0), true));
+  }
+
+  /** Portón, bolardos, pasillo peatonal y máquinas. Lo que ocupa suelo cuenta como obstáculo al andar. */
+  private entrance(plan: WarehousePlan) {
+    const { width: w, depth: d, door } = plan, z = d / 2;
+    const leaf = new THREE.Mesh(new THREE.PlaneGeometry(4, 3.4), gate());
+    leaf.position.set(door.x, 1.7, z - 0.03);
+    leaf.rotation.y = Math.PI;
+    this.world.add(leaf, bricks([[door.x - 2.1, 1.75, z - 0.08, 0.2, 3.5, 0.16], [door.x + 2.1, 1.75, z - 0.08, 0.2, 3.5, 0.16], [door.x, 3.55, z - 0.08, 4.4, 0.24, 0.16]], steel("#4a5247"), true));
+    const posts = [-2.5, 2.5].map((x) => [door.x + x, 0.5, z - 0.45, 0.17, 1, 0.17]);
+    this.world.add(bricks(posts, hazard(), true, new THREE.CylinderGeometry(0.5, 0.5, 1, 20)));
+    this.blocked.push(...posts.map(([x, , pz]) => ({ x1: x - 0.1, x2: x + 0.1, z1: pz - 0.1, z2: pz + 0.1 })));
+    const entry = words("Entrada", 3, 0.8, { color: "#4f5a3c" });
+    entry.rotation.x = -Math.PI / 2;
+    entry.position.set(door.x, 0.02, door.z + 0.6);
+    this.world.add(entry);
+    // Las máquinas, aparcadas junto a la pared de la entrada si caben.
+    const park = (machine: THREE.Group, x: number, long: number, wide: number) => {
+      if (Math.abs(x) + long / 2 > w / 2 - 0.5) { clear(machine); return; }
+      machine.position.set(x, 0, z - 0.4 - wide / 2);
+      machine.rotation.y = x > 0 ? Math.PI / 2 : -Math.PI / 2;
+      this.world.add(machine, this.shade([[x, 0, machine.position.z, long * 0.95, 0, wide * 1.15]]));
+      this.blocked.push({ x1: x - long / 2, x2: x + long / 2, z1: machine.position.z - wide / 2, z2: machine.position.z + wide / 2 });
+    };
+    park(forklift(), door.x + 5.2, 3.2, 1.2);
+    park(palletJack(), door.x - 4.6, 1.7, 0.6);
+  }
+
+  private ceiling(w: number, d: number, high: number) {
+    this.roof = new THREE.Group();
+    const cover = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshStandardMaterial({ color: "#d3d7d0", roughness: 0.8, emissive: "#d3d7d0", emissiveIntensity: 0.22 }));
+    cover.rotation.x = Math.PI / 2;
+    cover.position.y = high;
+    this.roof.add(cover);
+    const bars: number[][] = [], lamps: number[][] = [], hoods: number[][] = [], lights: number[][] = [];
+    const frames = Math.max(2, Math.round(d / 6)), rows = Math.max(1, Math.round(w / 7));
+    for (let i = 0; i <= frames; i++) {
+      const z = -d / 2 + 0.2 + (i * (d - 0.4)) / frames;
+      bars.push([0, high - 0.12, z, w, 0.14, 0.16], [0, high - 0.72, z, w, 0.1, 0.12]);
+      for (let x = -w / 2 + 0.6; x < w / 2; x += 1.2) bars.push([x, high - 0.42, z, 0.06, 0.56, 0.06]);
+      if (i === frames) break;
+      const between = z + (d - 0.4) / frames / 2;
+      lights.push([0, high - 0.02, between, w * 0.86, 0.02, 0.9]);
+      for (let k = 0; k < rows; k++) { const x = -w / 2 + ((k + 0.5) * w) / rows; hoods.push([x, high - 0.86, between, 0.7, 0.3, 0.7]); lamps.push([x, high - 1.02, between, 0.6, 0.03, 0.6]); }
+    }
+    const glow = (color: string, strength: number) => new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: strength });
+    this.roof.add(bricks(bars, steel("#8d958f", 0.5, 0.4), false), bricks(lights, glow("#eaf4ff", 1.1), false), bricks(hoods, steel("#3a4144", 0.4, 0.6), false, new THREE.CylinderGeometry(0.2, 0.5, 1, 24, 1, true)), bricks(lamps, glow("#fff6df", 1.6), false, new THREE.CylinderGeometry(0.5, 0.5, 1, 24)));
+    this.world.add(this.roof);
+  }
+
+  /** Oscurece el suelo bajo lo que se apoya en él. */
+  private shade(list: number[][]) {
+    const flat = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+    return bricks(list.map(([x, , z, w, , d]) => [x, 0.016, z, w * 1.12, 1, d * 1.25]), contact(), false, flat);
   }
 
   private shelving(racks: PlanRack[]) {
-    const posts: number[][] = [], beams: number[][] = [], boards: number[][] = [];
+    if (!racks.length) return;
+    const posts: number[][] = [], feet: number[][] = [], beams: number[][] = [], boards: number[][] = [], guards: number[][] = [], ties: { at: number[]; tilt: number }[] = [];
     for (const r of racks) {
-      for (let b = 0; b <= r.bays; b++) for (const side of [-1, 1]) posts.push([r.x - r.w / 2 + b * (r.w / r.bays), r.height / 2, r.z + (side * r.d) / 2, 0.09, r.height, 0.09]);
+      for (let b = 0; b <= r.bays; b++) {
+        const x = r.x - r.w / 2 + b * (r.w / r.bays);
+        for (const side of [-1, 1]) {
+          const z = r.z + (side * r.d) / 2;
+          posts.push([x, r.height / 2, z, 0.09, r.height, 0.08]);
+          feet.push([x, 0.012, z, 0.18, 0.024, 0.16]);
+          if (b === 0 || b === r.bays) guards.push([x + (b === 0 ? -0.09 : 0.09), 0.22, z, 0.05, 0.44, 0.2]);
+        }
+        // Celosía entre los dos puntales de cada bastidor.
+        const step = 0.62, long = Math.hypot(r.d, step);
+        for (let y = 0.25, k = 0; y + step < r.height; y += step, k++) ties.push({ at: [x, y + step / 2, r.z, 0.03, 0.03, long], tilt: (k % 2 ? 1 : -1) * Math.atan2(step, r.d) });
+      }
       for (let l = 0; l < r.levels; l++) {
-        boards.push([r.x, l * LEVEL + 0.1, r.z, r.w - 0.06, 0.04, r.d]);
-        for (const side of [-1, 1]) beams.push([r.x, l * LEVEL + 0.07, r.z + (side * r.d) / 2, r.w, 0.12, 0.06]);
+        for (let b = 0; b < r.bays; b++) boards.push([r.x - r.w / 2 + ((b + 0.5) * r.w) / r.bays, l * LEVEL + 0.1, r.z, r.w / r.bays - 0.02, 0.035, r.d - 0.04]);
+        for (const side of [-1, 1]) beams.push([r.x, l * LEVEL + 0.07, r.z + (side * r.d) / 2, r.w, 0.12, 0.055]);
       }
     }
-    for (const [list, color] of [[posts, "#3f5160"], [beams, "#7d9e0b"], [boards, "#d9dccf"]] as const) if (list.length) this.world.add(bricks(list, color, true));
+    const lattice = bricks(ties.map((t) => t.at), steel("#9aa3a3", 0.45, 0.6), true), m = new THREE.Matrix4(), q = new THREE.Quaternion(), axis = new THREE.Vector3(1, 0, 0);
+    ties.forEach(({ at: [x, y, z, w, h, d], tilt }, i) => lattice.setMatrixAt(i, m.compose(new THREE.Vector3(x, y, z), q.setFromAxisAngle(axis, tilt), new THREE.Vector3(w, h, d))));
+    this.world.add(lattice, bricks(posts, upright(), true), bricks(feet, steel("#6d7574", 0.5, 0.6), true), bricks(beams, steel("#e2791c", 0.42, 0.2), true), bricks(boards, deck(), true), bricks(guards, hazard(), true), this.shade(racks.map((r) => [r.x, 0, r.z, r.w, 0, r.d])));
   }
 
   private goods(plan: WarehousePlan, byCell: Map<number, MapStock[]>) {
@@ -169,14 +254,46 @@ export class WarehouseScene {
         if (cell.rack === null) pallets.push([p.x, 0.08, p.z, 1.05, 0.13, 1]);
       });
     }
-    this.boxes = list.length ? bricks(list, "#ffffff", true) : null;
-    if (this.boxes) this.world.add(this.boxes);
+    this.load3d(list, plan);
     this.stickers(list);
-    if (pallets.length) this.world.add(bricks(pallets, "#b8925c", true));
+    if (pallets.length) this.world.add(bricks(pallets, wood(), true, palletShape()), this.shade(pallets));
     // Cajas invisibles, una por ubicación, para saber cuál se señala.
-    this.targets = cells.length ? bricks(cells, "#ffffff", false) : null;
+    this.targets = cells.length ? bricks(cells, new THREE.MeshBasicMaterial(), false) : null;
     if (this.targets) { (this.targets.material as THREE.Material).visible = false; this.world.add(this.targets); }
     this.paint(null);
+  }
+
+  /**
+   * El género. En estantería se alternan cubetas de plástico y cajas de cartón con tapa; en el suelo, bultos de cartón con una cubierta. El color de las
+   * reservas lo llevan la cubeta entera, la tapa o la cubierta, que son lo que se ve desde arriba.
+   */
+  private load3d(list: number[][], plan: WarehousePlan) {
+    const onFloor = new Set(plan.cells.filter((c) => c.rack === null).map((c) => c.id));
+    const kinds = { crate: [], carton: [], lid: [], bulk: [], cover: [] } as Record<"crate" | "carton" | "lid" | "bulk" | "cover", { at: number[]; owner: MapStock }[]>;
+    list.forEach(([x, y, z, w, h, d], i) => {
+      const owner = this.boxOwner[i], low = y - h / 2;
+      if (onFloor.has(owner.locationId)) {
+        kinds.bulk.push({ at: [x, low + h * 0.44, z, w, h * 0.88, d], owner });
+        kinds.cover.push({ at: [x, low + h * 0.93, z, w * 1.02, h * 0.14, d * 1.02], owner });
+      } else if (owner.productId % 2) kinds.crate.push({ at: [x, y, z, w, h, d], owner });
+      else {
+        const top = Math.min(0.1, h * 0.22);
+        kinds.carton.push({ at: [x, low + (h - top / 2) / 2, z, w * 0.98, h - top / 2, d * 0.98], owner });
+        kinds.lid.push({ at: [x, low + h - top / 2, z, w, top, d], owner });
+      }
+    });
+    this.tinted = [];
+    const put = (items: { at: number[]; owner: MapStock }[], material: () => THREE.Material, plain: boolean, shape?: () => THREE.BufferGeometry) => {
+      if (!items.length) return;
+      const mesh = bricks(items.map((k) => k.at), material(), true, shape?.());
+      this.world.add(mesh);
+      this.tinted.push({ mesh, owners: items.map((k) => k.owner), plain });
+    };
+    put(kinds.crate, plastic, false, crateShape);
+    put(kinds.carton, cardboard, true);
+    put(kinds.lid, () => steel("#ffffff", 0.55, 0), false);
+    put(kinds.bulk, cartons, true);
+    put(kinds.cover, () => steel("#ffffff", 0.5, 0), false);
   }
 
   /**
@@ -218,7 +335,7 @@ export class WarehouseScene {
       geometry.setAttribute("position", new THREE.Float32BufferAttribute(at, 3));
       geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
       geometry.setIndex(index);
-      this.labels.add(new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ map: texture(canvas), polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })));
+      this.labels.add(new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ map: texture(canvas), toneMapped: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })));
     }
   }
 
@@ -246,7 +363,7 @@ export class WarehouseScene {
         g.font = `600 ${0.115 * scale}px ${FONT}`;
         g.fillText(cell.code, x, y, wide - 6);
       }
-      const image = texture(c), material = new THREE.MeshBasicMaterial({ map: image, transparent: true });
+      const image = texture(c), material = new THREE.MeshBasicMaterial({ map: image, transparent: true, toneMapped: false });
       for (let l = 0; l < rack.levels; l++) {
         const geometry = new THREE.PlaneGeometry(rack.w, 0.16), uv = geometry.attributes.uv;
         for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - (l + (uv.getY(i) > 0.5 ? 0 : 1)) / rack.levels);
@@ -262,10 +379,15 @@ export class WarehouseScene {
 
   /** Deja en color solo los artículos que se buscan; sin filtro, todos. */
   paint(products: Set<number> | null) {
-    if (!this.boxes) return;
     const color = new THREE.Color();
-    this.boxOwner.forEach((s, i) => this.boxes!.setColorAt(i, color.set(products && !products.has(s.productId) ? "#d3d6cb" : BOX[boxState(s)])));
-    this.boxes.instanceColor!.needsUpdate = true;
+    for (const { mesh, owners, plain } of this.tinted) {
+      const random = dice(owners.length);
+      owners.forEach((s, i) => {
+        const shadeOf = 0.88 + random() * 0.12, off = products && !products.has(s.productId);
+        mesh.setColorAt(i, plain ? color.set("#ffffff").multiplyScalar(off ? 1.25 : shadeOf) : color.set(off ? "#c9ccc2" : BOX[boxState(s)]));
+      });
+      mesh.instanceColor!.needsUpdate = true;
+    }
     this.dirty = true;
   }
 
@@ -480,6 +602,7 @@ export class WarehouseScene {
     if (this.held.size && this.plan) this.step(dt);
     if (!this.dirty || !this.host.clientWidth) return;
     this.dirty = false;
+    this.roof.visible = this.mode === "walk";
     this.labels.visible = this.mode === "walk" || this.camera.position.distanceTo(this.orbit.target) < 26;
     this.renderer.render(this.scene, this.camera);
   };
@@ -491,17 +614,13 @@ function turn(from: number, to: number, amount: number) {
   const gap = Math.atan2(Math.sin(to - from), Math.cos(to - from));
   return Math.abs(gap) < 0.005 ? to : from + gap * Math.min(1, amount);
 }
-function bricks(list: readonly number[][], color: string, solid: boolean) {
-  const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ color }), list.length), m = new THREE.Matrix4(), q = new THREE.Quaternion();
+/** Muchas piezas iguales de una vez. Cada una es [x, y, z, ancho, alto, fondo] sobre una forma de lado 1. */
+function bricks(list: readonly number[][], material: THREE.Material, solid: boolean, shape: THREE.BufferGeometry = new THREE.BoxGeometry(1, 1, 1)) {
+  const mesh = new THREE.InstancedMesh(shape, material, list.length), m = new THREE.Matrix4(), q = new THREE.Quaternion();
   list.forEach(([x, y, z, w, h, d], i) => mesh.setMatrixAt(i, m.compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(w, h, d))));
   mesh.castShadow = mesh.receiveShadow = solid;
   mesh.computeBoundingSphere();
   return mesh;
-}
-function plate(w: number, d: number, color: string) {
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshLambertMaterial({ color }));
-  m.rotation.x = -Math.PI / 2;
-  return m;
 }
 function texture(canvas: HTMLCanvasElement) {
   const t = new THREE.CanvasTexture(canvas);
@@ -522,7 +641,7 @@ function words(text: string, w: number, h: number, o: { color: string; back?: st
   g.textBaseline = "middle";
   g.textAlign = o.left ? "left" : "center";
   g.fillText(text, o.left ? 0 : c.width / 2, c.height / 2);
-  return new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: texture(c), transparent: true }));
+  return new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: texture(c), transparent: true, toneMapped: false }));
 }
 /** Escribe un texto en su hueco de la lámina: el código en negro sobre blanco y la cantidad en blanco sobre oscuro. Un código largo va en dos líneas. */
 function sticker(g: CanvasRenderingContext2D, text: string, x: number, y: number, w: number, h: number, amount: boolean) {
@@ -548,7 +667,7 @@ function clear(group: THREE.Object3D) {
   group.traverse((o) => {
     const m = o as THREE.Mesh;
     m.geometry?.dispose();
-    for (const x of ([] as THREE.Material[]).concat(m.material ?? [])) { (x as THREE.MeshBasicMaterial).map?.dispose(); x.dispose(); }
+    for (const x of ([] as THREE.Material[]).concat(m.material ?? [])) { (x as THREE.MeshStandardMaterial).map?.dispose(); (x as THREE.MeshStandardMaterial).roughnessMap?.dispose(); x.dispose(); }
     if (o instanceof THREE.InstancedMesh || o instanceof THREE.DirectionalLight) o.dispose();
   });
   group.clear();
