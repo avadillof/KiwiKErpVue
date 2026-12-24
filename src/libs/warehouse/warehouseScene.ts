@@ -28,6 +28,8 @@ export class WarehouseScene {
   private boxes: THREE.InstancedMesh | null = null;
   private boxOwner: MapStock[] = [];
   private targets: THREE.InstancedMesh | null = null;
+  /** Etiquetas de las cajas: de lejos no se leen y taparían los colores, así que solo se ven de cerca. */
+  private labels = new THREE.Group();
   private marker = new THREE.Group();
   private trail: THREE.Mesh | null = null;
   private mode: SceneMode = "general";
@@ -156,6 +158,8 @@ export class WarehouseScene {
   private goods(plan: WarehousePlan, byCell: Map<number, MapStock[]>) {
     const list: number[][] = [], pallets: number[][] = [], cells: number[][] = [];
     this.boxOwner = [];
+    this.labels = new THREE.Group();
+    this.world.add(this.labels);
     for (const cell of plan.cells) {
       cells.push([cell.x, cell.y + cell.h / 2, cell.z, cell.w, cell.h, cell.d]);
       (byCell.get(cell.id) ?? []).slice(0, cell.slots.length).forEach((s, i) => {
@@ -167,11 +171,55 @@ export class WarehouseScene {
     }
     this.boxes = list.length ? bricks(list, "#ffffff", true) : null;
     if (this.boxes) this.world.add(this.boxes);
+    this.stickers(list);
     if (pallets.length) this.world.add(bricks(pallets, "#b8925c", true));
     // Cajas invisibles, una por ubicación, para saber cuál se señala.
     this.targets = cells.length ? bricks(cells, "#ffffff", false) : null;
     if (this.targets) { (this.targets.material as THREE.Material).visible = false; this.world.add(this.targets); }
     this.paint(null);
+  }
+
+  /**
+   * Etiqueta con el código y la cantidad en el frente, detrás y arriba de cada caja. Códigos y cantidades van aparte en láminas compartidas:
+   * así se repiten sin gastar memoria aunque haya miles de cajas.
+   */
+  private stickers(boxes: number[][]) {
+    const COLS = 8, ROWS = 16, SIZE = 2048, W = SIZE / COLS, H = SIZE / ROWS, sheets: { canvas: HTMLCanvasElement; at: number[]; uv: number[]; index: number[] }[] = [], place = new Map<string, number>();
+    /** Pega un texto en un rectángulo dado por sus esquinas: abajo izquierda, abajo derecha, arriba derecha y arriba izquierda. */
+    const paste = (text: string, amount: boolean, corners: number[]) => {
+      const key = `${amount ? "n" : "c"}${text}`;
+      let n = place.get(key);
+      const isNew = n === undefined;
+      if (n === undefined) place.set(key, (n = place.size));
+      const page = Math.floor(n / (COLS * ROWS)), cell = n % (COLS * ROWS), col = cell % COLS, row = Math.floor(cell / COLS);
+      if (!sheets[page]) {
+        const canvas = document.createElement("canvas");
+        canvas.width = canvas.height = SIZE;
+        sheets[page] = { canvas, at: [], uv: [], index: [] };
+      }
+      const sheet = sheets[page], h = amount ? H / 2 : H;
+      if (isNew) sticker(sheet.canvas.getContext("2d")!, text, col * W, row * H, W, h, amount);
+      const k = sheet.at.length / 3, u1 = col / COLS, u2 = (col + 1) / COLS, v2 = 1 - row / ROWS, v1 = v2 - h / SIZE;
+      sheet.at.push(...corners);
+      sheet.uv.push(u1, v1, u2, v1, u2, v2, u1, v2);
+      sheet.index.push(k, k + 1, k + 2, k, k + 2, k + 3);
+    };
+    boxes.forEach(([x, y, z, w, h, d], i) => {
+      const s = this.boxOwner[i], half = w * 0.44, gap = 0.008, front = z + d / 2 + gap, back = z - d / 2 - gap, top = y + h / 2 + gap;
+      // El código ocupa los dos tercios de arriba de la etiqueta y la cantidad, el de abajo.
+      for (const [text, amount, low, high] of [[s.code, false, -half / 4, (half * 3) / 4], [`Cant. ${s.physical.toLocaleString("es-ES", { maximumFractionDigits: 3 })}`, true, (-half * 3) / 4, -half / 4]] as const) {
+        paste(text, amount, [x - half, y + low, front, x + half, y + low, front, x + half, y + high, front, x - half, y + high, front]);
+        paste(text, amount, [x + half, y + low, back, x - half, y + low, back, x - half, y + high, back, x + half, y + high, back]);
+        paste(text, amount, [x - half, top, z - low, x + half, top, z - low, x + half, top, z - high, x - half, top, z - high]);
+      }
+    });
+    for (const { canvas, at, uv, index } of sheets) {
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute("position", new THREE.Float32BufferAttribute(at, 3));
+      geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+      geometry.setIndex(index);
+      this.labels.add(new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ map: texture(canvas), polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })));
+    }
   }
 
   /** Rótulo de la estantería en los extremos y el código de cada hueco en su larguero, por las dos caras. */
@@ -432,6 +480,7 @@ export class WarehouseScene {
     if (this.held.size && this.plan) this.step(dt);
     if (!this.dirty || !this.host.clientWidth) return;
     this.dirty = false;
+    this.labels.visible = this.mode === "walk" || this.camera.position.distanceTo(this.orbit.target) < 26;
     this.renderer.render(this.scene, this.camera);
   };
 }
@@ -474,6 +523,26 @@ function words(text: string, w: number, h: number, o: { color: string; back?: st
   g.textAlign = o.left ? "left" : "center";
   g.fillText(text, o.left ? 0 : c.width / 2, c.height / 2);
   return new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: texture(c), transparent: true }));
+}
+/** Escribe un texto en su hueco de la lámina: el código en negro sobre blanco y la cantidad en blanco sobre oscuro. Un código largo va en dos líneas. */
+function sticker(g: CanvasRenderingContext2D, text: string, x: number, y: number, w: number, h: number, amount: boolean) {
+  const pad = 9;
+  g.fillStyle = amount ? "#26312a" : "#ffffff";
+  g.fillRect(x, y, w, h);
+  g.font = `700 100px ${FONT}`;
+  const fit = (lines: string[]) => Math.min(((h - 2 * pad) / lines.length) * 0.95, ...lines.map((l) => ((w - 2 * pad) / g.measureText(l).width) * 100));
+  let lines = [text], size = Math.min(fit(lines), amount ? h * 0.72 : h * 0.5);
+  if (!amount) {
+    const cuts = [...text].map((c, i) => (/[^\p{L}\p{N}]/u.test(c) ? i + 1 : 0)).filter((i) => i > 0 && i < text.length), middle = text.length / 2;
+    const cut = cuts.length ? cuts.reduce((a, b) => (Math.abs(b - middle) < Math.abs(a - middle) ? b : a)) : text.length > 14 ? Math.ceil(middle) : 0;
+    const two = [text.slice(0, cut).trim(), text.slice(cut).trim()], bigger = cut ? fit(two) : 0;
+    if (bigger > size * 1.15) { lines = two; size = bigger; }
+  }
+  g.font = `700 ${size}px ${FONT}`;
+  g.fillStyle = amount ? "#ffffff" : "#1f2a1c";
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  lines.forEach((l, i) => g.fillText(l, x + w / 2, y + h / 2 + (i - (lines.length - 1) / 2) * size * 1.05));
 }
 function clear(group: THREE.Object3D) {
   group.traverse((o) => {
