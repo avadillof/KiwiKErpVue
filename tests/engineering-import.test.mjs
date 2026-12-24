@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as XLSX from 'xlsx';
-import { changeText, createdSummary, engineeringSheets, parseTextNumber, readEngineeringWorkbook, reportRows } from '../src/services/Fabricacion/engineeringImport.ts';
+import { changeText, phaseOrders, createdSummary, engineeringSheets, parseTextNumber, readEngineeringWorkbook, reportRows } from '../src/services/Fabricacion/engineeringImport.ts';
 
 import ExcelJS from 'exceljs';
 import { buildEngineeringTemplate, engineeringExample } from '../src/services/Fabricacion/engineeringTemplate.ts';
@@ -110,4 +110,23 @@ test('el ejemplo solo usa columnas de la plantilla y rellena las obligatorias', 
         for (const key of Object.keys(row)) assert.ok(sheet.columns.some(c => c.key === key), `${sheet.name}.${key}`);
         for (const c of sheet.columns.filter(x => x.required)) assert.ok(row[c.key] !== undefined, `${sheet.name}.${c.key}`);
     }
+});
+
+test('prioridad de origen: 0 es un dato, vacío no, y las plantillas de Cyca anteriores también la traen', () => {
+    const read = head => { const book = X.utils.book_new(); X.utils.book_append_sheet(book, X.utils.aoa_to_sheet([['Código proceso *', 'Código fase *', head, 'Fase sin tiempo'], ['P', '33-1', 0], ['P', '53', null, 'No se aplica'], ['P', '9', '12']]), 'Operaciones'); return readEngineeringWorkbook(X, reopen(book)); };
+    for (const head of ['Prioridad de origen', 'Prioridad', 'Prioridad (Cyca)']) {
+        const { problems, sheets } = read(head);
+        assert.deepEqual(problems, []);
+        assert.deepEqual(sheets.Operaciones.map(r => r.data.priority), ['0', undefined, '12']);
+        assert.equal(sheets.Operaciones[1].data.zeroTime, 'No se aplica');
+    }
+    assert.match(read('Otra cosa').problems[0], /falta la columna Secuencia o la columna Prioridad de origen/);
+});
+
+test('orden de fases: se marcan solo los pasos que cambian', () => {
+    const c = { field: 'Orden de fases', before: '010 9 → 020 51 → 030 3-2', after: '010 9 → 020 3-2 → 030 51' };
+    const [now, file] = phaseOrders(c);
+    assert.deepEqual(now.steps.map(s => [s.sequence, s.phase, s.changed]), [['010', '9', false], ['020', '51', true], ['030', '3-2', true]]);
+    assert.deepEqual(file.steps.filter(s => s.changed).map(s => s.phase), ['3-2', '51']);
+    assert.equal(changeText(c), 'Orden de fases: ahora 010 9 → 020 51 → 030 3-2; archivo 010 9 → 020 3-2 → 030 51');
 });

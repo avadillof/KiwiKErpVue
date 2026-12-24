@@ -7,11 +7,11 @@ type Xlsx = typeof import("xlsx");
 type Column = { key: string; label: string; aliases?: string[]; required?: boolean; number?: boolean; help: string };
 export type SheetDefinition = { name: string; columns: Column[] };
 export type InputRow = { row: number; data: Record<string, string>; issues: string[] };
-export type ReviewStatus = "CREATE" | "UPDATE" | "REUSE" | "CONFLICT" | "ERROR";
-/** Clase o estrategia de un artículo: la de KiwiKERP frente a la que propone el archivo. */
+export type ReviewStatus = "CREATE" | "UPDATE" | "REUSE" | "CONFLICT" | "ERROR" | "SKIP";
+/** Lo que hay en KiwiKERP u origen frente a lo que propone el archivo: clase, estrategia, orden de fases o secuencia. */
 export type ArticleChange = { field: string; before: string; after: string; conflict?: boolean };
-export type ReviewRow = { id: string; sheet: string; row: number; key: string; label: string; status: ReviewStatus; issues: string[]; notes: string[]; changes?: ArticleChange[]; canKeep: boolean; kept: boolean };
-export type SheetSummary = { name: string; total: number; create: number; update: number; reuse: number; conflict: number; error: number; notes: number };
+export type ReviewRow = { id: string; sheet: string; row: number; key: string; label: string; status: ReviewStatus; issues: string[]; notes: string[]; changes?: ArticleChange[]; canKeep: boolean; kept: boolean; canRevise?: boolean; revised?: boolean };
+export type SheetSummary = { name: string; total: number; create: number; update: number; reuse: number; conflict: number; error: number; skip?: number; notes: number };
 export type Created = { centers: number; phases: number; routes: number; operations: number; boms: number; lines: number; links: number; articles: number };
 export type EngineeringReview = { rows: ReviewRow[]; sheets: SheetSummary[]; blocked: boolean; nothingToCreate: boolean; fingerprint: string; imported: boolean; created: Created };
 export type ReadResult = { sheets: Record<string, InputRow[]>; found: { name: string; rows: number }[]; ignored: string[]; problems: string[] };
@@ -43,13 +43,15 @@ export const engineeringSheets: SheetDefinition[] = [
   { name: "Operaciones", columns: [
     { key: "process", label: "Código proceso", required: true, aliases: ["proceso"], help: "El de la hoja Procesos." },
     { key: "article", label: "Artículo", aliases: ["articulo asociado"], help: "Obligatorio si varios artículos comparten el proceso: dice de cuál es la operación." },
-    { key: "sequence", label: "Secuencia", required: true, number: true, help: "Entero mayor que cero, sin repetir dentro de la ruta (10, 20, 30…)." },
+    { key: "sequence", label: "Secuencia", number: true, help: "Posición de la operación en KiwiKERP: 10, 20, 30… sin repetir en la ruta. Déjala vacía en toda la ruta para que salga de la Prioridad de origen." },
     { key: "phase", label: "Código fase", required: true, aliases: ["fase"], help: "De la hoja Fases o ya existente." },
-    { key: "setup", label: "Preparación", number: true, aliases: ["preparacion min", "minutos preparacion"], help: "Minutos, hasta 4 decimales." },
-    { key: "unit", label: "Minutos por unidad", number: true, aliases: ["minutos unidad"], help: "Minutos, hasta 4 decimales." },
+    { key: "setup", label: "Preparación", number: true, aliases: ["preparacion min", "minutos preparacion"], help: "Minutos de preparar la máquina: una vez por orden, no por pieza. Hasta 4 decimales." },
+    { key: "unit", label: "Minutos por unidad", number: true, aliases: ["minutos unidad"], help: "Minutos de ejecución de cada pieza, sin la preparación. Hasta 4 decimales." },
     { key: "wait", label: "Espera", number: true, aliases: ["espera min"], help: "Minutos de espera al terminar la operación." },
     { key: "waitMandatory", label: "Espera obligatoria", help: "Sí o No. Vacío equivale a No." },
-    { key: "dependencies", label: "Dependencias", aliases: ["depende de", "dependencias explicitas"], help: "Secuencias a las que espera, separadas por punto y coma (10;20). Escribe INICIO si no espera a ninguna. Solo la primera puede ir vacía." },
+    { key: "dependencies", label: "Dependencias", aliases: ["depende de", "dependencias explicitas"], help: "Secuencias a las que espera, separadas por punto y coma (10;20). Escribe INICIO si no espera a ninguna. Solo la primera puede ir vacía. Con Prioridad de origen y sin Secuencia, déjala vacía: se generan." },
+    { key: "priority", label: "Prioridad de origen", number: true, aliases: ["prioridad", "prioridad cyca"], help: "Orden en el sistema de origen: de menor a mayor. El 0 vale y va primero; vacío no es 0. Se guarda como referencia en la revisión." },
+    { key: "zeroTime", label: "Fase sin tiempo", aliases: ["sin tiempo"], help: "Solo si no hay minutos: «Operación de duración cero» si se hace de verdad, o «No se aplica» para no crearla." },
   ] },
   { name: "Materiales", columns: [
     { key: "parent", label: "Artículo padre", required: true, aliases: ["padre"], help: "Código del artículo que se fabrica." },
@@ -130,6 +132,7 @@ export function readEngineeringWorkbook(XLSX: Xlsx, book: WorkBook): ReadResult 
       if (Object.keys(data).length || issues.length) rows.push({ row: r + 1, data, issues });
     }
     const missing = definition.columns.filter((x) => x.required && index[x.key] === undefined).map((x) => x.label);
+    if (definition.name === "Operaciones" && used.length && index.sequence === undefined && index.priority === undefined) result.problems.push("Hoja Operaciones: falta la columna Secuencia o la columna Prioridad de origen.");
     if (missing.length && used.length) result.problems.push(`Hoja ${definition.name}: falta ${missing.length === 1 ? "la columna" : "las columnas"} ${missing.join(", ")}. Los encabezados van en la primera fila.`);
     result.sheets[definition.name] = rows;
     result.found.push({ name: definition.name, rows: rows.length });
@@ -141,12 +144,20 @@ export function readEngineeringWorkbook(XLSX: Xlsx, book: WorkBook): ReadResult 
   return result;
 }
 
-export const statusLabels: Record<ReviewStatus, string> = { CREATE: "Se creará", UPDATE: "Se actualiza", REUSE: "Ya existe, se reutiliza", CONFLICT: "Conflicto", ERROR: "Error" };
+export const statusLabels: Record<ReviewStatus, string> = { CREATE: "Se creará", UPDATE: "Se actualiza", REUSE: "Ya existe, se reutiliza", CONFLICT: "Conflicto", ERROR: "Error", SKIP: "No se aplica" };
 export const statusLabel = (row: Pick<ReviewRow, "status" | "kept">, imported = false) =>
   row.kept && row.status !== "UPDATE" ? "Se conserva lo de KiwiKERP" : imported && row.status === "CREATE" ? "Creado" : imported && row.status === "UPDATE" ? "Actualizado" : imported && row.status === "REUSE" ? "Reutilizado" : statusLabels[row.status];
 
+export const isPhaseOrder = (c: ArticleChange) => c.field === "Orden de fases";
+/** Las dos rutas paso a paso; `changed` marca los pasos que no están igual en la otra. */
+export function phaseOrders(c: ArticleChange): { label: string; steps: { sequence: string; phase: string; changed: boolean }[] }[] {
+  const split = (s: string) => s.split(" → ").filter(Boolean), before = split(c.before), after = split(c.after);
+  const steps = (own: string[], other: string[]) => own.map((x) => ({ sequence: x.slice(0, x.indexOf(" ")), phase: x.slice(x.indexOf(" ") + 1), changed: !other.includes(x) }));
+  return [{ label: "Ahora", steps: steps(before, after) }, { label: "Archivo", steps: steps(after, before) }];
+}
+
 /** «Producto → Válvulas», o el valor con «sin cambios» si ya es el mismo. */
-export const changeText = (c: ArticleChange, kept = false) => `${c.field}: ${kept && c.conflict ? `${c.before} (se conserva)` : c.before === c.after ? `${c.before} (sin cambios)` : `${c.before} → ${c.after}`}`;
+export const changeText = (c: ArticleChange, kept = false) => isPhaseOrder(c) ? `${c.field}: ahora ${c.before}; archivo ${c.after}` : `${c.field}: ${kept && c.conflict ? `${c.before} (se conserva)` : c.before === c.after ? `${c.before} (sin cambios)` : `${c.before} → ${c.after}`}`;
 
 /** Filas del informe: hoja y fila para localizarlas en el Excel de origen. */
 export function reportRows(review: EngineeringReview, onlyIssues: boolean): string[][] {

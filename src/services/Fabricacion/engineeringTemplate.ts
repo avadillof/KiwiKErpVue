@@ -12,6 +12,7 @@ const LAST_ROW = 20001;
 const FONT = "Arial";
 const GREEN = "FF4D6505", HEAD = "FFC9E265", SOFT = "FFF1F6DC", LINE = "FFD5DDBA", MUTED = "FF5F6B4A";
 export const STRATEGIES = ["Producto estándar", "Compra directa", "Fabricación interna", "Fabricación externa", "Fabricación o compra"];
+export const ZERO_TIMES = ["Operación de duración cero", "No se aplica"];
 export const CENTER_TYPES = ["Máquina", "Puesto de trabajo", "Línea", "Área", "Externo"];
 
 /** Columnas de números; el resto es texto para que Excel no cambie «007», «1-2» o «10;20». */
@@ -28,6 +29,8 @@ export function engineeringExample(catalogs: TemplateCatalogs = {}): Record<stri
   const make = "Fabricación interna";
   const op = (process: string, article: string, sequence: number, phase: string, setup: number, minutes: number, dependencies: string, extra = {}) =>
     ({ process, article, sequence, phase, setup, unit: minutes, ...extra, dependencies });
+  /** Ruta migrada: sin secuencia ni dependencias, solo la prioridad del sistema de origen. */
+  const migrated = (priority: number, phase: string, setup: number, minutes: number, extra = {}) => ({ process: "EJ-PROC-EJE", article: "EJ-EJE", phase, setup, unit: minutes, priority, ...extra });
   const line = (parent: string, component: string, quantity: number, u = unit) => ({ parent, component, quantity, unit: u, revision: "01" });
   return {
     Centros: [
@@ -51,8 +54,10 @@ export function engineeringExample(catalogs: TemplateCatalogs = {}): Record<stri
       op("EJ-MECANIZADO", "EJ-CUERPO", 10, "EJ-TORNEAR", 30, 12.5, ""),
       op("EJ-MECANIZADO", "EJ-CUERPO", 20, "EJ-TALADRAR", 15, 6, "10"),
       op("EJ-MECANIZADO", "EJ-TAPA", 10, "EJ-TORNEAR", 20, 8, ""),
-      op("EJ-PROC-EJE", "", 10, "EJ-TORNEAR", 20, 9.75, ""),
-      op("EJ-PROC-EJE", "", 20, "EJ-MONTAR", 5, 4, "10"),
+      migrated(7, "EJ-MONTAR", 5, 4),
+      migrated(0, "EJ-TORNEAR", 20, 9.75),
+      migrated(3, "EJ-TALADRAR", 10, 2),
+      migrated(5, "EJ-PINTAR", 0, 0, { zeroTime: "No se aplica" }),
       op("EJ-PROC-VALVULA", "", 10, "EJ-PINTAR", 10, 5, "INICIO", { wait: 240, waitMandatory: "Sí" }),
       op("EJ-PROC-VALVULA", "", 20, "EJ-MONTAR", 10, 15, "INICIO"),
       op("EJ-PROC-VALVULA", "", 30, "EJ-MONTAR", 0, 20, "10;20"),
@@ -92,7 +97,7 @@ const EXAMPLE_NOTES: Record<string, string> = {
   Centros: "Solo los centros nuevos. Los que ya existen se citan en Fases por su código.",
   Fases: "EJ-PINTAR no tiene centro: es un aviso y se puede importar, pero hay que asignarlo antes de confirmar una OF.",
   Procesos: "EJ-MECANIZADO sirve para dos piezas: una fila por artículo. Cada una tendrá su ruta propia: EJ-MECANIZADO-EJ-CUERPO y EJ-MECANIZADO-EJ-TAPA.",
-  Operaciones: "En el proceso compartido, cada operación dice de qué artículo es. En la válvula, 10 y 20 empiezan a la vez (INICIO) y la 30 espera a las dos (10;20).",
+  Operaciones: "En el proceso compartido, cada operación dice de qué artículo es. En la válvula, 10 y 20 empiezan a la vez (INICIO) y la 30 espera a las dos (10;20). El eje viene de otro sistema: sin secuencia, sus filas desordenadas quedan 010 Tornear (prioridad 0), 020 Taladrar (3) y 030 Montar (7).",
   Materiales: "La cantidad es por cada unidad del artículo padre. EJ-CIERRE es el fantasma: aparece como componente de la válvula y como padre de sus piezas.",
   Vinculaciones: "EJ-TAPA deja vacías clase y estrategia: ya es de fabricación interna y no se toca. EJ-CIERRE solo lleva su lista. Los comprados no van aquí.",
 };
@@ -118,6 +123,22 @@ const GUIDE: Block[] = [
     ["8. Vinculaciones", "Hoja Vinculaciones", "Qué ruta y qué lista usa cada artículo y, si hace falta, su clase y su estrategia."],
     ["En un solo archivo", "Pasos 3 a 8", "Puedes cargarlos juntos: KiwiKERP los guarda en el orden correcto."],
   ] },
+  { title: "Qué es cada dato de una operación", head: ["Dato", "Qué significa", "Ejemplo"], rows: [
+    ["Código de proceso", "Qué ruta es. Lo pueden compartir varios artículos.", "EJ-MECANIZADO"],
+    ["Artículo", "De qué pieza es la operación.", "EJ-CUERPO"],
+    ["Código fase", "Qué trabajo se hace. No dice en qué orden: la fase 33-1 puede ir antes que la 3.", "EJ-TORNEAR"],
+    ["Prioridad de origen", "El orden que tenía en el sistema del que vienes. Solo ordena; no es la secuencia.", "0, 3, 7"],
+    ["Secuencia", "La posición en KiwiKERP.", "10, 20, 30"],
+    ["Dependencias", "A qué secuencias espera. Es lo que respeta el Secuenciador.", "10;20"],
+  ] },
+  { title: "Rutas que vienen de otro sistema", head: ["Caso", "Qué escribir", "Resultado"], rows: [
+    ["Solo tienes la prioridad", "Prioridad de origen en todas las filas. Secuencia y Dependencias, vacías", "Se ordena de menor a mayor y se numera 10, 20, 30… Cada operación espera a la anterior. La posición de la fila da igual."],
+    ["Prioridad 0", "Un 0, no una celda vacía", "Es la primera. Una celda vacía es un error."],
+    ["Dos prioridades iguales", "Secuencia en todas las filas de esa ruta", "Hasta entonces es un conflicto. No se decide por ti cuál va antes ni si van a la vez."],
+    ["Cambiar el orden de origen", "Prioridad y Secuencia en todas las filas", "Manda la secuencia. Si no sigue la prioridad, sale un aviso."],
+    ["Fase sin minutos", "Fase sin tiempo: Operación de duración cero o No se aplica", "«No se aplica» no crea operación y queda anotada en la revisión."],
+    ["Corregir una ruta importada", "La misma revisión, con el orden bueno", "La revisión muestra el orden actual y el nuevo. Desde el menú «...» del proceso creas la revisión siguiente en borrador."],
+  ] },
   { title: "Dependencias entre operaciones", head: ["Caso", "Qué escribir", "Resultado"], rows: [
     ["Primera operación", "Vacío o INICIO", "Empieza sin esperar. Solo la primera de la ruta puede ir vacía."],
     ["Una detrás de otra", "En la 20: 10. En la 30: 20", "Cada una espera a la anterior."],
@@ -142,7 +163,8 @@ const GUIDE: Block[] = [
     ["Qué se puede cambiar", "Solo la clase de producto y la estrategia de suministro. Nunca código, precios, stock, unidades ni datos comerciales."],
     ["Clase ya asignada", "Si tiene otra clase específica, es un conflicto y no se sustituye. Conserva la de KiwiKERP desde el menú «...» de la fila o corrige el archivo."],
     ["Fabricación interna", "Necesita una clase técnica distinta de Producto. Puedes indicar las dos en la misma fila."],
-    ["Cambiar una ruta o lista", "Usa otra revisión, por ejemplo 02. Las que ya existen no se modifican."],
+    ["Cambiar una ruta", "Usa otra revisión, por ejemplo 02, o crea la siguiente desde el menú «...» del proceso en la revisión. Las que ya existen no se modifican."],
+    ["Cambiar una lista", "Usa otra revisión, por ejemplo 02."],
     ["Repetir el archivo", "Cargar otra vez el mismo archivo no duplica ni cambia nada."],
   ] },
   { title: "Columnas opcionales vacías", head: ["Hoja", "Columna", "Si la dejas vacía"], rows: [
@@ -153,16 +175,19 @@ const GUIDE: Block[] = [
     ["Procesos", "Artículo asociado", "La ruta es general y lleva solo el código del proceso."],
     ["Procesos", "Notas", "El proceso se crea sin notas propias."],
     ["Operaciones", "Artículo", "Se admite si el proceso es de un solo artículo. Si es compartido, es un error."],
+    ["Operaciones", "Secuencia", "Se genera a partir de la Prioridad de origen. Tiene que ir vacía en toda la ruta."],
+    ["Operaciones", "Prioridad de origen", "Hace falta la Secuencia. En una ruta con otras prioridades, es un error."],
+    ["Operaciones", "Fase sin tiempo", "Si la fase tampoco tiene minutos: error al ordenar por prioridad, aviso si va con Secuencia."],
     ["Operaciones", "Preparación, minutos y espera", "Cuentan como 0."],
     ["Operaciones", "Espera obligatoria", "Equivale a No."],
-    ["Operaciones", "Dependencias", "Se admite solo en la primera operación de la ruta."],
+    ["Operaciones", "Dependencias", "Se generan si la ruta se ordena por prioridad. Si no, se admite solo en la primera operación."],
     ["Vinculaciones", "Proceso y Revisión de ruta", "No se asigna ninguna ruta. Es lo correcto en un fantasma."],
     ["Vinculaciones", "Revisión de lista", "No se comprueba ninguna lista. Las de la hoja Materiales se crean igualmente."],
     ["Vinculaciones", "Clase y Estrategia", "El artículo conserva las que tiene."],
   ] },
   { title: "Errores que bloquean y avisos que no", head: ["Tipo", "Ejemplos", "Qué hacer"], rows: [
-    ["Error: bloquea", "Artículo, clase, unidad o fase que no existe. Fase nueva sin categoría. Dato en ?. Secuencia repetida. Dependencia que falta o en ciclo. Componente repetido en una lista. Fantasma con ruta.", "Corrige el Excel y vuelve a cargarlo. Con un solo error no se guarda nada."],
-    ["Conflicto: bloquea", "Una revisión que ya existe con otros datos. Un centro, una fase, un proceso o una clase distintos de los de KiwiKERP.", "Usa otra revisión. En centros, fases, procesos y clases también puedes elegir «Conservar lo de KiwiKERP»."],
+    ["Error: bloquea", "Artículo, clase, unidad o fase que no existe. Fase nueva sin categoría. Dato en ?. Secuencia repetida. Prioridad que falta. Dependencia que falta o en ciclo. Componente repetido en una lista. Fantasma con ruta.", "Corrige el Excel y vuelve a cargarlo. Con un solo error no se guarda nada."],
+    ["Conflicto: bloquea", "Dos prioridades iguales. Una revisión que ya existe con otros datos. Un centro, una fase, un proceso o una clase distintos de los de KiwiKERP.", "Escribe la secuencia, o usa otra revisión. En centros, fases, procesos y clases también puedes elegir «Conservar lo de KiwiKERP»."],
     ["Aviso: no bloquea", "Fase sin centro de trabajo. Operación sin tiempos. Característica obligatoria de la clase sin valor. Componente en varias ramas, que se suma.", "Puedes importar. Complétalo después en KiwiKERP."],
     ["Pendiente para fabricar", "Fase sin centro o centro sin máquina. Ruta o lista en borrador.", "No impide importar, pero sí confirmar la OF o que se cree la OF hija."],
   ] },
@@ -176,7 +201,9 @@ const CHECKS: [string, string][] = [
   ["Cada fase nueva tiene categoría, o la elegirás en el asistente.", "Fases"],
   ["Cada artículo que se fabrica tiene su fila en Procesos y sus operaciones.", "Procesos y Operaciones"],
   ["En los procesos compartidos, cada operación indica su artículo.", "Operaciones"],
-  ["Todas las operaciones, salvo la primera, dicen a cuál esperan o llevan INICIO.", "Operaciones"],
+  ["Cada ruta lleva la Secuencia en todas sus operaciones, o en ninguna y entonces la Prioridad de origen en todas.", "Operaciones"],
+  ["Con Secuencia, todas las operaciones salvo la primera dicen a cuál esperan o llevan INICIO.", "Operaciones"],
+  ["El orden de fases de cada ruta es el real: míralo en la revisión antes de importar.", "Asistente, paso Revisión"],
   ["Las cantidades son por unidad del padre y la unidad es la correcta.", "Materiales"],
   ["Cada fantasma tiene su lista y no tiene ruta.", "Materiales y Vinculaciones"],
   ["Hay una sola fila por artículo en Vinculaciones.", "Vinculaciones"],
@@ -283,6 +310,7 @@ export function buildEngineeringTemplate(ExcelJS: Excel, catalogs: TemplateCatal
     { title: "Estrategias de suministro", values: STRATEGIES, target: ["Vinculaciones", "strategy"] },
     { title: "Tipos de centro", values: CENTER_TYPES, target: ["Centros", "type"] },
     { title: "Espera obligatoria", values: ["Sí", "No"], target: ["Operaciones", "waitMandatory"] },
+    { title: "Fase sin tiempo", values: ZERO_TIMES, target: ["Operaciones", "zeroTime"] },
   ];
 
   for (const s of engineeringSheets) {
@@ -308,7 +336,7 @@ export function buildEngineeringTemplate(ExcelJS: Excel, catalogs: TemplateCatal
 
   checks(book.addWorksheet("Comprobaciones", { properties: { tabColor: { argb: "FF8A8F80" } }, views: [{ showGridLines: false }], pageSetup: PRINT }));
   const values = book.addWorksheet("Valores", { properties: { tabColor: { argb: "FF8A8F80" } }, views: [{ state: "frozen", ySplit: 3 }] });
-  values.columns = [{ width: 52 }, { width: 24 }, { width: 24 }, { width: 28 }, { width: 22 }, { width: 20 }];
+  values.columns = [{ width: 52 }, { width: 24 }, { width: 24 }, { width: 28 }, { width: 22 }, { width: 20 }, { width: 30 }];
   put(values, 1, [`Valores de KiwiKERP el ${new Date().toLocaleDateString("es-ES")}. Alimentan los desplegables: no los cambies. Si creas alguno nuevo, descarga otra vez la plantilla.`], "note");
   put(values, 3, lists.map((l) => l.title), "head");
   lists.forEach((l, c) => l.values.forEach((v, r) => { const cell = values.getCell(r + 4, c + 1); cell.value = v; cell.font = { name: FONT, size: 10 }; }));
