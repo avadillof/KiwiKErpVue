@@ -5,7 +5,8 @@
     <Skeleton v-else-if="loading && !data" height="7rem" />
     <Message v-else-if="error" severity="error" :closable="false"><span class="cx-line">{{ error }}<Button label="Reintentar" icon="pi pi-refresh" size="small" text @click="load" /></span></Message>
     <template v-else-if="data && !phantom">
-      <Message v-if="flagged && !data.required" severity="warn" :closable="false" icon="pi pi-exclamation-triangle"><b>Falta decir qué certificados necesita.</b> Está marcado «Con certificado», pero no hay ninguno que pedir. Añade un requisito o desmarca la casilla.</Message>
+      <Message v-if="flagged && data.state === 'EXEMPT'" severity="secondary" :closable="false" icon="pi pi-check-circle"><b>Exento.</b> Todo lo que le pedían está puesto como «No se exige», así que no necesita ningún certificado.</Message>
+      <Message v-else-if="flagged && data.state === 'UNSET'" severity="warn" :closable="false" icon="pi pi-exclamation-triangle"><b>Falta decir qué certificados necesita.</b> Está marcado «Con certificado», pero no hay ninguno que pedir. Añade un requisito o desmarca la casilla.</Message>
       <Message v-else-if="!flagged && data.required" severity="info" :closable="false" icon="pi pi-info-circle">{{ data.required === 1 ? "Hay 1 requisito configurado" : `Hay ${data.required} requisitos configurados` }}, pero no {{ data.required === 1 ? "se exige" : "se exigen" }} porque «Con certificado» está sin marcar.</Message>
       <div v-if="!data.lines.length" class="cx-empty"><i class="pi pi-verified" aria-hidden="true"></i><b>Sin requisitos</b><p>{{ types.length ? "Añádelos aquí para este artículo, o en su clase para todos los que sean como él." : "Todavía no hay tipos de certificado. Se crean en «Calidad y certificados»." }}</p></div>
       <ul v-else class="cx-list" :class="{ off: !flagged }">
@@ -72,7 +73,7 @@ async function load() {
 watch(() => props.productId, () => { data.value = null; void load(); }, { immediate: true });
 watch([data, flagged, error, () => props.phantom], () => {
   const n = data.value?.required ?? 0;
-  emit("state", props.phantom || !flagged.value ? { status: "No necesita", warn: false } : error.value ? { status: "No disponible", warn: false } : !data.value ? { status: "", warn: false } : n ? { status: n === 1 ? "1 requisito" : `${n} requisitos`, warn: false } : { status: "Sin configurar", warn: true });
+  emit("state", props.phantom || !flagged.value ? { status: "No necesita", warn: false } : error.value ? { status: "No disponible", warn: false } : !data.value ? { status: "", warn: false } : n ? { status: n === 1 ? "1 requisito" : `${n} requisitos`, warn: false } : data.value.state === "EXEMPT" ? { status: "Exento", warn: false } : { status: "Sin configurar", warn: true });
 }, { immediate: true });
 
 const editing = ref(false);

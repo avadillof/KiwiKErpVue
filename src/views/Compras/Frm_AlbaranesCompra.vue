@@ -96,6 +96,7 @@
     <AttachmentsDialog :visible="showAttachments" moduleFolder="ATTACHEMENTS_PURCHASESALBARANES_JUSTIFICANTES" :title="`Justificantes · ${attachmentDelivery?.code || ''}`" :entityId="attachmentDelivery?.pkid || 0" accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx" :maxFileSize="15728640" @update:visible="onAttachmentsVisible" />
     <DialogNotes v-model:visible="showNotes" :request="noteRequest" :readonly="notesReadonly" @saved="refresh" />
     <SalesTraceabilityDialog ref="traceabilityRef" mode="purchases" />
+    <CertificadosDocumento ref="certificatesRef" />
 
     <Dialog v-model:visible="localConfirmVisible" modal :header="localConfirm.header || 'Confirmación'" :style="{ width: 'min(480px,94vw)' }" class="kiwik-dialog">
       <div class="local-confirm-body"><i :class="localConfirm.acceptIcon" /><p>{{ localConfirm.message }}</p></div>
@@ -161,6 +162,7 @@ import DialogNotes from "@/components/dialogs/DialogNotes.vue";
 import ProductLookup from "@/components/shared/ProductLookup.vue";
 import SupplierLookup from "@/components/shared/SupplierLookup.vue";
 import SalesTraceabilityDialog from "../Ventas/SalesTraceabilityDialog.vue";
+import CertificadosDocumento from '@/views/Calidad/Dlg_CertificadosDocumento.vue';
 import ManualPurchaseDeliveryDialog from "./ManualPurchaseDeliveryDialog.vue";
 import DlgEntradaAlmacenAlbaran from "./Dlg_EntradaAlmacenAlbaran.vue";
 import PurchaseInvoicePdfImportDialog from "./PurchaseInvoicePdfImportDialog.vue";
@@ -227,6 +229,7 @@ const showNotes = ref(false);
 const notesReadonly = ref(true);
 const noteRequest = { table: 'PURCHASES_ALBARANES', pkField: 'PURCHASES_ALBARANES_PK_ID', field: 'PURCHASES_ALBARANES_DS_NOTES', id: -1 };
 const traceabilityRef = ref<any>(null);
+const certificatesRef = ref<any>(null);
 const isDraftDetail = computed(() => isDraft(detail.value?.state));
 const isCancelledDetail = computed(() => detail.value?.state === 'Anulado / Cancelled');
 
@@ -322,6 +325,7 @@ const menuItems = computed(() => {
   ];
   if (securityStore.hasPermission(PERM.PURCHASE_DELIV_DOCS)) base.push({ label: `Fotografías y justificantes${selected.value?.attachmentCount ? ` (${selected.value.attachmentCount})` : ''}`, icon: 'pi pi-paperclip', command: () => openAttachmentsRow(selected.value) });
   if (securityStore.hasPermission(PERM.PURCHASE_DELIV_NOTES)) base.push({ label: 'Notas', icon: 'pi pi-comments', command: () => openNotesRow(selected.value) });
+  if (selected.value && isConfirmed(selected.value.state) && securityStore.hasPermission(PERM.CERTIFICATES_VIEW)) base.push({ label: 'Certificados', icon: 'pi pi-verified', command: () => certificatesRef.value?.open({ deliveryId: selected.value.pkid, code: selected.value.code }) });
   groups.push(base);
   if (selected.value && !isCancelled(selected.value.state) && securityStore.hasPermission(PERM.PURCHASE_DELIV_EDIT)) groups.push([
     { label: 'Imprimir albarán', icon: 'pi pi-print', command: () => openPdfRow(selected.value, false) },

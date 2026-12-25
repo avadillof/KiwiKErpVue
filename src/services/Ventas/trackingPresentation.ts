@@ -1,5 +1,8 @@
 import type { TrackingLine, TrackingOf, TrackingOrder, TrackingPhase, TrackingState } from "./trackingTypes";
 
+/** Lo reservado que un certificado sin validar no deja entregar viaja como una espera sin fecha: se distingue por su texto. */
+export const heldByCertificate = (c?: { label?: string | null } | null) => !!c?.label?.startsWith("Retenido");
+
 const numberFormat = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 6 });
 const dateTime = new Intl.DateTimeFormat("es-ES", {
   day: "2-digit",
@@ -369,11 +372,11 @@ export function buildTimeline(order: TrackingOrder, line: TrackingLine): Timelin
           key: "curing",
           state: "current",
           icon: "pi pi-hourglass",
-          title: "Fabricado, pendiente de curado",
-          details: [qty(curingQty) + (curingQty === 1 ? " unidad" : " unidades")].concat(line.curing?.availableAt ? [] : ["La espera empieza al terminar la última fase"]),
+          title: heldByCertificate(line.curing) ? "Retenido por certificados" : "Fabricado, pendiente de curado",
+          details: [qty(curingQty) + (curingQty === 1 ? " unidad" : " unidades")].concat(line.curing?.availableAt ? [] : heldByCertificate(line.curing) ? [line.curing!.label] : ["La espera empieza al terminar la última fase"]),
           date: line.curing?.availableAt ?? null,
           dateKind: line.curing?.availableAt ? "planned" : null,
-          tag: "Espera obligatoria",
+          tag: heldByCertificate(line.curing) ? "Falta certificado" : "Espera obligatoria",
           serials: (line.serials ?? []).filter((x) => x.state === "CURING" && x.code?.trim()).map((x) => ({ code: x.code, note: serialNote(x) })),
         }),
       );

@@ -160,7 +160,7 @@
                     <strong
                       class="stock-available"
                       :class="stockLevelClass(data)"
-                      >{{ qty(data.available) }}</strong
+                      >{{ qty(usable(data)) }}</strong
                     >
                     <span class="stock-meter-text"
                       >disponibles de {{ qty(data.physical) }}</span
@@ -173,7 +173,15 @@
                       :value="`${qty(data.reserved)} reservado`"
                     />
                     <Tag
-                      v-else-if="Number(data.physical) <= 0"
+                      v-if="Number(data.retained) > 0"
+                      class="stock-reserved-tag"
+                      severity="danger"
+                      rounded
+                      icon="pi pi-lock"
+                      :value="`${qty(data.retained)} retenido`"
+                    />
+                    <Tag
+                      v-if="Number(data.physical) <= 0"
                       severity="danger"
                       rounded
                       value="Sin stock"
@@ -202,7 +210,7 @@
                 >
                   <strong>{{ qty(data.totalPhysical) }}</strong>
                   <small
-                    >{{ qty(data.totalAvailable) }} disp.
+                    >{{ qty(Math.max(0, Number(data.totalAvailable) - Number(data.retainedTotal || 0))) }} disp.
                     <template v-if="Number(data.totalReserved) > 0"
                       >· {{ qty(data.totalReserved) }} res.</template
                     ></small
@@ -296,12 +304,24 @@
                       <div v-else class="res-loading">Reserva sin pedido asociado.</div>
                     </td>
                   </tr>
+                  <tr v-if="Number(stockPopoverRow.retainedTotal) > 0">
+                    <td><i class="pi pi-verified"></i> Retenido por certificados</td>
+                    <td :class="{ 'is-warn': Number(stockPopoverRow.retained) > 0 }">
+                      {{ qty(stockPopoverRow.retained || 0) }}
+                    </td>
+                    <td>{{ popTotal(stockPopoverRow.retainedTotal) }}</td>
+                  </tr>
+                  <tr v-if="Number(stockPopoverRow.retained) > 0" class="stock-pop-reservations">
+                    <td colspan="3">
+                      <div class="res-loading">{{ sentence(stockPopoverRow.retainedReason) }}. {{ retainedStep(stockPopoverRow.retainedFrom) }}</div>
+                    </td>
+                  </tr>
                   <tr class="is-strong">
                     <td><i class="pi pi-check-circle"></i> Disponible</td>
                     <td :class="stockLevelClass(stockPopoverRow)">
-                      {{ qty(stockPopoverRow.available) }}
+                      {{ qty(usable(stockPopoverRow)) }}
                     </td>
-                    <td>{{ popTotal(stockPopoverRow.totalAvailable) }}</td>
+                    <td>{{ popTotal(stockPopoverRow.totalAvailable == null ? null : Math.max(0, Number(stockPopoverRow.totalAvailable) - Number(stockPopoverRow.retainedTotal || 0))) }}</td>
                   </tr>
                   <template v-if="stockPopoverRow.serialTracking">
                     <tr>
@@ -709,6 +729,9 @@
                 ><small v-if="data.curing" class="reservation-curing"
                   ><i class="pi pi-hourglass" aria-hidden="true"></i>
                   {{ data.curing.label }}</small
+                ><small v-if="data.retained" class="reservation-curing"
+                  ><i class="pi pi-lock" aria-hidden="true"></i>
+                  {{ qty(data.retained) }}: {{ data.retainedReason }}</small
                 ></template
               ></Column
             >
@@ -2491,17 +2514,21 @@ async function loadStockReservations(row: any) {
     stockReservationsLoading.value = false;
   }
 }
+/** Lo que se puede usar: lo retenido por certificados está en la ubicación, pero todavía no cuenta como disponible. */
+const usable = (row: any) => { const free = Number(row.available || 0), held = Number(row.retained || 0); return held > 0 ? Math.max(0, free - held) : free; };
+const sentence = (t: any) => (t ? String(t).charAt(0).toUpperCase() + String(t).slice(1) : "");
+const retainedStep = (step: string) => (({ RESERVE: "No se puede reservar ni usar.", RELEASE: "Se puede reservar, pero no llevar al taller.", CONSUME: "Se puede reservar, pero no consumir ni entregar.", SHIP: "Se puede usar en fabricación, pero no entregar." }) as Record<string, string>)[step] ?? "";
 const popTotal = (value: any) => (value == null ? "—" : qty(value));
 /** Porcentajes de la barra: disponible (verde) y reservado (ámbar) sobre el físico de la ubicación. */
 function stockPercent(row: any) {
   const physical = Number(row.physical || 0);
   if (physical <= 0) return { available: 0, reserved: 0 };
   const reserved = Math.min(physical, Math.max(0, Number(row.reserved || 0)));
-  const available = Math.min(physical - reserved, Math.max(0, Number(row.available || 0)));
+  const available = Math.min(physical - reserved, Math.max(0, usable(row)));
   return { available: (available / physical) * 100, reserved: (reserved / physical) * 100 };
 }
 const stockLevelClass = (row: any) =>
-  Number(row.available) <= 0 ? "is-empty" : Number(row.reserved) > 0 ? "is-partial" : "is-ok";
+  usable(row) <= 0 ? "is-empty" : Number(row.reserved) > 0 || Number(row.retained) > 0 ? "is-partial" : "is-ok";
 const dateTime = (v: any) =>
   v
     ? new Intl.DateTimeFormat("es-ES", {

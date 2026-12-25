@@ -18,7 +18,9 @@
             <ul v-else-if="reservations.length"><li v-for="r in reservations" :key="r.key"><b>{{ num(r.quantity) }}</b><span><strong>{{ r.title }}</strong><small v-if="r.customer">{{ r.customer }}</small></span></li></ul>
             <small v-else class="pc-note">{{ reservationsFailed ? "No se ha podido consultar a qué está reservado." : "Reserva sin pedido asociado." }}</small>
           </td></tr>
-          <tr class="strong"><td><i class="pi pi-check-circle" aria-hidden="true"></i>Disponible</td><td :class="available <= 0 ? 'empty' : box.reserved > 0 ? 'warn' : 'ok'">{{ num(available) }}</td><td>{{ total("available") }}</td></tr>
+          <tr v-if="Number(box.retainedTotal) > 0"><td><i class="pi pi-verified" aria-hidden="true"></i>Retenido por certificados</td><td :class="{ warn: retained > 0 }">{{ num(retained) }}</td><td>{{ num(box.retainedTotal) }}</td></tr>
+          <tr v-if="retained > 0" class="pc-reservations"><td colspan="3"><small class="pc-note">{{ box.retainedReason }}</small></td></tr>
+          <tr class="strong"><td><i class="pi pi-check-circle" aria-hidden="true"></i>Disponible</td><td :class="available <= 0 ? 'empty' : box.reserved > 0 || retained > 0 ? 'warn' : 'ok'">{{ num(available) }}</td><td>{{ summary ? num(Math.max(0, summary.available - Number(box.retainedTotal || 0))) : "—" }}</td></tr>
           <template v-if="summary?.serialTracking">
             <tr><td><i class="pi pi-qrcode" aria-hidden="true"></i>Con número de serie</td><td>{{ here ? num(here.serialized) : "—" }}</td><td>{{ total("serialized") }}</td></tr>
             <tr v-if="Number(summary.pending) > 0"><td><i class="pi pi-exclamation-triangle" aria-hidden="true"></i>Pendiente de conciliar</td><td>{{ here ? num(here.pending) : "—" }}</td><td>{{ total("pending") }}</td></tr>
@@ -63,7 +65,8 @@ const reservationsFailed = ref(false);
 const image = ref("");
 const num = (v: number | string | null | undefined) => Number(v || 0).toLocaleString("es-ES", { maximumFractionDigits: 6 });
 const total = (key: keyof Amounts) => (summary.value ? num(summary.value[key]) : "—");
-const available = computed(() => (box.value ? box.value.physical - box.value.reserved : 0));
+const retained = computed(() => Number(box.value?.retained || 0));
+const available = computed(() => { const free = box.value ? box.value.physical - box.value.reserved : 0; return retained.value > 0 ? Math.max(0, free - retained.value) : free; });
 /** Lo de esta ubicación, sumando sus lotes. El resumen trae hasta 20 ubicaciones: si falta alguna, no se da un dato a medias. */
 const here = computed(() => {
   const s = summary.value, rows = (s?.locations ?? []).filter((l) => l.location === place.value?.code && props.warehouse.endsWith(l.warehouse));

@@ -37,7 +37,8 @@
           <dt>Desde el día reservado</dt><dd>{{ job.reservedDay.split("-").reverse().join("/") }}</dd>
         </div>
         <div class="full"><dt>Duración entre inicio y fin</dt><dd>{{ duration }}</dd></div>
-        <div><dt>Fin de la OF</dt><dd :class="{ late }">{{ fmt(job.orderFinish) }}</dd></div>
+        <div><dt>Fin de la OF</dt><dd v-if="job.certificateHold">Sin previsión</dd><dd v-else :class="{ late }">{{ fmt(job.orderFinish) }}</dd></div>
+        <div v-if="job.certificateHold" class="full"><dt>Por qué no hay fecha</dt><dd>{{ job.certificateHold }}</dd></div>
         <div><dt>Objetivo</dt><dd>{{ job.targetDate?.split("-").reverse().join("/") ?? "—" }}</dd></div>
         <div v-if="(job.finalWaitMinutes ?? 0) > 0" class="full">
           <dt>Espera final de la OF</dt>

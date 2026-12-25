@@ -40,6 +40,8 @@ export const PERM = {
   DRAWINGS_PUBLISH: 'PROSER_GEN_0088', // publicar planos
   CERTIFICATES_VIEW: 'PROSER_GEN_0089', // consultar certificados y sus requisitos
   CERTIFICATES_SETUP: 'PROSER_GEN_0090', // configurar tipos de certificado y requisitos
+  CERTIFICATES_REGISTER: 'PROSER_GEN_0091', // pedir y registrar certificados recibidos
+  CERTIFICATES_VALIDATE: 'PROSER_GEN_0092', // validar, rechazar y revocar certificados
   PROD_DOC_DELETE: 'PROSER_GEN_0014',
   PROD_DOC_UPLOAD: 'PROSER_GEN_0015',
   PROD_DELETE: 'PROSER_GEN_0016', // NUEVO (antes se reusaba 0001 para borrar)

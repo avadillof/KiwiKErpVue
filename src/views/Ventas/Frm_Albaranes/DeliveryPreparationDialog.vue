@@ -27,13 +27,16 @@
             <Message v-if="curingLines.length" severity="warn" :closable="false" icon="pi pi-hourglass" class="mb-3">
                 <span class="curing-text">Parte de lo que vas a entregar sigue en su espera obligatoria: {{ curingLines.map(line => `${line.productCode} (${fmt(deliverableNow(line))} disponibles ahora)`).join(', ') }}. Puedes generar el borrador, pero no se podrá confirmar hasta que acabe. Para entregar ya, baja la cantidad.</span>
             </Message>
+            <Message v-if="retainedLines.length" severity="warn" :closable="false" icon="pi pi-lock" class="mb-3">
+                <span class="curing-text">Parte de lo que vas a entregar está retenida por certificados: {{ retainedLines.map(line => `${line.productCode} (${fmt(deliverableNow(line))} disponibles ahora)`).join(', ') }}. Puedes generar el borrador, pero no se podrá confirmar hasta que se validen. Para entregar ya, baja la cantidad.</span>
+            </Message>
             <DataTable v-if="lines.length" :value="lines" size="small" scrollable scrollHeight="52vh" class="delivery-table" dataKey="lineId" :rowClass="rowClass">
                 <Column field="orderCode" header="Pedido" style="min-width: 110px"><template #body="{ data: line }"><span class="delivery-order">{{ line.orderCode }}</span></template></Column>
                 <Column header="Artículo" style="min-width: 250px"><template #body="{ data: line }"><div class="delivery-article-wrap"><span class="delivery-article-icon"><i class="pi pi-box"></i></span><div class="delivery-article"><strong>{{ line.productCode }}</strong><small>{{ line.description }}</small></div></div></template></Column>
                 <Column v-if="hasFulfilment" header="Fabricación" style="min-width: 140px"><template #body="{ data: line }">
                     <div v-if="line.fulfilment" class="fulfilment-cell" :title="fulfilmentTitle(line.fulfilment)">
                         <Tag v-if="Number(line.fulfilment.ready) > 0" severity="success" rounded :value="`Listo ${fmt(line.fulfilment.ready)}`" />
-                        <Tag v-if="Number(line.fulfilment.curing) > 0" severity="warn" rounded icon="pi pi-hourglass" :value="`Pendiente de curado ${fmt(line.fulfilment.curing)}`" />
+                        <Tag v-if="Number(line.fulfilment.curing) > 0" severity="warn" rounded icon="pi pi-hourglass" :value="`${byCertificate(line.fulfilment.curingLabel) ? 'Retenido por certificados' : 'Pendiente de curado'} ${fmt(line.fulfilment.curing)}`" />
                         <Tag v-if="Number(line.fulfilment.inProduction) > 0" severity="info" rounded :value="`En fabricación ${fmt(line.fulfilment.inProduction)}`" />
                     </div>
                 </template></Column>
@@ -44,6 +47,8 @@
                         <Tag v-if="Number(line.coverage.curing) > 0" severity="warn" rounded icon="pi pi-hourglass" :value="`En espera obligatoria ${fmt(line.coverage.curing)}`" />
                         <small v-if="Number(line.coverage.curing) > 0" class="curing-note">{{ curingWhen(line.coverage) }}</small>
                         <small v-if="line.coverage.curingAdvisory" class="curing-note"><i class="pi pi-hourglass" aria-hidden="true"></i> {{ line.coverage.curingAdvisory }}</small>
+                        <Tag v-if="Number(line.coverage.retained) > 0" severity="warn" rounded icon="pi pi-lock" :value="`Retenido por certificados ${fmt(line.coverage.retained)}`" />
+                        <small v-if="Number(line.coverage.retained) > 0" class="curing-note">{{ line.coverage.retainedReason }}</small>
                         <Tag v-if="Number(line.coverage.uncovered) > 0" severity="warn" rounded :value="`Sin cubrir ${fmt(line.coverage.uncovered)}`" />
                         <Tag v-if="Number(line.coverage.reservedByOthers) > 0" severity="secondary" rounded icon="pi pi-lock" :value="`Reservadas para otros ${fmt(line.coverage.reservedByOthers)}`" />
                     </div>
@@ -76,9 +81,11 @@ const coverageTitle = (c: any) => `Reservado para este pedido o fabricado para �
 const curingWhen = (c: any) => c.curingAvailableAt ? `Disponible desde ${c.curingAvailableAt.slice(8, 10)}/${c.curingAvailableAt.slice(5, 7)} ${c.curingAvailableAt.slice(11, 16)}` : 'La espera aún no ha empezado';
 const deliverableNow = (line: any) => Number(line.coverage?.fromReserved ?? 0) + Number(line.coverage?.fromFreeStock ?? 0);
 const curingLines = computed(() => lines.value.filter(line => Number(line.coverage?.curing) > 0 && Number(line.quantityToDeliver) > deliverableNow(line) + 0.0001));
+const retainedLines = computed(() => lines.value.filter(line => Number(line.coverage?.retained) > 0 && Number(line.quantityToDeliver) > deliverableNow(line) + 0.0001));
 const unitsToDeliver = computed(() => lines.value.reduce((total, line) => total + (Number(line.quantityToDeliver) > 0 ? Number(line.quantityToDeliver) : 0), 0));
 const rowClass = (line: any) => (Number(line.quantityToDeliver) > 0 ? 'delivery-row-on' : '');
 const fmt = (value: number | string) => Number(value).toLocaleString('es-ES', { maximumFractionDigits: 3 });
+const byCertificate = (label?: string) => !!label?.startsWith('Retenido');
 const fulfilmentTitle = (f: any) => (f.orders ?? []).map((o: any) => `${o.code} (${o.status})`).join(', ');
 const availableCompatibleOrders = computed(() => compatibleOrders.value.filter(order => !selectedOrderIds.value.includes(order.pkid)));
 const selectedLines = computed(() => lines.value.filter(line => Number(line.quantityToDeliver) > 0)); const hasQuantities = computed(() => selectedLines.value.length > 0);

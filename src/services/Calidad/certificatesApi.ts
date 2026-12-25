@@ -20,7 +20,7 @@ export type Requirement = {
 };
 export type ClassRequirement = Requirement & { className: string };
 export type ProductRequirement = Requirement & { inherited: boolean; className: string | null; hidesClass: string | null; warnings: string[] };
-export type ProductCertificates = { id: number; code: string; description: string; className: string; flagged: boolean; required: number; lines: ProductRequirement[] };
+export type ProductCertificates = { id: number; code: string; description: string; className: string; flagged: boolean; required: number; /** EXEMPT: todo lo que le pedían se ha quitado a propósito. UNSET: nadie ha decidido nada. */ state: "REQUIRED" | "EXEMPT" | "UNSET"; lines: ProductRequirement[] };
 export type ClassOption = { id: number; name: string };
 export type RequirementInput = { version?: number; classId?: number; productId?: number; typeId?: number; excluded: boolean; onPurchase: boolean; onManufacture: boolean; external: boolean | null; scope: Scope | null; duePending: Step | null; notes: string | null };
 
@@ -30,20 +30,24 @@ export const SCOPE: Record<Scope, string> = { PRODUCT: "El artículo", RECEIPT: 
 export const STEP: Record<Step, string> = { RESERVE: "Reservarlo", RELEASE: "Liberarlo al taller", CONSUME: "Consumirlo", SHIP: "Expedirlo", NEVER: "Nada, solo avisa" };
 export const PARTY: Record<Signature["party"], string> = { EXTERNAL: "Externa", COMPANY: "De tu empresa" };
 export const ORIGINS = options(ORIGIN);
-export const SCOPES = options(SCOPE);
+/** El alcance dice qué tiene que estar cubierto, no cuántos documentos hacen falta. */
+export const SCOPES = options(SCOPE).map((o) => (o.value === "LOT" || o.value === "SERIAL" ? { ...o, label: `${o.label} (un documento puede cubrir varios)` } : o));
 export const STEPS = options(STEP);
 export const PARTIES = options(PARTY);
 export const moment = (r: Pick<Requirement, "onPurchase" | "onManufacture">) => (r.onPurchase && r.onManufacture ? "Al comprar y al fabricar" : r.onPurchase ? "Al comprar" : "Al fabricar");
 
-async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const headers = { ...(useAuthStore().portalRequestConfig().headers as Record<string, string>), ...(body ? { "Content-Type": "application/json" } : {}) };
-  const response = await fetch(backendUrl(`/WebQualityCertificates${path}`), { method, headers, body: body ? JSON.stringify(body) : undefined });
+/** También lo usa certificateRecordsApi. */
+export async function send(method: string, path: string, body?: unknown): Promise<Response> {
+  const form = body instanceof FormData;
+  const headers = { ...(useAuthStore().portalRequestConfig().headers as Record<string, string>), ...(body && !form ? { "Content-Type": "application/json" } : {}) };
+  const response = await fetch(backendUrl(`/WebQualityCertificates${path}`), { method, headers, body: form ? body : body ? JSON.stringify(body) : undefined });
   if (!response.ok) {
     const text = (await response.text().catch(() => "")).trim();
     throw new HrApiError(text && !/^[{<]/.test(text) ? text : `No se pudo completar la operación (error ${response.status}).`, response.status);
   }
-  return response.json() as Promise<T>;
+  return response;
 }
+export const call = async <T>(method: string, path: string, body?: unknown) => (await send(method, path, body)).json() as Promise<T>;
 export const certificateMessage = hrMessage;
 export const certificatesApi = {
   types: () => call<CertificateType[]>("GET", "/types"),

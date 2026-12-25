@@ -35,6 +35,7 @@
     <PurchaseOrderStatistics v-if="access.read" ref="statsRef" />
     <PurchaseOrderReceiptDialog ref="receiptRef" @generated="onDeliveryGenerated" />
     <SalesTraceabilityDialog ref="traceabilityRef" mode="purchases" />
+    <CertificadosDocumento ref="certificatesRef" />
     <DlgCuandoPedir v-model:visible="timingVisible" @created="refresh" />
 
     <Dialog
@@ -499,6 +500,7 @@ import PurchaseOrderStatistics from "./PurchaseOrderStatistics.vue";
 import PurchaseOrderReceiptDialog from "./PurchaseOrderReceiptDialog.vue";
 import DlgCuandoPedir from "../Fabricacion/Dlg_CuandoPedir.vue";
 import SalesTraceabilityDialog from "../Ventas/SalesTraceabilityDialog.vue";
+import CertificadosDocumento from '@/views/Calidad/Dlg_CertificadosDocumento.vue';
 import OrderHeader from "@/components/shared/orders/OrderHeader.vue";
 import OrderFooter from "@/components/shared/orders/OrderFooter.vue";
 import OrderSummary from "@/components/shared/orders/OrderSummary.vue";
@@ -755,6 +757,7 @@ const cancelRow = (item: any) => askLocalConfirm({
 // ---- notas y documentos (mismos diálogos que Ventas) ----
 const receiptRef = ref<any>(null);
 const traceabilityRef = ref<any>(null);
+const certificatesRef = ref<any>(null);
 const onDeliveryGenerated = () => refresh();
 const showAttachments = ref(false);
 const showNotes = ref(false);
@@ -783,6 +786,7 @@ const menuItems = computed(() => {
   const groupOf = (a: string) => (a === 'open' || a === 'edit') ? 0 : (a === 'confirm' || a === 'receive' || a === 'print' || a === 'send') ? 1 : (a === 'trace' || a === 'notes' || a === 'documents') ? 2 : 3;
   const groups: any[][] = [[], [], [], []];
   for (const action of actions) groups[groupOf(action)].push(definitions[action]);
+  if (!isDraft(item.state) && securityStore.hasPermission(PERM.CERTIFICATES_VIEW)) groups[2].push({ label: 'Certificados', icon: 'pi pi-verified', command: () => certificatesRef.value?.open({ orderId: item.pkid, code: item.code }) });
   return groups.filter(g => g.length).flatMap((group, index) => index ? [{ separator: true }, ...group] : group);
 });
 const orderEmailRef = ref<any>();

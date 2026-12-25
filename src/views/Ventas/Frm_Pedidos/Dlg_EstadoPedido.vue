@@ -36,7 +36,7 @@
           <div class="ep-kpi"><span class="ep-kpi-icon base"><i class="pi pi-shopping-bag"></i></span><div><b>{{ qty(figures.ordered) }}</b><small>Pedidas</small></div></div>
           <div class="ep-kpi"><span class="ep-kpi-icon done"><i class="pi pi-check-circle"></i></span><div><b>{{ qty(figures.delivered) }}</b><small>Ya entregadas</small></div></div>
           <div class="ep-kpi ready"><span class="ep-kpi-icon ready"><i class="pi pi-box"></i></span><div><b>{{ qty(figures.deliverableNow) }}</b><small>Se pueden entregar ya</small></div></div>
-          <div v-if="figures.curing > 0" class="ep-kpi"><span class="ep-kpi-icon wait"><i class="pi pi-hourglass"></i></span><div><b>{{ qty(figures.curing) }}</b><small>Fabricadas, pendientes de curado</small></div></div>
+          <div v-if="figures.curing > 0" class="ep-kpi"><span class="ep-kpi-icon wait"><i class="pi pi-hourglass"></i></span><div><b>{{ qty(figures.curing) }}</b><small>{{ waitText }}</small></div></div>
           <div class="ep-kpi"><span class="ep-kpi-icon prod"><i class="pi pi-cog"></i></span><div><b>{{ qty(figures.inProduction) }}</b><small>En fabricación</small></div></div>
           <div class="ep-kpi"><span class="ep-kpi-icon wait"><i class="pi pi-clock"></i></span><div><b>{{ qty(figures.waiting) }}</b><small>Pendientes de lanzar o material</small></div></div>
         </section>
@@ -79,6 +79,7 @@ import Message from "primevue/message";
 import Skeleton from "primevue/skeleton";
 import Tag from "primevue/tag";
 import { backendUrl } from "@/services/backendUrl";
+import { heldByCertificate } from "@/services/Ventas/trackingPresentation";
 import { riskLabel, type TrackingOrder, type TrackingResult } from "@/services/Ventas/trackingTypes";
 import { customerSummary, day, qty } from "@/services/Ventas/trackingPresentation";
 import EstadoPedidoLinea from "./EstadoPedidoLinea.vue";
@@ -165,13 +166,18 @@ const figures = computed(() => {
   return total;
 });
 
+/** Lo que está hecho o en Almacén y aún no puede salir: por su espera, por falta de certificado o por las dos cosas. */
+const waitText = computed(() => {
+  const lines = (order.value?.lines ?? []).filter((l) => stateQty(l, "CURING") > 0), held = lines.filter((l) => heldByCertificate(l.curing)).length;
+  return !held ? "Fabricadas, pendientes de curado" : held === lines.length ? "Retenidas por certificados" : "En espera o retenidas";
+});
 const segments = computed(() => {
   const f = figures.value;
   const total = f.ordered || 1;
   return [
     { key: "done", label: "Entregadas", value: f.delivered },
     { key: "ready", label: "Entregables ya", value: f.deliverableNow },
-    { key: "curing", label: "Pendientes de curado", value: f.curing },
+    { key: "curing", label: waitText, value: f.curing },
     { key: "prod", label: "En fabricación", value: f.inProduction },
     { key: "wait", label: "Pendientes", value: f.waiting },
   ].filter((s) => s.value > 0).map((s) => ({ ...s, percent: (s.value / total) * 100 }));
@@ -197,7 +203,7 @@ const subline = computed(() => {
   const parts: string[] = [];
   if (f.delivered > 0) parts.push(`Ya se han entregado ${qty(f.delivered)}`);
   if (f.inProduction > 0) parts.push(`${qty(f.inProduction)} en fabricación`);
-  if (f.curing > 0) parts.push(`${qty(f.curing)} ${f.curing === 1 ? "fabricada, pendiente" : "fabricadas, pendientes"} de curado`);
+  if (f.curing > 0) parts.push(`${qty(f.curing)} ${waitText.value.toLowerCase()}`);
   if (f.waiting > 0) parts.push(`${qty(f.waiting)} pendientes de lanzar o de material`);
   const when = o.forecastFinish ? `Fin de fabricación previsto el ${day(o.forecastFinish)}.` : o.forecastMissing ? "El fin de fabricación aún no está confirmado." : "";
   return [parts.length ? parts.join(" · ") + "." : "", when].filter(Boolean).join(" ");

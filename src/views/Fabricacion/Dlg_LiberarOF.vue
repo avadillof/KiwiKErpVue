@@ -20,6 +20,7 @@
             <Tag :value="data.label" :severity="data.severity" :icon="data.icon" />
             <small v-if="n(data.unidentified) > 0 && n(data.unidentified) < n(data.missing)" class="lib-curing">{{ q(data.unidentified) }} en Almacén · {{ identificationLabel(data.identification).toLowerCase() }}</small>
             <small v-if="data.curing" class="lib-curing"><i class="pi pi-hourglass" aria-hidden="true"></i> {{ data.curing }}</small>
+            <small v-if="data.certificate" class="lib-curing"><i class="pi pi-lock" aria-hidden="true"></i> {{ data.certificate }}</small>
           </template>
         </Column>
       </DataTable>

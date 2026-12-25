@@ -555,7 +555,7 @@
                   severity="warn"
                   icon="pi pi-hourglass"
                   :title="data.fulfilment.curingLabel"
-                  :value="`Pendiente de curado ${formatQuantity(data.fulfilment.curing)}`"
+                  :value="`${data.fulfilment.curingLabel?.startsWith('Retenido') ? 'Retenido por certificados' : 'Pendiente de curado'} ${formatQuantity(data.fulfilment.curing)}`"
                 />
                 <Tag
                   v-if="Number(data.fulfilment.inProduction) > 0"

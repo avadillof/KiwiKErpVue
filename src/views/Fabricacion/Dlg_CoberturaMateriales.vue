@@ -28,7 +28,9 @@
           <template #empty><div class="cov-empty">Esta OF no tiene componentes que cubrir.</div></template>
           <Column header="Componente" style="min-width: 220px"><template #body="{ data }"><strong>{{ data.code }}</strong><small v-if="data.description" class="muted"> · {{ data.description }}</small><Tag v-if="data.child" class="cov-child" severity="secondary" value="OF hija" />
             <small v-if="branchText(data.branches)" class="cov-branches">{{ branchText(data.branches) }}</small>
-            <small v-if="Number(data.unidentified) > 0" class="cov-identify"><i class="pi pi-barcode" aria-hidden="true"></i> {{ identificationLabel(data.identification) }}: {{ qty(data.unidentified) }}</small></template></Column>
+            <small v-if="Number(data.unidentified) > 0" class="cov-identify"><i class="pi pi-barcode" aria-hidden="true"></i> {{ identificationLabel(data.identification) }}: {{ qty(data.unidentified) }}</small>
+            <small v-if="Number(data.retained) > 0" class="cov-identify"><i class="pi pi-verified" aria-hidden="true"></i> Pendiente de validar su certificado: {{ qty(data.retained) }}</small>
+            <small v-if="Number(data.refused) > 0" class="cov-identify"><i class="pi pi-times-circle" aria-hidden="true"></i> Reservado con el certificado rechazado: {{ qty(data.refused) }}</small></template></Column>
           <Column header="Necesaria" style="width: 100px" bodyClass="text-right" headerClass="text-right"><template #body="{ data }"><strong>{{ qty(data.needed) }}</strong></template></Column>
           <Column header="Stock libre asignable" style="width: 140px" bodyClass="text-right" headerClass="text-right"><template #body="{ data }">{{ qty(data.free) }}</template></Column>
           <Column header="Pendiente de recibir" style="min-width: 210px"><template #body="{ data }">
@@ -47,6 +49,7 @@
           <Column header="Sin suministro" style="width: 120px" bodyClass="text-right" headerClass="text-right" headerStyle="text-align:right" v-tooltip.top="'Lo que ni el stock, ni las reservas, ni los suministros ya asignados cubren.'"><template #body="{ data }"><strong :class="{ 'cov-missing': Number(data.uncovered) > 0 }">{{ qty(data.uncovered) }}</strong></template></Column>
           <Column header="Material físico" style="min-width: 190px"><template #body="{ data }">
             <Tag v-if="data.physicalStatus === 'MISSING' && Number(data.unidentified) > 0" severity="warn" icon="pi pi-barcode" :value="`Falta física utilizable: ${qty(data.physicalShortfall)}`" />
+            <Tag v-else-if="data.physicalStatus === 'MISSING' && Number(data.retained) >= Number(data.physicalShortfall)" severity="warn" icon="pi pi-lock" :value="`Retenido por certificados: ${qty(data.retained)}`" />
             <Tag v-else-if="data.physicalStatus === 'MISSING'" severity="danger" icon="pi pi-exclamation-circle" :value="`Falta material físico: ${qty(data.physicalShortfall)}`" />
             <Tag v-else-if="data.physicalStatus === 'AVAILABLE_UNRESERVED'" severity="info" value="Disponible, sin reservar" />
             <span v-else class="muted">—</span>
@@ -80,9 +83,11 @@ import { ordGet, ordMessage } from "@/services/Fabricacion/ordersApi";
 import { branchText, type NeedBranch } from "@/services/Fabricacion/bomBranches";
 import { identificationLabel } from "@/services/Fabricacion/releaseDialog";
 
-type SupplyItem = { kind: "PURCHASE" | "CHILD"; label: string; quantity: string; date: string | null; reason?: string | null };
+type SupplyItem = { kind: "PURCHASE" | "CHILD" | "CERTIFICATE"; label: string; quantity: string; date: string | null; reason?: string | null };
 type CoverageLine = {
   productId: number; code: string; description?: string | null; needed: string; reserved: string; free: string; uncovered: string;
+  /** Está en Almacén esperando que se valide su certificado; o reservado con el certificado rechazado. */
+  retained?: string; refused?: string;
   unidentified?: string; identification?: "SERIAL" | "LOT" | null;
   incoming: SupplyItem[];
   branches?: NeedBranch[];

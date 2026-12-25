@@ -8,6 +8,8 @@ export type ReleaseComponent = {
   childOrderStatus?: string | null;
   /** Parte de las existencias es producto recién fabricado en espera obligatoria: desde cuándo se podrá usar. */
   curing?: string | null;
+  /** Hay existencias, pero parte está retenida por certificados: cuánto y por qué. */
+  certificate?: string | null;
   productId: number;
   code: string;
   needed: string | number;

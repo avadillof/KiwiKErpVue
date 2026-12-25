@@ -7,7 +7,7 @@
         <GenericDataTable :localRows="rows" :showPaginator="true" :pageSize="25">
           <Column field="code" header="Artículo" sortable style="min-width: 11rem"><template #body="{ data }"><button type="button" class="pa-link" @click="open(data as unknown as ProductCertificates)">{{ data.code }}</button><small class="muted">{{ data.description }}</small></template></Column>
           <Column field="className" header="Clase" sortable style="min-width: 12rem" />
-          <Column field="required" header="Situación" sortable style="min-width: 10rem"><template #body="{ data }"><Tag v-if="!data.required" value="Sin configurar" severity="warn" /><Tag v-else :value="data.required === 1 ? '1 requisito' : `${data.required} requisitos`" severity="success" /></template></Column>
+          <Column field="state" header="Situación" sortable style="min-width: 10rem"><template #body="{ data }"><Tag v-if="data.state === 'UNSET'" value="Sin configurar" severity="warn" /><Tag v-else-if="data.state === 'EXEMPT'" value="Exento" severity="secondary" v-tooltip.top="'Se ha decidido que no necesita ninguno'" /><Tag v-else :value="data.required === 1 ? '1 requisito' : `${data.required} requisitos`" severity="success" /></template></Column>
           <Column header="Certificados que se piden" style="min-width: 16rem"><template #body="{ data }">{{ names(data as unknown as ProductCertificates) || "—" }}</template></Column>
           <Column field="notices" header="Avisos" sortable style="width: 7rem"><template #body="{ data }"><span v-if="data.notices" v-tooltip.top="notice(data as unknown as ProductCertificates)" class="pa-warn"><i class="pi pi-info-circle" aria-hidden="true"></i> {{ data.notices }}</span><span v-else class="muted">—</span></template></Column>
           <Column header="" style="width: 4rem"><template #body="{ data }"><Button icon="pi pi-ellipsis-v" text rounded :aria-label="`Opciones de ${data.code}`" @click="openMenu($event, data as unknown as ProductCertificates)" /></template></Column>
@@ -43,7 +43,7 @@ const emit = defineEmits<{ changed: [] }>();
 const search = ref("");
 const plain = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 const rows = computed(() => props.products
-  .filter((p) => (!props.onlyPending || !p.required) && plain(`${p.code} ${p.description} ${p.className}`).includes(plain(search.value.trim())))
+  .filter((p) => (!props.onlyPending || p.state === "UNSET") && plain(`${p.code} ${p.description} ${p.className}`).includes(plain(search.value.trim())))
   .map((p) => ({ ...p, notices: p.lines.reduce((n, l) => n + l.warnings.length, 0) })));
 const names = (p: ProductCertificates) => p.lines.filter((l) => !l.excluded && l.typeActive).map((l) => l.typeName).join(", ");
 const notice = (p: ProductCertificates) => p.lines.flatMap((l) => l.warnings.map((w) => `${l.typeName}: ${w}`)).join("\n");
