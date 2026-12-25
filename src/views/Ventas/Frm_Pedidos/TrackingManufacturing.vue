@@ -16,6 +16,7 @@
           <template v-if="of.finishedQuantity != null && of.orderQuantity > 0">
             de {{ qty(of.orderQuantity) }}</template
           >
+          <small v-if="Number(of.scrappedQuantity)">, {{ qty(of.scrappedQuantity) }} {{ Number(of.scrappedQuantity) === 1 ? "desechada" : "desechadas" }}</small>
         </b>
       </div>
       <div v-if="!closed" class="metric">

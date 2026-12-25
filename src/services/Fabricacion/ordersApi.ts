@@ -22,6 +22,11 @@ export type OrderMaterial = {
   supplyNote?: string | null;
   consumedAt?: string | null;
   consumedQuantity?: number | string | null;
+  /** De lo consumido, lo que se fue con unidades desechadas. */
+  wasteQuantity?: number | string;
+  /** Previsto y no usado: sigue en almacén. */
+  leftoverQuantity?: number | string;
+  pendingQuantity?: number | string;
 };
 
 export type OrderOperation = {
@@ -42,7 +47,7 @@ export type OrderOperation = {
 
 export type WorkOrderEvent = { action: string; from: string; to: string; reason: string | null; user: string | null; at: string | null };
 
-export type ManufacturingOrder = {
+export type ManufacturingOrder = OrderQuantities & {
   pkid: number | null;
   code?: string;
   origin?: string;
@@ -72,10 +77,15 @@ export type ManufacturingOrder = {
   parentCode?: string | null;
   outputAt?: string | null;
   outputSerials?: string | null;
-  outputQuantity?: number | string | null;
   finishedAt?: string | null;
   materials?: OrderMaterial[];
   operations?: OrderOperation[];
+};
+
+/** En qué ha quedado lo previsto en la OF. Las cuentas son del servidor. */
+export type OrderQuantities = {
+  outputQuantity?: number | string | null; conformingQuantity?: number | string; /** De lo que ha entrado, lo aceptado por concesión. */ concededQuantity?: number | string; scrappedQuantity?: number | string;
+  pendingQuantity?: number | string; /** Se cerró sin fabricarlo. */ unmadeQuantity?: number | string; scrappedSerials?: string[]; concededSerials?: string[];
 };
 
 export const ORDER_STATUS_LABELS: Record<string, string> = { DRAFT: "Borrador", CONFIRMED: "Confirmada", FINISHED: "Terminada", CANCELLED: "Anulada" };
@@ -185,6 +195,8 @@ export type WorkOrderRow = {
   plannedQuantity?: number | string;
   reportedQuantity?: number | string;
   pendingQuantity?: number | string;
+  /** Unidades de la OF desechadas por Calidad: ya no están pendientes. */
+  scrappedQuantity?: number | string;
   reportCount?: number;
   /** Esta operación da entrada al producto terminado en almacén. */
   deliversOutput?: boolean;

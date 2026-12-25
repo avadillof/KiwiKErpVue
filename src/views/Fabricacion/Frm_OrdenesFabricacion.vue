@@ -74,7 +74,7 @@
             <div class="kpi-card"><span class="kpi-icon total"><i class="pi pi-wrench"></i></span><div><small>Órdenes creadas</small><strong>{{ statistics.totalCount }}</strong><em>{{ formatQuantity(statistics.totalQuantity) }} unidades</em></div></div>
             <div class="kpi-card"><span class="kpi-icon draft"><i class="pi pi-clock"></i></span><div><small>Borradores</small><strong>{{ statistics.draftCount }}</strong><em>Pendientes de confirmar</em></div></div>
             <div class="kpi-card"><span class="kpi-icon progress"><i class="pi pi-cog"></i></span><div><small>En fabricación</small><strong>{{ statistics.confirmedCount }}</strong><em>Confirmadas, sin terminar</em></div></div>
-            <div class="kpi-card"><span class="kpi-icon done"><i class="pi pi-check-circle"></i></span><div><small>Terminadas</small><strong>{{ statistics.finishedCount }}</strong><em>{{ formatQuantity(statistics.finishedQuantity) }} entregadas</em></div></div>
+            <div class="kpi-card"><span class="kpi-icon done"><i class="pi pi-check-circle"></i></span><div><small>Terminadas</small><strong>{{ statistics.finishedCount }}</strong><em>{{ formatQuantity(statistics.finishedQuantity) }} entregadas{{ statistics.scrappedQuantity ? `, ${formatQuantity(statistics.scrappedQuantity)} desechadas` : "" }}</em></div></div>
             <div class="kpi-card"><span class="kpi-icon child"><i class="pi pi-sitemap"></i></span><div><small>OF hijas abiertas</small><strong>{{ statistics.openChildCount }}</strong><em>{{ statistics.childCount }} hijas en total</em></div></div>
           </div>
           <div class="charts-grid">
@@ -128,7 +128,8 @@
               El pedido que atiende esta orden se entrega el {{ dayLabel(dateSync.committedDate) }} y su fecha objetivo es el {{ dayLabel(form.targetDate) }}; la fecha de la OF no cambia sola.
               <span v-if="!dateSync.canSync && dateSync.reason"> {{ dateSync.reason }}</span>
             </Message>
-            <Message v-if="form.outputAt" severity="success" :closable="false" icon="pi pi-box" class="of-note">Producto terminado: {{ formatQuantity(form.quantity) }} {{ form.productCode }} entraron en {{ form.destination }} el {{ formatDateTime(form.outputAt) }}.<template v-if="form.outputSerials"> Series generadas: {{ form.outputSerials }}.</template> <Button v-if="form.outputSerials" icon="pi pi-print" label="Etiquetas" text size="small" @click="serialLabelVisible = true" /></Message>
+            <CantidadesOF v-if="form.status === 'CONFIRMED' || form.status === 'FINISHED'" :order="form" class="mb-3" />
+            <Message v-if="form.outputAt" severity="success" :closable="false" icon="pi pi-box" class="of-note">Han entrado {{ formatQuantity(form.outputQuantity) }} de {{ formatQuantity(form.quantity) }} {{ form.productCode }} en {{ form.destination }}, la última vez el {{ formatDateTime(form.outputAt) }}.<template v-if="form.outputSerials"> Series: {{ form.outputSerials }}.</template><template v-if="form.concededSerials?.length"> Por concesión: {{ form.concededSerials.join(", ") }}.</template><template v-if="form.scrappedSerials?.length"> Desechadas: {{ form.scrappedSerials.join(", ") }}.</template> <Button v-if="form.outputSerials" icon="pi pi-print" label="Etiquetas" text size="small" @click="serialLabelVisible = true" /></Message>
             <Message v-if="form.status === 'CANCELLED'" severity="secondary" :closable="false" icon="pi pi-ban" class="of-note">Anulada el {{ formatDateTime(form.cancelledAt) }} por {{ form.cancelledBy }}. Motivo: {{ form.cancelReason }}</Message>
             <Fieldset legend="Qué se fabrica" class="of-fieldset">
               <div class="order-form">
@@ -170,7 +171,7 @@
                 <small v-else class="muted">—</small></template></Column>
               <Column header="Disponible en op." style="width: 130px"><template #body="{ data }">{{ data.availableSequence ?? "—" }}</template></Column>
               <Column header="Consumo en op." style="width: 130px"><template #body="{ data }">{{ data.consumeSequence ?? "—" }}</template></Column>
-              <Column header="Consumido" style="width: 150px"><template #body="{ data }"><Tag v-if="data.consumedAt" severity="success" :value="formatDateTime(data.consumedAt)" /><small v-else class="muted">Pendiente</small></template></Column>
+              <Column header="Consumo real" style="width: 150px"><template #body="{ data }"><ConsumoMaterial :material="data" :when="data.consumedAt ? formatDateTime(data.consumedAt) : undefined" /></template></Column>
             </DataTable>
           </TabPanel>
           <TabPanel value="operations">
@@ -279,6 +280,8 @@ import DlgReservasNoCaben, { type ReservationCheck } from "./Dlg_ReservasNoCaben
 import DlgCoberturaMateriales from "./Dlg_CoberturaMateriales.vue";
 import TrazabilidadOF from "./Dlg_TrazabilidadOF.vue";
 import PlanosOF from "./Pn_PlanosOF.vue";
+import CantidadesOF from "./CantidadesOF.vue";
+import ConsumoMaterial from "./ConsumoMaterial.vue";
 import DlgCuandoPedir from "./Dlg_CuandoPedir.vue";
 import DlgEtiquetasSerie from "../Frm_Products/Frm_Etiquetas/Dlg_EtiquetasSerie.vue";
 import Textarea from "primevue/textarea";
@@ -353,7 +356,7 @@ const selectedStatisticsYear = ref(new Date().getFullYear());
 const statisticsExpanded = ref(true);
 const loadingStatistics = ref(false);
 const statistics = ref({
-  totalCount: 0, totalQuantity: 0, draftCount: 0, confirmedCount: 0, finishedCount: 0, finishedQuantity: 0,
+  totalCount: 0, totalQuantity: 0, draftCount: 0, confirmedCount: 0, finishedCount: 0, finishedQuantity: 0, scrappedQuantity: 0,
   childCount: 0, openChildCount: 0, onTimeRate: 0, leadTimeAvgDays: 0,
   months: [] as string[], monthlyCreated: [] as number[], monthlyConfirmed: [] as number[], monthlyFinished: [] as number[],
   stateCounts: {} as Record<string, number>, topProducts: [] as any[],

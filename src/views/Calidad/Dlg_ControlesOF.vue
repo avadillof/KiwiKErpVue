@@ -190,7 +190,7 @@ const ask = ref<InstanceType<typeof DlgMotivo>>();
 const refuse = (r: Result) => ask.value?.open({ title: "No validar el resultado", action: "No validar", danger: true, warning: "Queda como no conforme y se abre una incidencia. Después decides qué se hace.", run: async ({ reason }) => put(await qualityApi.review(r.id, false, reason), "Marcado como no conforme", false) });
 function decide() {
   const i = incident.value!;
-  ask.value?.open({ title: `Decidir sobre ${unit.value ? unitName(unit.value) : "la orden de trabajo"}`, action: "Guardar decisión", choices: choices.value, choicesLabel: "Qué se hace", warning: unit.value ? "El resultado fallido se conserva. Las demás unidades siguen su curso." : "Afecta a toda la orden. El resultado fallido se conserva.", run: async ({ reason, choice }) => put(await qualityApi.dispose(i.id, i.version, choice as Decision, reason), "Decisión guardada", false) });
+  ask.value?.open({ title: `Decidir sobre ${unit.value ? unitName(unit.value) : "la orden de trabajo"}`, action: "Guardar decisión", choices: choices.value, choicesLabel: "Qué se hace", warning: unit.value ? "El resultado fallido se conserva. Las demás unidades siguen su curso." : "Afecta a toda la orden. El resultado fallido se conserva.", materials: () => qualityApi.scrapMaterials(i.id), run: async ({ reason, choice, used }) => put(await qualityApi.dispose(i.id, i.version, choice as Decision, reason, used), "Decisión guardada", false) });
 }
 async function see(id: number) {
   const tab = window.open("", "_blank");

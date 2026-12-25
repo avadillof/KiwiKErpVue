@@ -229,6 +229,7 @@
             <div class="progress-summary">
               <span class="progress-chip is-plan"><b>{{ formatQuantity(current.plannedQuantity) }}</b> planificadas</span>
               <span class="progress-chip is-done"><b>{{ formatQuantity(current.reportedQuantity) }}</b> registradas</span>
+              <span v-if="Number(current.scrappedQuantity)" class="progress-chip is-scrap"><b>{{ formatQuantity(current.scrappedQuantity) }}</b> {{ Number(current.scrappedQuantity) === 1 ? "desechada" : "desechadas" }}</span>
               <span class="progress-chip is-pending"><b>{{ formatQuantity(current.pendingQuantity) }}</b> pendientes</span>
             </div>
             <ProgressBar :value="progressPercent(current)" :showValue="false" class="progress-bar" />
@@ -283,6 +284,7 @@
         <div class="progress-summary">
           <span class="progress-chip is-plan"><b>{{ formatQuantity(reportTarget.plannedQuantity) }}</b> planificadas</span>
           <span class="progress-chip is-done"><b>{{ formatQuantity(reportTarget.reportedQuantity) }}</b> registradas</span>
+          <span v-if="Number(reportTarget.scrappedQuantity)" class="progress-chip is-scrap"><b>{{ formatQuantity(reportTarget.scrappedQuantity) }}</b> {{ Number(reportTarget.scrappedQuantity) === 1 ? "desechada" : "desechadas" }}</span>
           <span class="progress-chip is-pending"><b>{{ formatQuantity(reportTarget.pendingQuantity) }}</b> pendientes</span>
         </div>
         <FloatLabel variant="on" class="pause-field"><InputText id="reportQty" v-model="reportQuantity" inputmode="decimal" autocomplete="off" autofocus class="w-full" :invalid="showReportError" @keydown.enter.prevent="confirmReport" /><label for="reportQty">Cantidad buena a registrar *</label></FloatLabel>
@@ -294,7 +296,7 @@
         <LotesConsumo :workOrderId="reportTarget.pkid" :quantity="reportCheck.ok ? reportCheck.value : null" mode="report" :disabled="acting" @update="onLotsChosen" />
         <div class="dialog-intro report-hint"><i class="pi pi-info-circle"></i><p>
           Se descuentan del almacén los materiales de esta operación proporcionales a la cantidad registrada.
-          <template v-if="reportTarget.deliversOutput"> Esta operación entrega el producto terminado: se darán de alta en almacén las unidades registradas, con una serie nueva por unidad si el artículo las controla.</template>
+          <template v-if="reportTarget.deliversOutput"> Esta operación entrega el producto terminado: se darán de alta en almacén las unidades registradas{{ reportSerialText }}.</template>
           La orden de trabajo sigue en curso hasta que pulses «Terminar».
         </p></div>
       </template>
@@ -561,7 +563,7 @@ const onFinishLotsConfirm = (chosen: Record<number, LotPickPayload[]> | undefine
 const newReportKey = () =>
   typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
 const progressPercent = (row: WorkOrderRow) => {
-  const planned = Number(row.plannedQuantity ?? 0);
+  const planned = Number(row.plannedQuantity ?? 0) - Number(row.scrappedQuantity ?? 0);
   return planned > 0 ? Math.min(100, Math.round((Number(row.reportedQuantity ?? 0) / planned) * 100)) : 0;
 };
 
@@ -577,6 +579,7 @@ async function openReport(row: WorkOrderRow) {
   reportQuantity.value = pending > 0 ? String(pending) : "";
   reportUnits.value = [];
   reportUnitIds.value = [];
+  ownSerials.value = false;
   if (row.qualityControls) {
     // Solo se puede dar parte de lo conforme; en la última fase, diciendo cuáles son.
     const ready = Math.max(0, Number(row.qualityConforming ?? 0) - Number(row.reportedQuantity ?? 0));
@@ -588,12 +591,16 @@ async function openReport(row: WorkOrderRow) {
 const qualityDialog = ref<InstanceType<typeof ControlesOF>>();
 const reportUnits = ref<{ id: number; label: string }[]>([]);
 const reportUnitIds = ref<number[]>([]);
+/** Las unidades ya tienen su serie desde que empezó su control: el parte la reutiliza. */
+const ownSerials = ref(false);
+const reportSerialText = computed(() => (!reportTarget.value?.serialized ? "" : ownSerials.value ? ", cada una con la serie que ya tiene desde su control de calidad" : ", con una serie nueva por unidad"));
 // La cantidad es la de las unidades marcadas: así el parte y las series no se descuadran.
 watch(reportUnitIds, (ids) => { if (reportUnits.value.length) reportQuantity.value = ids.length ? String(ids.length) : ""; });
 async function loadReportUnits(row: WorkOrderRow) {
   try {
-    const units = deliverable(await qualityApi.order(row.orderId));
+    const order = await qualityApi.order(row.orderId), units = deliverable(order);
     if (reportTarget.value?.pkid !== row.pkid) return;
+    ownSerials.value = order.units.some((u) => !!u.serial);
     reportUnits.value = units.map((u) => ({ id: u.id, label: unitName(u) }));
     reportUnitIds.value = units.map((u) => u.id);
   } catch {
@@ -653,7 +660,7 @@ async function storeClosedOrderReport(orderId: number) {
 function askFinish(row: WorkOrderRow) {
   confirmService.require({
     header: "Terminar con cantidad pendiente",
-    message: `${row.code} tiene ${formatQuantity(row.reportedQuantity)} de ${formatQuantity(row.plannedQuantity)} registradas. Al terminar se cierra la orden de trabajo con esa cantidad: las ${formatQuantity(row.pendingQuantity)} pendientes no se fabrican ni se mueve nada más en el almacén. ¿Terminar?`,
+    message: `${row.code} tiene ${formatQuantity(row.reportedQuantity)} de ${formatQuantity(row.plannedQuantity)} registradas${Number(row.scrappedQuantity) ? ` y ${formatQuantity(row.scrappedQuantity)} desechadas` : ""}. Al terminar se cierra la orden de trabajo con esa cantidad: las ${formatQuantity(row.pendingQuantity)} pendientes no se fabrican ni se mueve nada más en el almacén. ¿Terminar?`,
     icon: "pi pi-exclamation-triangle",
     acceptLabel: "Terminar",
     rejectLabel: "Cancelar",
@@ -1058,6 +1065,7 @@ onMounted(async () => {
 .progress-chip b { font-size: 0.95rem; }
 .progress-chip.is-plan { color: #3b4a63; background: #eef1f6; }
 .progress-chip.is-done { color: #22774a; background: #e6f5ee; }
+.progress-chip.is-scrap { color: var(--p-red-800); background: var(--p-red-50); }
 .progress-chip.is-pending { color: #9a5b00; background: #fff3dc; }
 .progress-bar { height: 8px; }
 .progress-note { color: #22774a; font-weight: 700; }

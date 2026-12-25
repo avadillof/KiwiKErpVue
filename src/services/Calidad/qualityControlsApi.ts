@@ -23,6 +23,10 @@ export type OrderControl = {
 export type Unit = { id: number; number: number; serial: string | null; scrapped: boolean; delivered: boolean };
 export type OrderControls = { orderId: number; order: string; productCode: string; product: string; status: string; units: Unit[]; controls: OrderControl[] };
 export type BoardRow = { id: number; orderId: number; order: string; productCode: string; product: string; code: string; name: string; perUnit: boolean; byQuality: boolean; workOrder: string; workOrderId: number; status: string; todo: number; waiting: number; failed: number; passed: number };
+/** Material de una fase empezada que la unidad podía llevar ya puesto. */
+export type ScrapLot = { lot: string; locationId: number; location: string; available: number };
+export type ScrapMaterial = { materialId: number; code: string; description: string | null; uom: string | null; max: number; serialized: boolean; lotControlled: boolean; serials: string[]; lots: ScrapLot[] };
+export type ScrapUse = { materialId: number; quantity?: number; serials?: string[]; lot?: string; locationId?: number };
 export type Decision = "RETEST" | "REWORK" | "CONCESSION" | "SCRAP";
 export type ResultInput = { controlId: number; unitIds: number[]; values: { position: number; number?: number | null; check?: boolean | null; text?: string | null }[]; instrument: string | null; notes: string | null };
 
@@ -32,7 +36,13 @@ export const RESULT: Record<ResultState, Look> = {
   REPEAT: { label: "A repetir", severity: "warn" }, CONCESSION: { label: "Por concesión", severity: "success" },
 };
 export const POINT_KINDS: { value: PointKind; label: string }[] = [{ value: "NUMBER", label: "Medida con límites" }, { value: "CHECK", label: "Cumple o no cumple" }, { value: "TEXT", label: "Texto, solo se anota" }];
-export const DECISION: Record<Decision, string> = { RETEST: "Repetir el ensayo", REWORK: "Reproceso y nuevo ensayo", CONCESSION: "Aceptado por concesión", SCRAP: "Desechado" };
+export const DECISION: Record<Decision | "RELEASE", string> = { RELEASE: "Liberado, cumple", RETEST: "Repetir el ensayo", REWORK: "Reproceso y nuevo ensayo", CONCESSION: "Aceptado por concesión", SCRAP: "Desechado" };
+/** Qué se puede hacer con producto terminado que retiene la incidencia de un certificado. */
+export const productDecisions = (canResolve: boolean, canConcede: boolean) => [
+  ...(canResolve ? [{ value: "RELEASE", label: "Liberar", help: "Se ha comprobado que cumple. Explica cómo." }] : []),
+  ...(canConcede ? [{ value: "CONCESSION", label: "Aceptar por concesión", help: "Vale con la desviación, bajo tu autorización." }] : []),
+  ...(canResolve ? [{ value: "SCRAP", label: "Desechar", help: "No se podrá usar ni entregar. Sácalo después del almacén." }] : []),
+];
 export const decisions = (canResolve: boolean, canConcede: boolean, supplier = false) => [
   ...(canResolve ? [
     { value: "RETEST", label: "Repetir el ensayo", help: supplier ? "Sigue retenido hasta validar el certificado del ensayo nuevo." : "Se anota otro intento. El fallido se conserva." },
@@ -78,6 +88,7 @@ export const qualityApi = {
   order: (id: number) => call<OrderControls>("GET", `/orders/${id}`),
   record: (input: ResultInput, files: File[]) => { const form = new FormData(); form.append("data", JSON.stringify(input)); for (const f of files) form.append("files", f); return call<OrderControls>("POST", "/results", form); },
   review: (id: number, accepted: boolean, reason: string | null) => call<OrderControls>("POST", `/results/${id}/review`, { accepted, reason }),
-  dispose: (id: number, version: number, action: Decision, reason: string) => call<OrderControls>("POST", `/incidents/${id}/dispose`, { version, action, reason }),
+  dispose: (id: number, version: number, action: Decision, reason: string, used?: ScrapUse[]) => call<OrderControls>("POST", `/incidents/${id}/dispose`, { version, action, reason, ...(used?.length ? { used } : {}) }),
+  scrapMaterials: (id: number) => call<ScrapMaterial[]>("GET", `/incidents/${id}/materials`),
   file: async (id: number) => (await send("GET", `/files/${id}`)).blob(),
 };

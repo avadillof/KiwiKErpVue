@@ -457,7 +457,9 @@
               style="width: 135px"
             >
               <template #body="{ data }">
+                <span v-if="data.retainedReason" v-tooltip.left="sentence(data.retainedReason)" class="serial-status blocked" tabindex="0">Retenida</span>
                 <span
+                  v-else
                   :class="[
                     'serial-status',
                     serialStatusClass(data.availabilityStatus),

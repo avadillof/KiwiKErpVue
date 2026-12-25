@@ -17,7 +17,7 @@ export interface TrackingPhase {
 
 export interface TrackingOf {
   orderId: number; code: string; status: string; assignedQuantity: number; orderQuantity: number
-  sharedWithLines: number; producedForLine: number; finishedQuantity: number | null
+  sharedWithLines: number; producedForLine: number; finishedQuantity: number | null; scrappedQuantity?: number
   phases: TrackingPhase[]
   phaseSummary: { done: number; inProgress: number; paused: number; blocked: number; pending: number }
   plannedFinish: string | null; forecast: string; forecastNote?: string

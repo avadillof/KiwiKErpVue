@@ -9,6 +9,7 @@
       <fieldset v-if="ask.choices" class="mo-choices" :class="{ invalid: tried && !choice }"><legend>{{ ask.choicesLabel }} *</legend>
         <label v-for="c in ask.choices" :key="c.value" :for="`mo-${c.value}`"><RadioButton v-model="choice" :inputId="`mo-${c.value}`" name="mo-choice" :value="c.value" /><span><b>{{ c.label }}</b><small>{{ c.help }}</small></span></label>
       </fieldset>
+      <MaterialGastado v-if="ask.materials && choice === 'SCRAP'" ref="gastado" :load="ask.materials" />
       <FloatLabel variant="on"><Textarea id="mo-reason" v-model="reason" rows="3" autoResize fluid :maxlength="ask.long ? 2000 : 500" :invalid="tried && !ask.optional && !reason.trim()" /><label for="mo-reason">{{ ask.label ?? "Motivo" }}{{ ask.optional ? "" : " *" }}</label></FloatLabel>
       <Message v-if="error" severity="error" :closable="false">{{ error }}</Message>
     </form>
@@ -28,12 +29,15 @@ import Select from "primevue/select";
 import Textarea from "primevue/textarea";
 import { certificateMessage } from "@/services/Calidad/certificatesApi";
 import { amount } from "@/services/Calidad/certificateRecordsApi";
+import type { ScrapMaterial, ScrapUse } from "@/services/Calidad/qualityControlsApi";
+import MaterialGastado from "./Pn_MaterialGastado.vue";
 
 /** Pide el motivo (y, si hace falta, cantidad y ubicación) antes de una acción que queda en el historial. Se cierra solo si la acción sale bien. */
 export type Ask = {
   title: string; action: string; danger?: boolean; warning?: string; label?: string; optional?: boolean; long?: boolean; max?: number; places?: { id: number; name: string; free: number }[];
+  /** Con «Desechar»: material que la unidad podía llevar ya puesto. */ materials?: () => Promise<ScrapMaterial[]>;
   choices?: { value: string; label: string; help: string }[]; choicesLabel?: string;
-  run: (input: { reason: string; quantity: number | null; locationId: number | null; choice: string | null }) => Promise<unknown>;
+  run: (input: { reason: string; quantity: number | null; locationId: number | null; choice: string | null; used?: ScrapUse[] }) => Promise<unknown>;
 };
 const visible = ref(false);
 const ask = ref<Ask>();
@@ -42,6 +46,7 @@ const quantity = ref<number | null>(null);
 const place = ref<number | null>(null);
 const choice = ref<string | null>(null);
 const tried = ref(false);
+const gastado = ref<InstanceType<typeof MaterialGastado>>();
 const saving = ref(false);
 const error = ref("");
 function open(next: Ask) {
@@ -57,11 +62,12 @@ function open(next: Ask) {
 async function save() {
   const a = ask.value!;
   tried.value = true;
-  if ((!a.optional && !reason.value.trim()) || (a.max && !quantity.value) || (a.places && !place.value) || (a.choices && !choice.value)) { error.value = "Completa los campos marcados."; return; }
+  const used = gastado.value ? gastado.value.used() : undefined;
+  if (used === null || (!a.optional && !reason.value.trim()) || (a.max && !quantity.value) || (a.places && !place.value) || (a.choices && !choice.value)) { error.value = "Completa los campos marcados."; return; }
   saving.value = true;
   error.value = "";
   try {
-    await a.run({ reason: reason.value.trim(), quantity: quantity.value, locationId: place.value, choice: choice.value });
+    await a.run({ reason: reason.value.trim(), quantity: quantity.value, locationId: place.value, choice: choice.value, used });
     visible.value = false;
   } catch (e) {
     error.value = certificateMessage(e);

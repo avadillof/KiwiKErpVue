@@ -16,6 +16,9 @@ export interface TraceReportComponent {
   description: string | null;
   planned: number | string;
   consumed: number | string;
+  /** De lo consumido, lo que se fue con unidades desechadas; y lo previsto que no se usó. */
+  waste?: number | string;
+  leftover?: number | string;
   consumedAt: string | null;
   childOrder: string | null;
   serialCount: number;
@@ -44,6 +47,11 @@ export interface TraceReportData {
   status: string;
   quantity: number | string;
   outputQuantity: number | string | null;
+  concededQuantity?: number | string;
+  scrappedQuantity?: number | string;
+  unmadeQuantity?: number | string;
+  concededSerials?: string[];
+  scrappedSerials?: string[];
   outputAt: string | null;
   finishedAt: string | null;
   productCode: string;
@@ -60,7 +68,8 @@ export interface TraceReportData {
 
 const RESULT_LABEL: Record<string, string> = { IGUAL: "Igual", DISTINTO: "Distinto", PENDIENTE: "Pendiente" };
 
-export function verdictText(data: Pick<TraceReportData, "verdict" | "differences">): string {
+export function verdictText(data: Pick<TraceReportData, "verdict" | "differences" | "scrappedQuantity">): string {
+  if (data.verdict === "CUADRA" && Number(data.scrappedQuantity)) return "Todo cuadra: lo consumido corresponde a lo fabricado y a lo desechado.";
   if (data.verdict === "CUADRA") return "Todo cuadra: lo consumido es lo previsto.";
   if (data.verdict === "EN_CURSO") return "La orden sigue en curso: hay componentes pendientes de consumir.";
   return `Revisar: ${data.differences} ${data.differences === 1 ? "componente difiere" : "componentes difieren"} de lo previsto.`;
@@ -111,6 +120,13 @@ const LOOSE_COLUMNS: ReportColumn[] = [
   { key: "serial", header: "Serie consumida" },
 ];
 
+/** «3 previstas / 2 en almacén (1 por concesión) / 1 desechada». */
+export function unitsText(data: Pick<TraceReportData, "quantity" | "outputQuantity" | "concededQuantity" | "scrappedQuantity" | "unmadeQuantity">): string {
+  const part = (v: number | string | undefined, one: string, many: string) => (Number(v) ? [`${formatQuantity(v!)} ${Number(v) === 1 ? one : many}`] : []);
+  return [`${formatQuantity(data.quantity)} previstas`, `${formatQuantity(data.outputQuantity ?? 0)} en almacén${Number(data.concededQuantity) ? ` (${formatQuantity(data.concededQuantity!)} por concesión)` : ""}`,
+    ...part(data.scrappedQuantity, "desechada", "desechadas"), ...part(data.unmadeQuantity, "sin fabricar", "sin fabricar")].join(" / ");
+}
+
 /** Compone el PDF corporativo (mismo motor que RPT-FAB-001/002) y devuelve su URL de objeto. */
 export async function buildTraceReportPdf(data: TraceReportData, company: ReportCompany, context?: string): Promise<string> {
   const num = (v: number | string | null | undefined) => formatQuantity(v ?? 0);
@@ -118,7 +134,9 @@ export async function buildTraceReportPdf(data: TraceReportData, company: Report
     { label: "Resultado", value: verdictText(data) },
     { label: "Orden de fabricación", value: `${data.orderCode} · ${data.status === "FINISHED" ? "Terminada" : "En curso"}` },
     { label: "Producto", value: `${data.productCode} · ${data.productDescription ?? ""}` },
-    { label: "Unidades", value: `${num(data.quantity)} previstas / ${num(data.outputQuantity)} generadas` },
+    { label: "Unidades", value: unitsText(data) },
+    ...(data.concededSerials?.length ? [{ label: "Series por concesión", value: data.concededSerials.join(", ") }] : []),
+    ...(data.scrappedSerials?.length ? [{ label: "Series desechadas", value: data.scrappedSerials.join(", ") }] : []),
     { label: "Entrada de producto", value: stamp(data.outputAt) },
     { label: "Proceso y lista de materiales", value: `${data.processCode ?? "—"}${data.processRevision ? ` · Rev. ${data.processRevision}` : ""} · Lista ${data.bomRevision ? `Rev. ${data.bomRevision}` : "—"}` },
   ];
@@ -137,6 +155,8 @@ export async function buildTraceReportPdf(data: TraceReportData, company: Report
     const lots = c.lots ?? [];
     const sub = (text: string) => ({ code: "", description: text, child: "", planned: "", consumed: "", diff: "", result: "", sub: true });
     const extra = [];
+    if (Number(c.waste)) extra.push(sub(`Merma: ${num(c.waste)}, en unidades desechadas`));
+    if (Number(c.leftover)) extra.push(sub(`Sin usar: ${num(c.leftover)}, sigue en almacén`));
     if (lots.length) extra.push(sub(`Lotes (${lots.length}): ${lots.map((l) => `${l.lot} (${num(l.quantity)})`).join(", ")}`));
     if (serials.length) extra.push(sub(`Series (${serials.length}): ${serials.join(", ")}`));
     return [main, ...extra];

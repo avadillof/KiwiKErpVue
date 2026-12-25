@@ -10,10 +10,10 @@
             <div class="trace-product">{{ trace.productCode }} <span>{{ trace.productDescription }}</span></div>
             <div class="trace-meta">
               <Tag :value="ORDER_STATUS_LABELS[trace.status] ?? trace.status" :severity="trace.status === 'FINISHED' ? 'success' : trace.status === 'CONFIRMED' ? 'info' : 'secondary'" />
-              <span class="trace-chip"><i class="pi pi-hashtag"></i><b>{{ formatQuantity(trace.quantity) }}</b> uds</span>
               <span v-if="trace.targetDate" class="trace-chip"><i class="pi pi-calendar"></i>Objetivo {{ trace.targetDate }}</span>
               <span v-if="trace.destination" class="trace-chip"><i class="pi pi-warehouse"></i>{{ trace.destination }}</span>
             </div>
+            <CantidadesOF :order="trace" class="mt-2" />
           </div>
         </div>
         <div class="trace-family" v-if="trace.family.length">
@@ -70,7 +70,7 @@
                 </div>
               </div>
             </section>
-            <div v-if="trace.outputSerials" class="trace-serials"><i class="pi pi-tag"></i> Series entregadas: <b>{{ trace.outputSerials }}</b> <Button icon="pi pi-print" label="Etiquetas" text size="small" @click="serialLabelVisible = true" /></div>
+            <div v-if="trace.outputSerials" class="trace-serials"><i class="pi pi-tag"></i> Series entregadas: <b>{{ trace.outputSerials }}</b><template v-if="trace.concededSerials?.length"> (por concesión: {{ trace.concededSerials.join(", ") }})</template><template v-if="trace.scrappedSerials?.length">. Desechadas: <b>{{ trace.scrappedSerials.join(", ") }}</b></template> <Button icon="pi pi-print" label="Etiquetas" text size="small" @click="serialLabelVisible = true" /></div>
             <p v-if="trace.notes" class="trace-notes"><i class="pi pi-align-left"></i> {{ trace.notes }}</p>
           </TabPanel>
 
@@ -114,9 +114,7 @@
               <Column field="sequence" header="#" style="width: 50px" />
               <Column header="Componente" style="min-width: 220px"><template #body="{ data }"><b>{{ data.componentCode }}</b> <span class="trace-sub">{{ data.componentDescription }}</span><small v-if="data.via" class="trace-sub block mt-1"><i class="pi pi-sitemap" aria-hidden="true"></i> {{ viaText(data) }}</small></template></Column>
               <Column header="Necesario"><template #body="{ data }">{{ formatQuantity(data.totalQuantity) }} {{ data.uom }}</template></Column>
-              <Column header="Consumido"><template #body="{ data }">
-                <span :class="{ 'trace-ok': isFull(data) }">{{ formatQuantity(data.consumedQuantity ?? 0) }} {{ data.uom }}</span>
-              </template></Column>
+              <Column header="Consumo real"><template #body="{ data }"><ConsumoMaterial :material="data" /></template></Column>
               <Column header="Origen"><template #body="{ data }">
                 <Tag v-if="data.supply === 'CHILD'" severity="info" :value="`OF hija ${data.childCode ?? ''}`" />
                 <Tag v-else-if="data.supply === 'SHORT'" severity="danger" value="Falta" />
@@ -193,6 +191,8 @@ import ProgressBar from "primevue/progressbar";
 import DlgEtiquetasSerie from "../Frm_Products/Frm_Etiquetas/Dlg_EtiquetasSerie.vue";
 import GenealogiaSerie from "./Dlg_GenealogiaSerie.vue";
 import PlanosOF from "./Pn_PlanosOF.vue";
+import CantidadesOF from "./CantidadesOF.vue";
+import ConsumoMaterial from "./ConsumoMaterial.vue";
 import AttachmentsDialog from "@/components/attachments/AttachmentsDialog.vue";
 import { useToast } from "primevue/usetoast";
 import { useCompanyStore } from "@/stores/companyStore";
@@ -233,7 +233,6 @@ const when = (value: string | null | undefined) => {
   const d = new Date(value.replace(" ", "T"));
   return Number.isNaN(d.getTime()) ? value : d.toLocaleString("es-ES", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 };
-const isFull = (m: OrderMaterial) => Number(m.consumedQuantity ?? 0) >= Number(m.totalQuantity) && Number(m.totalQuantity) > 0;
 
 async function load(id: number) {
   const seq = ++loadSeq;
