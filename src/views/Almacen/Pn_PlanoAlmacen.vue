@@ -14,7 +14,8 @@
     <div class="wp-body">
       <div class="wp-stage">
         <div ref="host" class="wp-canvas"></div>
-        <div v-if="hovered" class="wp-tip" :style="{ left: `${tip.x}px`, top: `${tip.y}px` }"><b>{{ hovered.code }}</b><span>{{ hovered.name }}</span><small>{{ count(hovered.id) }}</small></div>
+        <div v-if="hovered" class="wp-tip" :style="{ left: `${tip.x}px`, top: `${tip.y}px` }"><template v-if="hoveredBox"><b>{{ hoveredBox.code }}</b><span>{{ hoveredBox.description }}</span><small>{{ num(hoveredBox.physical) }} en {{ hovered.code }}</small></template><template v-else><b>{{ hovered.code }}</b><span>{{ hovered.name }}</span><small>{{ count(hovered.id) }}</small></template></div>
+        <span ref="anchor" class="wp-anchor" aria-hidden="true"></span>
         <Skeleton v-if="loading && !ready" class="wp-cover" height="100%" />
         <div v-else-if="problem" class="wp-cover wp-message">
           <i :class="problem.icon" aria-hidden="true"></i><b>{{ problem.title }}</b><p>{{ problem.text }}</p>
@@ -26,8 +27,8 @@
             <div><b>Suelo: tipo de zona</b><span v-for="t in zoneTypes" :key="t"><i class="wp-dot wp-floor" :style="{ background: ZONE[t] ?? ZONE.EXTERNAL }" aria-hidden="true"></i>{{ TYPES[t] ?? t }}</span></div>
             <small>Esquema hecho con tus ubicaciones y sus códigos. No está a escala.</small>
           </section>
-          <p v-if="mode === 'walk'" class="wp-hint"><span class="wp-keys">Muévete con las flechas o W A S D (Mayús, más rápido) y arrastra para mirar. </span><span class="wp-touch">Muévete con los botones y arrastra para mirar. </span>Pulsa un hueco para ver qué tiene.</p>
-          <p v-else class="wp-hint">Arrastra para girar, usa la rueda para acercarte y pulsa un hueco para ver qué tiene.</p>
+          <p v-if="mode === 'walk'" class="wp-hint"><span class="wp-keys">Muévete con las flechas o W A S D (Mayús, más rápido) y arrastra para mirar. </span><span class="wp-touch">Muévete con los botones y arrastra para mirar. </span>Pulsa una caja para ver la pieza.</p>
+          <p v-else class="wp-hint">Arrastra para girar, usa la rueda para acercarte y pulsa una caja para ver la pieza.</p>
           <div v-if="mode === 'walk'" class="wp-pad" role="group" aria-label="Moverse por el almacén">
             <Button v-for="b in PAD" :key="b.move" :icon="b.icon" :aria-label="b.label" :style="{ gridArea: b.move }" severity="secondary" @pointerdown.prevent="scene?.press(b.move, true)" @pointerup="scene?.press(b.move, false)" @pointerleave="scene?.press(b.move, false)" @pointercancel="scene?.press(b.move, false)" @keydown.enter.space.prevent="scene?.press(b.move, true)" @keyup.enter.space="scene?.press(b.move, false)" @blur="scene?.press(b.move, false)" />
           </div>
@@ -90,11 +91,12 @@
       </template>
     </Dialog>
     <Menu ref="menu" :model="menuItems" popup :appendTo="overlay" />
+    <PopCaja ref="card" :appendTo="overlay" :warehouse="warehouses.find((w) => w.id === warehouseId)?.label ?? ''" :places="cardPlaces" @place="openCardPlace" @product="openCardProduct" @closed="onCardClosed" />
   </section>
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import axios from "axios";
 import Button from "primevue/button";
 import Column from "primevue/column";
@@ -109,11 +111,12 @@ import SelectButton from "primevue/selectbutton";
 import Skeleton from "primevue/skeleton";
 import Tag from "primevue/tag";
 import { useToast } from "primevue/usetoast";
+import PopCaja from "./Pop_CajaAlmacen.vue";
 import GenericDataTable from "@/components/shared/GenericDataTable.vue";
 import { backendUrl } from "@/services/backendUrl";
 import { useAuthStore } from "@/stores/authStore";
 import { buildPlan, type MapLocation, type MapStock } from "@/libs/warehouse/warehousePlan";
-import { BOX, boxState, WarehouseScene, ZONE, type Move, type SceneMode } from "@/libs/warehouse/warehouseScene";
+import { BOX, boxState, WarehouseScene, ZONE, type Aim, type Move, type SceneMode } from "@/libs/warehouse/warehouseScene";
 
 /** Plano del almacén en 3D: ver qué hay en cada ubicación, buscar un artículo y recorrerlo a pie. Solo consulta. */
 const props = defineProps<{ warehouses: { id: number; label: string }[]; initialId?: number | null }>();
@@ -215,12 +218,43 @@ function guide() {
 
 // ------------------------------------------------------------------ escena
 const hovered = shallowRef<MapLocation | null>(null);
+const hoveredBox = shallowRef<MapStock | null>(null);
 const tip = ref({ x: 0, y: 0 });
-function onHover(id: number | null, x: number, y: number) {
-  hovered.value = id === null ? null : (byId.value.get(id) ?? null);
+function onHover(pick: Aim | null, x: number, y: number) {
+  hovered.value = pick ? (byId.value.get(pick.locationId) ?? null) : null;
+  hoveredBox.value = pick?.stock ?? null;
   if (hovered.value) tip.value = { x: Math.min(x + 14, Math.max(0, (host.value?.clientWidth ?? 0) - 230)), y: Math.min(y + 14, Math.max(0, (host.value?.clientHeight ?? 0) - 90)) };
 }
-watch(mode, (m) => scene.value?.setMode(m));
+
+// ------------------------------------------------------------------ globo de una caja
+const card = ref<InstanceType<typeof PopCaja>>();
+const anchor = ref<HTMLElement>();
+const boxed = shallowRef<MapStock | null>(null);
+/** Ubicaciones de este almacén donde está la pieza de la caja. */
+const cardPlaces = computed(() => stock.value.filter((s) => s.productId === boxed.value?.productId).length);
+async function onSelect(pick: Aim | null, x: number, y: number) {
+  if (!pick?.stock) {
+    card.value?.hide();
+    if (pick) openLocation(pick.locationId);
+    return;
+  }
+  const s = pick.stock;
+  product.value = null;
+  place.value = byId.value.get(s.locationId) ?? null;
+  boxed.value = s;
+  hovered.value = null;
+  paintSearch();
+  scene.value?.markBox(s);
+  anchor.value!.style.left = `${x}px`;
+  anchor.value!.style.top = `${y}px`;
+  await nextTick();
+  card.value?.show(anchor.value!, s, place.value);
+}
+function openCardPlace() { const id = boxed.value!.locationId; card.value?.hide(); openLocation(id); }
+function openCardProduct() { const s = boxed.value!; card.value?.hide(); openProduct(s); }
+/** Al cerrar se quita el recuadro, salvo que ya se esté señalando otra cosa. */
+function onCardClosed() { if (boxed.value && place.value?.id === boxed.value.locationId && !stockVisible.value) scene.value?.mark([]); boxed.value = null; }
+watch(mode, (m) => { card.value?.hide(); scene.value?.setMode(m); });
 const center = () => { mode.value = "general"; scene.value?.setMode("general", true); };
 
 let turn = 0;
@@ -237,6 +271,7 @@ async function load() {
     product.value = null;
     place.value = null;
     hovered.value = null;
+    card.value?.hide();
     const plan = buildPlan(locations.value, stock.value);
     drawn.value = new Set(plan.cells.map((c) => c.id));
     zoneTypes.value = [...new Set(plan.zones.map((z) => z.type))];
@@ -263,7 +298,7 @@ async function toggleFull() { try { if (full.value) await document.exitFullscree
 
 onMounted(() => {
   document.addEventListener("fullscreenchange", onFull);
-  try { scene.value = new WarehouseScene(host.value!, { hover: onHover, select: openLocation, mode: (m) => { mode.value = m; } }); } catch { unsupported.value = true; }
+  try { scene.value = new WarehouseScene(host.value!, { hover: onHover, select: (p, x, y) => void onSelect(p, x, y), mode: (m) => { mode.value = m; }, moved: () => card.value?.hide() }); } catch { unsupported.value = true; }
   void load();
 });
 onBeforeUnmount(() => { turn++; document.removeEventListener("fullscreenchange", onFull); scene.value?.dispose(); });
@@ -283,6 +318,7 @@ onBeforeUnmount(() => { turn++; document.removeEventListener("fullscreenchange",
 .wp-message > i { color: var(--p-primary-600); font-size: 2.2rem; }
 .wp-message p { max-width: 48ch; margin: 0 0 0.4rem; color: var(--p-text-muted-color); line-height: 1.5; }
 .wp-tip { position: absolute; display: grid; max-width: 220px; padding: 0.5rem 0.7rem; border-radius: 8px; background: var(--p-surface-900); color: #fff; pointer-events: none; }
+.wp-anchor { position: absolute; width: 1px; height: 1px; pointer-events: none; }
 .wp-tip small { opacity: 0.85; }
 .wp-hint { position: absolute; left: 0.8rem; top: 0.8rem; max-width: min(60ch, calc(100% - 1.6rem)); margin: 0; padding: 0.45rem 0.75rem; border-radius: 8px; background: rgb(255 255 255 / 0.9); font-size: 0.86rem; line-height: 1.4; pointer-events: none; }
 .wp-touch { display: none; }

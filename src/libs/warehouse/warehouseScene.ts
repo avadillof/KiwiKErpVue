@@ -6,7 +6,16 @@ import { free, LEVEL, obstacles, route, standingPoint, type MapStock, type Obsta
 
 export type SceneMode = "general" | "walk";
 export type Move = "forward" | "back" | "left" | "right" | "turnLeft" | "turnRight";
-export type SceneEvents = { hover: (id: number | null, x: number, y: number) => void; select: (id: number) => void; mode: (mode: SceneMode) => void };
+/** Lo que hay bajo el puntero: una ubicación y, si se señala una de sus cajas, el artículo. */
+export type Aim = { locationId: number; stock: MapStock | null };
+export type SceneEvents = {
+  hover: (pick: Aim | null, x: number, y: number) => void;
+  /** Se ha pulsado; `null` si no había nada. */
+  select: (pick: Aim | null, x: number, y: number) => void;
+  mode: (mode: SceneMode) => void;
+  /** La persona ha movido la cámara: lo que esté colgado de un punto de la pantalla deja de señalarlo. */
+  moved: () => void;
+};
 
 /** Colores de la escena; los tres primeros son también los de la leyenda. */
 export const BOX = { free: "#9cc10a", part: "#f0a52b", full: "#c2410c" } as const;
@@ -30,6 +39,10 @@ export class WarehouseScene {
   /** Lo que lleva el color de las reservas (cubetas y tapas) y el cartón, que solo se apaga al buscar. */
   private tinted: { mesh: THREE.InstancedMesh; owners: MapStock[]; plain: boolean }[] = [];
   private boxOwner: MapStock[] = [];
+  /** Sitio de cada caja, en el mismo orden que `boxOwner`. */
+  private boxAt: number[][] = [];
+  /** Bandejas: tapan lo que tienen debajo, así que lo que queda detrás no se puede señalar. */
+  private shelves: THREE.InstancedMesh | null = null;
   /** Techo, cerchas y lámparas: solo al recorrerlo, porque desde arriba taparían el almacén. */
   private roof = new THREE.Group();
   private targets: THREE.InstancedMesh | null = null;
@@ -215,6 +228,7 @@ export class WarehouseScene {
   }
 
   private shelving(racks: PlanRack[]) {
+    this.shelves = null;
     if (!racks.length) return;
     const posts: number[][] = [], feet: number[][] = [], beams: number[][] = [], boards: number[][] = [], guards: number[][] = [], ties: { at: number[]; tilt: number }[] = [];
     for (const r of racks) {
@@ -237,7 +251,8 @@ export class WarehouseScene {
     }
     const lattice = bricks(ties.map((t) => t.at), steel("#9aa3a3", 0.45, 0.6), true), m = new THREE.Matrix4(), q = new THREE.Quaternion(), axis = new THREE.Vector3(1, 0, 0);
     ties.forEach(({ at: [x, y, z, w, h, d], tilt }, i) => lattice.setMatrixAt(i, m.compose(new THREE.Vector3(x, y, z), q.setFromAxisAngle(axis, tilt), new THREE.Vector3(w, h, d))));
-    this.world.add(lattice, bricks(posts, upright(), true), bricks(feet, steel("#6d7574", 0.5, 0.6), true), bricks(beams, steel("#e2791c", 0.42, 0.2), true), bricks(boards, deck(), true), bricks(guards, hazard(), true), this.shade(racks.map((r) => [r.x, 0, r.z, r.w, 0, r.d])));
+    this.shelves = bricks(boards, deck(), true);
+    this.world.add(lattice, this.shelves, bricks(posts, upright(), true), bricks(feet, steel("#6d7574", 0.5, 0.6), true), bricks(beams, steel("#e2791c", 0.42, 0.2), true), bricks(guards, hazard(), true), this.shade(racks.map((r) => [r.x, 0, r.z, r.w, 0, r.d])));
   }
 
   private goods(plan: WarehousePlan, byCell: Map<number, MapStock[]>) {
@@ -254,6 +269,7 @@ export class WarehouseScene {
         if (cell.rack === null) pallets.push([p.x, 0.08, p.z, 1.05, 0.13, 1]);
       });
     }
+    this.boxAt = list;
     this.load3d(list, plan);
     this.stickers(list);
     if (pallets.length) this.world.add(bricks(pallets, wood(), true, palletShape()), this.shade(pallets));
@@ -409,6 +425,17 @@ export class WarehouseScene {
     }
     this.dirty = true;
   }
+  /** Recuadra una sola caja, para saber de cuál es el detalle que se está viendo. */
+  markBox(stock: MapStock) {
+    this.unmark();
+    const at = this.boxAt[this.boxOwner.indexOf(stock)];
+    if (!at) return;
+    const [x, y, z, w, h, d] = at, edge = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(w + 0.05, h + 0.05, d + 0.05)), new THREE.LineBasicMaterial({ color: "#1d4ed8" }));
+    const glow = new THREE.Mesh(new THREE.BoxGeometry(w + 0.04, h + 0.04, d + 0.04), new THREE.MeshBasicMaterial({ color: "#2563eb", transparent: true, opacity: 0.18, depthWrite: false }));
+    for (const m of [edge, glow]) m.position.set(x, y, z);
+    this.marker.add(glow, edge);
+    this.dirty = true;
+  }
   private unmark() {
     clear(this.marker);
     if (this.trail) { this.scene.remove(this.trail); this.trail.geometry.dispose(); (this.trail.material as THREE.Material).dispose(); this.trail = null; }
@@ -518,6 +545,7 @@ export class WarehouseScene {
     if (on) { this.flight = null; this.held.add(move); } else this.held.delete(move);
   }
   private step(dt: number) {
+    this.events.moved();
     const has = (m: Move) => (this.held.has(m) ? 1 : 0);
     const spin = has("turnLeft") - has("turnRight"), ahead = has("forward") - has("back"), side = has("right") - has("left");
     if (spin) this.yaw += spin * dt * 1.7;
@@ -534,7 +562,7 @@ export class WarehouseScene {
 
   // ------------------------------------------------------------------ entrada
 
-  private readonly touch = () => { this.dirty = true; };
+  private readonly touch = () => { this.dirty = true; this.events.moved(); };
   private readonly release = () => { this.held.clear(); this.fast = false; };
   private readonly onKey = (e: KeyboardEvent) => {
     if (this.mode !== "walk" || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -559,28 +587,36 @@ export class WarehouseScene {
         this.yaw += e.movementX * 0.0042;
         this.pitch = Math.max(-1.2, Math.min(1.2, this.pitch + e.movementY * 0.0042));
         this.look();
+        this.events.moved();
       }
       if (this.down.moved) { this.events.hover(null, 0, 0); return; }
     }
     if (e.pointerType === "touch") return;
-    const id = this.pick(e), box = this.host.getBoundingClientRect();
-    this.renderer.domElement.style.cursor = id === null ? (this.mode === "walk" ? "grab" : "default") : "pointer";
-    this.events.hover(id, e.clientX - box.left, e.clientY - box.top);
+    const pick = this.pick(e), box = this.host.getBoundingClientRect();
+    this.renderer.domElement.style.cursor = pick === null ? (this.mode === "walk" ? "grab" : "default") : "pointer";
+    this.events.hover(pick, e.clientX - box.left, e.clientY - box.top);
   };
   private readonly onUp = (e: PointerEvent) => {
     const click = this.down && !this.down.moved;
     this.down = null;
     if (!click) return;
-    const id = this.pick(e);
-    if (id !== null) this.events.select(id);
+    const box = this.host.getBoundingClientRect();
+    this.events.select(this.pick(e), e.clientX - box.left, e.clientY - box.top);
   };
   private readonly onLeave = () => { this.down = null; this.events.hover(null, 0, 0); };
-  private pick(e: PointerEvent): number | null {
+  private pick(e: PointerEvent): Aim | null {
     if (!this.targets || !this.plan) return null;
     const box = this.host.getBoundingClientRect(), ray = new THREE.Raycaster();
     ray.setFromCamera(new THREE.Vector2(((e.clientX - box.left) / box.width) * 2 - 1, 1 - ((e.clientY - box.top) / box.height) * 2), this.camera);
+    // La caja que se ve manda sobre el hueco: un hueco vacío delante no debe tapar la caja que se está pulsando detrás.
+    let near = this.shelves ? (ray.intersectObject(this.shelves)[0]?.distance ?? Infinity) : Infinity, stock: MapStock | null = null;
+    for (const { mesh, owners } of this.tinted) {
+      const hit = ray.intersectObject(mesh)[0];
+      if (hit?.instanceId !== undefined && hit.distance < near) { near = hit.distance; stock = owners[hit.instanceId]; }
+    }
+    if (stock) return { locationId: stock.locationId, stock };
     const hit = ray.intersectObject(this.targets)[0];
-    return hit?.instanceId === undefined ? null : this.plan.cells[hit.instanceId].id;
+    return hit?.instanceId === undefined ? null : { locationId: this.plan.cells[hit.instanceId].id, stock: null };
   }
 
   // ------------------------------------------------------------------ pintar
