@@ -99,7 +99,7 @@ const STATUS: Record<string, string> = {
 const EVENTS: Record<string, string> = {
   GENERATED: "Generada", RECONCILED: "Regularizada", OPENING: "Saldo inicial", PURCHASE_RECEIPT: "Recepción de compra", PRODUCTION_OUTPUT: "Entrada de fabricación",
   PRODUCTION_CONSUMPTION: "Consumida en fabricación", SALES_DELIVERY: "Entrega a cliente", TRANSFER: "Traslado", ISSUE: "Salida", RETURN: "Devolución",
-  ADJUSTMENT_IN: "Ajuste de entrada", ADJUSTMENT_OUT: "Ajuste de salida",
+  INSPECTION_OUT: "Sale a un laboratorio", INSPECTION_BACK: "Vuelve del laboratorio", ADJUSTMENT_IN: "Ajuste de entrada", ADJUSTMENT_OUT: "Ajuste de salida",
 };
 const statusLabel = (v: string) => STATUS[v] ?? v;
 const eventLabel = (v: string) => EVENTS[v] ?? v;

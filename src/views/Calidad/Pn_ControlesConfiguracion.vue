@@ -1,13 +1,14 @@
 <template>
   <div>
-    <div v-if="!setup.controls.length" class="tt-empty"><i class="pi pi-list-check" aria-hidden="true"></i><b>Todavía no hay controles</b><p>Crea los ensayos y comprobaciones que hace tu empresa: una prueba de presión, un arranque, una inspección visual… Después di a qué artículos y en qué fase se hacen.</p><Button v-if="canEdit" label="Nuevo control" outlined size="small" @click="open(null)" /></div>
+    <div v-if="!setup.controls.length" class="tt-empty"><i class="pi pi-list-check" aria-hidden="true"></i><b>Todavía no hay controles</b><p>Crea los ensayos y comprobaciones que hace tu empresa: una prueba de presión, un arranque, una inspección visual… y las inspecciones de un organismo externo. Después di a qué artículos y en qué fase se hacen.</p><Button v-if="canEdit" label="Nuevo control" outlined size="small" @click="open(null)" /></div>
     <div v-else class="cc">
       <section>
         <header><h3>Controles</h3><Button v-if="canEdit" label="Nuevo control" icon="pi pi-plus" size="small" outlined @click="open(null)" /></header>
         <div class="tt-shell"><GenericDataTable :localRows="setup.controls" :showPaginator="false">
           <Column field="code" header="Control" sortable style="min-width: 13rem"><template #body="{ data }"><b>{{ data.code }}</b><small class="muted">{{ data.name }}</small></template></Column>
+          <Column field="external" header="Quién lo hace" sortable style="min-width: 12rem"><template #body="{ data }">{{ data.external ? named(MODE, data.mode as InspectionMode) : "La fábrica" }}<small class="muted">{{ data.external ? `${data.body || "Organismo externo"}, ${named(PLACE, data.place as InspectionPlace).toLowerCase()}` : "En la propia fase" }}</small></template></Column>
           <Column field="points" header="Qué se comprueba" style="min-width: 16rem"><template #body="{ data }"><small v-for="(p, i) in data.points as Point[]" :key="i" class="line">{{ p.name }}: <span class="muted">{{ limits(p) }}</span></small></template></Column>
-          <Column field="perUnit" header="Resultado" sortable style="min-width: 10rem"><template #body="{ data }">{{ data.perUnit ? "Por unidad" : "Por OT" }}<small class="muted">{{ data.byQuality ? "Lo valida Calidad" : "Basta el operario" }}</small></template></Column>
+          <Column field="perUnit" header="Resultado" sortable style="min-width: 10rem"><template #body="{ data }">{{ data.external ? scopeText(data as unknown as QualityControl) : data.perUnit ? "Por unidad" : "Por OT" }}<small class="muted">{{ data.byQuality ? "Lo valida Calidad" : data.external ? "Basta con el acta" : "Basta el operario" }}</small></template></Column>
           <Column field="active" header="Estado" sortable style="width: 9rem"><template #body="{ data }"><Tag :value="data.active ? 'Activo' : 'Desactivado'" :severity="data.active ? 'success' : 'secondary'" /></template></Column>
           <Column v-if="canEdit" header="" style="width: 4rem"><template #body="{ data }"><Button icon="pi pi-ellipsis-v" text rounded :aria-label="`Opciones de ${data.code}`" @click="controlMenu($event, data as unknown as QualityControl)" /></template></Column>
         </GenericDataTable></div>
@@ -41,7 +42,7 @@ import { useConfirm } from "primevue/useconfirm";
 import { useToast } from "primevue/usetoast";
 import GenericDataTable from "@/components/shared/GenericDataTable.vue";
 import type { ClassOption } from "@/services/Calidad/certificatesApi";
-import { limits, qualityApi, qualityMessage, type ControlRule, type Point, type QualityControl, type QualitySetup } from "@/services/Calidad/qualityControlsApi";
+import { limits, MODE, named, PLACE, qualityApi, qualityMessage, scopeText, type ControlRule, type InspectionMode, type InspectionPlace, type Point, type QualityControl, type QualitySetup } from "@/services/Calidad/qualityControlsApi";
 import DlgControl from "./Dlg_ControlCalidad.vue";
 import DlgRegla from "./Dlg_ReglaControl.vue";
 

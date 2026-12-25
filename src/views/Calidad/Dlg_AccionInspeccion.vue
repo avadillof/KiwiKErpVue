@@ -1,0 +1,129 @@
+<template>
+  <Dialog v-model:visible="visible" modal class="kiwik-dialog" :header="TITLE[kind]" :style="{ width: 'min(620px, 96vw)' }" :draggable="false" :closable="!saving">
+    <form v-if="control" id="ia-form" class="ia" novalidate @submit.prevent="save">
+      <template v-if="kind === 'plan' || kind === 'change'">
+        <div class="ia-row">
+          <FloatLabel variant="on" class="wide"><InputText id="ia-body" v-model="form.body" maxlength="160" fluid autofocus :invalid="tried && !form.body.trim()" /><label for="ia-body">Organismo o laboratorio *</label></FloatLabel>
+          <FloatLabel variant="on"><DatePicker v-model="form.expected" inputId="ia-date" dateFormat="dd/mm/yy" :minDate="today" showIcon showButtonBar fluid /><label for="ia-date">Respuesta prevista</label></FloatLabel>
+          <FloatLabel variant="on"><InputText id="ia-ref" v-model="form.reference" maxlength="100" fluid /><label for="ia-ref">Pedido o referencia</label></FloatLabel>
+        </div>
+        <Message v-if="!form.expected" severity="warn" :closable="false" icon="pi pi-calendar-times">{{ control.mode === "DOCUMENT" ? "Sin fecha no se sabe cuándo se podrá expedir." : "Sin fecha, el plan mostrará «Sin previsión» en lo que espera esta inspección." }}</Message>
+      </template>
+      <Message v-if="kind === 'waive'" severity="warn" :closable="false" icon="pi pi-exclamation-triangle">Se sigue sin la inspección. No dice que la unidad cumpla: queda como renuncia, con su documento.</Message>
+      <template v-if="kind === 'specimen'">
+        <FloatLabel variant="on"><InputText id="ia-what" v-model="form.what" maxlength="500" fluid autofocus :invalid="tried && !form.what.trim()" /><label for="ia-what">Qué se extrae: medida, colada, marca… *</label></FloatLabel>
+        <FloatLabel variant="on"><InputText id="ia-where" v-model="form.where" maxlength="255" fluid :invalid="tried && !form.where.trim()" /><label for="ia-where">A dónde va *</label></FloatLabel>
+      </template>
+      <label v-if="kind === 'plan' && control.perUnit && options.length > 1" class="ia-all"><ToggleSwitch v-model="everything" /> Para todas las unidades que faltan</label>
+      <fieldset v-if="asksUnits" class="ia-units" :class="{ invalid: tried && !unitsOk }"><legend>{{ UNITS[kind] }}{{ needed ? `, elige ${needed}` : "" }} *</legend>
+        <label v-for="u in options" :key="u.id" :for="`ia-u${u.id}`"><Checkbox v-model="chosen" :inputId="`ia-u${u.id}`" :value="u.id" :disabled="fixed" /><span>{{ unitName(u) }}</span></label>
+      </fieldset>
+      <FloatLabel v-if="kind === 'waive'" variant="on"><InputText id="ia-who" v-model="form.who" maxlength="145" fluid :invalid="tried && !form.who.trim()" /><label for="ia-who">Quién renuncia o autoriza *</label></FloatLabel>
+      <FloatLabel v-if="kind !== 'specimen' && kind !== 'out'" variant="on"><Textarea id="ia-notes" v-model="form.notes" rows="2" autoResize :maxlength="kind === 'back' ? 500 : 1000" fluid :invalid="tried && kind === 'waive' && !form.notes.trim()" /><label for="ia-notes">{{ kind === "waive" ? "Motivo *" : kind === "back" ? "Cómo vuelve" : "Notas" }}</label></FloatLabel>
+      <div v-if="kind === 'waive'" class="ia-file" :class="{ invalid: tried && !files.length }"><span><b>Renuncia o autorización *</b><small v-if="!files.length">PDF, JPG o PNG de hasta 15 MB.</small><small v-for="(f, i) in files" :key="i">{{ f.name }}</small></span><Button type="button" :label="files.length ? 'Cambiar' : 'Adjuntar'" icon="pi pi-paperclip" size="small" outlined @click="picker?.click()" /><input ref="picker" type="file" multiple accept="application/pdf,image/png,image/jpeg" hidden @change="attach" /></div>
+      <Message v-if="error" severity="error" :closable="false">{{ error }}</Message>
+    </form>
+    <template #footer><div class="dialog-footer"><div class="kiwik-separator"></div><div><Button label="Cancelar" severity="secondary" text :disabled="saving" @click="visible = false" /><Button :label="ACTION[kind]" icon="pi pi-check" type="submit" form="ia-form" :loading="saving" /></div></div></template>
+  </Dialog>
+</template>
+
+<script setup lang="ts">
+import { computed, ref } from "vue";
+import Button from "primevue/button";
+import Checkbox from "primevue/checkbox";
+import DatePicker from "primevue/datepicker";
+import Dialog from "primevue/dialog";
+import FloatLabel from "primevue/floatlabel";
+import InputText from "primevue/inputtext";
+import Message from "primevue/message";
+import Textarea from "primevue/textarea";
+import ToggleSwitch from "primevue/toggleswitch";
+import { MAX_FILE } from "@/services/Calidad/certificateRecordsApi";
+import { isoDay, outside, pending, qualityApi, qualityMessage, unitName, type OrderControl, type OrderControls, type Unit, type Visit } from "@/services/Calidad/qualityControlsApi";
+
+/** Los pasos de una inspección externa: convocarla, sacar y recibir unidades, extraer la probeta o registrar una renuncia. */
+export type Step = "plan" | "change" | "out" | "back" | "specimen" | "waive";
+const emit = defineEmits<{ saved: [order: OrderControls, summary: string] }>();
+const TITLE: Record<Step, string> = { plan: "Convocar la inspección", change: "Cambiar la convocatoria", out: "Salida al laboratorio", back: "Vuelta del laboratorio", specimen: "Extraer probeta o muestra", waive: "Seguir con una renuncia" };
+const ACTION: Record<Step, string> = { plan: "Convocar", change: "Guardar", out: "Registrar salida", back: "Registrar vuelta", specimen: "Registrar", waive: "Registrar renuncia" };
+const DONE: Record<Step, string> = { plan: "Inspección convocada", change: "Convocatoria cambiada", out: "Salida registrada", back: "Vuelta registrada", specimen: "Probeta registrada", waive: "Renuncia registrada" };
+const UNITS: Record<Step, string> = { plan: "Unidades", change: "", out: "Unidades que salen", back: "Unidades que vuelven", specimen: "", waive: "Unidades" };
+const visible = ref(false);
+const saving = ref(false);
+const tried = ref(false);
+const error = ref("");
+const kind = ref<Step>("plan");
+const control = ref<OrderControl>();
+const visit = ref<Visit>();
+const options = ref<Unit[]>([]);
+const chosen = ref<number[]>([]);
+const everything = ref(true);
+const files = ref<File[]>([]);
+const picker = ref<HTMLInputElement>();
+const today = new Date(new Date().setHours(0, 0, 0, 0));
+const form = ref({ body: "", reference: "", expected: null as Date | null, notes: "", what: "", where: "", who: "" });
+/** Tamaño de la muestra; si no hay muestra, cualquiera. */
+const needed = computed(() => (kind.value === "out" && control.value?.scope === "SOME" ? Math.min(control.value.sampleSize ?? 1, options.value.length) : 0));
+/** Toda la orden junta: no se elige. */
+const fixed = computed(() => kind.value === "out" && control.value?.scope === "ORDER");
+const asksUnits = computed(() => options.value.length > 0 && (kind.value === "out" || kind.value === "back" || (control.value?.perUnit && (kind.value === "waive" || (kind.value === "plan" && !everything.value)))));
+const unitsOk = computed(() => !asksUnits.value || (needed.value ? chosen.value.length === needed.value : chosen.value.length > 0));
+function open(step: Step, order: OrderControls, c: OrderControl, v?: Visit, unitId?: number | null) {
+  kind.value = step;
+  control.value = c;
+  visit.value = v;
+  const away = outside(c), alive = order.units.filter((u) => !u.scrapped), waiting = alive.filter((u) => pending(c, c.perUnit ? u.id : null) && !away.includes(u.id));
+  const listed = v?.units.map((u) => u.unitId) ?? [];
+  options.value = step === "back" ? alive.filter((u) => v?.units.some((x) => x.unitId === u.id && x.outAt && !x.backAt))
+    : step === "out" ? waiting.filter((u) => c.arriving.includes(u.id) && (v!.whole || listed.includes(u.id)) && !v!.units.some((x) => x.unitId === u.id && x.outAt)) : step === "waive" ? waiting.filter((u) => c.arriving.includes(u.id)) : waiting;
+  chosen.value = step === "waive" && unitId ? [unitId] : c.scope === "SOME" && step === "out" ? options.value.filter((u) => listed.includes(u.id)).map((u) => u.id) : options.value.map((u) => u.id);
+  everything.value = true;
+  form.value = { body: v?.body ?? c.body ?? "", reference: v?.reference ?? "", expected: v?.expected ? new Date(`${v.expected}T00:00:00`) : null, notes: step === "change" ? (v?.notes ?? "") : "", what: v?.specimen ?? "", where: v?.destination ?? v?.body ?? "", who: "" };
+  files.value = [];
+  tried.value = false;
+  error.value = "";
+  visible.value = true;
+}
+function attach(e: Event) {
+  const input = e.target as HTMLInputElement, added = [...(input.files ?? [])];
+  input.value = "";
+  if (added.some((f) => f.size > MAX_FILE) || added.length > 5) { error.value = "Hasta 5 archivos, de 15 MB cada uno como mucho."; return; }
+  error.value = "";
+  files.value = added;
+}
+async function save() {
+  tried.value = true;
+  const c = control.value!, f = form.value, s = kind.value;
+  if (!unitsOk.value || ((s === "plan" || s === "change") && !f.body.trim()) || (s === "specimen" && (!f.what.trim() || !f.where.trim())) || (s === "waive" && (!f.who.trim() || !f.notes.trim() || !files.value.length))) {
+    error.value = needed.value && chosen.value.length !== needed.value ? `La muestra es de ${needed.value}: elige esas unidades.` : "Completa los campos marcados.";
+    return;
+  }
+  const input = { body: f.body.trim(), reference: f.reference.trim() || null, expected: f.expected ? isoDay(f.expected) : null, notes: f.notes.trim() || null };
+  saving.value = true;
+  error.value = "";
+  try {
+    const order = s === "plan" ? await qualityApi.plan({ controlId: c.id, unitIds: asksUnits.value ? chosen.value : [], ...input })
+      : s === "change" ? await qualityApi.changeVisit(visit.value!, input)
+      : s === "waive" ? await qualityApi.waive({ controlId: c.id, unitIds: c.perUnit ? chosen.value : [], reason: f.notes.trim(), authorizedBy: f.who.trim() }, files.value)
+      : await qualityApi.visit(visit.value!, s, s === "specimen" ? { specimen: f.what.trim(), destination: f.where.trim() } : { unitIds: chosen.value, notes: input.notes });
+    visible.value = false;
+    emit("saved", order, DONE[s]);
+  } catch (e) { error.value = qualityMessage(e); } finally { saving.value = false; }
+}
+defineExpose({ open });
+</script>
+
+<style scoped>
+.ia { display: grid; gap: 1rem; padding-top: 0.4rem; }
+.ia-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+.wide { grid-column: 1 / -1; }
+.ia-all { display: flex; align-items: center; gap: 0.6rem; }
+.ia-units { display: flex; flex-wrap: wrap; gap: 0.6rem 1.4rem; max-height: 14rem; margin: 0; padding: 0.8rem 1rem; overflow-y: auto; border: 1px solid var(--p-content-border-color); border-radius: 10px; }
+.ia-units legend { padding: 0 0.4rem; font-weight: 600; }
+.ia-units label { display: flex; align-items: center; gap: 0.5rem; }
+.ia-file { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.7rem 0.9rem; border: 1px dashed var(--p-content-border-color); border-radius: 10px; }
+.ia-file span { display: grid; min-width: 0; overflow-wrap: anywhere; }
+.ia-file small { color: var(--p-text-muted-color); }
+.invalid { border-color: var(--p-red-400); }
+@media (max-width: 560px) { .ia-row { grid-template-columns: minmax(0, 1fr); } }
+</style>
