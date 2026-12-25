@@ -6,7 +6,7 @@
     <div v-else-if="data" class="qo">
       <p class="qo-product"><b>{{ data.productCode }}</b> {{ data.product }}</p>
       <Tabs v-if="data.controls.length > 1" :value="String(control.id)" @update:value="(v) => pick(Number(v))"><TabList><Tab v-for="c in data.controls" :key="c.id" :value="String(c.id)">{{ c.name }}<small class="tab-phase">{{ c.phase ?? c.workOrder }}</small></Tab></TabList></Tabs>
-      <header class="qo-head"><div><h3>{{ control.name }}</h3><small>{{ control.workOrder }}, {{ control.phase }}. {{ control.byQuality ? "Lo valida Calidad." : control.external ? "Basta con el acta del organismo." : "Basta con que esté dentro de los límites." }}</small></div><span v-if="control.perUnit && units.length" class="qo-count"><b>{{ good }}</b> de {{ units.length }} {{ control.external ? "resueltas" : "conformes" }}</span></header>
+      <header class="qo-head"><div><h3>{{ control.name }}</h3><small>{{ control.workOrder }}, {{ control.phase }}. {{ control.byQuality ? "Lo valida Calidad." : control.external ? "Basta con el acta del organismo." : "Basta con que cumpla." }}{{ control.method ? ` Método: ${control.method}.` : "" }}</small></div><span v-if="control.perUnit && units.length" class="qo-count"><b>{{ good }}</b> de {{ units.length }} {{ control.external ? "resueltas" : "conformes" }}</span></header>
       <Message v-if="control.instructions" severity="secondary" :closable="false" icon="pi pi-info-circle">{{ control.instructions }}</Message>
       <Convocatorias v-if="control.external" :order="data" :control="control" :canManage="canManage" :canResolve="canResolve" :open="live" @step="(s, v) => step?.open(s, data!, control!, v, unitId)" @cancel="cancel" />
       <Message v-if="notStarted" severity="warn" :closable="false" icon="pi pi-play">{{ control.external ? `El resultado se anota cuando se haya iniciado ${control.workOrder}.` : `Inicia ${control.workOrder} para anotar resultados.` }}{{ control.perUnit && !units.length ? " Al iniciarla se identifica cada unidad." : "" }}</Message>
@@ -23,11 +23,15 @@
           <Message v-else-if="canRecord && isPending && open && blocked" severity="secondary" :closable="false" icon="pi pi-info-circle">{{ blocked }}</Message>
           <form v-else-if="canRecord && isPending && open" class="qo-form" novalidate @submit.prevent="record">
             <Message v-if="last" severity="warn" :closable="false" icon="pi pi-refresh">Hay que repetirlo. Este será el intento {{ last.attempt + 1 }}.</Message>
-            <div v-for="p in control.points" :key="p.position" class="qo-point">
-              <label :id="`qv-l${p.position}`" :for="`qv-${p.position}`"><b>{{ p.name }}</b><small v-if="!control.external || p.kind !== 'CHECK'">{{ limits(p) }}</small></label>
-              <InputGroup v-if="p.kind === 'NUMBER'"><InputNumber v-model="values[p.position].number" :inputId="`qv-${p.position}`" :maxFractionDigits="6" locale="es-ES" :invalid="tried && values[p.position].number == null" /><InputGroupAddon v-if="p.unit">{{ p.unit }}</InputGroupAddon></InputGroup>
-              <SelectButton v-else-if="p.kind === 'CHECK'" v-model="values[p.position].check" :options="control.external ? VERDICT : YESNO" optionLabel="label" optionValue="value" :aria-labelledby="`qv-l${p.position}`" :invalid="tried && values[p.position].check == null" />
-              <InputText v-else :id="`qv-${p.position}`" v-model="values[p.position].text" maxlength="500" :invalid="tried && !values[p.position].text?.trim()" />
+            <FloatLabel v-if="others.length" variant="on"><MultiSelect v-model="joint" inputId="qv-joint" :options="others" :optionLabel="unitName" optionValue="id" filter display="chip" :maxSelectedLabels="6" selectedItemsLabel="{0} unidades más" fluid showClear /><label for="qv-joint">Unidades ensayadas a la vez que esta</label></FloatLabel>
+            <div v-if="joint.length" class="qo-joint">
+              <div class="qo-joint-head"><span><b>Ensayo conjunto de {{ joint.length + 1 }} unidades</b><small>Un solo número de ensayo. Cada unidad tiene su resultado; las que no estén aquí siguen pendientes.</small></span><Button type="button" label="Copiar la primera fila" icon="pi pi-copy" size="small" text @click="copyFirst" /></div>
+              <div class="qo-scroll"><table><thead><tr><th scope="col">Unidad</th><th v-for="p in control.points" :key="p.position" scope="col">{{ p.name }}<small>{{ limits(p) }}</small></th></tr></thead>
+                <tbody><tr v-for="u in tested" :key="u.id"><th scope="row">{{ unitName(u) }}</th><td v-for="p in control.points" :key="p.position"><MedidaEnsayo :id="`qv-${u.id}-${p.position}`" v-model="measuresOf(u.id)[p.position]" :point="p" :tried="tried" :verdict="control.external && p.kind === 'CHECK'" compact /></td></tr></tbody></table></div>
+            </div>
+            <div v-for="p in joint.length ? [] : control.points" :key="p.position" class="qo-point">
+              <label :for="`qv-${p.position}`"><b>{{ p.name }}</b><small v-if="!control.external || p.kind !== 'CHECK'">{{ limits(p) }}{{ judged(p) ? ". Indica tú si cumple." : "" }}</small></label>
+              <MedidaEnsayo :id="`qv-${p.position}`" v-model="values[p.position]" :point="p" :tried="tried" :verdict="control.external && p.kind === 'CHECK'" />
             </div>
             <FloatLabel v-if="control.scope === 'SOME' && control.place !== 'LAB'" variant="on"><MultiSelect v-model="sample" inputId="qv-sample" :options="alive" :optionLabel="unitName" optionValue="id" :selectionLimit="sampleSize" display="chip" :showToggleAll="false" fluid :invalid="tried && sample.length !== sampleSize" /><label for="qv-sample">Unidades inspeccionadas, {{ sampleSize }} *</label></FloatLabel>
             <div v-if="control.external" class="qo-extra three">
@@ -37,35 +41,40 @@
               <FloatLabel variant="on" class="all"><InputText id="qv-notes" v-model="notes" maxlength="1000" fluid /><label for="qv-notes">Notas</label></FloatLabel>
             </div>
             <div v-else class="qo-extra">
-              <FloatLabel variant="on"><InputText id="qv-inst" v-model="instrument" maxlength="145" fluid :invalid="tried && control.needsInstrument && !instrument.trim()" /><label for="qv-inst">Instrumento de medida{{ control.needsInstrument ? " *" : "" }}</label></FloatLabel>
-              <FloatLabel variant="on"><InputText id="qv-notes" v-model="notes" maxlength="1000" fluid /><label for="qv-notes">Notas</label></FloatLabel>
+              <FloatLabel v-if="!control.instruments.length" variant="on"><InputText id="qv-inst" v-model="instrument" maxlength="145" fluid :invalid="tried && control.needsInstrument && !instrument.trim()" /><label for="qv-inst">Instrumento de medida{{ control.needsInstrument ? " *" : "" }}</label></FloatLabel>
+              <FloatLabel variant="on" :class="{ all: control.instruments.length }"><InputText id="qv-notes" v-model="notes" maxlength="1000" fluid /><label for="qv-notes">Notas</label></FloatLabel>
             </div>
+            <div v-if="control.instruments.length" class="qo-extra">
+              <FloatLabel v-for="(i, n) in control.instruments" :key="i.name" variant="on"><InputText :id="`qv-i${n}`" v-model="tools[i.name]" maxlength="145" fluid :invalid="tried && i.required && !tools[i.name]?.trim()" /><label :for="`qv-i${n}`">{{ i.name }}, identificación{{ i.required ? " *" : "" }}</label></FloatLabel>
+            </div>
+            <fieldset v-if="control.evidences.length" class="qo-evidences">
+              <legend>Evidencias</legend>
+              <div v-for="e in control.evidences" :key="e.name" :class="{ invalid: tried && e.required && !control.byQuality && !proofs[e.name] }">
+                <span><b>{{ e.name }}{{ e.required ? " *" : "" }}</b><small>{{ proofs[e.name]?.name ?? (e.required ? "Falta" : "Opcional") }}</small></span>
+                <Button v-if="proofs[e.name]" type="button" icon="pi pi-times" text rounded size="small" severity="secondary" :aria-label="`Quitar ${e.name}`" @click="delete proofs[e.name]" />
+                <Button type="button" :label="proofs[e.name] ? 'Cambiar' : 'Elegir archivo'" icon="pi pi-paperclip" size="small" outlined @click="chooseProof(e.name)" />
+              </div>
+              <small v-if="control.byQuality">Puedes guardar el resultado y añadir después lo que falte. Hasta entonces Calidad no podrá validarlo.</small>
+            </fieldset>
             <div class="qo-files" :class="{ invalid: tried && control.needsFile && !files.length }">
-              <span><b>{{ control.external ? "Acta o certificado" : "Evidencias" }}{{ control.needsFile ? " *" : "" }}</b><small v-if="!files.length">PDF, JPG o PNG, hasta 5 archivos de 15 MB.</small><small v-for="(f, i) in files" :key="i" class="file">{{ f.name }}<button type="button" :aria-label="`Quitar ${f.name}`" @click="files.splice(i, 1)"><i class="pi pi-times" aria-hidden="true"></i></button></small></span>
+              <span><b>{{ control.evidences.length ? "Otros archivos" : control.external ? "Acta o certificado" : "Evidencias" }}{{ control.needsFile ? " *" : "" }}</b><small v-if="!files.length">PDF, JPG o PNG, hasta {{ maxFiles }} archivos de 15 MB.</small><small v-for="(f, i) in files" :key="i" class="file">{{ f.name }}<button type="button" :aria-label="`Quitar ${f.name}`" @click="files.splice(i, 1)"><i class="pi pi-times" aria-hidden="true"></i></button></small></span>
               <Button type="button" label="Añadir" icon="pi pi-paperclip" size="small" outlined @click="picker?.click()" />
               <input ref="picker" type="file" multiple accept="application/pdf,image/png,image/jpeg" hidden @change="attach" />
             </div>
-            <label v-if="others.length" class="qo-all"><Checkbox v-model="all" binary /><span>{{ others.length === 1 ? "Anotar lo mismo en la otra que falta" : `Anotar lo mismo en las otras ${others.length} que faltan` }}</span></label>
             <Message v-if="error" severity="error" :closable="false">{{ error }}</Message>
             <Button type="submit" label="Guardar resultado" icon="pi pi-check" :loading="busy" class="qo-save" />
           </form>
           <Message v-else-if="isPending" severity="info" :closable="false">Sin resultado todavía.</Message>
 
-          <div v-if="last?.state === 'WAITING' && canResolve && open" class="qo-decide"><span>Cumple los límites. Falta que lo valides.</span><Button label="No validar" icon="pi pi-times" severity="danger" outlined size="small" :disabled="busy" @click="refuse(last)" /><Button label="Validar" icon="pi pi-check" size="small" :loading="busy" @click="accept(last)" /></div>
+          <div v-if="last && last.missing.length && ['WAITING', 'NOK'].includes(last.state) && live" class="qo-decide lack"><span>{{ last.missing.length === 1 ? "Falta una evidencia obligatoria" : `Faltan ${last.missing.length} evidencias obligatorias` }}. Sin {{ last.missing.length === 1 ? "ella" : "ellas" }} no se puede validar.</span><template v-if="canRecord"><Button v-for="m in last.missing" :key="m" :label="`Añadir ${m}`" icon="pi pi-paperclip" size="small" outlined :disabled="busy" @click="complete(last, m)" /></template></div>
+          <div v-if="last?.state === 'WAITING' && canResolve && open" class="qo-decide"><span>{{ last.missing.length ? "Podrás validarlo cuando estén todas las evidencias." : "Cumple. Falta que lo valides." }}</span><Button label="No validar" icon="pi pi-times" severity="danger" outlined size="small" :disabled="busy" @click="refuse(last)" /><Button label="Validar" icon="pi pi-check" size="small" :loading="busy" :disabled="!!last.missing.length" @click="accept(last)" /></div>
           <div v-if="incident && last?.state === 'NOK'" class="qo-decide bad"><span>No conforme, incidencia {{ incident.code }}. {{ choices.length && open ? "Decide qué se hace." : "Calidad tiene que decidir qué se hace." }}</span><Button v-if="choices.length && open" label="Decidir" icon="pi pi-directions" size="small" :disabled="busy" @click="decide" /></div>
 
-          <ol v-if="history.length" class="qo-history">
-            <li v-for="r in history" :key="r.id">
-              <header><b>Intento {{ r.attempt }}</b><Tag :value="RESULT[r.state].label" :severity="RESULT[r.state].severity" /><small>{{ stamp(r.madeAt) }}, {{ r.madeBy }}</small></header>
-              <dl><div v-for="v in r.values" :key="v.position" :class="{ bad: v.conforming === false }"><dt>{{ point(v.position)?.name }}</dt><dd>{{ v.number != null ? `${plain(v.number)}${point(v.position)?.unit ? ` ${point(v.position)!.unit}` : ""}` : (v.text ?? (v.conforming ? "Cumple" : "No cumple")) }}</dd></div><div v-if="r.instrument"><dt>Instrumento</dt><dd>{{ r.instrument }}</dd></div><div v-if="r.inspectedOn"><dt>Fecha del acta</dt><dd>{{ day(r.inspectedOn) }}</dd></div><div v-if="r.reference"><dt>Acta</dt><dd>{{ r.reference }}</dd></div><div v-if="r.inspector"><dt>{{ r.state === "WAIVED" ? "Renuncia de" : "Inspector" }}</dt><dd>{{ r.inspector }}</dd></div><div v-if="r.sample.length"><dt>Muestra</dt><dd>{{ units.filter((u) => r.sample.includes(u.id)).map(unitName).join(", ") }}</dd></div></dl>
-              <p v-if="r.notes">{{ r.notes }}</p>
-              <p v-if="r.reviewedBy"><b>{{ r.state === "NOK" || r.reviewNote ? "No validado" : "Validado" }} por {{ r.reviewedBy }}</b>, {{ stamp(r.reviewedAt!) }}{{ r.reviewNote ? `: ${r.reviewNote}` : "" }}</p>
-              <Button v-for="f in r.files" :key="f.id" :label="f.name" icon="pi pi-paperclip" text size="small" @click="see(f.id)" />
-            </li>
-          </ol>
+          <ol v-if="history.length" class="qo-history"><li v-for="x in history" :key="x.id"><IntentoEnsayo :result="x" :control="control" :units="units" @see="see" /></li></ol>
         </section>
       </div>
     </div>
+    <input ref="proofPicker" type="file" accept="application/pdf,image/png,image/jpeg" hidden @change="pickedProof" />
     <DlgMotivo ref="ask" />
     <DlgAccion ref="step" @saved="(d, summary) => put(d, summary, true)" />
     <template #footer><div class="dialog-footer"><div class="kiwik-separator"></div><div><Button label="Cerrar" severity="secondary" text :disabled="busy" @click="visible = false" /></div></div></template>
@@ -73,19 +82,14 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import Button from "primevue/button";
-import Checkbox from "primevue/checkbox";
 import DatePicker from "primevue/datepicker";
 import Dialog from "primevue/dialog";
 import FloatLabel from "primevue/floatlabel";
-import InputGroup from "primevue/inputgroup";
-import InputGroupAddon from "primevue/inputgroupaddon";
-import InputNumber from "primevue/inputnumber";
 import InputText from "primevue/inputtext";
 import Message from "primevue/message";
 import MultiSelect from "primevue/multiselect";
-import SelectButton from "primevue/selectbutton";
 import Skeleton from "primevue/skeleton";
 import Tab from "primevue/tab";
 import TabList from "primevue/tablist";
@@ -93,13 +97,15 @@ import Tabs from "primevue/tabs";
 import Tag from "primevue/tag";
 import { useToast } from "primevue/usetoast";
 import { MAX_FILE } from "@/services/Calidad/certificateRecordsApi";
-import { day } from "@/services/Fabricacion/technicalSheetsApi";
-import { decisions, isoDay, latest, limits, outside, passes, pending, qualityApi, qualityMessage, RESULT, unitName, type Decision, type OrderControls, type Result, type Unit, type Visit } from "@/services/Calidad/qualityControlsApi";
+import { decisions, isoDay, judged, latest, limits, outside, passes, pending, qualityApi, qualityMessage, RESULT, unitName, type Decision, type Measure, type OrderControls, type Result, type Unit, type Visit } from "@/services/Calidad/qualityControlsApi";
+import { openEvidence } from "@/services/Calidad/openEvidence";
 import { PERM } from "@/services/Frm_Main/permissions";
 import { useSecurityStore } from "@/stores/securityStore";
 import DlgAccion from "./Dlg_AccionInspeccion.vue";
 import DlgMotivo from "./Dlg_MotivoCertificado.vue";
 import Convocatorias from "./Pn_Convocatorias.vue";
+import IntentoEnsayo from "./Pn_IntentoEnsayo.vue";
+import MedidaEnsayo from "./Pn_MedidaEnsayo.vue";
 
 /** Controles de una orden: anotar resultados por unidad, validarlos y decidir sobre lo no conforme. Lo usan el taller y Calidad. */
 const emit = defineEmits<{ changed: [] }>();
@@ -110,20 +116,24 @@ const canResolve = computed(() => security.hasPermission(PERM.QUALITY_RESOLVE));
 const canManage = computed(() => canResolve.value || security.hasPermission(PERM.CERTIFICATES_REGISTER));
 const canRecord = computed(() => (control.value?.external ? canManage.value : canResolve.value || security.hasPermission(PERM.MANUFACTURING_EXECUTION)));
 const choices = computed(() => decisions(canResolve.value, security.hasPermission(PERM.QUALITY_CONCESSION)));
-const VERDICT = [{ value: true, label: "Conforme" }, { value: false, label: "No conforme" }];
-const YESNO = [{ value: true, label: "Cumple" }, { value: false, label: "No cumple" }];
 const visible = ref(false);
 const data = ref<OrderControls>();
 const failed = ref("");
 const busy = ref(false);
 const controlId = ref<number>();
 const unitId = ref<number | null>(null);
-const values = ref<Record<number, { number: number | null; check: boolean | null; text: string | null }>>({});
+type Measures = Record<number, Measure>;
+const values = ref<Measures>({});
+/** Las demás unidades de un ensayo conjunto y lo medido en cada una. */
+const joint = ref<number[]>([]);
+const jointValues = ref<Record<number, Measures>>({});
+/** Identificación de cada instrumento que pide el ensayo y archivo de cada evidencia. */
+const tools = ref<Record<string, string>>({});
+const proofs = ref<Record<string, File>>({});
 const instrument = ref("");
 const notes = ref("");
 const files = ref<File[]>([]);
 const picker = ref<HTMLInputElement>();
-const all = ref(false);
 const tried = ref(false);
 const error = ref("");
 const control = computed(() => data.value?.controls.find((c) => c.id === controlId.value));
@@ -151,17 +161,23 @@ const blocked = computed(() => {
 const isPending = computed(() => !!control.value && pending(control.value, key.value) && !unit.value?.scrapped);
 const notStarted = computed(() => !!control.value && (["PENDING", "READY"].includes(control.value.status) || (control.value.perUnit && !units.value.length)));
 const good = computed(() => units.value.filter((u) => !u.scrapped && passes(latest(control.value!, u.id))).length);
-/** Las que faltan y pueden llevar el mismo resultado: solo si no hay medidas, que son de cada unidad. */
-const others = computed(() => (control.value?.perUnit && !control.value.points.some((p) => p.kind === "NUMBER") ? units.value.filter((u) => u.id !== unitId.value && !u.scrapped && (!u.delivered || control.value!.mode === "DOCUMENT") && control.value!.arriving.includes(u.id) && pending(control.value!, u.id) && (control.value!.place !== "LAB" || sent(u.id))) : []));
-const point = (position: number) => control.value?.points.find((p) => p.position === position);
-const plain = (v: number) => Number(v).toLocaleString("es-ES", { maximumFractionDigits: 6 });
-const stamp = (iso: string) => new Date(iso).toLocaleString("es-ES", { dateStyle: "short", timeStyle: "short" });
+/** Las que también se pueden ensayar ahora: han llegado a la fase y les falta este control. */
+const others = computed(() => (control.value?.perUnit ? units.value.filter((u) => u.id !== unitId.value && !u.scrapped && (!u.delivered || control.value!.mode === "DOCUMENT") && control.value!.arriving.includes(u.id) && pending(control.value!, u.id) && (control.value!.place !== "LAB" || sent(u.id))) : []));
+const tested = computed(() => (unit.value ? [unit.value, ...others.value.filter((u) => joint.value.includes(u.id))] : []));
+const blank = (): Measures => Object.fromEntries((control.value?.points ?? []).map((p) => [p.position, { number: null, check: null, text: null }]));
+watch(joint, (ids) => { for (const id of ids) jointValues.value[id] ??= blank(); }, { flush: "sync" });
+const measuresOf = (id: number) => (id === unitId.value ? values.value : jointValues.value[id]);
+function copyFirst() { for (const id of joint.value) jointValues.value[id] = Object.fromEntries(Object.entries(values.value).map(([k, v]) => [k, { ...v }])); }
+const maxFiles = computed(() => (control.value?.evidences.length ? 10 : 5));
 function stateOf(u: Unit) { if (u.scrapped) return { label: "Desechada", severity: "secondary" }; if (outside(control.value!).includes(u.id)) return { label: "Fuera", severity: "info" }; const r = latest(control.value!, u.id); return r ? RESULT[r.state] : { label: "Por hacer", severity: "secondary" }; }
 function reset() {
-  values.value = Object.fromEntries((control.value?.points ?? []).map((p) => [p.position, { number: null, check: null, text: null }]));
+  values.value = blank();
+  joint.value = [];
+  jointValues.value = {};
+  proofs.value = {};
   notes.value = error.value = "";
   files.value = [];
-  all.value = tried.value = false;
+  tried.value = false;
   sample.value = [];
   act.value = { on: new Date(), reference: act.value.reference, inspector: act.value.inspector };
 }
@@ -173,9 +189,9 @@ function next() {
   const alive = units.value.filter((u) => !u.scrapped);
   return (alive.find((u) => c.arriving.includes(u.id) && pending(c, u.id)) ?? alive.find((u) => ["WAITING", "NOK"].includes(latest(c, u.id)?.state ?? "")) ?? units.value[0])?.id ?? null;
 }
-function pick(id: number) { controlId.value = id; instrument.value = ""; act.value.reference = act.value.inspector = ""; choose(next()); }
+function pick(id: number) { controlId.value = id; instrument.value = ""; tools.value = {}; act.value.reference = act.value.inspector = ""; choose(next()); }
 let turn = 0;
-async function show(orderId: number, wanted?: { controlId?: number; workOrderId?: number }) {
+async function show(orderId: number, wanted?: { controlId?: number; workOrderId?: number; unitId?: number | null }) {
   const mine = ++turn;
   data.value = undefined;
   failed.value = "";
@@ -186,6 +202,7 @@ async function show(orderId: number, wanted?: { controlId?: number; workOrderId?
     data.value = d;
     const c = d.controls.find((x) => x.id === wanted?.controlId || x.workOrderId === wanted?.workOrderId) ?? d.controls.find((x) => ["IN_PROGRESS", "PAUSED"].includes(x.status)) ?? d.controls[0];
     if (c) pick(c.id);
+    if (c?.perUnit && d.units.some((u) => u.id === wanted?.unitId)) choose(wanted!.unitId!);
   } catch (e) { if (mine === turn) failed.value = qualityMessage(e); }
 }
 function put(d: OrderControls, summary: string, forward: boolean) {
@@ -198,22 +215,40 @@ function attach(e: Event) {
   const input = e.target as HTMLInputElement, added = [...(input.files ?? [])];
   input.value = "";
   if (added.some((f) => f.size > MAX_FILE)) { error.value = "Cada archivo admite hasta 15 MB."; return; }
-  if (files.value.length + added.length > 5) { error.value = "Adjunta hasta 5 archivos."; return; }
+  if (files.value.length + Object.keys(proofs.value).length + added.length > maxFiles.value) { error.value = `Adjunta hasta ${maxFiles.value} archivos.`; return; }
   error.value = "";
   files.value.push(...added);
 }
+/** Archivo para una evidencia: de un resultado nuevo o, con target, de uno ya guardado. */
+const proofPicker = ref<HTMLInputElement>();
+let proofFor: { name: string; target?: Result } | undefined;
+function chooseProof(name: string) { proofFor = { name }; proofPicker.value?.click(); }
+function complete(target: Result, name: string) { proofFor = { name, target }; proofPicker.value?.click(); }
+async function pickedProof(e: Event) {
+  const input = e.target as HTMLInputElement, file = input.files?.[0], wanted = proofFor;
+  input.value = "";
+  if (!file || !wanted) return;
+  if (file.size > MAX_FILE) { toast.add({ severity: "warn", summary: "Cada archivo admite hasta 15 MB", life: 5000 }); return; }
+  if (!wanted.target) { proofs.value[wanted.name] = file; return; }
+  busy.value = true;
+  try { put(await qualityApi.attach(wanted.target.id, [file], [wanted.name]), `${wanted.name}: añadida`, false); } catch (x) { toast.add({ severity: "error", summary: "No se ha podido añadir", detail: qualityMessage(x), life: 6000 }); } finally { busy.value = false; }
+}
+/** Falta algún valor de una unidad. */
+const incomplete = (m: Measures) => control.value!.points.some((p) => { const v = m[p.position]; return p.kind === "TEXT" ? !v.text?.trim() : (p.kind === "NUMBER" && v.number == null) || ((p.kind === "CHECK" || judged(p)) && v.check == null); });
 async function record() {
   tried.value = true;
   const c = control.value!;
-  if (c.points.some((p) => { const v = values.value[p.position]; return p.kind === "NUMBER" ? v.number == null : p.kind === "CHECK" ? v.check == null : !v.text?.trim(); }) || (c.needsInstrument && !instrument.value.trim()) || (c.needsFile && !files.value.length) || (c.external && !act.value.on) || (c.scope === "SOME" && c.place !== "LAB" && sample.value.length !== sampleSize.value)) { error.value = "Completa los campos marcados."; return; }
+  const lack = c.evidences.some((e) => e.required && !proofs.value[e.name]);
+  if (tested.value.some((u) => incomplete(measuresOf(u.id))) || (!c.perUnit && incomplete(values.value)) || (c.needsInstrument && !instrument.value.trim()) || c.instruments.some((i) => i.required && !tools.value[i.name]?.trim()) || (lack && !c.byQuality) || (c.needsFile && !files.value.length) || (c.external && !act.value.on) || (c.scope === "SOME" && c.place !== "LAB" && sample.value.length !== sampleSize.value)) { error.value = "Completa los campos marcados."; return; }
+  if ([...Object.values(proofs.value), ...files.value].reduce((n, f) => n + f.size, 0) > 60 * 1024 * 1024) { error.value = "Entre todos, los archivos admiten hasta 60 MB."; return; }
   busy.value = true;
   error.value = "";
   try {
-    const ids = c.perUnit ? [unitId.value!, ...(all.value ? others.value.map((u) => u.id) : [])] : c.scope === "SOME" ? (c.place === "LAB" ? sentSample.value : sample.value) : [], before = key.value;
-    const d = await qualityApi.record({ controlId: c.id, unitIds: ids, values: c.points.map((p) => ({ position: p.position, ...values.value[p.position] })), instrument: instrument.value.trim() || null, notes: notes.value.trim() || null, ...(c.external ? { inspectedOn: isoDay(act.value.on!), reference: act.value.reference.trim() || null, inspector: act.value.inspector.trim() || null } : {}) }, files.value);
-    const state = latest(d.controls.find((x) => x.id === c.id)!, before)?.state ?? "OK";
+    const ids = c.perUnit ? tested.value.map((u) => u.id) : c.scope === "SOME" ? (c.place === "LAB" ? sentSample.value : sample.value) : [], before = key.value, listed = (m: Measures) => c.points.map((p) => ({ position: p.position, ...m[p.position] })), named = Object.entries(proofs.value);
+    const d = await qualityApi.record({ controlId: c.id, unitIds: ids, values: listed(values.value), ...(joint.value.length ? { unitValues: tested.value.map((u) => ({ unitId: u.id, values: listed(measuresOf(u.id)) })) } : {}), instruments: c.instruments.map((i) => ({ name: i.name, reference: tools.value[i.name]?.trim() ?? "" })), evidences: [...named.map(([name]) => name), ...files.value.map(() => null)], instrument: instrument.value.trim() || null, notes: notes.value.trim() || null, ...(c.external ? { inspectedOn: isoDay(act.value.on!), reference: act.value.reference.trim() || null, inspector: act.value.inspector.trim() || null } : {}) }, [...named.map(([, file]) => file), ...files.value]);
+    const saved = latest(d.controls.find((x) => x.id === c.id)!, before), state = saved?.state ?? "OK";
     // Si no cumple, se queda en ella para que se vea; si va bien, pasa a la siguiente.
-    put(d, state === "NOK" ? "No conforme: guardado y avisado a Calidad" : state === "WAITING" ? "Guardado, por validar" : "Conforme", state !== "NOK");
+    put(d, `${saved?.test ?? "Ensayo"}: ${state === "NOK" ? "no conforme, avisado a Calidad" : saved?.missing.length ? "guardado, faltan evidencias" : state === "WAITING" ? "guardado, por validar" : "conforme"}`, state !== "NOK" && !saved?.missing.length);
   } catch (e) { error.value = qualityMessage(e); } finally { busy.value = false; }
 }
 async function accept(r: Result) {
@@ -228,11 +263,7 @@ function decide() {
   const i = incident.value!;
   ask.value?.open({ title: `Decidir sobre ${unit.value ? unitName(unit.value) : "la orden de trabajo"}`, action: "Guardar decisión", choices: choices.value, choicesLabel: "Qué se hace", warning: unit.value ? "El resultado fallido se conserva. Las demás unidades siguen su curso." : "Afecta a toda la orden. El resultado fallido se conserva.", materials: () => qualityApi.scrapMaterials(i.id), run: async ({ reason, choice, used }) => put(await qualityApi.dispose(i.id, i.version, choice as Decision, reason, used), "Decisión guardada", false) });
 }
-async function see(id: number) {
-  const tab = window.open("", "_blank");
-  try { const url = URL.createObjectURL(await qualityApi.file(id)); if (tab) tab.location.href = url; else window.open(url, "_blank"); setTimeout(() => URL.revokeObjectURL(url), 60000); }
-  catch (e) { tab?.close(); toast.add({ severity: "error", summary: "No se ha podido abrir", detail: qualityMessage(e), life: 6000 }); }
-}
+async function see(id: number) { try { await openEvidence(id); } catch (e) { toast.add({ severity: "error", summary: "No se ha podido abrir", detail: qualityMessage(e), life: 6000 }); } }
 defineExpose({ show });
 </script>
 
@@ -248,15 +279,13 @@ defineExpose({ show });
 .qo-body.whole { grid-template-columns: minmax(0, 1fr); }
 .qo-units { display: grid; align-content: start; max-height: 30rem; overflow-y: auto; border: 1px solid var(--p-content-border-color); border-radius: 10px; }
 .qo-units button { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; min-height: 2.9rem; padding: 0.4rem 0.75rem; border: 0; background: none; color: inherit; font: inherit; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.qo-units :deep(.p-tag) { flex: none; }
 .qo-units button + button { border-top: 1px solid var(--p-content-border-color); }
 .qo-units button[aria-pressed="true"] { background: var(--p-primary-50); box-shadow: inset 3px 0 0 var(--p-primary-color); }
 .qo-units button:focus-visible { outline: 2px solid var(--p-primary-color); outline-offset: -2px; }
 .qo-work, .qo-form { display: grid; gap: 0.9rem; min-width: 0; }
 .qo-point { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 15rem); align-items: center; gap: 0.75rem; }
 .qo-point label { display: grid; }
-.qo-point :deep(.p-selectbutton) { justify-self: start; }
-.qo-point :deep(.p-inputnumber), .qo-point :deep(.p-inputnumber-input), .qo-point > .p-inputtext { width: 100%; min-width: 0; }
-.qo-point :deep(.p-inputgroupaddon) { white-space: nowrap; }
 .qo-extra { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.9rem; }
 .qo-extra.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .qo-extra .all { grid-column: 1 / -1; }
@@ -265,18 +294,27 @@ defineExpose({ show });
 .qo-files span { display: grid; min-width: 0; overflow-wrap: anywhere; }
 .qo-files .file { display: flex; align-items: center; gap: 0.3rem; }
 .qo-files .file button { padding: 0.25rem; border: 0; background: none; color: inherit; cursor: pointer; }
-.qo-all { display: flex; align-items: center; gap: 0.6rem; }
+.qo-joint { display: grid; gap: 0.6rem; }
+.qo-joint-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; }
+.qo-joint-head span { display: grid; flex: 1 1 18rem; }
+.qo-scroll { max-height: 22rem; overflow: auto; border: 1px solid var(--p-content-border-color); border-radius: 10px; }
+.qo-scroll table { width: 100%; border-collapse: collapse; }
+.qo-scroll th, .qo-scroll td { padding: 0.6rem 0.75rem; border-top: 1px solid var(--p-content-border-color); text-align: left; vertical-align: top; }
+.qo-scroll thead th { position: sticky; top: 0; z-index: 2; border-top: 0; background: var(--p-content-background); }
+.qo-scroll thead small { display: block; font-weight: 400; }
+.qo-scroll tbody th { position: sticky; left: 0; z-index: 1; background: var(--p-content-background); white-space: nowrap; }
+.qo-evidences { display: grid; gap: 0.6rem; margin: 0; padding: 0.4rem 0.9rem 0.9rem; border: 1px solid var(--p-content-border-color); border-radius: 10px; }
+.qo-evidences legend { padding: 0 0.3rem; font-weight: 600; }
+.qo-evidences > div { display: flex; align-items: center; gap: 0.6rem; }
+.qo-evidences span { display: grid; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.qo-evidences .invalid b { color: var(--p-red-700); }
 .qo-save { justify-self: end; }
 .qo-decide { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; padding: 0.75rem 0.9rem; border-radius: 10px; background: var(--p-blue-50); }
 .qo-decide span { flex: 1 1 14rem; }
+.qo-decide.lack { background: var(--p-orange-50); }
 .qo-decide.bad { background: var(--p-red-50); }
 .qo-history { display: grid; margin: 0; padding: 0; border: 1px solid var(--p-content-border-color); border-radius: 10px; list-style: none; }
-.qo-history li { display: grid; justify-items: start; gap: 0.45rem; padding: 0.8rem 1rem; }
+.qo-history li { padding: 0.8rem 1rem; }
 .qo-history li + li { border-top: 1px solid var(--p-content-border-color); }
-.qo-history header { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
-.qo-history dl { display: flex; flex-wrap: wrap; gap: 0.4rem 1.6rem; margin: 0; }
-.qo-history dt { color: var(--p-text-muted-color); font-size: 0.85rem; }
-.qo-history dd { margin: 0; font-weight: 600; }
-.qo-history .bad dd { color: var(--p-red-700); }
 @media (max-width: 760px) { .qo-body, .qo-point, .qo-extra, .qo-extra.three { grid-template-columns: minmax(0, 1fr); } .qo-units { max-height: 12rem; } }
 </style>

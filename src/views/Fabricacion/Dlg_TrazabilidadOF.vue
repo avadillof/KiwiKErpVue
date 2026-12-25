@@ -29,6 +29,7 @@
           <Tab value="phases">Fases y OT <span class="trace-count">{{ trace.operations?.length ?? 0 }}</span></Tab>
           <Tab value="materials">Materiales <span class="trace-count">{{ trace.materials?.length ?? 0 }}</span></Tab>
           <Tab value="drawings">Planos <span class="trace-count">{{ drawingCount }}</span></Tab>
+          <Tab v-if="canTests" value="tests">Ensayos por serie <span class="trace-count">{{ testCount }}</span></Tab>
           <Tab value="stock">Almacén y series <span class="trace-count">{{ trace.movements.length }}</span></Tab>
           <Tab value="history">Historial <span class="trace-count">{{ timeline.length }}</span></Tab>
         </TabList>
@@ -128,6 +129,8 @@
 
           <TabPanel value="drawings"><PlanosOF v-if="currentId" :orderId="currentId" readOnly @count="drawingCount = $event" /></TabPanel>
 
+          <TabPanel v-if="canTests" value="tests"><MatrizEnsayos v-if="currentId" :orderId="currentId" height="clamp(260px, calc(92vh - 480px), 420px)" @count="testCount = $event" /></TabPanel>
+
           <TabPanel value="stock">
             <p v-if="!trace.movements.length" class="trace-state">Esta OF todavía no ha movido nada en el almacén.</p>
             <DataTable v-else :value="trace.movements" size="small" stripedRows class="trace-table">
@@ -190,6 +193,9 @@ import Tag from "primevue/tag";
 import ProgressBar from "primevue/progressbar";
 import DlgEtiquetasSerie from "../Frm_Products/Frm_Etiquetas/Dlg_EtiquetasSerie.vue";
 import GenealogiaSerie from "./Dlg_GenealogiaSerie.vue";
+import MatrizEnsayos from "../Calidad/Pn_MatrizEnsayos.vue";
+import { PERM } from "@/services/Frm_Main/permissions";
+import { useSecurityStore } from "@/stores/securityStore";
 import PlanosOF from "./Pn_PlanosOF.vue";
 import CantidadesOF from "./CantidadesOF.vue";
 import ConsumoMaterial from "./ConsumoMaterial.vue";
@@ -213,6 +219,10 @@ const loading = ref(false);
 const error = ref("");
 const tab = ref("summary");
 const drawingCount = ref(0);
+const testCount = ref(0);
+const security = useSecurityStore();
+/** Los mismos permisos que deja consultar el Back. */
+const canTests = computed(() => [PERM.CERTIFICATES_VIEW, PERM.CERTIFICATES_SETUP, PERM.CERTIFICATES_REGISTER, PERM.CERTIFICATES_VALIDATE, PERM.QUALITY_RESOLVE, PERM.QUALITY_CONCESSION, PERM.MANUFACTURING_EXECUTION, PERM.MANUFACTURING_ORDERS].some((p) => security.hasPermission(p)));
 const currentId = ref<number | null>(null);
 const history = ref<number[]>([]);
 let loadSeq = 0;

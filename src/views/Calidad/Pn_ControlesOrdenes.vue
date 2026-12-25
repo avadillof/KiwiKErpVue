@@ -29,11 +29,11 @@ import type { MenuItem } from "primevue/menuitem";
 import Select from "primevue/select";
 import Tag from "primevue/tag";
 import GenericDataTable from "@/components/shared/GenericDataTable.vue";
-import type { BoardRow } from "@/services/Calidad/qualityControlsApi";
+import type { BoardRow, TestOrder } from "@/services/Calidad/qualityControlsApi";
 
 /** Controles de las órdenes abiertas: qué falta por hacer, por validar o por resolver. */
 const props = defineProps<{ rows: BoardRow[] }>();
-const emit = defineEmits<{ open: [orderId: number, controlId: number] }>();
+const emit = defineEmits<{ open: [orderId: number, controlId: number]; tests: [order: TestOrder] }>();
 const SHOW = [{ value: "OPEN", label: "Sin terminar" }, { value: "waiting", label: "Por validar" }, { value: "failed", label: "No conformes" }, { value: "ALL", label: "Todos" }];
 const show = defineModel<string>("show", { default: "OPEN" });
 const search = ref("");
@@ -43,7 +43,7 @@ const filtered = computed(() => props.rows
   .map((r) => ({ ...r, urgency: r.failed * 1e6 + r.waiting * 1e3 + r.todo })));
 const menu = ref<InstanceType<typeof Menu>>();
 const items = ref<MenuItem[]>([]);
-function openMenu(event: Event, r: BoardRow) { items.value = [{ label: "Ver los controles", icon: "pi pi-list-check", command: () => emit("open", r.orderId, r.id) }]; menu.value?.toggle(event); }
+function openMenu(event: Event, r: BoardRow) { items.value = [{ label: "Ver los controles", icon: "pi pi-list-check", command: () => emit("open", r.orderId, r.id) }, { label: "Ensayos por serie de la orden", icon: "pi pi-table", command: () => emit("tests", { id: r.orderId, order: r.order, productCode: r.productCode, product: r.product, status: "CONFIRMED" }) }]; menu.value?.toggle(event); }
 </script>
 
 <style scoped>

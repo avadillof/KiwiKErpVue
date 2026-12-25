@@ -1,0 +1,61 @@
+<template>
+  <article class="ie">
+    <header><b>{{ result.test ?? "Sin número de ensayo" }}</b><Tag :value="RESULT[result.state].label" :severity="RESULT[result.state].severity" /><small>Intento {{ result.attempt }}, {{ stamp(result.madeAt) }}, {{ result.madeBy }}</small></header>
+    <p v-if="together.length" class="ie-joint"><i class="pi pi-link" aria-hidden="true"></i> Ensayada a la vez que {{ together.map(unitName).join(", ") }}. Cada una tiene su resultado.</p>
+    <div v-if="result.values.length" class="ie-scroll"><table>
+      <thead><tr><th scope="col">Comprobación</th><th scope="col">Se pide</th><th scope="col">Medido</th><th scope="col">Resultado</th></tr></thead>
+      <tbody><tr v-for="v in result.values" :key="v.position" :class="{ bad: v.conforming === false }"><th scope="row">{{ point(v.position)?.name }}</th><td>{{ point(v.position) ? limits(point(v.position)!) : "" }}</td><td>{{ amount(v, point(v.position)) }}</td><td>{{ v.conforming == null ? "Solo se anota" : v.conforming ? "Cumple" : "No cumple" }}</td></tr></tbody>
+    </table></div>
+    <dl v-if="facts.length"><div v-for="[name, value] in facts" :key="name"><dt>{{ name }}</dt><dd>{{ value }}</dd></div></dl>
+    <p v-if="result.notes">{{ result.notes }}</p>
+    <p v-if="result.reviewedBy"><b>{{ result.state === "NOK" || result.reviewNote ? "No validado" : "Validado" }} por {{ result.reviewedBy }}</b>, {{ stamp(result.reviewedAt!) }}{{ result.reviewNote ? `: ${result.reviewNote}` : "" }}</p>
+    <ul v-if="result.files.length || result.missing.length" class="ie-files">
+      <li v-for="f in result.files" :key="f.id"><button type="button" @click="emit('see', f.id)"><i :class="f.contentType === 'application/pdf' ? 'pi pi-file-pdf' : 'pi pi-image'" aria-hidden="true"></i><span><b>{{ f.evidence ?? "Otro archivo" }}</b><small>{{ f.name }}</small></span></button></li>
+      <li v-for="m in result.missing" :key="m" class="lack"><i class="pi pi-exclamation-circle" aria-hidden="true"></i><span><b>{{ m }}</b><small>Falta</small></span></li>
+    </ul>
+  </article>
+</template>
+
+<script setup lang="ts">
+import { computed } from "vue";
+import Tag from "primevue/tag";
+import { day } from "@/services/Fabricacion/technicalSheetsApi";
+import { amount, limits, RESULT, unitName, type OrderControl, type Result, type Unit } from "@/services/Calidad/qualityControlsApi";
+
+/** Un intento de un ensayo: lo pedido, lo medido, con qué, sus evidencias y quién lo dio por bueno. */
+const props = defineProps<{ result: Result; control: OrderControl; units: Unit[] }>();
+const emit = defineEmits<{ see: [fileId: number] }>();
+const point = (position: number) => props.control.points.find((p) => p.position === position);
+const stamp = (iso: string) => new Date(iso).toLocaleString("es-ES", { dateStyle: "short", timeStyle: "short" });
+/** Las demás unidades del mismo ensayo. */
+const together = computed(() => (props.result.testId == null ? [] : props.units.filter((u) => u.id !== props.result.unitId && props.control.results.some((r) => r.testId === props.result.testId && r.unitId === u.id))));
+const facts = computed(() => {
+  const r = props.result;
+  return ([...r.instruments.map((i) => [i.name, i.reference]), ["Instrumento", r.instrument], ["Fecha del acta", r.inspectedOn && day(r.inspectedOn)], ["Acta", r.reference], [r.state === "WAIVED" ? "Renuncia de" : "Inspector", r.inspector],
+    ["Muestra", props.units.filter((u) => r.sample.includes(u.id)).map(unitName).join(", ")]] as [string, string | null][]).filter(([, value]) => value);
+});
+</script>
+
+<style scoped>
+.ie { display: grid; gap: 0.55rem; min-width: 0; }
+.ie p { margin: 0; }
+.ie small { color: var(--p-text-muted-color); }
+.ie header { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
+.ie-joint i { color: var(--p-primary-700); }
+.ie-scroll { overflow-x: auto; }
+.ie table { width: 100%; border-collapse: collapse; }
+.ie th, .ie td { padding: 0.35rem 0.75rem 0.35rem 0; border-bottom: 1px solid var(--p-content-border-color); text-align: left; }
+.ie thead th { color: var(--p-text-muted-color); font-size: 0.85rem; font-weight: 400; }
+.ie tbody th { font-weight: 600; }
+.ie .bad td:nth-child(n + 3) { color: var(--p-red-700); font-weight: 600; }
+.ie dl { display: flex; flex-wrap: wrap; gap: 0.4rem 1.6rem; margin: 0; }
+.ie dt { color: var(--p-text-muted-color); font-size: 0.85rem; }
+.ie dd { margin: 0; font-weight: 600; }
+.ie-files { display: flex; flex-wrap: wrap; gap: 0.6rem; margin: 0; padding: 0; list-style: none; }
+.ie-files button, .ie-files .lack { display: flex; align-items: center; gap: 0.6rem; min-height: 2.9rem; padding: 0.4rem 0.8rem; border: 1px solid var(--p-content-border-color); border-radius: 10px; background: none; color: inherit; font: inherit; text-align: left; }
+.ie-files button { cursor: pointer; }
+.ie-files button:hover { border-color: var(--p-primary-color); }
+.ie-files button:focus-visible { outline: 2px solid var(--p-primary-color); outline-offset: 2px; }
+.ie-files .lack { border-style: dashed; border-color: var(--p-orange-400); color: var(--p-orange-700); }
+.ie-files span { display: grid; overflow-wrap: anywhere; }
+</style>

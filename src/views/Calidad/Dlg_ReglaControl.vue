@@ -1,5 +1,5 @@
 <template>
-  <Dialog v-model:visible="visible" modal class="kiwik-dialog" :header="rule ? `${rule.controlName} en ${rule.owner}` : 'Aplicar un control'" :style="{ width: 'min(600px, 96vw)' }" :draggable="false" :closable="!saving">
+  <Dialog v-model:visible="visible" modal class="kiwik-dialog" :header="rule ? `${rule.controlName} en ${rule.owner}` : 'Aplicar un control'" :style="{ width: own && !excluded ? 'min(860px, 96vw)' : 'min(600px, 96vw)' }" :draggable="false" :closable="!saving">
     <form id="qr-form" class="qr" novalidate @submit.prevent="save">
       <Message v-if="error" severity="error" :closable="false">{{ error }}</Message>
       <template v-if="!rule">
@@ -10,6 +10,10 @@
       </template>
       <label v-if="rule ? rule.productId : !byClass" class="qr-check"><ToggleSwitch v-model="excluded" /><span>No se le hace<small>Para quitarle uno que hereda de su clase.</small></span></label>
       <FloatLabel v-if="!excluded" variant="on"><Select v-model="phaseId" inputId="qr-phase" :options="phases" optionLabel="name" optionValue="id" fluid filter :invalid="tried && !phaseId" /><label for="qr-phase">En qué fase de la ruta *</label></FloatLabel>
+      <template v-if="!excluded">
+        <label class="qr-check"><ToggleSwitch v-model="own" :disabled="!type" /><span>Configuración propia en esta fase<small>{{ own ? "Vale solo aquí. Los cambios del catálogo no le llegan." : "Usa la del catálogo. Actívala si aquí cambian la cota, la tolerancia, las evidencias o quién lo hace." }}</small></span></label>
+        <ConfiguracionEnsayo v-if="own" v-model="config" choose :tried="tried" />
+      </template>
       <Message v-if="!excluded" severity="info" :closable="false" icon="pi pi-info-circle">La ruta del artículo tiene que incluir esa fase. Si no, sus órdenes no se podrán confirmar: así ningún control se pierde sin avisar.</Message>
     </form>
     <template #footer><div class="dialog-footer"><div class="kiwik-separator"></div><div><Button label="Cancelar" severity="secondary" text :disabled="saving" @click="visible = false" /><Button label="Guardar" icon="pi pi-check" type="submit" form="qr-form" :loading="saving" /></div></div></template>
@@ -27,9 +31,10 @@ import Select from "primevue/select";
 import SelectButton from "primevue/selectbutton";
 import ToggleSwitch from "primevue/toggleswitch";
 import type { ClassOption } from "@/services/Calidad/certificatesApi";
-import { qualityApi, qualityMessage, type ControlRule, type QualityControl, type QualitySetup } from "@/services/Calidad/qualityControlsApi";
+import { configProblem, editable, emptyConfig, qualityApi, qualityMessage, type ControlRule, type QualityControl, type QualitySetup } from "@/services/Calidad/qualityControlsApi";
+import ConfiguracionEnsayo from "./Pn_ConfiguracionEnsayo.vue";
 
-/** A qué clase o artículo se le hace un control, y en qué fase. */
+/** A qué clase o artículo se le hace un ensayo y en qué fase, con la configuración del catálogo o con una propia. */
 const props = defineProps<{ rule: ControlRule | null; /** Control ya elegido. */ controlId?: number; controls: QualityControl[]; classes: ClassOption[]; phases: { id: number; name: string }[] }>();
 const emit = defineEmits<{ saved: [setup: QualitySetup] }>();
 const visible = defineModel<boolean>("visible", { default: false });
@@ -42,6 +47,11 @@ const product = ref<{ id: number; code: string; name: string } | null>(null);
 const found = ref<{ id: number; code: string; name: string }[]>([]);
 const phaseId = ref<number | null>(null);
 const excluded = ref(false);
+const own = ref(false);
+const config = ref(emptyConfig(false));
+const type = computed(() => props.controls.find((c) => c.id === (props.rule?.controlId ?? controlId.value)));
+/** Al activarla se parte de lo que dice el catálogo. */
+watch([own, type], ([yes, t]) => { if (yes && t && !props.rule?.config) config.value = editable(t); });
 const saving = ref(false);
 const tried = ref(false);
 const error = ref("");
@@ -53,6 +63,8 @@ watch(visible, (open) => {
   product.value = null;
   phaseId.value = props.rule?.phaseId ?? null;
   excluded.value = props.rule?.excluded ?? false;
+  if (props.rule?.config) config.value = editable(props.rule.config);
+  own.value = !!props.rule?.config;
   tried.value = false;
   error.value = "";
 });
@@ -61,10 +73,13 @@ async function search(query: string) { try { found.value = await qualityApi.prod
 async function save() {
   tried.value = true;
   if ((!props.rule && (!controlId.value || (byClass.value ? !classId.value : !product.value?.id))) || (!excluded.value && !phaseId.value)) { error.value = "Completa los campos marcados."; return; }
+  const mine = own.value && !excluded.value;
+  error.value = mine ? configProblem(config.value) : "";
+  if (error.value) return;
   saving.value = true;
   error.value = "";
   try {
-    const setup = await qualityApi.saveRule(props.rule?.id ?? null, { phaseId: excluded.value ? null : phaseId.value, excluded: excluded.value, ...(props.rule ? { version: props.rule.version } : { controlId: controlId.value!, ...(byClass.value ? { classId: classId.value! } : { productId: product.value!.id }) }) });
+    const setup = await qualityApi.saveRule(props.rule?.id ?? null, { phaseId: excluded.value ? null : phaseId.value, excluded: excluded.value, config: mine ? config.value : null, ...(props.rule ? { version: props.rule.version } : { controlId: controlId.value!, ...(byClass.value ? { classId: classId.value! } : { productId: product.value!.id }) }) });
     visible.value = false;
     emit("saved", setup);
   } catch (e) {

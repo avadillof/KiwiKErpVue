@@ -8,6 +8,7 @@
           <Column field="owner" header="Clase o artículo" sortable style="min-width: 13rem"><template #body="{ data }"><b>{{ data.owner }}</b><small class="muted">{{ data.classId ? "Clase, lo heredan sus artículos" : "Artículo" }}</small></template></Column>
           <Column field="controlCode" header="Control o inspección" sortable style="min-width: 13rem"><template #body="{ data }">{{ data.controlCode }}<small class="muted">{{ data.controlName }}</small></template></Column>
           <Column field="maker" header="Quién lo hace" sortable style="min-width: 10rem" />
+          <Column field="settings" header="Configuración" style="min-width: 16rem"><template #body="{ data }"><template v-if="!data.excluded"><Tag v-if="data.config" value="Propia" severity="info" /><small v-for="line in data.settings as string[]" :key="line" class="line">{{ line }}</small></template></template></Column>
           <Column field="phase" header="Fase" sortable style="min-width: 13rem"><template #body="{ data }"><Tag v-if="data.excluded" value="No se le hace" severity="secondary" /><template v-else>{{ data.phase }}</template></template></Column>
           <Column v-if="canEdit" header="" style="width: 4rem"><template #body="{ data }"><Button icon="pi pi-ellipsis-v" text rounded :aria-label="`Opciones de ${data.controlCode} en ${data.owner}`" @click="ruleMenu($event, data as unknown as ControlRule)" /></template></Column>
         </GenericDataTable></div>
@@ -56,7 +57,7 @@ const external = computed(() => props.view === "external");
 const controls = computed(() => props.setup.controls.filter((c) => c.external === external.value));
 const plain = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 const rules = computed(() => props.setup.rules
-  .map((r) => ({ ...r, maker: props.setup.controls.find((c) => c.id === r.controlId)?.external ? "Organismo externo" : "La fábrica" }))
+  .map((r) => { const c = r.config ?? props.setup.controls.find((x) => x.id === r.controlId); return { ...r, maker: c?.external ? "Organismo externo" : "La fábrica", settings: (c?.points ?? []).map((p) => `${p.name}: ${limits(p)}`) }; })
   .filter((r) => plain(`${r.owner} ${r.controlCode} ${r.controlName} ${r.phase ?? ""} ${r.maker}`).includes(plain(search.value.trim()))));
 const toast = useToast();
 const confirm = useConfirm();

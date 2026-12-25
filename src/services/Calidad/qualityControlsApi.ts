@@ -6,7 +6,9 @@ import { qualityChanged } from "./qualityLive";
 
 
 export type PointKind = "NUMBER" | "CHECK" | "TEXT";
-export type Point = { position?: number; name: string; kind: PointKind; unit: string | null; min: number | null; max: number | null };
+export type Point = { position?: number; name: string; kind: PointKind; unit: string | null; min: number | null; max: number | null; /** Cota prevista. Sin mínimo ni máximo no hay tolerancia: quien ensaya dice si cumple. */ target: number | null };
+/** Un instrumento o una evidencia que pide el ensayo. */
+export type Requirement = { name: string; required: boolean };
 /** Qué pasa mientras se espera a un organismo externo, dónde se inspecciona y qué. En un control propio, external es falso y lo demás va vacío. */
 export type InspectionMode = "HOLD" | "WITNESS" | "DOCUMENT";
 export type InspectionPlace = "FACTORY" | "LAB" | "SPECIMEN" | "PAPER";
@@ -20,20 +22,23 @@ export type Visit = {
 };
 export type Situation = "FAILED" | "WAITING" | "LATE" | "OUT" | "UNPLANNED" | "NODATE" | "PLANNED" | "DONE";
 export type InspectionRow = { id: number; orderId: number; order: string; orderStatus: string; productCode: string; product: string; name: string; mode: InspectionMode; place: InspectionPlace; scope: InspectionScope; sampleSize: number | null; body: string | null; workOrder: string; status: string; phase: string | null; situation: Situation; expected: string | null; why: string | null; todo: number; waiting: number; failed: number; passed: number; outside: number };
-export type QualityControl = { id: number; version: number; code: string; name: string; perUnit: boolean; byQuality: boolean; needsFile: boolean; needsInstrument: boolean; instructions: string | null; active: boolean; uses: number; points: Point[] } & Inspection;
+export type QualityControl = { id: number; version: number; code: string; name: string; perUnit: boolean; byQuality: boolean; needsFile: boolean; needsInstrument: boolean; instructions: string | null; active: boolean; uses: number; points: Point[]; method: string | null; instruments: Requirement[]; evidences: Requirement[] } & Inspection;
+/** Configuración de un ensayo, la del catálogo o la propia de una fase. */
+export type TestConfig = Omit<QualityControl, "id" | "version" | "code" | "name" | "active" | "uses">;
 export type ControlInput = Omit<QualityControl, "id" | "version" | "uses"> & { version?: number };
 /** A qué clase o artículo se le hace un control y en qué fase. excluded: el artículo se quita uno que hereda. */
-export type ControlRule = { id: number; version: number; controlId: number; classId: number | null; productId: number | null; owner: string; phaseId: number | null; phase: string | null; excluded: boolean; controlCode: string; controlName: string };
+export type ControlRule = { id: number; version: number; controlId: number; classId: number | null; productId: number | null; owner: string; phaseId: number | null; phase: string | null; excluded: boolean; controlCode: string; controlName: string; /** Configuración propia de esta aplicación; sin ella, la del catálogo. */ config: TestConfig | null };
 export type QualitySetup = { controls: QualityControl[]; rules: ControlRule[]; phases: { id: number; name: string }[] };
 export type ResultState = "WAITING" | "OK" | "NOK" | "REPEAT" | "CONCESSION" | "WAIVED" | "SCRAPPED";
 export type Result = {
   id: number; unitId: number | null; attempt: number; conforming: boolean | null; state: ResultState; instrument: string | null; notes: string | null; madeAt: string; madeBy: string; reviewedAt: string | null; reviewedBy: string | null; reviewNote: string | null;
   /** Del acta de una inspección externa; sample: unidades de la muestra. */ inspectedOn: string | null; inspector: string | null; reference: string | null; sample: number[];
-  values: { position: number; number: number | null; text: string | null; conforming: boolean | null }[]; files: { id: number; name: string; contentType: string }[];
+  /** Expediente: el mismo número en todas las unidades de un ensayo conjunto. missing: evidencias obligatorias que faltan. */ testId: number | null; test: string | null; instruments: { name: string; reference: string }[]; missing: string[];
+  values: { position: number; number: number | null; text: string | null; conforming: boolean | null }[]; files: { id: number; name: string; contentType: string; evidence: string | null; addedAt: string | null; addedBy: string | null }[];
 };
 export type OrderControl = {
   id: number; code: string; name: string; perUnit: boolean; byQuality: boolean; needsFile: boolean; needsInstrument: boolean; instructions: string | null; sequence: number; phase: string | null; workOrderId: number; workOrder: string; status: string;
-  /** Unidades que ya han superado los controles de las fases anteriores. */ arriving: number[]; points: Required<Point>[]; results: Result[]; incidents: { id: number; version: number; code: string; unitId: number | null; status: "OPEN" | "CLOSED" }[]; inspections: Visit[];
+  /** Unidades que ya han superado los controles de las fases anteriores. */ arriving: number[]; points: Required<Point>[]; results: Result[]; incidents: { id: number; version: number; code: string; unitId: number | null; status: "OPEN" | "CLOSED" }[]; inspections: Visit[]; typeId: number; method: string | null; instruments: Requirement[]; evidences: Requirement[];
 } & Inspection;
 export type Unit = { id: number; number: number; serial: string | null; scrapped: boolean; delivered: boolean };
 export type OrderControls = { orderId: number; order: string; productCode: string; product: string; status: string; units: Unit[]; controls: OrderControl[] };
@@ -43,7 +48,9 @@ export type ScrapLot = { lot: string; locationId: number; location: string; avai
 export type ScrapMaterial = { materialId: number; code: string; description: string | null; uom: string | null; max: number; serialized: boolean; lotControlled: boolean; serials: string[]; lots: ScrapLot[] };
 export type ScrapUse = { materialId: number; quantity?: number; serials?: string[]; lot?: string; locationId?: number };
 export type Decision = "RETEST" | "REWORK" | "CONCESSION" | "SCRAP";
-export type ResultInput = { controlId: number; unitIds: number[]; values: { position: number; number?: number | null; check?: boolean | null; text?: string | null }[]; instrument: string | null; notes: string | null; inspectedOn?: string; inspector?: string | null; reference?: string | null };
+export type Measure = { number: number | null; check: boolean | null; text: string | null };
+type Measures = ({ position: number } & Partial<Measure>)[];
+export type ResultInput = { controlId: number; unitIds: number[]; values: Measures; /** En un ensayo conjunto, lo de cada unidad. */ unitValues?: { unitId: number; values: Measures }[]; instruments?: { name: string; reference: string }[]; /** A cuál corresponde cada archivo, en el mismo orden. */ evidences?: (string | null)[]; instrument: string | null; notes: string | null; inspectedOn?: string; inspector?: string | null; reference?: string | null };
 
 type Look = { label: string; severity: "warn" | "info" | "success" | "danger" | "secondary" };
 export const RESULT: Record<ResultState, Look> = {
@@ -72,7 +79,7 @@ export const named = <T extends string>(list: { value: T; label: string }[], val
 export const scopeText = (c: Pick<Inspection, "scope" | "sampleSize">) => (c.scope === "SOME" ? `Una muestra de ${c.sampleSize}` : named(SCOPE, c.scope));
 /** Unidades que están ahora mismo en el laboratorio. */
 export const outside = (c: OrderControl) => c.inspections.flatMap((v) => v.units.filter((u) => u.outAt && !u.backAt).map((u) => u.unitId));
-export const POINT_KINDS: { value: PointKind; label: string }[] = [{ value: "NUMBER", label: "Medida con límites" }, { value: "CHECK", label: "Cumple o no cumple" }, { value: "TEXT", label: "Texto, solo se anota" }];
+export const POINT_KINDS: { value: PointKind; label: string }[] = [{ value: "NUMBER", label: "Medida" }, { value: "CHECK", label: "Cumple o no cumple" }, { value: "TEXT", label: "Texto, solo se anota" }];
 export const DECISION: Record<Decision | "RELEASE", string> = { RELEASE: "Liberado, cumple", RETEST: "Repetir el ensayo", REWORK: "Reproceso y nuevo ensayo", CONCESSION: "Aceptado por concesión", SCRAP: "Desechado" };
 /** Qué se puede hacer con producto terminado que retiene la incidencia de un certificado. */
 export const productDecisions = (canResolve: boolean, canConcede: boolean) => [
@@ -91,10 +98,29 @@ export const decisions = (canResolve: boolean, canConcede: boolean, supplier = f
 export const isoDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const plain = (v: number | string) => Number(v).toLocaleString("es-ES", { maximumFractionDigits: 6 });
 /** «24 a 26 bar», «como mínimo 24 bar». */
-export function limits(p: Pick<Point, "kind" | "unit" | "min" | "max">) {
+export function limits(p: Pick<Point, "kind" | "unit" | "min" | "max" | "target">) {
   if (p.kind !== "NUMBER") return p.kind === "CHECK" ? "Cumple o no" : "Se anota";
-  const unit = p.unit ? ` ${p.unit}` : "";
-  return p.min != null && p.max != null ? `${plain(p.min)} a ${plain(p.max)}${unit}` : p.min != null ? `Como mínimo ${plain(p.min)}${unit}` : `Como máximo ${plain(p.max!)}${unit}`;
+  const unit = p.unit ? ` ${p.unit}` : "", target = p.target == null ? "" : `${plain(p.target)}${unit}`;
+  if (judged(p)) return target ? `${target}, sin tolerancia definida` : "Sin tolerancia definida";
+  const range = p.min != null && p.max != null ? `${plain(p.min)} a ${plain(p.max)}${unit}` : p.min != null ? `Como mínimo ${plain(p.min)}${unit}` : `Como máximo ${plain(p.max!)}${unit}`;
+  return target ? `${target} (${range.charAt(0).toLowerCase()}${range.slice(1)})` : range;
+}
+/** Medida sin límites: hay que decir si cumple. */
+export const judged = (p: Pick<Point, "kind" | "min" | "max">) => p.kind === "NUMBER" && p.min == null && p.max == null;
+/** «17,8 bar», o el texto anotado. */
+export const amount = (v: Result["values"][number], p?: Pick<Point, "unit">) => (v.number != null ? `${plain(v.number)}${p?.unit ? ` ${p.unit}` : ""}` : (v.text ?? "—"));
+export const emptyConfig = (external: boolean): TestConfig => ({ instructions: "", method: "", perUnit: true, byQuality: false, needsInstrument: false, needsFile: false, points: external ? [] : [{ name: "", kind: "NUMBER", unit: null, min: null, max: null, target: null }], instruments: [], evidences: [], external, mode: "HOLD", place: "FACTORY", scope: "UNIT", sampleSize: null, body: "" });
+/** Comprobación que se añade sola al guardar una inspección que no tiene otra. */
+const AUTO = "Resultado de la inspección";
+const num = (v: number | null) => (v == null ? null : Number(v));
+/** Copia para editarla. */
+export const editable = (c: TestConfig): TestConfig => ({ instructions: c.instructions, method: c.method, perUnit: c.perUnit, byQuality: c.byQuality, needsInstrument: c.needsInstrument, needsFile: c.needsFile, external: c.external, mode: c.mode ?? "HOLD", place: c.place ?? "FACTORY", scope: c.scope ?? "UNIT", sampleSize: c.sampleSize, body: c.body, instruments: c.instruments.map((r) => ({ ...r })), evidences: c.evidences.map((r) => ({ ...r })),
+  points: c.points.filter((p) => !(c.external && p.kind === "CHECK" && p.name === AUTO)).map((p) => ({ ...p, min: num(p.min), max: num(p.max), target: num(p.target) })) });
+/** Lo que falta por rellenar en una configuración, o vacío. */
+export function configProblem(c: TestConfig) {
+  if (c.points.some((p) => !p.name.trim()) || [...c.instruments, ...c.evidences].some((r) => !r.name.trim())) return "Completa los campos marcados.";
+  if (c.external && c.scope === "SOME" && !c.sampleSize) return "Indica cuántas unidades tiene la muestra.";
+  return !c.external && !c.points.some((p) => p.kind !== "TEXT") ? "Añade al menos una medida o una comprobación: son las que deciden si cumple." : "";
 }
 export const unitName = (u: Pick<Unit, "serial" | "number">) => u.serial ?? `Unidad ${u.number}`;
 /** Lo último de una unidad en un control; sin unidad, de toda la OT. Vienen del más nuevo al más antiguo. */
@@ -103,6 +129,24 @@ export const pending = (c: OrderControl, unitId: number | null) => { const r = l
 export const passes = (r?: Result) => r?.state === "OK" || r?.state === "CONCESSION" || r?.state === "WAIVED";
 /** Conformes en todos los controles y sin entregar: las que se pueden elegir en el parte de la última fase. Un control documental pendiente no lo impide. */
 export const deliverable = (o: OrderControls) => o.units.filter((u) => !u.scrapped && !u.delivered && o.controls.every((c) => { const r = latest(c, c.perUnit ? u.id : null); return !outside(c).includes(u.id) && (c.mode === "DOCUMENT" ? r?.state !== "NOK" && r?.state !== "SCRAPPED" : passes(r)); }));
+
+export type TestOrder = { id: number; order: string; productCode: string; product: string; status: string };
+export type CellStatus = "PENDING" | "HELD" | "DONE" | "WAITING" | "OK" | "NOK" | "NA" | "RESOLVED";
+/** Un ensayo en una unidad. whole: es de toda la orden y sale igual en todas las filas. */
+export type TestCell = { controlId: number; status: CellStatus; state: ResultState | null; test: string | null; attempts: number; whole: boolean; note: string | null };
+/** Una unidad; con id negativo, todavía sin identificar. number vacío: la orden entera. */
+export type TestRow = { id: number; number: number | null; serial: string | null; scrapped: boolean; delivered: boolean; cells: TestCell[]; total: number; done: number };
+/** total y done: ensayos exigidos y superados. Uno de toda la orden cuenta una vez. */
+export type TestMatrix = { order: OrderControls; rows: TestRow[]; total: number; done: number; tests: number };
+export const CELL: Record<CellStatus, Look & { icon: string }> = {
+  PENDING: { label: "Pendiente", severity: "secondary", icon: "pi pi-circle" }, HELD: { label: "Retenido", severity: "warn", icon: "pi pi-lock" }, DONE: { label: "Realizado", severity: "warn", icon: "pi pi-paperclip" },
+  WAITING: { label: "Por validar", severity: "info", icon: "pi pi-hourglass" }, OK: { label: "Conforme", severity: "success", icon: "pi pi-check" }, NOK: { label: "No conforme", severity: "danger", icon: "pi pi-times" },
+  NA: { label: "No aplica", severity: "secondary", icon: "pi pi-minus" }, RESOLVED: { label: "Resuelto", severity: "success", icon: "pi pi-check-circle" },
+};
+/** Nombre de una fila de la matriz. */
+export const rowName = (r: Pick<TestRow, "serial" | "number">) => r.serial ?? (r.number == null ? "Toda la orden" : `Unidad ${r.number}`);
+/** Lo que falta en una fila: por hacer, por validar o por resolver. */
+export const rowOpen = (r: TestRow) => r.done < r.total;
 
 export type VisitInput = { body: string; reference: string | null; expected: string | null; notes: string | null };
 
@@ -124,11 +168,14 @@ export const qualityApi = {
   products: (query: string) => call<{ id: number; code: string; name: string }[]>("GET", `/setup/products?query=${encodeURIComponent(query)}`),
   saveControl: (id: number | null, input: ControlInput) => call<QualitySetup>(id ? "PUT" : "POST", `/setup/controls${id ? `/${id}` : ""}`, input),
   deleteControl: (id: number) => call<QualitySetup>("DELETE", `/setup/controls/${id}`),
-  saveRule: (id: number | null, input: { version?: number; controlId?: number; classId?: number; productId?: number; phaseId: number | null; excluded: boolean }) => call<QualitySetup>(id ? "PUT" : "POST", `/setup/rules${id ? `/${id}` : ""}`, input),
+  saveRule: (id: number | null, input: { version?: number; controlId?: number; classId?: number; productId?: number; phaseId: number | null; excluded: boolean; config?: TestConfig | null }) => call<QualitySetup>(id ? "PUT" : "POST", `/setup/rules${id ? `/${id}` : ""}`, input),
   deleteRule: (id: number, version: number) => call<QualitySetup>("DELETE", `/setup/rules/${id}?version=${version}`),
   board: () => call<BoardRow[]>("GET", "/board"),
   order: (id: number) => call<OrderControls>("GET", `/orders/${id}`),
   record: (input: ResultInput, files: File[]) => { const form = new FormData(); form.append("data", JSON.stringify(input)); for (const f of files) form.append("files", f); return call<OrderControls>("POST", "/results", form); },
+  attach: (id: number, files: File[], evidences: (string | null)[]) => { const form = new FormData(); form.append("data", JSON.stringify({ evidences })); for (const f of files) form.append("files", f); return call<OrderControls>("POST", `/results/${id}/files`, form); },
+  orders: (query: string) => call<TestOrder[]>("GET", `/orders?query=${encodeURIComponent(query)}`),
+  matrix: (id: number) => call<TestMatrix>("GET", `/orders/${id}/matrix`),
   review: (id: number, accepted: boolean, reason: string | null) => call<OrderControls>("POST", `/results/${id}/review`, { accepted, reason }),
   dispose: (id: number, version: number, action: Decision, reason: string, used?: ScrapUse[]) => call<OrderControls>("POST", `/incidents/${id}/dispose`, { version, action, reason, ...(used?.length ? { used } : {}) }),
   scrapMaterials: (id: number) => call<ScrapMaterial[]>("GET", `/incidents/${id}/materials`),

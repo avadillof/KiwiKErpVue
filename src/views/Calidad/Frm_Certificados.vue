@@ -20,7 +20,7 @@
         <Tabs v-model:value="tab"><TabList><Tab v-for="t in TABS" :key="t.value" :value="t.value"><span class="ft-tab">{{ t.label }}<Badge v-if="t.value === 'products' && unset" :value="unset" severity="warn" v-tooltip.top="`${unset} sin configurar`" :aria-label="`${unset} sin configurar`" /></span></Tab></TabList></Tabs>
         <span class="ft-actions"><Button icon="pi pi-refresh" text rounded severity="secondary" aria-label="Actualizar" v-tooltip.left="'Actualizar'" :loading="loading" @click="load" /></span>
       </div>
-      <Message v-if="settings && !settings.retention && tab !== 'controls' && tab !== 'inspections'" severity="warn" :closable="false" icon="pi pi-power-off" class="ft-soon"><span class="ft-switch"><span><b>El control de certificados está apagado.</b> Los pedidos no piden certificados y el material nuevo entra sin retener.<template v-if="settings.batches"> Lo que ya estaba retenido sigue así.</template></span><Button v-if="canEdit" label="Ir a la configuración" size="small" @click="configure" /></span></Message>
+      <Message v-if="settings && !settings.retention && tab !== 'controls' && tab !== 'inspections' && tab !== 'tests'" severity="warn" :closable="false" icon="pi pi-power-off" class="ft-soon"><span class="ft-switch"><span><b>El control de certificados está apagado.</b> Los pedidos no piden certificados y el material nuevo entra sin retener.<template v-if="settings.batches"> Lo que ya estaba retenido sigue así.</template></span><Button v-if="canEdit" label="Ir a la configuración" size="small" @click="configure" /></span></Message>
       <Message v-if="error" severity="error" :closable="false" class="m-3">{{ error }}</Message>
       <div class="ft-body">
         <Skeleton v-if="loading && !loaded" height="20rem" class="mb-3" />
@@ -29,8 +29,9 @@
           <CertificadosRecibidos v-show="tab === 'records'" v-model:status="recordStatus" :records="records" @open="show" @document="(c) => ficha?.openDocument(c)" />
           <ArticulosCertificado v-show="tab === 'products'" v-model:onlyPending="onlyPending" :products="products" @changed="load" />
           <MaterialRetenido v-show="tab === 'held'" :receptions="receptions" :canRegister="canRegister" :canValidate="canValidate" @changed="load" @register="register" />
-          <ControlesOrdenes v-show="tab === 'controls'" v-model:show="controlShow" :rows="board" @open="(order, control) => controls?.show(order, { controlId: control })" />
-          <InspeccionesExternas v-show="tab === 'inspections'" v-model:show="inspectionShow" :rows="inspections" @open="(order, control) => controls?.show(order, { controlId: control })" />
+          <ControlesOrdenes v-show="tab === 'controls'" v-model:show="controlShow" :rows="board" @tests="showTests" @open="(order, control) => controls?.show(order, { controlId: control })" />
+          <InspeccionesExternas v-show="tab === 'inspections'" v-model:show="inspectionShow" :rows="inspections" @tests="showTests" @open="(order, control) => controls?.show(order, { controlId: control })" />
+          <EnsayosPorSerie v-show="tab === 'tests'" ref="tests" />
           <IncidenciasCalidad v-show="tab === 'incidents'" :incidents="incidents" :canValidate="canValidate" @changed="load" @open="show" @controls="(order) => controls?.show(order)" />
         </template>
       </div>
@@ -56,20 +57,21 @@ import { certificateMessage, certificatesApi, type ProductCertificates } from "@
 import { recordsApi, type CertificateDetail, type CertificateRecord, type HoldReason, type Incident, type Need, type NeedState, type Reception, type RecordStatus, type RetentionSettings } from "@/services/Calidad/certificateRecordsApi";
 import { MODULES, PERM } from "@/services/Frm_Main/permissions";
 import { useSecurityStore } from "@/stores/securityStore";
-import { qualityApi, type BoardRow, type InspectionRow } from "@/services/Calidad/qualityControlsApi";
+import { qualityApi, type BoardRow, type InspectionRow, type TestOrder } from "@/services/Calidad/qualityControlsApi";
 import ArticulosCertificado from "./Pn_ArticulosCertificado.vue";
 import ControlesOrdenes from "./Pn_ControlesOrdenes.vue";
 import DlgControles from "./Dlg_ControlesOF.vue";
 import CertificadosRecibidos from "./Pn_CertificadosRecibidos.vue";
 import DlgFicha from "./Dlg_FichaCertificado.vue";
 import DlgRegistrar from "./Dlg_RegistrarCertificado.vue";
+import EnsayosPorSerie from "./Pn_EnsayosPorSerie.vue";
 import InspeccionesExternas from "./Pn_InspeccionesExternas.vue";
 import IncidenciasCalidad from "./Pn_IncidenciasCalidad.vue";
 import MaterialRetenido from "./Pn_MaterialRetenido.vue";
 import NecesidadesCertificado from "./Pn_NecesidadesCertificado.vue";
 
 /** Calidad y certificados: el día a día. Qué falta, qué ha llegado, qué está retenido y qué hay que decidir. */
-const TABS = [{ value: "needs", label: "Lo que falta" }, { value: "records", label: "Certificados" }, { value: "products", label: "Artículos con certificado" }, { value: "held", label: "Material retenido" }, { value: "controls", label: "Controles en fábrica" }, { value: "inspections", label: "Inspecciones externas" }, { value: "incidents", label: "Incidencias" }];
+const TABS = [{ value: "needs", label: "Lo que falta" }, { value: "records", label: "Certificados" }, { value: "products", label: "Artículos con certificado" }, { value: "held", label: "Material retenido" }, { value: "controls", label: "Controles en fábrica" }, { value: "inspections", label: "Inspecciones externas" }, { value: "tests", label: "Ensayos por serie" }, { value: "incidents", label: "Incidencias" }];
 const router = useRouter();
 const route = useRoute();
 const toast = useToast();
@@ -101,6 +103,8 @@ const controlShow = ref("OPEN");
 const inspections = ref<InspectionRow[]>([]);
 const inspectionShow = ref("OPEN");
 const controls = ref<InstanceType<typeof DlgControles>>();
+const tests = ref<InstanceType<typeof EnsayosPorSerie>>();
+function showTests(o: TestOrder) { tab.value = "tests"; tests.value?.show(o); }
 const registering = ref<InstanceType<typeof DlgRegistrar>>();
 const ficha = ref<InstanceType<typeof DlgFicha>>();
 async function load() {

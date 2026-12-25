@@ -1,0 +1,109 @@
+<template>
+  <div class="qc">
+    <Fieldset v-if="choose" legend="Quién lo hace">
+      <SelectButton v-model="form.external" :options="MAKER" optionLabel="label" optionValue="value" :allowEmpty="false" aria-label="Quién lo hace" />
+    </Fieldset>
+    <template v-if="form.external">
+      <Fieldset legend="Mientras se espera">
+        <div class="qc-options" role="radiogroup" aria-label="Qué pasa mientras se espera"><label v-for="m in MODE" :key="m.value" :for="`qc-m-${m.value}`" :class="{ on: form.mode === m.value }"><RadioButton v-model="form.mode" :inputId="`qc-m-${m.value}`" name="qc-mode" :value="m.value" /><span><b>{{ m.label }}</b><small>{{ m.help }}</small></span></label></div>
+      </Fieldset>
+      <Fieldset legend="Dónde y qué se inspecciona">
+        <div class="qc-options two" role="radiogroup" aria-label="Dónde se inspecciona"><label v-for="p in PLACE" :key="p.value" :for="`qc-p-${p.value}`" :class="{ on: form.place === p.value }"><RadioButton v-model="form.place" :inputId="`qc-p-${p.value}`" name="qc-place" :value="p.value" /><span><b>{{ p.label }}</b><small>{{ p.help }}</small></span></label></div>
+        <div class="qc-grid qc-after">
+          <FloatLabel variant="on"><Select v-model="form.scope" inputId="qc-scope" :options="SCOPE" optionLabel="label" optionValue="value" fluid /><label for="qc-scope">Se inspecciona *</label></FloatLabel>
+          <FloatLabel v-if="form.scope === 'SOME'" variant="on"><InputNumber v-model="form.sampleSize" inputId="qc-sample" :min="1" :max="500" fluid :invalid="tried && !form.sampleSize" /><label for="qc-sample">Unidades de la muestra *</label></FloatLabel>
+          <label v-if="!form.evidences.length" class="qc-check wide"><ToggleSwitch v-model="form.needsFile" /> Exige adjuntar el acta o el certificado</label>
+          <label class="qc-check wide"><ToggleSwitch v-model="form.byQuality" /> Además, Calidad tiene que validar el resultado</label>
+        </div>
+      </Fieldset>
+    </template>
+    <Fieldset v-else legend="Cómo se registra">
+      <div class="qc-grid">
+        <FloatLabel variant="on"><Select v-model="form.perUnit" inputId="qc-unit" :options="EACH" optionLabel="label" optionValue="value" fluid /><label for="qc-unit">Un resultado por *</label></FloatLabel>
+        <FloatLabel variant="on"><Select v-model="form.byQuality" inputId="qc-by" :options="WHO" optionLabel="label" optionValue="value" fluid /><label for="qc-by">Lo da por bueno *</label></FloatLabel>
+        <label v-if="!form.instruments.length" class="qc-check"><ToggleSwitch v-model="form.needsInstrument" /> Exige indicar el instrumento de medida</label>
+        <label v-if="!form.evidences.length" class="qc-check"><ToggleSwitch v-model="form.needsFile" /> Exige adjuntar una evidencia</label>
+      </div>
+    </Fieldset>
+    <Fieldset :legend="form.external ? 'Qué se anota del acta' : 'Qué se comprueba'">
+      <p v-if="form.external" class="qc-note">Siempre se anota si es conforme. Añade más solo si quieres guardar aquí algún valor.</p>
+      <ol v-if="form.points.length" class="qc-points">
+        <li v-for="(p, i) in form.points" :key="i">
+          <FloatLabel variant="on" class="name"><InputText :id="`${uid}-n${i}`" v-model="p.name" :maxlength="120" fluid :invalid="tried && !p.name.trim()" /><label :for="`${uid}-n${i}`">Qué *</label></FloatLabel>
+          <FloatLabel variant="on"><Select v-model="p.kind" :inputId="`${uid}-k${i}`" :options="POINT_KINDS" optionLabel="label" optionValue="value" fluid /><label :for="`${uid}-k${i}`">Cómo se anota *</label></FloatLabel>
+          <Button type="button" icon="pi pi-trash" text rounded severity="secondary" :aria-label="`Quitar ${p.name || 'esta comprobación'}`" :disabled="!form.external && form.points.length === 1" @click="form.points.splice(i, 1)" />
+          <div v-if="p.kind === 'NUMBER'" class="limits">
+            <FloatLabel variant="on"><InputNumber v-model="p.target" :inputId="`${uid}-t${i}`" :maxFractionDigits="6" locale="es-ES" fluid /><label :for="`${uid}-t${i}`">Cota prevista</label></FloatLabel>
+            <FloatLabel variant="on"><InputNumber v-model="p.min" :inputId="`${uid}-a${i}`" :maxFractionDigits="6" locale="es-ES" fluid /><label :for="`${uid}-a${i}`">Mínimo</label></FloatLabel>
+            <FloatLabel variant="on"><InputNumber v-model="p.max" :inputId="`${uid}-b${i}`" :maxFractionDigits="6" locale="es-ES" fluid /><label :for="`${uid}-b${i}`">Máximo</label></FloatLabel>
+            <FloatLabel variant="on"><InputText :id="`${uid}-u${i}`" v-model="p.unit" :maxlength="20" fluid /><label :for="`${uid}-u${i}`">Unidad (bar, min…)</label></FloatLabel>
+            <small v-if="judged(p)" class="qc-judged"><i class="pi pi-info-circle" aria-hidden="true"></i> Sin mínimo ni máximo no hay tolerancia: quien ensaya tendrá que indicar si cumple.</small>
+          </div>
+        </li>
+      </ol>
+      <Button type="button" label="Añadir comprobación" icon="pi pi-plus" size="small" text @click="form.points.push(blank())" />
+    </Fieldset>
+    <Fieldset legend="Instrumentos y evidencias">
+      <div class="qc-needs">
+        <section><h4>Instrumentos</h4><p class="qc-note">Al ensayar se anota cuál se ha usado: su número o identificación.</p><ListaExigencias :id="`${uid}-i`" v-model="form.instruments" label="Instrumento" add="Añadir instrumento" :tried="tried" /></section>
+        <section><h4>Evidencias</h4><p class="qc-note">Cada una necesita su propio archivo. Sin las obligatorias, el ensayo no se puede dar por bueno.</p><ListaExigencias :id="`${uid}-e`" v-model="form.evidences" label="Evidencia" add="Añadir evidencia" :suggestions="form.external ? ['Acta', 'Informe de laboratorio'] : ['Foto de inicio', 'Foto de fin']" :tried="tried" /></section>
+      </div>
+    </Fieldset>
+    <Fieldset legend="Método">
+      <div class="qc-grid">
+        <FloatLabel variant="on" class="wide"><InputText :id="`${uid}-method`" v-model="form.method" :maxlength="255" fluid /><label :for="`${uid}-method`">Método, norma o procedimiento</label></FloatLabel>
+        <FloatLabel variant="on" class="wide"><Textarea :id="`${uid}-ins`" v-model="form.instructions" :maxlength="2000" rows="2" autoResize fluid /><label :for="`${uid}-ins`">{{ form.external ? "Qué hay que preparar para la inspección" : "Cómo se hace, para quien lo ejecuta" }}</label></FloatLabel>
+        <FloatLabel v-if="form.external" variant="on" class="wide"><InputText :id="`${uid}-body`" v-model="form.body" :maxlength="160" fluid /><label :for="`${uid}-body`">Organismo o laboratorio habitual</label></FloatLabel>
+      </div>
+    </Fieldset>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { useId } from "vue";
+import Button from "primevue/button";
+import Fieldset from "primevue/fieldset";
+import FloatLabel from "primevue/floatlabel";
+import InputNumber from "primevue/inputnumber";
+import InputText from "primevue/inputtext";
+import RadioButton from "primevue/radiobutton";
+import Select from "primevue/select";
+import SelectButton from "primevue/selectbutton";
+import Textarea from "primevue/textarea";
+import ToggleSwitch from "primevue/toggleswitch";
+import { judged, MODE, PLACE, POINT_KINDS, SCOPE, type Point, type TestConfig } from "@/services/Calidad/qualityControlsApi";
+import ListaExigencias from "./Pn_ListaExigencias.vue";
+
+/** Configuración de un ensayo: qué se mide, con qué límites, con qué instrumentos y evidencias, y quién lo da por bueno. La usan el catálogo y cada fase con configuración propia. */
+defineProps<{ tried: boolean; /** Dejar elegir si lo hace la fábrica o un organismo externo. */ choose?: boolean }>();
+const form = defineModel<TestConfig>({ required: true });
+const uid = `qc${useId()}`;
+const MAKER = [{ value: false, label: "La fábrica" }, { value: true, label: "Un organismo externo" }];
+const EACH = [{ value: true, label: "Cada unidad" }, { value: false, label: "Toda la orden de trabajo" }];
+const WHO = [{ value: false, label: "El operario, si cumple" }, { value: true, label: "Calidad, después del operario" }];
+const blank = (): Point => ({ name: "", kind: "NUMBER", unit: null, min: null, max: null, target: null });
+</script>
+
+<style scoped>
+.qc { display: grid; gap: 1rem; }
+.qc-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+.wide { grid-column: 1 / -1; }
+.qc-check { display: flex; align-items: center; gap: 0.6rem; }
+.qc-points { display: grid; gap: 1rem; margin: 0 0 0.5rem; padding: 0; list-style: none; }
+.qc-points li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 15rem) auto; align-items: center; gap: 0.75rem; }
+.qc-points li + li { padding-top: 1rem; border-top: 1px solid var(--p-content-border-color); }
+.limits { display: grid; grid-column: 1 / -1; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.75rem; }
+.qc-judged { grid-column: 1 / -1; color: var(--p-text-muted-color); }
+.qc-options { display: grid; gap: 0.6rem; }
+.qc-options.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.qc-options label { display: flex; align-items: flex-start; gap: 0.7rem; padding: 0.7rem 0.85rem; border: 1px solid var(--p-content-border-color); border-radius: 10px; cursor: pointer; }
+.qc-options label.on { border-color: var(--p-primary-color); background: var(--p-primary-50); }
+.qc-options span { display: grid; gap: 0.15rem; }
+.qc-options small, .qc-note { color: var(--p-text-muted-color); line-height: 1.4; }
+.qc-after { margin-top: 1.1rem; }
+.qc-note { margin: 0 0 0.9rem; }
+.qc-needs { display: grid; gap: 1.4rem; }
+.qc-needs h4 { margin: 0 0 0.2rem; font-size: 0.98rem; }
+.muted { color: var(--p-text-muted-color); }
+@media (max-width: 640px) { .limits { grid-template-columns: repeat(2, minmax(0, 1fr)); } .qc-grid, .qc-options.two { grid-template-columns: minmax(0, 1fr); } .qc-points li { grid-template-columns: minmax(0, 1fr) auto; } .qc-points .name { grid-column: 1 / -1; } }
+</style>
