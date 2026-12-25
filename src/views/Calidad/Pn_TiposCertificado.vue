@@ -62,7 +62,7 @@ function openMenu(event: Event, t: CertificateType) {
 </script>
 
 <style scoped>
-.tt-shell { height: clamp(380px, calc(100dvh - 435px), 760px); }
+.tt-shell { height: var(--setup-height); }
 .muted { color: var(--p-text-muted-color); }
 small.muted { display: block; }
 .tt-signs { margin: 0; padding-left: 1.1rem; }

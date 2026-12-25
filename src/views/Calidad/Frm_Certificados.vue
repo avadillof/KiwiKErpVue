@@ -5,7 +5,7 @@
         <span class="toolbar-icon"><i class="pi pi-verified" aria-hidden="true"></i></span>
         <div><span class="breadcrumb">KiwiKERP / {{ back.label }}</span><h1>Calidad y certificados</h1><p>Certificados, controles, inspecciones externas, material retenido e incidencias.</p></div>
       </div>
-      <div class="toolbar-side"><SelectButton :modelValue="mode" :options="MODES" optionLabel="label" optionValue="value" :allowEmpty="false" aria-label="Qué ver" @update:modelValue="go" /><Button :label="back.label" icon="pi pi-arrow-left" text severity="secondary" @click="router.push({ name: back.name })" /></div>
+      <div class="toolbar-side"><Button v-if="!manufacturing" label="Configuración" icon="pi pi-cog" text severity="secondary" @click="configure" /><Button :label="back.label" icon="pi pi-arrow-left" text severity="secondary" @click="router.push({ name: back.name })" /></div>
     </header>
 
     <section class="kpi-grid" aria-label="Resumen">
@@ -17,13 +17,10 @@
 
     <section class="data-panel">
       <div class="ft-head">
-        <Tabs v-model:value="tab"><TabList><Tab v-for="t in TABS[mode]" :key="t.value" :value="t.value">{{ t.label }}</Tab></TabList></Tabs>
-        <span class="ft-actions"><Button icon="pi pi-refresh" text rounded severity="secondary" aria-label="Actualizar" v-tooltip.left="'Actualizar'" :loading="loading" @click="load" /><Button v-if="mode === 'setup' && canEdit && loaded && tab !== 'products' && tab !== 'factory' && (tab === 'types' || types.length)" :label="tab === 'types' ? 'Nuevo tipo' : 'Nuevo requisito'" icon="pi pi-plus" size="small" @click="tab === 'types' ? typePanel?.create() : classPanel?.create()" /></span>
+        <Tabs v-model:value="tab"><TabList><Tab v-for="t in TABS" :key="t.value" :value="t.value">{{ t.label }}</Tab></TabList></Tabs>
+        <span class="ft-actions"><Button icon="pi pi-refresh" text rounded severity="secondary" aria-label="Actualizar" v-tooltip.left="'Actualizar'" :loading="loading" @click="load" /></span>
       </div>
-      <Message v-if="settings && tab !== 'controls' && tab !== 'inspections' && tab !== 'factory' && (!settings.retention || mode === 'setup')" :severity="settings.retention ? 'success' : 'warn'" :closable="false" :icon="settings.retention ? 'pi pi-shield' : 'pi pi-power-off'" class="ft-soon">
-        <span class="ft-switch"><span><b>{{ settings.retention ? `Control activo${settings.changedAt ? ` desde el ${day(settings.changedAt)}` : ""}.` : "El control de certificados está apagado." }}</b> {{ settings.retention ? "Los pedidos nuevos piden sus certificados y lo que entra sin validar queda retenido." : "Los pedidos no piden certificados y el material nuevo entra sin retener." }}<template v-if="!settings.retention && settings.batches"> Lo que ya estaba retenido sigue así.</template></span>
-          <Button v-if="canEdit" :label="settings.retention ? 'Apagar' : 'Activar'" size="small" :severity="settings.retention ? 'secondary' : undefined" :outlined="settings.retention" :loading="switching" @click="toggle" /></span>
-      </Message>
+      <Message v-if="settings && !settings.retention && tab !== 'controls' && tab !== 'inspections'" severity="warn" :closable="false" icon="pi pi-power-off" class="ft-soon"><span class="ft-switch"><span><b>El control de certificados está apagado.</b> Los pedidos no piden certificados y el material nuevo entra sin retener.<template v-if="settings.batches"> Lo que ya estaba retenido sigue así.</template></span><Button v-if="canEdit" label="Ir a la configuración" size="small" @click="configure" /></span></Message>
       <Message v-if="error" severity="error" :closable="false" class="m-3">{{ error }}</Message>
       <div class="ft-body">
         <Skeleton v-if="loading && !loaded" height="20rem" class="mb-3" />
@@ -34,10 +31,6 @@
           <ControlesOrdenes v-show="tab === 'controls'" v-model:show="controlShow" :rows="board" @open="(order, control) => controls?.show(order, { controlId: control })" />
           <InspeccionesExternas v-show="tab === 'inspections'" v-model:show="inspectionShow" :rows="inspections" @open="(order, control) => controls?.show(order, { controlId: control })" />
           <IncidenciasCalidad v-show="tab === 'incidents'" :incidents="incidents" :canValidate="canValidate" @changed="load" @open="show" @controls="(order) => controls?.show(order)" />
-          <ControlesConfiguracion v-if="qualitySetup" v-show="tab === 'factory'" :setup="qualitySetup" :classes="classes" :canEdit="canEdit" @changed="(s) => (qualitySetup = s)" />
-          <TiposCertificado v-show="tab === 'types'" ref="typePanel" :types="types" :canEdit="canEdit" @changed="load" />
-          <RequisitosClase v-show="tab === 'classes'" ref="classPanel" :types="types" :classes="classes" :requirements="requirements" :canEdit="canEdit" @changed="load" />
-          <ArticulosCertificado v-show="tab === 'products'" :products="products" :onlyPending="onlyPending" @changed="load" />
         </template>
       </div>
     </section>
@@ -52,23 +45,18 @@ import { computed, onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import Button from "primevue/button";
 import Message from "primevue/message";
-import SelectButton from "primevue/selectbutton";
 import Skeleton from "primevue/skeleton";
 import Tab from "primevue/tab";
 import TabList from "primevue/tablist";
 import Tabs from "primevue/tabs";
-import { useConfirm } from "primevue/useconfirm";
 import { useToast } from "primevue/usetoast";
-import { certificateMessage, certificatesApi, type CertificateType, type ClassOption, type ClassRequirement, type ProductCertificates } from "@/services/Calidad/certificatesApi";
+import { certificateMessage } from "@/services/Calidad/certificatesApi";
 import { recordsApi, type CertificateDetail, type CertificateRecord, type HoldReason, type Incident, type Need, type NeedState, type Reception, type RecordStatus, type RetentionSettings } from "@/services/Calidad/certificateRecordsApi";
-import { day } from "@/services/Fabricacion/technicalSheetsApi";
-import { PERM } from "@/services/Frm_Main/permissions";
+import { MODULES, PERM } from "@/services/Frm_Main/permissions";
 import { useSecurityStore } from "@/stores/securityStore";
-import { qualityApi, type BoardRow, type InspectionRow, type QualitySetup } from "@/services/Calidad/qualityControlsApi";
-import ControlesConfiguracion from "./Pn_ControlesConfiguracion.vue";
+import { qualityApi, type BoardRow, type InspectionRow } from "@/services/Calidad/qualityControlsApi";
 import ControlesOrdenes from "./Pn_ControlesOrdenes.vue";
 import DlgControles from "./Dlg_ControlesOF.vue";
-import ArticulosCertificado from "./Pn_ArticulosCertificado.vue";
 import CertificadosRecibidos from "./Pn_CertificadosRecibidos.vue";
 import DlgFicha from "./Dlg_FichaCertificado.vue";
 import DlgRegistrar from "./Dlg_RegistrarCertificado.vue";
@@ -76,31 +64,23 @@ import InspeccionesExternas from "./Pn_InspeccionesExternas.vue";
 import IncidenciasCalidad from "./Pn_IncidenciasCalidad.vue";
 import MaterialRetenido from "./Pn_MaterialRetenido.vue";
 import NecesidadesCertificado from "./Pn_NecesidadesCertificado.vue";
-import RequisitosClase from "./Pn_RequisitosClase.vue";
-import TiposCertificado from "./Pn_TiposCertificado.vue";
 
-/** Calidad y certificados: el día a día (qué falta, qué ha llegado, qué está retenido) y, aparte, la configuración. */
-type Mode = "work" | "setup";
-const MODES = [{ label: "Seguimiento", value: "work" }, { label: "Configuración", value: "setup" }];
-const TABS: Record<Mode, { value: string; label: string }[]> = {
-  work: [{ value: "needs", label: "Lo que falta" }, { value: "records", label: "Certificados" }, { value: "held", label: "Material retenido" }, { value: "controls", label: "Controles en fábrica" }, { value: "inspections", label: "Inspecciones externas" }, { value: "incidents", label: "Incidencias" }],
-  setup: [{ value: "types", label: "Tipos de certificado" }, { value: "classes", label: "Requisitos por clase" }, { value: "products", label: "Artículos con certificado" }, { value: "factory", label: "Controles en fábrica" }],
-};
+/** Calidad y certificados: el día a día. Qué falta, qué ha llegado, qué está retenido y qué hay que decidir. */
+const TABS = [{ value: "needs", label: "Lo que falta" }, { value: "records", label: "Certificados" }, { value: "held", label: "Material retenido" }, { value: "controls", label: "Controles en fábrica" }, { value: "inspections", label: "Inspecciones externas" }, { value: "incidents", label: "Incidencias" }];
 const router = useRouter();
 const route = useRoute();
-const confirm = useConfirm();
 const toast = useToast();
 const security = useSecurityStore();
 const back = computed(() => (route.query.from === "fabricacion" ? { label: "Fabricación", name: "Fabricacion" } : { label: "Artículos", name: "Productos" }));
 const canEdit = computed(() => security.hasPermission(PERM.CERTIFICATES_SETUP));
 const canRegister = computed(() => security.hasPermission(PERM.CERTIFICATES_REGISTER));
 const canValidate = computed(() => security.hasPermission(PERM.CERTIFICATES_VALIDATE));
-const mode = ref<Mode>("work");
 const tab = ref("needs");
-const go = (m: Mode) => { mode.value = m; tab.value = TABS[m][0].value; };
+/** La configuración está en Fabricación. Sin ese módulo se entra desde aquí. */
+const manufacturing = computed(() => security.hasPermission(PERM.MANUFACTURING_ACCESS) && security.isApplicationModuleEnabled(MODULES.MANUFACTURING));
+const configure = () => router.push({ name: "CalidadConfiguracion", query: route.query });
 const needState = ref<NeedState | "OPEN" | "ALL">("OPEN");
 const recordStatus = ref<RecordStatus | "ALL">("ALL");
-const onlyPending = ref(false);
 const loading = ref(true);
 const loaded = ref(false);
 const error = ref("");
@@ -109,39 +89,25 @@ const needs = ref<Need[]>([]);
 const records = ref<CertificateRecord[]>([]);
 const receptions = ref<Reception[]>([]);
 const incidents = ref<Incident[]>([]);
-const types = ref<CertificateType[]>([]);
 const board = ref<BoardRow[]>([]);
 const controlShow = ref("OPEN");
 const inspections = ref<InspectionRow[]>([]);
 const inspectionShow = ref("OPEN");
-const qualitySetup = ref<QualitySetup>();
 const controls = ref<InstanceType<typeof DlgControles>>();
-const classes = ref<ClassOption[]>([]);
-const requirements = ref<ClassRequirement[]>([]);
-const products = ref<ProductCertificates[]>([]);
-const typePanel = ref<InstanceType<typeof TiposCertificado>>();
-const classPanel = ref<InstanceType<typeof RequisitosClase>>();
 const registering = ref<InstanceType<typeof DlgRegistrar>>();
 const ficha = ref<InstanceType<typeof DlgFicha>>();
 async function load() {
   loading.value = true;
   error.value = "";
   try {
-    const [s, n, r, h, i, t, c, p, b, q, x] = await Promise.all([recordsApi.settings(), recordsApi.needs(), recordsApi.list(), recordsApi.receptions(), recordsApi.incidents(), certificatesApi.types(), certificatesApi.classes(), certificatesApi.products(), qualityApi.board(), qualityApi.setup(), qualityApi.inspections()]);
+    const [s, n, r, h, i, b, x] = await Promise.all([recordsApi.settings(), recordsApi.needs(), recordsApi.list(), recordsApi.receptions(), recordsApi.incidents(), qualityApi.board(), qualityApi.inspections()]);
     inspections.value = x;
     board.value = b;
-    qualitySetup.value = q;
     settings.value = s;
     needs.value = n;
     records.value = r;
     receptions.value = h;
     incidents.value = i;
-    types.value = t;
-    classes.value = c.classes;
-    requirements.value = c.requirements;
-    products.value = p;
-    // Sin nada configurado ni en marcha, lo primero es configurar.
-    if (!loaded.value && !t.length && !n.length) go("setup");
     loaded.value = true;
   } catch (e) {
     error.value = certificateMessage(e);
@@ -150,23 +116,14 @@ async function load() {
   }
 }
 const kpis = computed(() => {
-  if (mode.value === "work") {
-    const attend = board.value.reduce((n, b) => n + b.waiting + b.failed, 0), ask = needs.value.filter((n) => n.state === "PENDING").length, check = records.value.filter((r) => r.status === "RECEIVED").length, open = incidents.value.filter((i) => i.status === "OPEN").length, late = inspections.value.filter((x) => ["UNPLANNED", "NODATE", "LATE"].includes(x.situation)).length;
-    return [
-      { label: "Por pedir", value: ask, note: "A proveedores y laboratorios", icon: "pi pi-send", tone: ask ? "changed" : "done", active: tab.value === "needs" && needState.value === "PENDING", show: () => { tab.value = "needs"; needState.value = "PENDING"; } },
-      { label: "Por validar", value: check, note: "Recibidos, sin revisar", icon: "pi pi-file-check", tone: "draft", active: tab.value === "records" && recordStatus.value === "RECEIVED", show: () => { tab.value = "records"; recordStatus.value = "RECEIVED"; } },
-      { label: "Material retenido", value: receptions.value.length, note: "Entradas sin amparar del todo", icon: "pi pi-lock", tone: receptions.value.length ? "changed" : "done", active: tab.value === "held", show: () => { tab.value = "held"; } },
-      { label: "Controles por atender", value: attend, note: "Por validar o no conformes", icon: "pi pi-list-check", tone: attend ? "alert" : "done", active: tab.value === "controls", show: () => { tab.value = "controls"; controlShow.value = "OPEN"; } },
-      { label: "Inspecciones sin fecha", value: late, note: "Sin convocar o vencidas", icon: "pi pi-calendar-times", tone: late ? "changed" : "done", active: tab.value === "inspections" && inspectionShow.value === "DATE", show: () => { tab.value = "inspections"; inspectionShow.value = "DATE"; } },
-      { label: "Incidencias abiertas", value: open, note: `${incidents.value.length} en total`, icon: "pi pi-exclamation-triangle", tone: open ? "alert" : "done", active: tab.value === "incidents", show: () => { tab.value = "incidents"; } },
-    ];
-  }
-  const active = types.value.filter((t) => t.active).length, pending = products.value.filter((p) => p.state === "UNSET").length, exempt = products.value.filter((p) => p.state === "EXEMPT").length, withClass = new Set(requirements.value.filter((r) => !r.excluded).map((r) => r.classId)).size;
+  const attend = board.value.reduce((n, b) => n + b.waiting + b.failed, 0), ask = needs.value.filter((n) => n.state === "PENDING").length, check = records.value.filter((r) => r.status === "RECEIVED").length, open = incidents.value.filter((i) => i.status === "OPEN").length, late = inspections.value.filter((x) => ["UNPLANNED", "NODATE", "LATE"].includes(x.situation)).length;
   return [
-    { label: "Tipos activos", value: active, note: `${types.value.length} en total`, icon: "pi pi-verified", tone: "total", active: tab.value === "types", show: () => { tab.value = "types"; } },
-    { label: "Clases con requisitos", value: withClass, note: "Los heredan sus artículos", icon: "pi pi-sitemap", tone: "templates", active: tab.value === "classes", show: () => { tab.value = "classes"; } },
-    { label: "Artículos con certificado", value: products.value.length, note: exempt ? `${exempt === 1 ? "1 exento" : `${exempt} exentos`}` : "Tienen marcada la casilla", icon: "pi pi-box", tone: "draft", active: tab.value === "products" && !onlyPending.value, show: () => { tab.value = "products"; onlyPending.value = false; } },
-    { label: "Sin configurar", value: pending, note: "Marcados, pero no dicen cuál", icon: "pi pi-exclamation-triangle", tone: pending ? "changed" : "done", active: tab.value === "products" && onlyPending.value, show: () => { tab.value = "products"; onlyPending.value = true; } },
+    { label: "Por pedir", value: ask, note: "A proveedores y laboratorios", icon: "pi pi-send", tone: ask ? "changed" : "done", active: tab.value === "needs" && needState.value === "PENDING", show: () => { tab.value = "needs"; needState.value = "PENDING"; } },
+    { label: "Por validar", value: check, note: "Recibidos, sin revisar", icon: "pi pi-file-check", tone: "draft", active: tab.value === "records" && recordStatus.value === "RECEIVED", show: () => { tab.value = "records"; recordStatus.value = "RECEIVED"; } },
+    { label: "Material retenido", value: receptions.value.length, note: "Entradas sin amparar del todo", icon: "pi pi-lock", tone: receptions.value.length ? "changed" : "done", active: tab.value === "held", show: () => { tab.value = "held"; } },
+    { label: "Controles por atender", value: attend, note: "Por validar o no conformes", icon: "pi pi-list-check", tone: attend ? "alert" : "done", active: tab.value === "controls", show: () => { tab.value = "controls"; controlShow.value = "OPEN"; } },
+    { label: "Inspecciones sin fecha", value: late, note: "Sin convocar o vencidas", icon: "pi pi-calendar-times", tone: late ? "changed" : "done", active: tab.value === "inspections" && inspectionShow.value === "DATE", show: () => { tab.value = "inspections"; inspectionShow.value = "DATE"; } },
+    { label: "Incidencias abiertas", value: open, note: `${incidents.value.length} en total`, icon: "pi pi-exclamation-triangle", tone: open ? "alert" : "done", active: tab.value === "incidents", show: () => { tab.value = "incidents"; } },
   ];
 });
 const show = (id: number) => ficha.value?.show(id);
@@ -175,20 +132,6 @@ function registered(c: CertificateDetail) {
   toast.add({ severity: "success", summary: "Certificado registrado", detail: c.sameFile?.length ? `Ese mismo archivo ya estaba en ${c.sameFile.join(", ")}.` : "Queda por validar.", life: c.sameFile?.length ? 9000 : 4000 });
   void load();
   if (canValidate.value) show(c.id);
-}
-const switching = ref(false);
-function toggle() {
-  const on = !settings.value!.retention;
-  confirm.require({
-    header: on ? "Activar el control de certificados" : "Apagar el control de certificados", icon: "pi pi-exclamation-triangle", acceptLabel: on ? "Activar" : "Apagar", rejectLabel: "Cancelar", rejectProps: { severity: "secondary", text: true },
-    message: on ? "Desde ahora, los pedidos a proveedor que se confirmen pedirán sus certificados y el material que entre sin validar quedará retenido según cada requisito. Las existencias, reservas y documentos anteriores no cambian." : "Los pedidos y las entradas nuevas dejarán de controlarse. Lo que ya está retenido seguirá así hasta que se valide o se retire.",
-    accept: async () => {
-      switching.value = true;
-      try { settings.value = await recordsApi.saveSettings(on); toast.add({ severity: "success", summary: on ? "Control activado" : "Control apagado", life: 3500 }); }
-      catch (e) { toast.add({ severity: "error", summary: "No se ha podido", detail: certificateMessage(e), life: 7000 }); }
-      finally { switching.value = false; }
-    },
-  });
 }
 onMounted(load);
 </script>
@@ -228,7 +171,6 @@ onMounted(load);
 .ft-head :deep(.p-tablist-tab-list) { border: 0; }
 .ft-actions { display: inline-flex; align-items: center; gap: 0.35rem; }
 .ft-body { padding: 0.85rem 1rem 0; }
-.ft-body.flush { padding: 0; }
 .ft-empty { display: grid; justify-items: center; gap: 0.5rem; padding: 4rem 1.5rem; text-align: center; }
 .ft-empty i { color: #8eaf23; font-size: 2.2rem; }
 .ft-empty p { margin: 0 0 0.5rem; max-width: 52ch; color: var(--p-text-muted-color); line-height: 1.5; }

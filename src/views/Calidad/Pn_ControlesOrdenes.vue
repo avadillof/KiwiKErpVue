@@ -1,6 +1,6 @@
 <template>
   <div>
-    <div v-if="!rows.length" class="tt-empty"><i class="pi pi-list-check" aria-hidden="true"></i><b>Ninguna orden abierta tiene controles</b><p>Se añaden solos al confirmar una orden de un artículo con controles. Los defines en Configuración, Controles en fábrica.</p></div>
+    <div v-if="!rows.length" class="tt-empty"><i class="pi pi-list-check" aria-hidden="true"></i><b>Ninguna orden abierta tiene controles</b><p>Se añaden solos al confirmar una orden de un artículo con controles. Los defines en la configuración de calidad.</p></div>
     <template v-else>
       <div class="co-filters"><IconField><InputIcon class="pi pi-search" /><InputText v-model="search" placeholder="Buscar por orden, artículo o control" aria-label="Buscar" fluid /></IconField><Select v-model="show" :options="SHOW" optionLabel="label" optionValue="value" aria-label="Situación" /></div>
       <div class="tt-shell">

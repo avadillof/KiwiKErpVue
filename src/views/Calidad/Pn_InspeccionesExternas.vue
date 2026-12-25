@@ -1,6 +1,6 @@
 <template>
   <div>
-    <div v-if="!rows.length" class="tt-empty"><i class="pi pi-id-card" aria-hidden="true"></i><b>Ninguna orden espera a un organismo externo</b><p>Se añaden solas al confirmar una orden de un artículo que las tenga. Las defines en Configuración, Controles en fábrica.</p></div>
+    <div v-if="!rows.length" class="tt-empty"><i class="pi pi-id-card" aria-hidden="true"></i><b>Ninguna orden espera a un organismo externo</b><p>Se añaden solas al confirmar una orden de un artículo que las tenga. Las defines en la configuración de calidad, Inspecciones externas.</p></div>
     <template v-else>
       <div class="co-filters"><IconField><InputIcon class="pi pi-search" /><InputText v-model="search" placeholder="Buscar por orden, artículo, inspección u organismo" aria-label="Buscar" fluid /></IconField><Select v-model="show" :options="SHOW" optionLabel="label" optionValue="value" aria-label="Situación" /></div>
       <div class="tt-shell">

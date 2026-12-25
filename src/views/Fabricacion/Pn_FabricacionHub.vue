@@ -84,7 +84,7 @@
         </button>
         <button v-if="securityStore.hasPermission(PERM.CERTIFICATES_VIEW)" class="app-card" type="button" @click="router.push({ name: 'CalidadCertificados', query: { from: 'fabricacion' } })">
           <span class="app-card-icon phases"><i class="pi pi-verified"></i></span>
-          <span class="app-card-copy"><strong>Calidad y certificados</strong><small>Tipos de certificado de tu empresa y qué clases y artículos los necesitan.</small><span><i class="pi pi-check"></i> Requisitos por clase <i class="pi pi-check"></i> Firmas y bloqueos</span></span>
+          <span class="app-card-copy"><strong>Calidad y certificados</strong><small>Certificados que faltan, controles e inspecciones de las órdenes, material retenido e incidencias.</small><span><i class="pi pi-check"></i> Por pedir y por validar <i class="pi pi-check"></i> No conformidades</span></span>
           <i class="pi pi-angle-right card-arrow"></i>
         </button>
       </div>
@@ -103,7 +103,7 @@
       </div>
     </section>
 
-    <section v-if="securityStore.hasPermission(PERM.MANUFACTURING_ORDERS)" class="app-section">
+    <section v-if="securityStore.hasPermission(PERM.MANUFACTURING_ORDERS) || securityStore.hasPermission(PERM.CERTIFICATES_VIEW)" class="app-section">
       <div class="section-title">
         <div>
           <i class="pi pi-sliders-h" aria-hidden="true"></i>
@@ -111,12 +111,21 @@
         </div>
       </div>
       <div class="app-grid settings-grid">
-        <button class="app-card" type="button" @click="router.push({ name: 'AjustesFabricacion' })">
+        <button v-if="securityStore.hasPermission(PERM.MANUFACTURING_ORDERS)" class="app-card" type="button" @click="router.push({ name: 'AjustesFabricacion' })">
           <span class="app-card-icon settings"><i class="pi pi-cog" aria-hidden="true"></i></span>
           <span class="app-card-copy">
             <strong>Ajustes de Fabricación</strong>
             <small>Define los requisitos para iniciar nuevas órdenes de fabricación.</small>
             <span><i class="pi pi-check" aria-hidden="true"></i> Liberación al taller</span>
+          </span>
+          <i class="pi pi-angle-right card-arrow" aria-hidden="true"></i>
+        </button>
+        <button v-if="securityStore.hasPermission(PERM.CERTIFICATES_VIEW)" class="app-card" type="button" @click="router.push({ name: 'CalidadConfiguracion' })">
+          <span class="app-card-icon phases"><i class="pi pi-verified" aria-hidden="true"></i></span>
+          <span class="app-card-copy">
+            <strong>Configuración de calidad</strong>
+            <small>Define qué certificados, controles e inspecciones se exigen y a qué artículos.</small>
+            <span><i class="pi pi-check" aria-hidden="true"></i> Certificados <i class="pi pi-check" aria-hidden="true"></i> Controles</span>
           </span>
           <i class="pi pi-angle-right card-arrow" aria-hidden="true"></i>
         </button>

@@ -30,7 +30,7 @@ import type { ClassOption } from "@/services/Calidad/certificatesApi";
 import { qualityApi, qualityMessage, type ControlRule, type QualityControl, type QualitySetup } from "@/services/Calidad/qualityControlsApi";
 
 /** A qué clase o artículo se le hace un control, y en qué fase. */
-const props = defineProps<{ rule: ControlRule | null; controls: QualityControl[]; classes: ClassOption[]; phases: { id: number; name: string }[] }>();
+const props = defineProps<{ rule: ControlRule | null; /** Control ya elegido. */ controlId?: number; controls: QualityControl[]; classes: ClassOption[]; phases: { id: number; name: string }[] }>();
 const emit = defineEmits<{ saved: [setup: QualitySetup] }>();
 const visible = defineModel<boolean>("visible", { default: false });
 const OWNER = [{ value: true, label: "Una clase" }, { value: false, label: "Un artículo" }];
@@ -47,7 +47,7 @@ const tried = ref(false);
 const error = ref("");
 watch(visible, (open) => {
   if (!open) return;
-  controlId.value = active.value.length === 1 ? active.value[0].id : null;
+  controlId.value = props.controlId ?? (active.value.length === 1 ? active.value[0].id : null);
   byClass.value = true;
   classId.value = null;
   product.value = null;

@@ -63,7 +63,7 @@ function openMenu(event: Event, r: ClassRequirement) {
 </script>
 
 <style scoped>
-.tt-shell { height: clamp(380px, calc(100dvh - 435px), 760px); }
+.tt-shell { height: var(--setup-height); }
 .muted { display: block; color: var(--p-text-muted-color); }
 .tt-empty { display: grid; justify-items: center; gap: 0.5rem; padding: 4rem 1.5rem; text-align: center; }
 .tt-empty i { color: var(--p-primary-color); font-size: 2.2rem; }
