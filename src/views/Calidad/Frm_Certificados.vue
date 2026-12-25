@@ -56,7 +56,7 @@ import Tabs from "primevue/tabs";
 import { useConfirm } from "primevue/useconfirm";
 import { useToast } from "primevue/usetoast";
 import { certificateMessage, certificatesApi, type CertificateType, type ClassOption, type ClassRequirement, type ProductCertificates } from "@/services/Calidad/certificatesApi";
-import { recordsApi, type CertificateDetail, type CertificateRecord, type Incident, type Need, type NeedState, type Reception, type RecordStatus, type RetentionSettings } from "@/services/Calidad/certificateRecordsApi";
+import { recordsApi, type CertificateDetail, type CertificateRecord, type HoldReason, type Incident, type Need, type NeedState, type Reception, type RecordStatus, type RetentionSettings } from "@/services/Calidad/certificateRecordsApi";
 import { day } from "@/services/Fabricacion/technicalSheetsApi";
 import { PERM } from "@/services/Frm_Main/permissions";
 import { useSecurityStore } from "@/stores/securityStore";
@@ -150,7 +150,7 @@ const kpis = computed(() => {
   ];
 });
 const show = (id: number) => ficha.value?.show(id);
-const register = (from: Need | Reception) => registering.value?.open({ typeId: from.typeId, typeName: from.typeName, supplierId: from.supplierId, supplier: from.supplier, scope: from.scope, needId: "needId" in from ? from.needId : from.id });
+const register = (from: Need | (Reception & { reason: HoldReason })) => registering.value?.open({ typeId: from.typeId, typeName: from.typeName, supplierId: from.supplierId, supplier: from.supplier, scope: from.scope, needId: "needId" in from ? from.needId : from.id, ...("reason" in from ? { group: from.key.slice(0, from.key.lastIndexOf("|")), replaces: from.reason === "revoked" || from.reason === "rejected" } : {}) });
 function registered(c: CertificateDetail) {
   toast.add({ severity: "success", summary: "Certificado registrado", detail: c.sameFile?.length ? `Ese mismo archivo ya estaba en ${c.sameFile.join(", ")}.` : "Queda por validar.", life: c.sameFile?.length ? 9000 : 4000 });
   void load();

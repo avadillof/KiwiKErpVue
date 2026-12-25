@@ -21,7 +21,7 @@
         <div class="cf-edit-actions"><Button type="button" label="Descartar" severity="secondary" text size="small" @click="editing = false" /><Button type="submit" label="Guardar datos" icon="pi pi-check" size="small" :loading="busy" /></div>
       </form>
       <Button v-else-if="cert.status === 'RECEIVED' && canRegister" label="Corregir datos" icon="pi pi-pencil" text size="small" class="cf-correct" @click="edit" />
-      <Message v-if="cert.closeReason" :severity="cert.status === 'REJECTED' ? 'error' : 'secondary'" :closable="false">{{ cert.closeReason }}</Message>
+      <Message v-if="cert.closeReason" :severity="cert.status === 'REJECTED' ? 'error' : 'secondary'" :closable="false">{{ kindText(cert.rejectKind) }}{{ cert.closeReason }}</Message>
       <Message v-for="i in cert.incidents" :key="i.id" severity="warn" :closable="false" icon="pi pi-exclamation-triangle">Parte del material ya se había usado: se abrió la incidencia {{ i.code }}{{ i.status === "CLOSED" ? ", ya cerrada" : "" }}.</Message>
       <Message v-if="missing" severity="warn" :closable="false" icon="pi pi-exclamation-triangle">{{ missing }}</Message>
 
@@ -29,7 +29,7 @@
         <h3>Qué ampara</h3>
         <ul class="cf-lines">
           <li v-for="l in cert.coverage" :key="l.id" :class="{ off: l.rejectedAt }">
-            <div><b>{{ l.productCode }}</b> {{ l.serialCode ? `serie ${l.serialCode}` : l.lotCode ? `lote ${l.lotCode}` : "" }}<small>{{ l.document }}</small><small v-if="l.rejectedAt" class="bad">Rechazado el {{ day(l.rejectedAt) }} por {{ l.rejectedBy }}: {{ l.rejectReason }}</small></div>
+            <div><b>{{ l.productCode }}</b> {{ l.serialCode ? `serie ${l.serialCode}` : l.lotCode ? `lote ${l.lotCode}` : "" }}<small>{{ l.document }}</small><small v-if="l.rejectedAt" class="bad">Rechazado el {{ day(l.rejectedAt) }} por {{ l.rejectedBy }}: {{ kindText(l.rejectKind) }}{{ l.rejectReason }}</small></div>
             <span class="cf-qty">{{ l.quantity == null ? "Todo el artículo" : l.serialCode ? "" : amount(l.quantity) }}<small v-if="!l.rejectedAt && l.free != null && Number(l.free) > 0">{{ l.serialCode ? "Sin recibir" : `${amount(l.free)} por aplicar` }}</small></span>
             <Button v-if="canReject && !l.rejectedAt && l.quantity != null && open" icon="pi pi-ellipsis-v" text rounded :aria-label="`Opciones de ${l.productCode} ${l.serialCode ?? l.lotCode ?? ''}`" @click="lineMenu($event, l)" /><span v-else></span>
           </li>
@@ -37,14 +37,18 @@
       </section>
 
       <section v-if="cert.candidates.length && open && (cert.status === 'RECEIVED' ? canRegister : canValidate)" class="cf-link">
-        <h3>Ha llegado material que ampara</h3>
-        <ul class="cf-lines"><li v-for="c in cert.candidates" :key="c.batchNeedId"><label :for="`cl-${c.batchNeedId}`"><b>{{ c.productCode }}</b> {{ c.serialCode ? `serie ${c.serialCode}` : c.lotCode ? `lote ${c.lotCode}` : "" }}<small>{{ c.delivery }}</small></label><span class="cf-qty">{{ c.serialCode ? "" : amount(c.quantity) }}</span><Checkbox v-model="picked" :inputId="`cl-${c.batchNeedId}`" :value="c.batchNeedId" /></li></ul>
-        <Button :label="cert.status === 'VALIDATED' ? 'Aplicar y liberar' : 'Aplicar'" icon="pi pi-link" size="small" :disabled="!picked.length" :loading="busy" @click="apply" />
+        <h3>Material al que se puede aplicar</h3>
+        <ul class="cf-lines"><li v-for="c in cert.candidates" :key="keyOf(c)" class="pick"><label :for="`cl-${keyOf(c)}`"><b>{{ c.productCode }}</b> {{ c.serialCode ? `serie ${c.serialCode}` : c.lotCode ? `lote ${c.lotCode}` : "" }}<small>{{ c.delivery }}</small><small v-if="c.replaces" class="bad">Sustituye a {{ certificateName(c.replaces) }}, {{ c.replaces.revoked ? "revocado" : "rechazado" }}</small><small v-else-if="c.choose">Pendiente, sin certificado</small></label><InputNumber v-if="!c.serialCode" v-model="amounts[keyOf(c)]" :min="0" :max="Number(c.quantity)" :maxFractionDigits="6" locale="es-ES" size="small" :disabled="!picked.includes(keyOf(c))" :aria-label="`Cantidad de ${c.productCode} de ${c.delivery}`" /><span v-else></span><Checkbox v-model="picked" :inputId="`cl-${keyOf(c)}`" :value="keyOf(c)" /></li></ul>
+        <template v-if="replacing.length">
+          <FloatLabel variant="on" class="cf-why"><InputText id="cf-why" v-model="why" maxlength="500" fluid /><label for="cf-why">Motivo de la sustitución *</label></FloatLabel>
+          <label v-if="doubtful" for="cf-ok" class="cf-ok"><Checkbox v-model="conforming" inputId="cf-ok" binary /><span>Confirmo que el material cumple y que solo fallaba el documento. *</span></label>
+        </template>
+        <Button :label="cert.status === 'VALIDATED' ? 'Aplicar y liberar' : 'Aplicar'" icon="pi pi-link" size="small" :disabled="!ready" :loading="busy" @click="apply" />
       </section>
 
       <section v-if="links.length">
         <h3>Aplicado a</h3>
-        <ul class="cf-lines"><li v-for="l in links" :key="l.id" :class="{ off: !l.live || refused.has(l.coverageId) }"><div><b>{{ l.delivery }}</b> {{ l.productCode }}{{ l.serialCode ? ` serie ${l.serialCode}` : l.lotCode ? ` lote ${l.lotCode}` : "" }}<small v-if="!l.live">{{ l.undoneReason }} ({{ day(l.undoneAt) }}, {{ l.undoneBy }})</small><small v-else-if="refused.has(l.coverageId)" class="bad">Rechazado: sigue retenido</small></div><span class="cf-qty">{{ amount(l.quantity) }}</span><Button v-if="l.live && cert.status === 'RECEIVED' && canRegister" icon="pi pi-times" text rounded severity="secondary" :aria-label="`Quitar de ${l.delivery}`" v-tooltip.left="'Quitar'" @click="unlink(l)" /><span v-else></span></li></ul>
+        <ul class="cf-lines"><li v-for="l in links" :key="l.id" :class="{ off: !l.live || refused.has(l.coverageId) }"><div><b>{{ l.delivery }}</b> {{ l.productCode }}{{ l.serialCode ? ` serie ${l.serialCode}` : l.lotCode ? ` lote ${l.lotCode}` : "" }}<small v-if="!l.live">{{ l.undoneReason }} ({{ day(l.undoneAt) }}, {{ l.undoneBy }})</small><small v-else-if="refused.has(l.coverageId) && !l.replacedBy.length" class="bad">Rechazado: sigue retenido</small><small v-if="l.replacesId">Sustituye a {{ certificateName({ reference: l.replacesReference, id: l.replacesId }) }}: {{ l.replaceReason }}</small><small v-for="n in l.replacedBy" :key="n.id">{{ n.status === "RECEIVED" ? "Lo sustituirá, si se valida," : "Sustituido por" }} {{ certificateName(n) }}{{ l.serialCode ? "" : `: ${amount(n.quantity)}` }}{{ n.status === "REJECTED" ? " (también rechazado)" : "" }}</small></div><span class="cf-qty">{{ amount(l.quantity) }}</span><Button v-if="l.live && cert.status === 'RECEIVED' && canRegister" icon="pi pi-times" text rounded severity="secondary" :aria-label="`Quitar de ${l.delivery}`" v-tooltip.left="'Quitar'" @click="unlink(l)" /><span v-else></span></li></ul>
       </section>
 
       <details class="cf-history"><summary>Historial</summary><ul><li v-for="(h, n) in cert.history" :key="n"><time>{{ stamp(h.at) }}</time><span><b>{{ ACTION[h.action] ?? h.action }}</b> {{ h.detail }}</span><small>{{ h.user }}</small></li></ul></details>
@@ -69,6 +73,7 @@ import Checkbox from "primevue/checkbox";
 import DatePicker from "primevue/datepicker";
 import Dialog from "primevue/dialog";
 import FloatLabel from "primevue/floatlabel";
+import InputNumber from "primevue/inputnumber";
 import InputText from "primevue/inputtext";
 import Menu from "primevue/menu";
 import type { MenuItem } from "primevue/menuitem";
@@ -78,7 +83,7 @@ import Tag from "primevue/tag";
 import { useToast } from "primevue/usetoast";
 import { day } from "@/services/Fabricacion/technicalSheetsApi";
 import { certificateMessage } from "@/services/Calidad/certificatesApi";
-import { amount, recordLook, recordsApi, type CertificateDetail, type CertificateLink, type Coverage } from "@/services/Calidad/certificateRecordsApi";
+import { amount, certificateName, recordLook, REJECT_KINDS, recordsApi, type Candidate, type CertificateDetail, type CertificateLink, type Coverage, type RejectKind } from "@/services/Calidad/certificateRecordsApi";
 import DlgMotivo from "./Dlg_MotivoCertificado.vue";
 
 /** Ficha de un certificado: qué ampara, a qué se ha aplicado, y validar, rechazar entero o por líneas, o revocar. */
@@ -90,8 +95,18 @@ const cert = ref<CertificateDetail | null>(null);
 const failed = ref("");
 const busy = ref(false);
 const opening = ref(false);
-const picked = ref<number[]>([]);
-const ACTION: Record<string, string> = { RECEIVED: "Registrado", CHANGED: "Corregido", LINKED: "Aplicado a", UNLINKED: "Quitado de una recepción", VALIDATED: "Validado", REJECTED: "Rechazado", REVOKED: "Revocado", CANCELLED: "Anulado", LINE_REJECTED: "Rechazada una parte" };
+const picked = ref<string[]>([]);
+const amounts = ref<Record<string, number | null>>({});
+const why = ref("");
+const conforming = ref(false);
+/** Lo pendiente y cada certificado que se puede sustituir son opciones distintas de la misma recepción. */
+const keyOf = (c: Candidate) => `${c.batchNeedId}-${c.replaces?.linkId ?? 0}`;
+const chosen = computed(() => (cert.value?.candidates ?? []).filter((c) => picked.value.includes(keyOf(c))));
+const replacing = computed(() => chosen.value.filter((c) => c.replaces));
+const doubtful = computed(() => replacing.value.some((c) => !c.replaces!.classified));
+const ready = computed(() => chosen.value.length > 0 && chosen.value.every((c) => c.serialCode || amounts.value[keyOf(c)]) && (!replacing.value.length || !!why.value.trim()) && (!doubtful.value || conforming.value));
+const ACTION: Record<string, string> = { RECEIVED: "Registrado", CHANGED: "Corregido", LINKED: "Aplicado a", UNLINKED: "Quitado de una recepción", VALIDATED: "Validado", REJECTED: "Rechazado", REVOKED: "Revocado", CANCELLED: "Anulado", LINE_REJECTED: "Rechazada una parte", REPLACES: "Sustituye a", REPLACED: "Sustituido por" };
+const kindText = (k: RejectKind | null) => (k === "MATERIAL" ? "Falla el material. " : k === "DOCUMENT" ? "Falla el documento. " : "");
 const stamp = (iso: string) => new Date(iso).toLocaleString("es-ES", { dateStyle: "short", timeStyle: "short" });
 const look = computed(() => recordLook(cert.value!));
 const open = computed(() => cert.value?.status === "RECEIVED" || cert.value?.status === "VALIDATED");
@@ -105,7 +120,7 @@ const missing = computed(() => {
   if (c.needsDate && !c.issuedOn) return "No se puede validar: falta la fecha del certificado, que este tipo exige. Añádela en «Corregir datos».";
   return c.validUntil && c.validUntil.slice(0, 10) < new Date().toISOString().slice(0, 10) ? "No se puede validar: el certificado está caducado." : "";
 });
-function put(c: CertificateDetail) { cert.value = c; picked.value = c.candidates.map((x) => x.batchNeedId); }
+function put(c: CertificateDetail) { cert.value = c; why.value = ""; conforming.value = false; amounts.value = Object.fromEntries(c.candidates.map((x) => [keyOf(x), Number(x.quantity)])); picked.value = c.candidates.filter((x) => !x.choose && !x.replaces).map(keyOf); }
 async function show(id: number) {
   cert.value = null;
   failed.value = "";
@@ -127,7 +142,7 @@ async function run(action: () => Promise<CertificateDetail>, done: string, close
   }
 }
 const validate = () => run(() => recordsApi.validate(cert.value!.id, cert.value!.version), "Certificado validado", true);
-const apply = () => run(() => recordsApi.link(cert.value!.id, cert.value!.candidates.filter((c) => picked.value.includes(c.batchNeedId)).map((c) => ({ coverageId: c.coverageId, batchNeedId: c.batchNeedId, quantity: Number(c.quantity) }))), "Certificado aplicado", false);
+const apply = () => run(() => recordsApi.link(cert.value!.id, chosen.value.map((c) => ({ coverageId: c.coverageId, batchNeedId: c.batchNeedId, quantity: c.serialCode ? 1 : amounts.value[keyOf(c)]!, ...(c.replaces ? { replacesLinkId: c.replaces.linkId, reason: why.value.trim(), conforming: conforming.value } : {}) }))), "Certificado aplicado", false);
 const editing = ref(false);
 const header = ref<{ reference: string; issuer: string; issuedOn: Date | null; validUntil: Date | null }>({ reference: "", issuer: "", issuedOn: null, validUntil: null });
 const parse = (iso: string | null) => (iso ? new Date(`${iso.slice(0, 10)}T00:00`) : null);
@@ -144,8 +159,8 @@ const after = async (action: Promise<CertificateDetail>, done: string, close: bo
 function reject() {
   const c = cert.value!, revoke = c.status === "VALIDATED";
   ask.value?.open({ title: revoke ? "Revocar el certificado" : "Rechazar el certificado", action: revoke ? "Revocar" : "Rechazar", danger: true,
-    warning: revoke ? "Todo lo que ampara vuelve a quedar retenido. Las reservas se conservan y lo ya consumido o entregado no cambia: si lo hay, se abrirá una incidencia." : "Afecta a todo lo que ampara el documento. Para rechazar solo una serie, un lote o una cantidad, usa el menú de su línea.",
-    run: ({ reason }) => after(recordsApi.reject(c.id, c.version, reason), revoke ? "Certificado revocado" : "Certificado rechazado", true) });
+    warning: revoke ? "Todo lo que ampara vuelve a quedar retenido. Las reservas se conservan y lo ya consumido o entregado no cambia: si lo hay, se abrirá una incidencia." : "Afecta a todo lo que ampara el documento. Para rechazar solo una serie, un lote o una cantidad, usa el menú de su línea.", choices: REJECT_KINDS, choicesLabel: "Qué falla",
+    run: ({ reason, choice }) => after(recordsApi.reject(c.id, c.version, choice as RejectKind, reason), revoke ? "Certificado revocado" : "Certificado rechazado", true) });
 }
 function cancel() { const c = cert.value!; ask.value?.open({ title: "Anular el registro", action: "Anular", danger: true, warning: "Para un certificado registrado por error. Se conserva en el historial y su material vuelve a quedar sin certificado.", run: ({ reason }) => after(recordsApi.cancel(c.id, c.version, reason), "Registro anulado", true) }); }
 function unlink(l: CertificateLink) { const c = cert.value!; ask.value?.open({ title: `Quitar de ${l.delivery}`, action: "Quitar", run: ({ reason }) => after(recordsApi.unlink(c.id, l.id, reason), "Quitado", false) }); }
@@ -153,8 +168,8 @@ const menu = ref<InstanceType<typeof Menu>>();
 const items = ref<MenuItem[]>([]);
 function lineMenu(event: Event, l: Coverage) {
   const c = cert.value!, name = `${l.productCode}${l.serialCode ? ` serie ${l.serialCode}` : l.lotCode ? ` lote ${l.lotCode}` : ""}`;
-  items.value = [{ label: "Rechazar solo esto", icon: "pi pi-times", command: () => ask.value?.open({ title: `Rechazar ${name}`, action: "Rechazar", danger: true, warning: "Lo demás de este certificado sigue como está.", max: l.serialCode ? undefined : Number(l.quantity),
-    run: ({ reason, quantity }) => after(recordsApi.rejectLine(c.id, l.id, { version: c.version, quantity: l.serialCode ? null : quantity, reason }), "Rechazado en parte", false) }) }];
+  items.value = [{ label: "Rechazar solo esto", icon: "pi pi-times", command: () => ask.value?.open({ title: `Rechazar ${name}`, action: "Rechazar", danger: true, warning: "Lo demás de este certificado sigue como está.", max: l.serialCode ? undefined : Number(l.quantity), choices: REJECT_KINDS, choicesLabel: "Qué falla",
+    run: ({ reason, quantity, choice }) => after(recordsApi.rejectLine(c.id, l.id, { version: c.version, quantity: l.serialCode ? null : quantity, kind: choice as RejectKind, reason }), "Rechazado en parte", false) }) }];
   menu.value?.toggle(event);
 }
 /** Se abre en otra pestaña, que se pide ya para que el navegador no la bloquee. */
@@ -198,7 +213,10 @@ defineExpose({ show, openDocument });
 .cf-qty small { font-weight: 400; }
 .cf small.bad { color: var(--p-red-700); }
 .cf-link { display: grid; justify-items: start; gap: 0.6rem; }
-.cf-link .cf-lines { width: 100%; }
+.cf-link .cf-lines, .cf-why { width: 100%; }
+.cf-lines li.pick { grid-template-columns: minmax(0, 1fr) 8rem 2.5rem; }
+.cf-lines li.pick :deep(.p-inputnumber), .cf-lines li.pick :deep(.p-inputnumber-input) { width: 100%; min-width: 0; }
+.cf-ok { display: flex; align-items: flex-start; gap: 0.6rem; }
 .cf-history summary { font-weight: 600; cursor: pointer; }
 .cf-history ul { display: grid; gap: 0.35rem; margin: 0.6rem 0 0; padding: 0; list-style: none; }
 .cf-history li { display: grid; grid-template-columns: 8.5rem minmax(0, 1fr) auto; gap: 0.75rem; }

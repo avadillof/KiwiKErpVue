@@ -56,9 +56,9 @@ const rows = computed(() => props.needs
 /** Si se ha rechazado o revocado una parte de lo recibido, cuánto es y cuánto solo está pendiente. */
 function split(id: number) {
   const items = props.receptions.filter((r) => r.needId === id).flatMap((r) => r.items);
-  const [revoked, rejected, checking, missing] = (["revoked", "rejected", "checking", "missing"] as const).map((k) => heldBy(items, k));
-  if (!revoked && !rejected) return "";
-  const parts: [number, string][] = [[revoked, "con certificado revocado"], [rejected, "con certificado rechazado"], [checking, "por validar"], [missing, "sin certificado"]];
+  const [revoked, rejected, material, checking, missing] = (["revoked", "rejected", "material", "checking", "missing"] as const).map((k) => heldBy(items, k));
+  if (!revoked && !rejected && !material) return "";
+  const parts: [number, string][] = [[revoked, "con certificado revocado"], [rejected, "con certificado rechazado"], [material, "de material no conforme"], [checking, "por validar"], [missing, "sin certificado"]];
   return parts.filter(([n]) => n > 0).map(([n, text]) => `${amount(n)} ${text}`).join(", ");
 }
 const look = (n: any) => NEED[n.state as NeedState];
