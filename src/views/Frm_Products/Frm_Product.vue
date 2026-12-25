@@ -1262,7 +1262,7 @@
                       binary
                       :disabled="isLogicalManufacturingProduct"
                     />
-                    Necesita certificado</label
+                    Con certificado</label
                   >
                   <label
                     ><Checkbox
@@ -1273,6 +1273,15 @@
                     Control de calidad</label
                   >
                 </div>
+                <Button
+                  v-if="product.manufacturingCertificateRequired && securityStore.hasPermission(PERM.CERTIFICATES_VIEW)"
+                  label="Ver qué certificados se piden"
+                  icon="pi pi-verified"
+                  size="small"
+                  text
+                  class="mt-3"
+                  @click="openCertificates"
+                />
               </template>
             </Pn_SeccionesFicha>
           </TabPanel>
@@ -1473,6 +1482,9 @@
               </template>
               <template #planos>
                 <Pn_PlanosProducto ref="drawingsPanel" :product="{ id: product.pkid || null, code: product.code, description: product.description }" @state="drawingsState = $event" />
+              </template>
+              <template #certificados>
+                <Pn_CertificadosProducto v-model:flagged="product.manufacturingCertificateRequired" editFlag :productId="product.pkid || null" :phantom="isLogicalManufacturingProduct" @state="certificatesState = $event" />
               </template>
               <template #documentos-actions>
                 <Button v-if="product.pkid" label="Añadir documentos" icon="pi pi-plus" size="small" outlined @click="documentsPanel?.add()" />
@@ -2205,6 +2217,7 @@ import ProductOperationsPanel from "./Pn_ProductoOperaciones.vue";
 import EffectiveRoutePreview from "./Pn_RutaEfectiva.vue";
 import Pn_SeccionesFicha from "./Pn_SeccionesFicha.vue";
 import Pn_DocumentosProducto from "./Pn_DocumentosProducto.vue";
+import Pn_CertificadosProducto from "../Calidad/Pn_CertificadosProducto.vue";
 import Pn_PlanosProducto from "./Planos/Pn_PlanosProducto.vue";
 import Pn_FichaTecnica from "@/views/Fabricacion/Pn_FichaTecnica.vue";
 import { documentSections, manufacturingSections } from "@/services/Productos/fichaSections";
@@ -2271,6 +2284,7 @@ const documentsPanel = ref<InstanceType<typeof Pn_DocumentosProducto>>();
 const documentCount = ref<number | null>(null);
 const drawingsPanel = ref<InstanceType<typeof Pn_PlanosProducto>>();
 const drawingsState = ref({ status: "", warn: false });
+const certificatesState = ref({ status: "", warn: false });
 const canConvert = computed(
   () =>
     securityStore.hasPermission(PERM.DRAWINGS_VIEW) &&
@@ -4922,7 +4936,7 @@ const availableSupplyStrategies = computed(() =>
 );
 
 const resetManufacturingConfiguration = () => {
-  product.value.manufacturingCertificateRequired = false;
+  // «Con certificado» se conserva: un artículo que no se fabrica también puede necesitar el de su proveedor.
   product.value.manufacturingQualityControl = false;
   product.value.manufacturingMaterialTraceability = false;
   product.value.manufacturingProcessRevisionId = null;
@@ -5291,6 +5305,9 @@ const docSections = computed(() =>
     drawings: securityStore.hasPermission(PERM.DRAWINGS_VIEW)
       ? drawingsState.value
       : undefined,
+    certificates: securityStore.hasPermission(PERM.CERTIFICATES_VIEW)
+      ? certificatesState.value
+      : undefined,
     files: securityStore.hasPermission(PERM.PROD_DOCS)
       ? { count: documentCount.value }
       : undefined,
@@ -5330,6 +5347,12 @@ watch(fabSections, (sections) => {
 const goTo = (tab: string, section?: string) => {
   activeTab.value = tab;
   if (section) fabSection.value = section;
+};
+
+/** De la casilla a lo que se pide de verdad. */
+const openCertificates = () => {
+  docSection.value = "certificados";
+  goTo("7");
 };
 
 defineExpose({

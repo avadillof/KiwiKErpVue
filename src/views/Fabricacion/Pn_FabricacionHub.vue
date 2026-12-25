@@ -82,6 +82,11 @@
           <span class="app-card-copy"><strong>Planos</strong><small>Planos en PDF de los artículos, clasificados por las categorías de tu empresa y con sus revisiones.</small><span><i class="pi pi-check"></i> Categorías propias <i class="pi pi-check"></i> Obsoletos marcados</span></span>
           <i class="pi pi-angle-right card-arrow"></i>
         </button>
+        <button v-if="securityStore.hasPermission(PERM.CERTIFICATES_VIEW)" class="app-card" type="button" @click="router.push({ name: 'CalidadCertificados', query: { from: 'fabricacion' } })">
+          <span class="app-card-icon phases"><i class="pi pi-verified"></i></span>
+          <span class="app-card-copy"><strong>Calidad y certificados</strong><small>Tipos de certificado de tu empresa y qué clases y artículos los necesitan.</small><span><i class="pi pi-check"></i> Requisitos por clase <i class="pi pi-check"></i> Firmas y bloqueos</span></span>
+          <i class="pi pi-angle-right card-arrow"></i>
+        </button>
       </div>
     </section>
 

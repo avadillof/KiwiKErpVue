@@ -1,0 +1,57 @@
+/** Cliente de los tipos de certificado y sus requisitos. Qué se exige a cada artículo lo resuelve el Back. */
+import { backendUrl } from "@/services/backendUrl";
+import { HrApiError, hrMessage } from "@/services/RecursosHumanos/hrApi";
+import { useAuthStore } from "@/stores/authStore";
+
+export type Origin = "SUPPLIER" | "LABORATORY" | "INTERNAL" | "EXTERNAL_INSPECTION";
+export type Scope = "PRODUCT" | "RECEIPT" | "LOT" | "SERIAL" | "ORDER" | "WORK_ORDER";
+export type Step = "RESERVE" | "RELEASE" | "CONSUME" | "SHIP" | "NEVER";
+export type Signature = { party: "EXTERNAL" | "COMPANY"; title: string };
+export type CertificateType = {
+  id: number; version: number; code: string; name: string; description: string | null; origin: Origin; scope: Scope;
+  needsReference: boolean; needsDate: boolean; instructions: string | null; duePending: Step; dueRejected: Step; active: boolean; uses: number; signatures: Signature[];
+};
+export type TypeInput = Omit<CertificateType, "id" | "version" | "uses"> & { version?: number };
+/** Un requisito ya resuelto. `own` es lo que tiene escrito: vacío, vale lo del tipo. */
+export type Requirement = {
+  id: number; version: number; classId: number | null; productId: number | null; typeId: number; typeCode: string; typeName: string; typeActive: boolean; origin: Origin;
+  excluded: boolean; onPurchase: boolean; onManufacture: boolean; external: boolean; scope: Scope; duePending: Step; dueRejected: Step; notes: string | null;
+  own: { external: boolean | null; scope: Scope | null; duePending: Step | null };
+};
+export type ClassRequirement = Requirement & { className: string };
+export type ProductRequirement = Requirement & { inherited: boolean; className: string | null; hidesClass: string | null; warnings: string[] };
+export type ProductCertificates = { id: number; code: string; description: string; className: string; flagged: boolean; required: number; lines: ProductRequirement[] };
+export type ClassOption = { id: number; name: string };
+export type RequirementInput = { version?: number; classId?: number; productId?: number; typeId?: number; excluded: boolean; onPurchase: boolean; onManufacture: boolean; external: boolean | null; scope: Scope | null; duePending: Step | null; notes: string | null };
+
+const options = <T extends string>(labels: Record<T, string>) => (Object.keys(labels) as T[]).map((value) => ({ value, label: labels[value] }));
+export const ORIGIN: Record<Origin, string> = { SUPPLIER: "Proveedor", LABORATORY: "Laboratorio", INTERNAL: "Interno", EXTERNAL_INSPECTION: "Inspección externa" };
+export const SCOPE: Record<Scope, string> = { PRODUCT: "El artículo", RECEIPT: "Cada recepción", LOT: "Cada lote", SERIAL: "Cada número de serie", ORDER: "Cada orden de fabricación", WORK_ORDER: "Cada fase (OT)" };
+export const STEP: Record<Step, string> = { RESERVE: "Reservarlo", RELEASE: "Liberarlo al taller", CONSUME: "Consumirlo", SHIP: "Expedirlo", NEVER: "Nada, solo avisa" };
+export const PARTY: Record<Signature["party"], string> = { EXTERNAL: "Externa", COMPANY: "De tu empresa" };
+export const ORIGINS = options(ORIGIN);
+export const SCOPES = options(SCOPE);
+export const STEPS = options(STEP);
+export const PARTIES = options(PARTY);
+export const moment = (r: Pick<Requirement, "onPurchase" | "onManufacture">) => (r.onPurchase && r.onManufacture ? "Al comprar y al fabricar" : r.onPurchase ? "Al comprar" : "Al fabricar");
+
+async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const headers = { ...(useAuthStore().portalRequestConfig().headers as Record<string, string>), ...(body ? { "Content-Type": "application/json" } : {}) };
+  const response = await fetch(backendUrl(`/WebQualityCertificates${path}`), { method, headers, body: body ? JSON.stringify(body) : undefined });
+  if (!response.ok) {
+    const text = (await response.text().catch(() => "")).trim();
+    throw new HrApiError(text && !/^[{<]/.test(text) ? text : `No se pudo completar la operación (error ${response.status}).`, response.status);
+  }
+  return response.json() as Promise<T>;
+}
+export const certificateMessage = hrMessage;
+export const certificatesApi = {
+  types: () => call<CertificateType[]>("GET", "/types"),
+  saveType: (id: number | null, input: TypeInput) => call<CertificateType[]>(id ? "PUT" : "POST", id ? `/types/${id}` : "/types", input),
+  deleteType: (id: number) => call<CertificateType[]>("DELETE", `/types/${id}`),
+  classes: () => call<{ classes: ClassOption[]; requirements: ClassRequirement[] }>("GET", "/classes"),
+  products: () => call<ProductCertificates[]>("GET", "/products"),
+  product: (id: number) => call<ProductCertificates>("GET", `/products/${id}`),
+  saveRequirement: (id: number | null, input: RequirementInput) => call<unknown>(id ? "PUT" : "POST", id ? `/requirements/${id}` : "/requirements", input),
+  deleteRequirement: (id: number, version: number) => call<unknown>("DELETE", `/requirements/${id}?version=${version}`),
+};

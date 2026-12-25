@@ -328,6 +328,12 @@ const routes = [
         component: () => import('./views/Frm_Products/Frm_FamiliasProductos/Frm_FamiliasProductos.vue')
       },
       {
+        path: '/Calidad/Certificados',
+        name: 'CalidadCertificados',
+        meta: { perm: PERM.CERTIFICATES_VIEW },
+        component: () => import('./views/Calidad/Frm_Certificados.vue')
+      },
+      {
         path: '/Frm_Products/Planos',
         name: 'Planos',
         meta: { perm: PERM.DRAWINGS_VIEW },
