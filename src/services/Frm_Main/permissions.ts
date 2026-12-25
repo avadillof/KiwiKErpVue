@@ -42,6 +42,8 @@ export const PERM = {
   CERTIFICATES_SETUP: 'PROSER_GEN_0090', // configurar tipos de certificado y requisitos
   CERTIFICATES_REGISTER: 'PROSER_GEN_0091', // pedir y registrar certificados recibidos
   CERTIFICATES_VALIDATE: 'PROSER_GEN_0092', // validar, rechazar y revocar certificados
+  QUALITY_RESOLVE: 'PROSER_GEN_0093', // validar controles y resolver no conformidades
+  QUALITY_CONCESSION: 'PROSER_GEN_0094', // autorizar concesiones
   PROD_DOC_DELETE: 'PROSER_GEN_0014',
   PROD_DOC_UPLOAD: 'PROSER_GEN_0015',
   PROD_DELETE: 'PROSER_GEN_0016', // NUEVO (antes se reusaba 0001 para borrar)

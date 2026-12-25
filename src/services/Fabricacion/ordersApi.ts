@@ -189,6 +189,10 @@ export type WorkOrderRow = {
   /** Esta operación da entrada al producto terminado en almacén. */
   deliversOutput?: boolean;
   serialized?: boolean;
+  /** La OF tiene controles de calidad; cuántas unidades pueden salir de esta fase y cuántos resultados suyos faltan. */
+  qualityControls?: boolean;
+  qualityConforming?: number | string | null;
+  qualityTodo?: number | null;
   reports?: WorkOrderReport[];
 };
 

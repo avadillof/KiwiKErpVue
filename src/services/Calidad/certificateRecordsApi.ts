@@ -15,7 +15,7 @@ export type HoldReason = "revoked" | "rejected" | "material" | "checking" | "mis
 export type RejectKind = "DOCUMENT" | "MATERIAL";
 /** Un certificado rechazado que otro puede sustituir en una recepción. Sin clasificar: rechazado antes de distinguir documento y material. */
 export type Replaceable = { linkId: number; certificateId: number; reference: string | null; revoked: boolean; why: string | null; classified: boolean; quantity: number };
-export type ReceptionItem = { batchNeedId: number; batchId: number; serialCode: string | null; quantity: number; left: number; /** Pendiente, sin ningún certificado. */ open: number; replaceable: Replaceable[]; /** Con una sustitución por validar. */ replacing: number } & Record<HoldReason, number>;
+export type ReceptionItem = { batchNeedId: number; batchId: number; serialCode: string | null; quantity: number; left: number; /** Pendiente, sin ningún certificado. */ open: number; replaceable: Replaceable[]; /** Con una sustitución por validar. */ replacing: number; /** Material no conforme por decidir. */ nonconforming: { linkId: number; certificateId: number; reference: string | null; quantity: number }[] } & Record<HoldReason, number>;
 /** Lo recibido con un albarán, por artículo, lote y tipo de certificado. */
 export type Reception = {
   key: string; deliveryId: number | null; delivery: string; productId: number; productCode: string; productName: string; lotCode: string | null; typeId: number; typeCode: string; typeName: string; scope: Scope; duePending: Step;
@@ -33,7 +33,7 @@ export type Candidate = { coverageId: number; batchNeedId: number; delivery: str
 export type Assignment = { batchNeedId: number; quantity: number; replacesLinkId?: number; reason?: string; conforming?: boolean };
 export type CertificateDetail = CertificateRecord & { links: CertificateLink[]; history: { action: string; detail: string | null; at: string; user: string }[]; candidates: Candidate[]; incidents: { id: number; code: string; status: "OPEN" | "CLOSED" }[]; sameFile?: string[] };
 export type Incident = {
-  id: number; version: number; code: string; kind: string; title: string; description: string | null; certificateId: number | null; status: "OPEN" | "CLOSED"; createdAt: string; createdBy: string; closedAt: string | null; closedBy: string | null; resolution: string | null;
+  id: number; version: number; code: string; kind: string; title: string; description: string | null; certificateId: number | null; status: "OPEN" | "CLOSED"; createdAt: string; createdBy: string; closedAt: string | null; closedBy: string | null; resolution: string | null; /** De una no conformidad de fabricación. */ orderId: number | null; unitId: number | null; lastState: string | null; decisions: { action: "RETEST" | "REWORK" | "CONCESSION" | "SCRAP"; reason: string; at: string; by: string }[];
   items: { kind: "MATERIAL" | "ORDER" | "SERIAL" | "CUSTOMER" | "DELIVERY"; code: string; productCode: string | null; quantity: number | null; detail: string | null }[];
 };
 export type RetentionSettings = { retention: boolean; changedAt: string | null; changedBy: string | null; batches: number };
@@ -59,7 +59,7 @@ export const refusedLeft = (i: ReceptionItem, material: boolean) => (material ? 
 export const certificateName = (c: { reference: string | null; certificateId?: number | null; id?: number | null }) => c.reference || `registro ${c.certificateId ?? c.id}`;
 export const REJECT_KINDS: { value: RejectKind; label: string; help: string }[] = [
   { value: "DOCUMENT", label: "El documento", help: "Está mal o no corresponde. Otro certificado podrá sustituirlo." },
-  { value: "MATERIAL", label: "El material", help: "No cumple. Otro certificado no lo resuelve: seguirá retenido hasta retirarlo." },
+  { value: "MATERIAL", label: "El material", help: "No cumple. Otro certificado no lo resuelve: seguirá retenido hasta que Calidad decida." },
 ];
 export const heldBy = (items: ReceptionItem[], reason: HoldReason) => items.reduce((n, i) => n + Number(i[reason]), 0);
 export const amount = (v: number | string | null | undefined) => Number(v || 0).toLocaleString("es-ES", { maximumFractionDigits: 6 });
@@ -85,6 +85,7 @@ export const recordsApi = {
   reject: (id: number, version: number, kind: RejectKind, reason: string) => call<CertificateDetail>("POST", `/records/${id}/reject`, { version, kind, reason }),
   rejectLine: (id: number, line: number, input: { version: number; quantity: number | null; kind: RejectKind; reason: string }) => call<CertificateDetail>("POST", `/records/${id}/lines/${line}/reject`, input),
   cancel: (id: number, version: number, reason: string) => call<CertificateDetail>("POST", `/records/${id}/cancel`, { version, reason }),
+  dispose: (link: number, input: { action: string; quantity: number; reason: string }) => call<unknown>("POST", `/links/${link}/dispose`, input),
   document: async (id: number) => (await send("GET", `/records/${id}/document`)).blob(),
   incidents: () => call<Incident[]>("GET", "/incidents"),
   closeIncident: (id: number, version: number, resolution: string) => call<unknown>("POST", `/incidents/${id}/close`, { version, resolution }),

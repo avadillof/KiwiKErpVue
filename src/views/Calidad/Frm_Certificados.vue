@@ -3,7 +3,7 @@
     <header class="page-toolbar">
       <div class="toolbar-title">
         <span class="toolbar-icon"><i class="pi pi-verified" aria-hidden="true"></i></span>
-        <div><span class="breadcrumb">KiwiKERP / {{ back.label }}</span><h1>Calidad y certificados</h1><p>Certificados de proveedores y laboratorios, material retenido e incidencias.</p></div>
+        <div><span class="breadcrumb">KiwiKERP / {{ back.label }}</span><h1>Calidad y certificados</h1><p>Certificados, controles en fábrica, material retenido e incidencias.</p></div>
       </div>
       <div class="toolbar-side"><SelectButton :modelValue="mode" :options="MODES" optionLabel="label" optionValue="value" :allowEmpty="false" aria-label="Qué ver" @update:modelValue="go" /><Button :label="back.label" icon="pi pi-arrow-left" text severity="secondary" @click="router.push({ name: back.name })" /></div>
     </header>
@@ -18,9 +18,9 @@
     <section class="data-panel">
       <div class="ft-head">
         <Tabs v-model:value="tab"><TabList><Tab v-for="t in TABS[mode]" :key="t.value" :value="t.value">{{ t.label }}</Tab></TabList></Tabs>
-        <span class="ft-actions"><Button icon="pi pi-refresh" text rounded severity="secondary" aria-label="Actualizar" v-tooltip.left="'Actualizar'" :loading="loading" @click="load" /><Button v-if="mode === 'setup' && canEdit && loaded && tab !== 'products' && (tab === 'types' || types.length)" :label="tab === 'types' ? 'Nuevo tipo' : 'Nuevo requisito'" icon="pi pi-plus" size="small" @click="tab === 'types' ? typePanel?.create() : classPanel?.create()" /></span>
+        <span class="ft-actions"><Button icon="pi pi-refresh" text rounded severity="secondary" aria-label="Actualizar" v-tooltip.left="'Actualizar'" :loading="loading" @click="load" /><Button v-if="mode === 'setup' && canEdit && loaded && tab !== 'products' && tab !== 'factory' && (tab === 'types' || types.length)" :label="tab === 'types' ? 'Nuevo tipo' : 'Nuevo requisito'" icon="pi pi-plus" size="small" @click="tab === 'types' ? typePanel?.create() : classPanel?.create()" /></span>
       </div>
-      <Message v-if="settings && (!settings.retention || mode === 'setup')" :severity="settings.retention ? 'success' : 'warn'" :closable="false" :icon="settings.retention ? 'pi pi-shield' : 'pi pi-power-off'" class="ft-soon">
+      <Message v-if="settings && tab !== 'controls' && tab !== 'factory' && (!settings.retention || mode === 'setup')" :severity="settings.retention ? 'success' : 'warn'" :closable="false" :icon="settings.retention ? 'pi pi-shield' : 'pi pi-power-off'" class="ft-soon">
         <span class="ft-switch"><span><b>{{ settings.retention ? `Control activo${settings.changedAt ? ` desde el ${day(settings.changedAt)}` : ""}.` : "El control de certificados está apagado." }}</b> {{ settings.retention ? "Los pedidos nuevos piden sus certificados y lo que entra sin validar queda retenido." : "Los pedidos no piden certificados y el material nuevo entra sin retener." }}<template v-if="!settings.retention && settings.batches"> Lo que ya estaba retenido sigue así.</template></span>
           <Button v-if="canEdit" :label="settings.retention ? 'Apagar' : 'Activar'" size="small" :severity="settings.retention ? 'secondary' : undefined" :outlined="settings.retention" :loading="switching" @click="toggle" /></span>
       </Message>
@@ -31,7 +31,9 @@
           <NecesidadesCertificado v-show="tab === 'needs'" v-model:state="needState" :needs="needs" :receptions="receptions" :active="!!settings?.retention" :canRegister="canRegister" :canValidate="canValidate" @changed="load" @register="register" @open="show" />
           <CertificadosRecibidos v-show="tab === 'records'" v-model:status="recordStatus" :records="records" @open="show" @document="(c) => ficha?.openDocument(c)" />
           <MaterialRetenido v-show="tab === 'held'" :receptions="receptions" :canRegister="canRegister" :canValidate="canValidate" @changed="load" @register="register" />
-          <IncidenciasCalidad v-show="tab === 'incidents'" :incidents="incidents" :canValidate="canValidate" @changed="load" @open="show" />
+          <ControlesOrdenes v-show="tab === 'controls'" v-model:show="controlShow" :rows="board" @open="(order, control) => controls?.show(order, { controlId: control })" />
+          <IncidenciasCalidad v-show="tab === 'incidents'" :incidents="incidents" :canValidate="canValidate" @changed="load" @open="show" @controls="(order) => controls?.show(order)" />
+          <ControlesConfiguracion v-if="qualitySetup" v-show="tab === 'factory'" :setup="qualitySetup" :classes="classes" :canEdit="canEdit" @changed="(s) => (qualitySetup = s)" />
           <TiposCertificado v-show="tab === 'types'" ref="typePanel" :types="types" :canEdit="canEdit" @changed="load" />
           <RequisitosClase v-show="tab === 'classes'" ref="classPanel" :types="types" :classes="classes" :requirements="requirements" :canEdit="canEdit" @changed="load" />
           <ArticulosCertificado v-show="tab === 'products'" :products="products" :onlyPending="onlyPending" @changed="load" />
@@ -39,6 +41,7 @@
       </div>
     </section>
     <DlgRegistrar ref="registering" @saved="registered" />
+    <DlgControles ref="controls" @changed="load" />
     <DlgFicha ref="ficha" :canRegister="canRegister" :canValidate="canValidate" @changed="load" />
   </main>
 </template>
@@ -60,6 +63,10 @@ import { recordsApi, type CertificateDetail, type CertificateRecord, type HoldRe
 import { day } from "@/services/Fabricacion/technicalSheetsApi";
 import { PERM } from "@/services/Frm_Main/permissions";
 import { useSecurityStore } from "@/stores/securityStore";
+import { qualityApi, type BoardRow, type QualitySetup } from "@/services/Calidad/qualityControlsApi";
+import ControlesConfiguracion from "./Pn_ControlesConfiguracion.vue";
+import ControlesOrdenes from "./Pn_ControlesOrdenes.vue";
+import DlgControles from "./Dlg_ControlesOF.vue";
 import ArticulosCertificado from "./Pn_ArticulosCertificado.vue";
 import CertificadosRecibidos from "./Pn_CertificadosRecibidos.vue";
 import DlgFicha from "./Dlg_FichaCertificado.vue";
@@ -74,8 +81,8 @@ import TiposCertificado from "./Pn_TiposCertificado.vue";
 type Mode = "work" | "setup";
 const MODES = [{ label: "Seguimiento", value: "work" }, { label: "Configuración", value: "setup" }];
 const TABS: Record<Mode, { value: string; label: string }[]> = {
-  work: [{ value: "needs", label: "Lo que falta" }, { value: "records", label: "Certificados" }, { value: "held", label: "Material retenido" }, { value: "incidents", label: "Incidencias" }],
-  setup: [{ value: "types", label: "Tipos de certificado" }, { value: "classes", label: "Requisitos por clase" }, { value: "products", label: "Artículos con certificado" }],
+  work: [{ value: "needs", label: "Lo que falta" }, { value: "records", label: "Certificados" }, { value: "held", label: "Material retenido" }, { value: "controls", label: "Controles en fábrica" }, { value: "incidents", label: "Incidencias" }],
+  setup: [{ value: "types", label: "Tipos de certificado" }, { value: "classes", label: "Requisitos por clase" }, { value: "products", label: "Artículos con certificado" }, { value: "factory", label: "Controles en fábrica" }],
 };
 const router = useRouter();
 const route = useRoute();
@@ -101,6 +108,10 @@ const records = ref<CertificateRecord[]>([]);
 const receptions = ref<Reception[]>([]);
 const incidents = ref<Incident[]>([]);
 const types = ref<CertificateType[]>([]);
+const board = ref<BoardRow[]>([]);
+const controlShow = ref("OPEN");
+const qualitySetup = ref<QualitySetup>();
+const controls = ref<InstanceType<typeof DlgControles>>();
 const classes = ref<ClassOption[]>([]);
 const requirements = ref<ClassRequirement[]>([]);
 const products = ref<ProductCertificates[]>([]);
@@ -112,7 +123,9 @@ async function load() {
   loading.value = true;
   error.value = "";
   try {
-    const [s, n, r, h, i, t, c, p] = await Promise.all([recordsApi.settings(), recordsApi.needs(), recordsApi.list(), recordsApi.receptions(), recordsApi.incidents(), certificatesApi.types(), certificatesApi.classes(), certificatesApi.products()]);
+    const [s, n, r, h, i, t, c, p, b, q] = await Promise.all([recordsApi.settings(), recordsApi.needs(), recordsApi.list(), recordsApi.receptions(), recordsApi.incidents(), certificatesApi.types(), certificatesApi.classes(), certificatesApi.products(), qualityApi.board(), qualityApi.setup()]);
+    board.value = b;
+    qualitySetup.value = q;
     settings.value = s;
     needs.value = n;
     records.value = r;
@@ -133,11 +146,12 @@ async function load() {
 }
 const kpis = computed(() => {
   if (mode.value === "work") {
-    const ask = needs.value.filter((n) => n.state === "PENDING").length, check = records.value.filter((r) => r.status === "RECEIVED").length, open = incidents.value.filter((i) => i.status === "OPEN").length;
+    const attend = board.value.reduce((n, b) => n + b.waiting + b.failed, 0), ask = needs.value.filter((n) => n.state === "PENDING").length, check = records.value.filter((r) => r.status === "RECEIVED").length, open = incidents.value.filter((i) => i.status === "OPEN").length;
     return [
       { label: "Por pedir", value: ask, note: "A proveedores y laboratorios", icon: "pi pi-send", tone: ask ? "changed" : "done", active: tab.value === "needs" && needState.value === "PENDING", show: () => { tab.value = "needs"; needState.value = "PENDING"; } },
       { label: "Por validar", value: check, note: "Recibidos, sin revisar", icon: "pi pi-file-check", tone: "draft", active: tab.value === "records" && recordStatus.value === "RECEIVED", show: () => { tab.value = "records"; recordStatus.value = "RECEIVED"; } },
       { label: "Material retenido", value: receptions.value.length, note: "Entradas sin amparar del todo", icon: "pi pi-lock", tone: receptions.value.length ? "changed" : "done", active: tab.value === "held", show: () => { tab.value = "held"; } },
+      { label: "Controles por atender", value: attend, note: "Por validar o no conformes", icon: "pi pi-list-check", tone: attend ? "alert" : "done", active: tab.value === "controls", show: () => { tab.value = "controls"; controlShow.value = "OPEN"; } },
       { label: "Incidencias abiertas", value: open, note: `${incidents.value.length} en total`, icon: "pi pi-exclamation-triangle", tone: open ? "alert" : "done", active: tab.value === "incidents", show: () => { tab.value = "incidents"; } },
     ];
   }
@@ -182,7 +196,7 @@ onMounted(load);
 .breadcrumb { color: #5f790a; font-size: 0.76rem; font-weight: 700; }
 .toolbar-title h1 { margin: 2px 0 0; font-size: 1.45rem; }
 .toolbar-title p { margin: 3px 0 0; color: var(--p-text-muted-color); font-size: 0.88rem; }
-.kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.7rem; }
+.kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: 0.7rem; }
 .ft-soon { margin: 0.85rem 1rem 0; }
 .kpi-card { display: flex; align-items: center; gap: 0.8rem; min-width: 0; padding: 0.85rem 0.95rem; border: 1px solid #dde4d1; border-radius: 12px; background: #fff; color: inherit; font: inherit; text-align: left; cursor: pointer; transition: border-color 0.15s, background-color 0.15s; }
 .kpi-card:hover { border-color: #a9c43f; background: #fbfdf7; }

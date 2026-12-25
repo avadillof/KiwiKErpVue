@@ -35,6 +35,9 @@ import GenericDataTable from "@/components/shared/GenericDataTable.vue";
 import { day } from "@/services/Fabricacion/technicalSheetsApi";
 import { certificateMessage, type Step } from "@/services/Calidad/certificatesApi";
 import { amount, BLOCKS, heldBy, HOLD, HOLDS, recordsApi, refusedLeft, type HoldReason, type Reception, type ReceptionItem } from "@/services/Calidad/certificateRecordsApi";
+import { decisions } from "@/services/Calidad/qualityControlsApi";
+import { PERM } from "@/services/Frm_Main/permissions";
+import { useSecurityStore } from "@/stores/securityStore";
 import DlgMotivo from "./Dlg_MotivoCertificado.vue";
 
 /** Material recibido que todavía no está amparado. Sigue siendo físico en Almacén: aquí se ve lo que no se puede usar. */
@@ -65,12 +68,21 @@ async function remove(r: Row, item: ReceptionItem) {
   }
 }
 const can = (r: Row) => r.items.some((i) => (r.reason === "revoked" || r.reason === "rejected" ? i.replaceable.length > 0 : r.reason !== "material" && Number(i.open) > 0));
+const security = useSecurityStore();
+const choices = computed(() => decisions(security.hasPermission(PERM.QUALITY_RESOLVE), security.hasPermission(PERM.QUALITY_CONCESSION), true));
+/** Material que no cumple: volver a ensayarlo, reprocesarlo o aceptarlo por concesión. Devolverlo o desecharlo es retirarlo. */
+function decide(r: Row, item: ReceptionItem) {
+  const n = item.nonconforming[0];
+  ask.value?.open({ title: `Decidir sobre ${r.productCode}${item.serialCode ? ` serie ${item.serialCode}` : ""}`, action: "Guardar decisión", choices: choices.value, choicesLabel: "Qué se hace", max: Math.min(Number(n.quantity), Number(item.material)), warning: "El rechazo se conserva en el historial. Para devolverlo al proveedor o desecharlo, usa «Retirar del almacén».",
+    run: async ({ reason, quantity, choice }) => { await recordsApi.dispose(n.linkId, { action: choice!, quantity: quantity!, reason }); toast.add({ severity: "success", summary: "Decisión guardada", detail: r.productCode, life: 3500 }); emit("changed"); } });
+}
 const menu = ref<InstanceType<typeof Menu>>();
 const items = ref<MenuItem[]>([]);
 function openMenu(event: Event, r: Row) {
   const there = refused(r.reason) ? r.items : [];
   items.value = [
     ...(props.canRegister && can(r) ? [{ label: refused(r.reason) ? "Registrar certificado que lo sustituye" : "Registrar certificado recibido", icon: "pi pi-file-plus", command: () => emit("register", r) }] : []),
+    ...(r.reason === "material" && choices.value.length ? r.items.filter((i) => i.nonconforming.length).slice(0, 20).map((i) => ({ label: r.serials && r.items.length > 1 ? `Decidir sobre la serie ${i.serialCode}` : "Decidir qué se hace", icon: "pi pi-directions", command: () => decide(r, i) })) : []),
     ...(props.canValidate && there.length ? [there.length === 1 ? { label: "Retirar del almacén", icon: "pi pi-sign-out", command: () => remove(r, there[0]) } : { label: "Retirar del almacén", icon: "pi pi-sign-out", items: there.slice(0, 20).map((i) => ({ label: `Serie ${i.serialCode}`, command: () => remove(r, i) })) }] : []),
   ];
   if (!items.value.length) items.value = [{ label: r.reason === "checking" ? "Está por validar" : r.reason === "material" ? "No conforme: lo retira quien valida" : "No hay nada que hacer aquí", disabled: true }];

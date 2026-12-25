@@ -206,6 +206,7 @@
             <MotivosBloqueo :reasons="current.releaseBlockReason ? [current.releaseBlockReason] : []" />
             <small class="muted">No se puede iniciar hasta que Planificación reserve el material y libere la OF. Una compra prevista no habilita el inicio.</small>
           </div>
+          <ControlesTaller v-if="current.qualityControls" :orderId="current.orderId" :workOrderId="current.pkid" class="detail-block" @changed="refresh" />
           <PlanosTaller :orderId="current.orderId" class="detail-block" />
           <div class="detail-block">
             <strong>{{ current.releaseBlocked ? "También espera a:" : "Bloqueos:" }}</strong>
@@ -264,6 +265,7 @@
         </template>
       </Drawer>
     </div>
+    <ControlesOF ref="qualityDialog" @changed="refresh" />
     <TrazabilidadOF v-model="traceVisible" :orderId="traceOrderId" />
     <ResumenTablero v-model="kpiVisible" :kpi="kpiOpen" :filters="filterParams" @trace="openTrace" @assign="openAssign" />
     <ResumenTaller v-if="view !== 'monitor'" v-model:day="planningDay" :revision="workshopRevision"
@@ -286,6 +288,8 @@
         <FloatLabel variant="on" class="pause-field"><InputText id="reportQty" v-model="reportQuantity" inputmode="decimal" autocomplete="off" autofocus class="w-full" :invalid="showReportError" @keydown.enter.prevent="confirmReport" /><label for="reportQty">Cantidad buena a registrar *</label></FloatLabel>
         <small v-if="showReportError" class="report-error"><i class="pi pi-exclamation-circle"></i> {{ reportCheck.error }}</small>
         <small v-else-if="reportCheck.ok" class="report-after">Quedarían {{ formatQuantity(pendingAfterReport) }} pendientes.</small>
+        <Message v-if="reportTarget.qualityControls && reportTarget.qualityConforming != null" severity="info" :closable="false" icon="pi pi-list-check" class="my-2">{{ formatQuantity(reportTarget.qualityConforming) }} de {{ formatQuantity(reportTarget.plannedQuantity) }} han superado los controles hasta esta fase.</Message>
+        <FloatLabel v-if="reportUnits.length" variant="on" class="pause-field"><MultiSelect v-model="reportUnitIds" inputId="reportUnits" :options="reportUnits" optionLabel="label" optionValue="id" filter fluid :maxSelectedLabels="4" selectedItemsLabel="{0} unidades" /><label for="reportUnits">Qué unidades se entregan *</label></FloatLabel>
         <SeriesParte :workOrderId="reportTarget.pkid" :quantity="reportCheck.ok ? reportCheck.value : null" @update="onSeriesChosen" />
         <LotesConsumo :workOrderId="reportTarget.pkid" :quantity="reportCheck.ok ? reportCheck.value : null" mode="report" :disabled="acting" @update="onLotsChosen" />
         <div class="dialog-intro report-hint"><i class="pi pi-info-circle"></i><p>
@@ -322,6 +326,10 @@
 
 <script setup lang="ts">
 import MotivosBloqueo from "./Pn_MotivosBloqueo.vue";
+import ControlesTaller from "@/views/Calidad/Pn_ControlesTaller.vue";
+import ControlesOF from "@/views/Calidad/Dlg_ControlesOF.vue";
+import { deliverable, qualityApi, unitName } from "@/services/Calidad/qualityControlsApi";
+import MultiSelect from "primevue/multiselect";
 import { collapseLabel } from "@/services/Fabricacion/planTimeline";
 import { otherBlockReasons } from "@/services/Fabricacion/releaseStage";
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
@@ -567,7 +575,30 @@ async function openReport(row: WorkOrderRow) {
   lotsValid.value = true;
   const pending = Number(row.pendingQuantity ?? 0);
   reportQuantity.value = pending > 0 ? String(pending) : "";
+  reportUnits.value = [];
+  reportUnitIds.value = [];
+  if (row.qualityControls) {
+    // Solo se puede dar parte de lo conforme; en la última fase, diciendo cuáles son.
+    const ready = Math.max(0, Number(row.qualityConforming ?? 0) - Number(row.reportedQuantity ?? 0));
+    reportQuantity.value = Math.min(pending, ready) > 0 ? String(Math.min(pending, ready)) : "";
+    if (row.deliversOutput) void loadReportUnits(row);
+  }
   reportVisible.value = true;
+}
+const qualityDialog = ref<InstanceType<typeof ControlesOF>>();
+const reportUnits = ref<{ id: number; label: string }[]>([]);
+const reportUnitIds = ref<number[]>([]);
+// La cantidad es la de las unidades marcadas: así el parte y las series no se descuadran.
+watch(reportUnitIds, (ids) => { if (reportUnits.value.length) reportQuantity.value = ids.length ? String(ids.length) : ""; });
+async function loadReportUnits(row: WorkOrderRow) {
+  try {
+    const units = deliverable(await qualityApi.order(row.orderId));
+    if (reportTarget.value?.pkid !== row.pkid) return;
+    reportUnits.value = units.map((u) => ({ id: u.id, label: unitName(u) }));
+    reportUnitIds.value = units.map((u) => u.id);
+  } catch {
+    // Sin la lista, el servidor explica qué falta por elegir.
+  }
 }
 
 // Series creadas al dar entrada al producto terminado: según el artículo se ofrece imprimir su etiqueta (NO / ASK / ALWAYS).
@@ -591,7 +622,7 @@ async function confirmReport() {
   if (!check.ok || !seriesValid.value || !lotsValid.value) return; // el motivo ya está bajo el campo: no se envía nada
   acting.value = true;
   try {
-    const updated = await ordPost<WorkOrderRow & { newSerials?: string[]; serialLabelMode?: string }>(`/${WORK_ORDER_ACTIONS.REPORT.path}/${row.pkid}`, { quantity: check.value, reportKey, ...(chosenSerials ? { chosenSerials } : {}), ...(chosenLots ? { chosenLots } : {}) });
+    const updated = await ordPost<WorkOrderRow & { newSerials?: string[]; serialLabelMode?: string }>(`/${WORK_ORDER_ACTIONS.REPORT.path}/${row.pkid}`, { quantity: check.value, reportKey, ...(reportUnitIds.value.length ? { unitIds: reportUnitIds.value } : {}), ...(chosenSerials ? { chosenSerials } : {}), ...(chosenLots ? { chosenLots } : {}) });
     notify("success", "Parte registrado", `${row.code}: ${formatQuantity(updated.reportedQuantity)} registradas, ${formatQuantity(updated.pendingQuantity)} pendientes.`);
     reportVisible.value = false;
     offerSerialLabels(updated);
@@ -858,6 +889,7 @@ const rowMenuItems = computed(() => {
     { label: "Ver detalle", icon: "pi pi-eye", command: async () => { await selectRow(row); void loadDetailPlan(row); detailVisible.value = true; } },
     ...row.actions.map((action) => ({ label: WORK_ORDER_ACTIONS[action].label, icon: WORK_ORDER_ACTIONS[action].icon, command: () => runAction(row, action) })),
     ...(canAssign(row) ? [{ label: row.workCenter ? "Cambiar centro de trabajo" : "Asignar centro de trabajo", icon: "pi pi-cog", command: () => openAssign(row.pkid) }] : []),
+    ...(row.qualityControls ? [{ label: "Controles de calidad", icon: "pi pi-list-check", command: () => qualityDialog.value?.show(row.orderId, { workOrderId: row.pkid }) }] : []),
     { label: "Ver OF y trazabilidad", icon: "pi pi-sitemap", command: () => openTrace(row.orderId) },
     { label: "Etiquetas de series", icon: "pi pi-print", command: () => openOrderSerialLabels(row.orderId) },
   ];
