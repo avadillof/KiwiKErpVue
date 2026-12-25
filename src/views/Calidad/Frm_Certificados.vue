@@ -17,7 +17,7 @@
 
     <section class="data-panel">
       <div class="ft-head">
-        <Tabs v-model:value="tab"><TabList><Tab v-for="t in TABS" :key="t.value" :value="t.value">{{ t.label }}</Tab></TabList></Tabs>
+        <Tabs v-model:value="tab"><TabList><Tab v-for="t in TABS" :key="t.value" :value="t.value"><span class="ft-tab">{{ t.label }}<Badge v-if="t.value === 'products' && unset" :value="unset" severity="warn" v-tooltip.top="`${unset} sin configurar`" :aria-label="`${unset} sin configurar`" /></span></Tab></TabList></Tabs>
         <span class="ft-actions"><Button icon="pi pi-refresh" text rounded severity="secondary" aria-label="Actualizar" v-tooltip.left="'Actualizar'" :loading="loading" @click="load" /></span>
       </div>
       <Message v-if="settings && !settings.retention && tab !== 'controls' && tab !== 'inspections'" severity="warn" :closable="false" icon="pi pi-power-off" class="ft-soon"><span class="ft-switch"><span><b>El control de certificados está apagado.</b> Los pedidos no piden certificados y el material nuevo entra sin retener.<template v-if="settings.batches"> Lo que ya estaba retenido sigue así.</template></span><Button v-if="canEdit" label="Ir a la configuración" size="small" @click="configure" /></span></Message>
@@ -27,6 +27,7 @@
         <template v-if="loaded">
           <NecesidadesCertificado v-show="tab === 'needs'" v-model:state="needState" :needs="needs" :receptions="receptions" :active="!!settings?.retention" :canRegister="canRegister" :canValidate="canValidate" @changed="load" @register="register" @open="show" />
           <CertificadosRecibidos v-show="tab === 'records'" v-model:status="recordStatus" :records="records" @open="show" @document="(c) => ficha?.openDocument(c)" />
+          <ArticulosCertificado v-show="tab === 'products'" v-model:onlyPending="onlyPending" :products="products" @changed="load" />
           <MaterialRetenido v-show="tab === 'held'" :receptions="receptions" :canRegister="canRegister" :canValidate="canValidate" @changed="load" @register="register" />
           <ControlesOrdenes v-show="tab === 'controls'" v-model:show="controlShow" :rows="board" @open="(order, control) => controls?.show(order, { controlId: control })" />
           <InspeccionesExternas v-show="tab === 'inspections'" v-model:show="inspectionShow" :rows="inspections" @open="(order, control) => controls?.show(order, { controlId: control })" />
@@ -43,6 +44,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
+import Badge from "primevue/badge";
 import Button from "primevue/button";
 import Message from "primevue/message";
 import Skeleton from "primevue/skeleton";
@@ -50,11 +52,12 @@ import Tab from "primevue/tab";
 import TabList from "primevue/tablist";
 import Tabs from "primevue/tabs";
 import { useToast } from "primevue/usetoast";
-import { certificateMessage } from "@/services/Calidad/certificatesApi";
+import { certificateMessage, certificatesApi, type ProductCertificates } from "@/services/Calidad/certificatesApi";
 import { recordsApi, type CertificateDetail, type CertificateRecord, type HoldReason, type Incident, type Need, type NeedState, type Reception, type RecordStatus, type RetentionSettings } from "@/services/Calidad/certificateRecordsApi";
 import { MODULES, PERM } from "@/services/Frm_Main/permissions";
 import { useSecurityStore } from "@/stores/securityStore";
 import { qualityApi, type BoardRow, type InspectionRow } from "@/services/Calidad/qualityControlsApi";
+import ArticulosCertificado from "./Pn_ArticulosCertificado.vue";
 import ControlesOrdenes from "./Pn_ControlesOrdenes.vue";
 import DlgControles from "./Dlg_ControlesOF.vue";
 import CertificadosRecibidos from "./Pn_CertificadosRecibidos.vue";
@@ -66,7 +69,7 @@ import MaterialRetenido from "./Pn_MaterialRetenido.vue";
 import NecesidadesCertificado from "./Pn_NecesidadesCertificado.vue";
 
 /** Calidad y certificados: el día a día. Qué falta, qué ha llegado, qué está retenido y qué hay que decidir. */
-const TABS = [{ value: "needs", label: "Lo que falta" }, { value: "records", label: "Certificados" }, { value: "held", label: "Material retenido" }, { value: "controls", label: "Controles en fábrica" }, { value: "inspections", label: "Inspecciones externas" }, { value: "incidents", label: "Incidencias" }];
+const TABS = [{ value: "needs", label: "Lo que falta" }, { value: "records", label: "Certificados" }, { value: "products", label: "Artículos con certificado" }, { value: "held", label: "Material retenido" }, { value: "controls", label: "Controles en fábrica" }, { value: "inspections", label: "Inspecciones externas" }, { value: "incidents", label: "Incidencias" }];
 const router = useRouter();
 const route = useRoute();
 const toast = useToast();
@@ -89,6 +92,10 @@ const needs = ref<Need[]>([]);
 const records = ref<CertificateRecord[]>([]);
 const receptions = ref<Reception[]>([]);
 const incidents = ref<Incident[]>([]);
+const products = ref<ProductCertificates[]>([]);
+const onlyPending = ref(false);
+/** Marcados «Con certificado» sin que nadie haya decidido qué se les pide. */
+const unset = computed(() => products.value.filter((p) => p.state === "UNSET").length);
 const board = ref<BoardRow[]>([]);
 const controlShow = ref("OPEN");
 const inspections = ref<InspectionRow[]>([]);
@@ -100,7 +107,8 @@ async function load() {
   loading.value = true;
   error.value = "";
   try {
-    const [s, n, r, h, i, b, x] = await Promise.all([recordsApi.settings(), recordsApi.needs(), recordsApi.list(), recordsApi.receptions(), recordsApi.incidents(), qualityApi.board(), qualityApi.inspections()]);
+    const [s, n, r, h, i, b, x, p] = await Promise.all([recordsApi.settings(), recordsApi.needs(), recordsApi.list(), recordsApi.receptions(), recordsApi.incidents(), qualityApi.board(), qualityApi.inspections(), certificatesApi.products()]);
+    products.value = p;
     inspections.value = x;
     board.value = b;
     settings.value = s;
@@ -170,6 +178,7 @@ onMounted(load);
 .ft-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; padding: 0.35rem 1rem 0 0.5rem; border-bottom: 1px solid var(--p-content-border-color); }
 .ft-head :deep(.p-tablist-tab-list) { border: 0; }
 .ft-actions { display: inline-flex; align-items: center; gap: 0.35rem; }
+.ft-tab { display: inline-flex; align-items: center; gap: 0.45rem; }
 .ft-body { padding: 0.85rem 1rem 0; }
 .ft-empty { display: grid; justify-items: center; gap: 0.5rem; padding: 4rem 1.5rem; text-align: center; }
 .ft-empty i { color: #8eaf23; font-size: 2.2rem; }

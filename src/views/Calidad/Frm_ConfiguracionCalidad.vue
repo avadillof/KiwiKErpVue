@@ -17,7 +17,6 @@
         </template>
         <template #types><TiposCertificado ref="typePanel" :types="types" :canEdit="canEdit" @changed="load" /></template>
         <template #classes><RequisitosClase ref="classPanel" :types="types" :classes="classes" :requirements="requirements" :canEdit="canEdit" @changed="load" /></template>
-        <template #products><ArticulosCertificado v-model:onlyPending="onlyPending" :products="products" @changed="load" /></template>
         <template #retention>
           <Message :severity="settings.retention ? 'success' : 'warn'" :closable="false" :icon="settings.retention ? 'pi pi-shield' : 'pi pi-power-off'" class="ft-power">
             <span class="ft-switch"><span><b>{{ settings.retention ? `Control activo${settings.changedAt ? ` desde el ${day(settings.changedAt)}` : ""}.` : "El control de certificados está apagado." }}</b> {{ settings.retention ? "Los pedidos nuevos piden sus certificados y lo que entra sin validar queda retenido." : "Los pedidos no piden certificados y el material nuevo entra sin retener." }}<template v-if="!settings.retention && settings.batches"> Lo que ya estaba retenido sigue así.</template></span>
@@ -41,7 +40,7 @@ import Message from "primevue/message";
 import Skeleton from "primevue/skeleton";
 import { useConfirm } from "primevue/useconfirm";
 import { useToast } from "primevue/usetoast";
-import { certificateMessage, certificatesApi, type CertificateType, type ClassOption, type ClassRequirement, type ProductCertificates } from "@/services/Calidad/certificatesApi";
+import { certificateMessage, certificatesApi, type CertificateType, type ClassOption, type ClassRequirement } from "@/services/Calidad/certificatesApi";
 import { recordsApi, type RetentionSettings } from "@/services/Calidad/certificateRecordsApi";
 import { qualityApi, type QualitySetup } from "@/services/Calidad/qualityControlsApi";
 import { setupSections } from "@/services/Calidad/setupSections";
@@ -49,7 +48,6 @@ import { day } from "@/services/Fabricacion/technicalSheetsApi";
 import { MODULES, PERM } from "@/services/Frm_Main/permissions";
 import { useSecurityStore } from "@/stores/securityStore";
 import SeccionesFicha from "@/views/Frm_Products/Pn_SeccionesFicha.vue";
-import ArticulosCertificado from "./Pn_ArticulosCertificado.vue";
 import ControlesConfiguracion from "./Pn_ControlesConfiguracion.vue";
 import RequisitosClase from "./Pn_RequisitosClase.vue";
 import TiposCertificado from "./Pn_TiposCertificado.vue";
@@ -67,7 +65,6 @@ const section = ref("types");
 const CREATE: Record<string, string> = { types: "Nuevo tipo", classes: "Nuevo requisito", factory: "Nuevo control", external: "Nueva inspección", rules: "Aplicar un control" };
 const ruleSearch = ref("");
 const showRules = (code: string) => { ruleSearch.value = code; section.value = "rules"; };
-const onlyPending = ref(false);
 const loading = ref(true);
 const loaded = ref(false);
 const error = ref("");
@@ -75,7 +72,6 @@ const settings = ref<RetentionSettings>();
 const types = ref<CertificateType[]>([]);
 const classes = ref<ClassOption[]>([]);
 const requirements = ref<ClassRequirement[]>([]);
-const products = ref<ProductCertificates[]>([]);
 const qualitySetup = ref<QualitySetup>();
 const typePanel = ref<InstanceType<typeof TiposCertificado>>();
 const classPanel = ref<InstanceType<typeof RequisitosClase>>();
@@ -83,17 +79,16 @@ const factoryPanel = ref<InstanceType<typeof ControlesConfiguracion>>();
 const externalPanel = ref<InstanceType<typeof ControlesConfiguracion>>();
 const rulesPanel = ref<InstanceType<typeof ControlesConfiguracion>>();
 const create = (key: string) => ({ types: typePanel, classes: classPanel, factory: factoryPanel, external: externalPanel, rules: rulesPanel })[key]?.value?.create();
-const sections = computed(() => setupSections({ types: types.value, requirements: requirements.value.map((r) => ({ classId: r.classId!, excluded: r.excluded })), products: products.value, retention: !!settings.value?.retention, controls: qualitySetup.value?.controls ?? [], rules: qualitySetup.value?.rules ?? [] }));
+const sections = computed(() => setupSections({ types: types.value, requirements: requirements.value.map((r) => ({ classId: r.classId!, excluded: r.excluded })), retention: !!settings.value?.retention, controls: qualitySetup.value?.controls ?? [], rules: qualitySetup.value?.rules ?? [] }));
 async function load() {
   loading.value = true;
   error.value = "";
   try {
-    const [s, t, c, p, q] = await Promise.all([recordsApi.settings(), certificatesApi.types(), certificatesApi.classes(), certificatesApi.products(), qualityApi.setup()]);
+    const [s, t, c, q] = await Promise.all([recordsApi.settings(), certificatesApi.types(), certificatesApi.classes(), qualityApi.setup()]);
     settings.value = s;
     types.value = t;
     classes.value = c.classes;
     requirements.value = c.requirements;
-    products.value = p;
     qualitySetup.value = q;
     loaded.value = true;
   } catch (e) {
