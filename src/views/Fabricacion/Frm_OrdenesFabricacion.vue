@@ -117,11 +117,12 @@
           <Tab value="data"><i class="pi pi-file-edit"></i> Datos</Tab>
           <Tab value="materials" :disabled="!isConfirmed"><i class="pi pi-box"></i> Materiales congelados</Tab>
           <Tab value="operations" :disabled="!isConfirmed"><i class="pi pi-sitemap"></i> Operaciones y dependencias</Tab>
+          <Tab value="drawings" :disabled="!isConfirmed"><i class="pi pi-compass"></i> Planos</Tab>
           <Tab value="release" :disabled="form.status !== 'CONFIRMED'"><i class="pi pi-send"></i> Reserva y liberación</Tab>
         </TabList>
         <TabPanels>
           <TabPanel value="data">
-            <Message v-if="!isConfirmed" severity="info" :closable="false" icon="pi pi-info-circle" class="of-note">Al confirmar se fijan la lista de materiales y la ruta activas, y se crean las órdenes de trabajo y las OF hijas necesarias. Después puedes asignar recursos y fechas desde el Planificador. Si falta una revisión activa, la orden sigue en borrador.</Message>
+            <Message v-if="!isConfirmed" severity="info" :closable="false" icon="pi pi-info-circle" class="of-note">Al confirmar se fijan la lista de materiales y la ruta activas y los planos vigentes, y se crean las órdenes de trabajo y las OF hijas necesarias. Después puedes asignar recursos y fechas desde el Planificador. Si falta una revisión activa, la orden sigue en borrador.</Message>
             <Message v-else-if="form.status !== 'CANCELLED'" severity="success" :closable="false" icon="pi pi-lock" class="of-note">Orden confirmada el {{ formatDateTime(form.confirmedAt) }} por {{ form.confirmedBy }}.<template v-if="form.parentCode"> Es hija de {{ form.parentCode }}.</template> Lista {{ form.bomRevision }} · Ruta {{ form.processCode }} rev. {{ form.processRevision }}. Ya no cambia aunque se publiquen revisiones nuevas.</Message>
             <Message v-if="dateSync && dateSync.differs && form.pkid && ['DRAFT', 'CONFIRMED'].includes(String(form.status))" :severity="dateSync.canSync ? 'warn' : 'secondary'" :closable="false" icon="pi pi-calendar" class="of-note">
               El pedido que atiende esta orden se entrega el {{ dayLabel(dateSync.committedDate) }} y su fecha objetivo es el {{ dayLabel(form.targetDate) }}; la fecha de la OF no cambia sola.
@@ -187,6 +188,7 @@
               <Column header="Marcas" style="width: 130px"><template #body="{ data }"><Tag v-if="data.quality" value="Calidad" severity="info" /> <Tag v-if="data.finalOperation" value="Final" severity="success" /></template></Column>
             </DataTable>
           </TabPanel>
+          <TabPanel value="drawings"><PlanosOF v-if="isConfirmed && form.pkid" :orderId="form.pkid" /></TabPanel>
           <TabPanel value="release">
             <div v-if="releaseLoading" class="empty-note"><i class="pi pi-spin pi-spinner"></i> Consultando reservas…</div>
             <Message v-else-if="releaseError" severity="error" :closable="false">{{ releaseError }}</Message>
@@ -276,6 +278,7 @@ import DlgPlanificarRecursos from "./Dlg_PlanificarRecursos.vue";
 import DlgReservasNoCaben, { type ReservationCheck } from "./Dlg_ReservasNoCaben.vue";
 import DlgCoberturaMateriales from "./Dlg_CoberturaMateriales.vue";
 import TrazabilidadOF from "./Dlg_TrazabilidadOF.vue";
+import PlanosOF from "./Pn_PlanosOF.vue";
 import DlgCuandoPedir from "./Dlg_CuandoPedir.vue";
 import DlgEtiquetasSerie from "../Frm_Products/Frm_Etiquetas/Dlg_EtiquetasSerie.vue";
 import Textarea from "primevue/textarea";

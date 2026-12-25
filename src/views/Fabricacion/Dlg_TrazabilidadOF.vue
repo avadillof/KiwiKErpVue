@@ -28,6 +28,7 @@
           <Tab value="summary">Resumen</Tab>
           <Tab value="phases">Fases y OT <span class="trace-count">{{ trace.operations?.length ?? 0 }}</span></Tab>
           <Tab value="materials">Materiales <span class="trace-count">{{ trace.materials?.length ?? 0 }}</span></Tab>
+          <Tab value="drawings">Planos <span class="trace-count">{{ drawingCount }}</span></Tab>
           <Tab value="stock">Almacén y series <span class="trace-count">{{ trace.movements.length }}</span></Tab>
           <Tab value="history">Historial <span class="trace-count">{{ timeline.length }}</span></Tab>
         </TabList>
@@ -127,6 +128,8 @@
             </DataTable>
           </TabPanel>
 
+          <TabPanel value="drawings"><PlanosOF v-if="currentId" :orderId="currentId" readOnly @count="drawingCount = $event" /></TabPanel>
+
           <TabPanel value="stock">
             <p v-if="!trace.movements.length" class="trace-state">Esta OF todavía no ha movido nada en el almacén.</p>
             <DataTable v-else :value="trace.movements" size="small" stripedRows class="trace-table">
@@ -189,6 +192,7 @@ import Tag from "primevue/tag";
 import ProgressBar from "primevue/progressbar";
 import DlgEtiquetasSerie from "../Frm_Products/Frm_Etiquetas/Dlg_EtiquetasSerie.vue";
 import GenealogiaSerie from "./Dlg_GenealogiaSerie.vue";
+import PlanosOF from "./Pn_PlanosOF.vue";
 import AttachmentsDialog from "@/components/attachments/AttachmentsDialog.vue";
 import { useToast } from "primevue/usetoast";
 import { useCompanyStore } from "@/stores/companyStore";
@@ -207,6 +211,7 @@ const trace = ref<OrderTrace | null>(null);
 const loading = ref(false);
 const error = ref("");
 const tab = ref("summary");
+const drawingCount = ref(0);
 const currentId = ref<number | null>(null);
 const history = ref<number[]>([]);
 let loadSeq = 0;

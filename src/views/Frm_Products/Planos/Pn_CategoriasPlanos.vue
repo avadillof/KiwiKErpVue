@@ -18,7 +18,7 @@
         <FloatLabel variant="on"><InputText id="cp-name" v-model="form.name" :maxlength="100" autofocus fluid :invalid="tried && !form.name.trim()" /><label for="cp-name">Nombre</label></FloatLabel>
         <FloatLabel variant="on"><Textarea id="cp-text" v-model="description" :maxlength="300" rows="2" autoResize fluid /><label for="cp-text">Descripción (opcional)</label></FloatLabel>
         <FloatLabel variant="on"><InputNumber v-model="form.sortOrder" inputId="cp-order" :min="0" :max="9999" showButtons fluid /><label for="cp-order">Orden en las listas</label></FloatLabel>
-        <label class="cp-check"><ToggleSwitch v-model="form.workshop" inputId="cp-workshop" /><span><b>Se ve en el taller</b><small>El operario verá los planos de esta categoría cuando se enseñen en las órdenes de fabricación.</small></span></label>
+        <label class="cp-check"><ToggleSwitch v-model="form.workshop" inputId="cp-workshop" /><span><b>Se ve en el taller</b><small>El operario verá los planos de esta categoría en sus órdenes de trabajo, aunque no tenga permiso de planos.</small></span></label>
         <label class="cp-check"><ToggleSwitch v-model="form.active" inputId="cp-active" /><span><b>Activa</b><small>Desactivada no se ofrece para planos nuevos. Los que ya tiene siguen igual.</small></span></label>
       </form>
       <template #footer>

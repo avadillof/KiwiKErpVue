@@ -206,6 +206,7 @@
             <MotivosBloqueo :reasons="current.releaseBlockReason ? [current.releaseBlockReason] : []" />
             <small class="muted">No se puede iniciar hasta que Planificación reserve el material y libere la OF. Una compra prevista no habilita el inicio.</small>
           </div>
+          <PlanosTaller :orderId="current.orderId" class="detail-block" />
           <div class="detail-block">
             <strong>{{ current.releaseBlocked ? "También espera a:" : "Bloqueos:" }}</strong>
             <MotivosBloqueo v-if="otherBlockReasons(current.blockReasons, current.releaseBlockReason).length" :reasons="otherBlockReasons(current.blockReasons, current.releaseBlockReason).map(capitalize)" class="detail-reasons" />
@@ -352,6 +353,7 @@ import PlanLineaTiempo from "./Pn_PlanLineaTiempo.vue";
 import AgendaMaquinas from "./Pn_AgendaMaquinas.vue";
 import FijarMaquina from "./Dlg_FijarMaquina.vue";
 import TrazabilidadOF from "./Dlg_TrazabilidadOF.vue";
+import PlanosTaller from "./Pn_PlanosTaller.vue";
 import AsignarCentro from "./Dlg_AsignarCentro.vue";
 import PrioridadPlan from "./Dlg_PrioridadPlan.vue";
 import InformeDia from "./Dlg_InformeDia.vue";

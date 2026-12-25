@@ -18,6 +18,11 @@
             </li>
           </ol>
         </section>
+        <section v-if="orders.length">
+          <h3>{{ orders.length === 1 ? "1 orden de fabricación abierta" : `${orders.length} órdenes de fabricación abiertas` }}</h3>
+          <ul class="pv-orders"><li v-for="o in orders" :key="o.code"><b>{{ o.code }}</b><Tag :value="`Rev. ${o.label}`" :severity="o.current ? 'success' : 'warn'" /></li></ul>
+          <small v-if="orders.some((o) => !o.current)">En ámbar, las que siguen con una revisión anterior. Se cambian desde la propia orden.</small>
+        </section>
         <section>
           <h3>{{ drawing.products.length === 1 ? "Artículo" : `${drawing.products.length} artículos` }}</h3>
           <ul class="pv-products"><li v-for="p in drawing.products" :key="p.id"><b>{{ p.code }}</b><span>{{ p.description }}</span></li></ul>
@@ -46,7 +51,7 @@ import Dialog from "primevue/dialog";
 import Message from "primevue/message";
 import Tag from "primevue/tag";
 import { day, saveBlob, STATUS } from "@/services/Fabricacion/technicalSheetsApi";
-import { drawingMessage, drawingsApi, type Drawing, type DrawingRevision } from "@/services/Productos/drawingsApi";
+import { drawingMessage, drawingsApi, type Drawing, type DrawingOrder, type DrawingRevision } from "@/services/Productos/drawingsApi";
 import { fileSize } from "@/services/Productos/fichaSections";
 import VistaPdf from "@/views/Fabricacion/Pn_VistaPdf.vue";
 
@@ -79,6 +84,14 @@ watch([visible, () => props.drawing], ([open]) => {
   const d = props.drawing, first = d?.current ?? d?.revisions[0];
   if (open && first) void show(first); else { turn++; blob.value = null; }
 }, { immediate: true });
+const orders = ref<DrawingOrder[]>([]);
+watch([visible, () => props.drawing], async ([open, d]) => {
+  orders.value = [];
+  if (!open || !d) return;
+  // Es un dato de apoyo: si falla, el plano se consulta igual.
+  const found = await drawingsApi.orders(d.id).catch(() => []);
+  if (props.drawing?.id === d.id) orders.value = found;
+}, { immediate: true });
 /** Primero se mira y luego se publica: si está abierta otra revisión, enseña el borrador. */
 function publish() { if (shown.value?.status === "DRAFT") emit("publish"); else void show(props.drawing!.draft!); }
 function download() {
@@ -101,6 +114,8 @@ function download() {
 .pv-rev { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
 .pv-products { display: grid; gap: 0.5rem; margin: 0; padding: 0; list-style: none; }
 .pv-products li { display: grid; gap: 0.1rem; }
+.pv-orders { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; max-height: 9rem; margin: 0 0 0.4rem; padding: 0; overflow-y: auto; list-style: none; }
+.pv-orders li { display: inline-flex; align-items: center; gap: 0.4rem; }
 .pv-pdf { display: flex; flex-direction: column; gap: 0.75rem; min-width: 0; min-height: 0; }
 .pv-pdf > .pdf { flex: 1 1 auto; height: auto; }
 .pv-error { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }

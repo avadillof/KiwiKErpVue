@@ -8,6 +8,8 @@ export type DrawingCategory = { id: number; name: string; description: string | 
 export type DrawingRevision = { id: number; number: number; label: string; status: DrawingStatus; version: number; reason: string; fileName: string; pages: number; size: number; createdAt: string; createdBy: string; publishedAt: string | null; publishedBy: string | null };
 export type DrawingProduct = { id: number; code: string; description: string };
 export type Drawing = { id: number; code: string; title: string; categoryId: number; categoryName: string; products: DrawingProduct[]; current: DrawingRevision | null; draft: DrawingRevision | null; revisions: DrawingRevision[]; sameFile?: string[] };
+/** Orden de fabricación confirmada que lleva el plano; `current` dice si usa la revisión vigente. */
+export type DrawingOrder = { code: string; label: string; current: boolean };
 export type DrawingHeader = { code: string; title: string; categoryId: number; productIds: number[] };
 export type CategoryInput = Pick<DrawingCategory, "name" | "description" | "sortOrder" | "workshop" | "active">;
 
@@ -41,6 +43,7 @@ export const drawingsApi = {
   saveCategory: (id: number | null, input: CategoryInput) => json<DrawingCategory[]>(id ? "PUT" : "POST", id ? `/categories/${id}` : "/categories", input),
   deleteCategory: (id: number) => json<DrawingCategory[]>("DELETE", `/categories/${id}`),
   list: (productId?: number) => json<Drawing[]>("GET", `/drawings${productId ? `?productId=${productId}` : ""}`),
+  orders: (id: number) => json<DrawingOrder[]>("GET", `/drawings/${id}/orders`),
   products: (query: Record<string, string | number>) => json<{ content: DrawingProduct[]; totalElements: number }>("GET", `/products?${new URLSearchParams(Object.entries(query).map(([k, v]) => [k, String(v)]))}`),
   productsByCode: (codes: string[]) => json<{ found: DrawingProduct[]; missing: string[] }>("POST", "/products/by-code", { codes }),
   productFilters: () => json<ProductFilters>("GET", "/product-filters"),

@@ -95,6 +95,8 @@
           @click="emit('open-order', job.orderId)" />
       </div>
 
+      <PlanosTaller :orderId="job.orderId" />
+
       <DependenciasFase
         :key="job.pkid"
         :dependencies="dependencies"
@@ -111,6 +113,7 @@ import Button from "primevue/button";
 import Drawer from "primevue/drawer";
 import Tag from "primevue/tag";
 import DependenciasFase from "./Pn_DependenciasFase.vue";
+import PlanosTaller from "./Pn_PlanosTaller.vue";
 import type { MonitorJob } from "@/services/Fabricacion/monitorTypes";
 import type { PhaseDependencies } from "@/services/Fabricacion/planDependencies";
 import { WORK_ORDER_ACTIONS, WORK_ORDER_STATUS_LABELS, type WorkOrderAction } from "@/services/Fabricacion/ordersApi";

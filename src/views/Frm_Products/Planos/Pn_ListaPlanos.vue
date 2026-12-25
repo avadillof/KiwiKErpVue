@@ -110,15 +110,22 @@ async function act(action: () => Promise<unknown>, summary: string, detail: stri
 }
 const uses = (d: Drawing) => (d.products.length === 1 ? `el artículo ${d.products[0].code}` : `sus ${d.products.length} artículos`);
 const ask = (header: string, message: string, acceptLabel: string, danger: boolean, accept: () => void) => confirm.require({ header, message, icon: danger ? "pi pi-exclamation-triangle" : "pi pi-check-circle", acceptLabel, rejectLabel: "Cancelar", acceptProps: danger ? { severity: "danger" } : {}, rejectProps: { severity: "secondary", text: true }, accept });
-function publish(d: Drawing) {
-  ask(`Publicar Rev. ${d.draft!.label}`, `El plano ${d.code} quedará vigente en ${uses(d)} y esta revisión ya no se podrá modificar.${d.current ? ` La Rev. ${d.current.label} pasará a obsoleta, pero podrás consultarla.` : ""}`, "Publicar", false, () => void act(() => drawingsApi.publish(d.id, d.draft!.version), "Plano publicado", `${d.code} Rev. ${d.draft!.label}`));
+async function publish(d: Drawing) {
+  const orders = await affected(d);
+  ask(`Publicar Rev. ${d.draft!.label}`, `El plano ${d.code} quedará vigente en ${uses(d)} y esta revisión ya no se podrá modificar.${d.current ? ` La Rev. ${d.current.label} pasará a obsoleta, pero podrás consultarla.` : ""}${orders}`, "Publicar", false, () => void act(() => drawingsApi.publish(d.id, d.draft!.version), "Plano publicado", `${d.code} Rev. ${d.draft!.label}`));
 }
 function discard(d: Drawing) {
   const only = d.revisions.length === 1;
   ask(only ? "Borrar el plano" : "Descartar el borrador", only ? `${d.code} no se ha publicado nunca. Se borra entero, con su PDF.` : `Se elimina el borrador Rev. ${d.draft!.label} de ${d.code}. Lo publicado sigue igual.`, only ? "Borrar" : "Descartar", true, () => void act(() => drawingsApi.discardDraft(d.id, d.draft!.version), only ? "Plano borrado" : "Borrador descartado", d.code));
 }
-function retire(d: Drawing) {
-  ask("Dejar de usar el plano", `${d.code} se queda sin revisión vigente en ${uses(d)}. No se borra nada: puedes recuperarlo publicando una revisión nueva.`, "Dejar de usar", true, () => void act(() => drawingsApi.retire(d.id), "Plano sin vigente", d.code));
+async function retire(d: Drawing) {
+  const orders = await affected(d);
+  ask("Dejar de usar el plano", `${d.code} se queda sin revisión vigente en ${uses(d)}. No se borra nada: puedes recuperarlo publicando una revisión nueva.${orders}`, "Dejar de usar", true, () => void act(() => drawingsApi.retire(d.id), "Plano sin vigente", d.code));
+}
+/** Las órdenes abiertas no cambian solas: conviene saberlo antes de publicar. Si no se puede consultar, se publica igual. */
+async function affected(d: Drawing) {
+  const n = d.current ? (await drawingsApi.orders(d.id).catch(() => [])).length : 0;
+  return n ? ` ${n === 1 ? "Hay 1 orden de fabricación abierta" : `Hay ${n} órdenes de fabricación abiertas`} con este plano: ${n === 1 ? "seguirá" : "seguirán"} con su revisión hasta que alguien la cambie desde la orden.` : "";
 }
 async function download(d: Drawing) {
   try { saveBlob(await drawingsApi.pdf(d.current!.id), `${d.code} Rev ${d.current!.label}`.replace(/[^\w. -]+/g, "_") + ".pdf"); }
