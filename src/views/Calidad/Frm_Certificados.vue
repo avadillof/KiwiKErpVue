@@ -28,7 +28,7 @@
       <div class="ft-body">
         <Skeleton v-if="loading && !loaded" height="20rem" class="mb-3" />
         <template v-if="loaded">
-          <NecesidadesCertificado v-show="tab === 'needs'" v-model:state="needState" :needs="needs" :active="!!settings?.retention" :canRegister="canRegister" :canValidate="canValidate" @changed="load" @register="register" @open="show" />
+          <NecesidadesCertificado v-show="tab === 'needs'" v-model:state="needState" :needs="needs" :receptions="receptions" :active="!!settings?.retention" :canRegister="canRegister" :canValidate="canValidate" @changed="load" @register="register" @open="show" />
           <CertificadosRecibidos v-show="tab === 'records'" v-model:status="recordStatus" :records="records" @open="show" @document="(c) => ficha?.openDocument(c)" />
           <MaterialRetenido v-show="tab === 'held'" :receptions="receptions" :canRegister="canRegister" :canValidate="canValidate" @changed="load" @register="register" />
           <IncidenciasCalidad v-show="tab === 'incidents'" :incidents="incidents" :canValidate="canValidate" @changed="load" @open="show" />

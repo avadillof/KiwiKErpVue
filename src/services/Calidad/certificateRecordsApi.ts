@@ -9,11 +9,13 @@ export type Need = {
   cancelReason: string | null; createdAt: string; orderId: number | null; deliveryId: number | null; instructions: string | null; lots: boolean; serials: boolean; received: number; validated: number; target: number;
   certificates: { id: number; reference: string | null; status: RecordStatus }[];
 };
-export type ReceptionItem = { batchNeedId: number; batchId: number; serialCode: string | null; quantity: number; left: number; open: number };
+/** Por qué está retenida cada cantidad de una recepción. Son partes distintas: revocar una no cambia las demás. */
+export type HoldReason = "revoked" | "rejected" | "checking" | "missing";
+export type ReceptionItem = { batchNeedId: number; batchId: number; serialCode: string | null; quantity: number; left: number; open: number } & Record<HoldReason, number>;
 /** Lo recibido con un albarán, por artículo, lote y tipo de certificado. */
 export type Reception = {
   key: string; deliveryId: number | null; delivery: string; productId: number; productCode: string; productName: string; lotCode: string | null; typeId: number; typeCode: string; typeName: string; scope: Scope; duePending: Step;
-  dueRejected: Step; needId: number; document: string; supplierId: number | null; supplier: string | null; receivedAt: string; serials: boolean; quantity: number; used: number; validated: number; rejected: number; waiting: number; items: ReceptionItem[];
+  dueRejected: Step; needId: number; document: string; supplierId: number | null; supplier: string | null; receivedAt: string; serials: boolean; quantity: number; used: number; validated: number; items: ReceptionItem[];
 };
 export type Coverage = { id: number; productId: number; productCode: string; needId: number | null; document: string | null; quantity: number | null; lotCode: string | null; serialCode: string | null; linked: number; free: number | null; rejectedAt: string | null; rejectedBy: string | null; rejectReason: string | null };
 export type CertificateRecord = {
@@ -41,6 +43,14 @@ export const RECORD: Record<RecordStatus, Look> = { RECEIVED: { label: "Por vali
 export const recordLook = (c: Pick<CertificateRecord, "status" | "revoked">): Look => (c.revoked ? { label: "Revocado", severity: "danger" } : RECORD[c.status]);
 /** Lo que no se puede hacer con el material mientras falta: el primer paso y todos los siguientes. */
 export const BLOCKS: Record<Step, string> = { RESERVE: "No se puede reservar ni usar", RELEASE: "No se puede llevar al taller", CONSUME: "No se puede consumir ni entregar", SHIP: "No se puede entregar", NEVER: "Solo avisa" };
+export const HOLD: Record<HoldReason, Look> = {
+  revoked: { label: "Certificado revocado", severity: "danger" }, rejected: { label: "Certificado rechazado", severity: "danger" },
+  checking: { label: "Por validar", severity: "info" }, missing: { label: "Pendiente de certificado", severity: "warn" },
+};
+export const HOLDS = Object.keys(HOLD) as HoldReason[];
+/** Lo que se puede retirar por rechazo: nunca lo que solo está pendiente. */
+export const refusedLeft = (i: ReceptionItem) => Number(i.revoked) + Number(i.rejected);
+export const heldBy = (items: ReceptionItem[], reason: HoldReason) => items.reduce((n, i) => n + Number(i[reason]), 0);
 export const amount = (v: number | string | null | undefined) => Number(v || 0).toLocaleString("es-ES", { maximumFractionDigits: 6 });
 export const MAX_FILE = 15 * 1024 * 1024;
 

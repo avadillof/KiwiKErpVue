@@ -12,7 +12,7 @@
           <Column field="document" header="Pedido" sortable style="min-width: 10rem"><template #body="{ data }"><b>{{ data.document }}</b><small class="muted">{{ data.supplier }}</small></template></Column>
           <Column field="productCode" header="Artículo" sortable style="min-width: 13rem"><template #body="{ data }">{{ data.productCode }}<small class="muted">{{ data.productName }}</small></template></Column>
           <Column field="typeCode" header="Certificado" sortable style="min-width: 13rem"><template #body="{ data }">{{ data.typeName }}<small class="muted">{{ data.typeCode }}</small></template></Column>
-          <Column field="stateLabel" header="Situación" sortable style="min-width: 8rem"><template #body="{ data }"><Tag :value="look(data).label" :severity="look(data).severity" v-tooltip.top="hint(data as unknown as Need)" /></template></Column>
+          <Column field="stateLabel" header="Situación" sortable style="min-width: 12rem"><template #body="{ data }"><Tag :value="look(data).label" :severity="look(data).severity" v-tooltip.top="hint(data as unknown as Need)" /><small v-if="data.split" class="muted">{{ data.split }}</small></template></Column>
           <Column field="progress" header="Amparado" sortable style="min-width: 10rem"><template #body="{ data }"><span v-if="data.target > 0 && data.state !== 'CANCELLED'" class="ne-progress"><ProgressBar :value="data.progress" :showValue="false" :aria-label="`${data.progress} % amparado`" /><small>{{ amount(data.validated) }} de {{ amount(data.target) }}</small></span><span v-else class="muted">—</span></template></Column>
           <Column field="received" header="Recibido" sortable style="width: 7rem"><template #body="{ data }">{{ amount(data.received) }}</template></Column>
           <Column header="" style="width: 4rem"><template #body="{ data }"><Button icon="pi pi-ellipsis-v" text rounded :aria-label="`Opciones de ${data.typeCode} en ${data.document}`" @click.stop="openMenu($event, data as unknown as Need)" /></template></Column>
@@ -38,11 +38,11 @@ import Select from "primevue/select";
 import Tag from "primevue/tag";
 import { useToast } from "primevue/usetoast";
 import GenericDataTable from "@/components/shared/GenericDataTable.vue";
-import { amount, NEED, recordsApi, type Need, type NeedState } from "@/services/Calidad/certificateRecordsApi";
+import { amount, heldBy, NEED, recordsApi, type Need, type NeedState, type Reception } from "@/services/Calidad/certificateRecordsApi";
 import DlgMotivo from "./Dlg_MotivoCertificado.vue";
 
 /** Certificados que hacen falta en los pedidos a proveedor y cómo va cada uno. */
-const props = defineProps<{ needs: Need[]; active: boolean; canRegister: boolean; canValidate: boolean; /** Dentro del diálogo de un pedido o un albarán. */ compact?: boolean }>();
+const props = defineProps<{ needs: Need[]; receptions: Reception[]; active: boolean; canRegister: boolean; canValidate: boolean; /** Dentro del diálogo de un pedido o un albarán. */ compact?: boolean }>();
 const emit = defineEmits<{ changed: []; register: [need: Need]; open: [certificateId: number] }>();
 const state = defineModel<NeedState | "OPEN" | "ALL">("state", { default: "OPEN" });
 const toast = useToast();
@@ -52,7 +52,15 @@ const STATES = [{ value: "OPEN", label: "Sin resolver" }, ...(Object.keys(NEED) 
 const plain = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 const rows = computed(() => props.needs
   .filter((n) => (props.compact || state.value === "ALL" || (state.value === "OPEN" ? n.state !== "VALIDATED" && n.state !== "CANCELLED" : n.state === state.value)) && plain(`${n.document} ${n.supplier ?? ""} ${n.productCode} ${n.productName} ${n.typeCode} ${n.typeName}`).includes(plain(search.value.trim())))
-  .map((n) => ({ ...n, stateLabel: NEED[n.state].label, progress: Number(n.target) > 0 ? Math.floor((Number(n.validated) / Number(n.target)) * 100) : 0 })));
+  .map((n) => ({ ...n, split: split(n.id), stateLabel: NEED[n.state].label, progress: Number(n.target) > 0 ? Math.floor((Number(n.validated) / Number(n.target)) * 100) : 0 })));
+/** Si se ha rechazado o revocado una parte de lo recibido, cuánto es y cuánto solo está pendiente. */
+function split(id: number) {
+  const items = props.receptions.filter((r) => r.needId === id).flatMap((r) => r.items);
+  const [revoked, rejected, checking, missing] = (["revoked", "rejected", "checking", "missing"] as const).map((k) => heldBy(items, k));
+  if (!revoked && !rejected) return "";
+  const parts: [number, string][] = [[revoked, "con certificado revocado"], [rejected, "con certificado rechazado"], [checking, "por validar"], [missing, "sin certificado"]];
+  return parts.filter(([n]) => n > 0).map(([n, text]) => `${amount(n)} ${text}`).join(", ");
+}
 const look = (n: any) => NEED[n.state as NeedState];
 const hint = (n: Need) => n.state === "CANCELLED" ? n.cancelReason ?? "" : n.requestedAt ? `Pedido el ${new Date(n.requestedAt).toLocaleDateString("es-ES")} por ${n.requestedBy}${n.requestNotes ? `: ${n.requestNotes}` : ""}` : "";
 const ask = ref<InstanceType<typeof DlgMotivo>>();

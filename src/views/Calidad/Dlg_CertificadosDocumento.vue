@@ -4,7 +4,7 @@
     <Message v-else-if="error" severity="error" :closable="false">{{ error }}</Message>
     <template v-else>
       <Message v-if="held" severity="warn" :closable="false" icon="pi pi-lock" class="mb-3">{{ held === 1 ? "Una entrada de este documento tiene" : `${held} entradas de este documento tienen` }} material retenido hasta que se validen sus certificados.</Message>
-      <NecesidadesCertificado compact :needs="needs" :active="active" :canRegister="canRegister" :canValidate="canValidate" @changed="load" @register="register" @open="(id) => ficha?.show(id)" />
+      <NecesidadesCertificado compact :needs="needs" :receptions="receptions" :active="active" :canRegister="canRegister" :canValidate="canValidate" @changed="load" @register="register" @open="(id) => ficha?.show(id)" />
     </template>
     <DlgRegistrar ref="registering" @saved="registered" />
     <DlgFicha ref="ficha" :canRegister="canRegister" :canValidate="canValidate" @changed="load" />
@@ -20,7 +20,7 @@ import Message from "primevue/message";
 import Skeleton from "primevue/skeleton";
 import { useToast } from "primevue/usetoast";
 import { certificateMessage } from "@/services/Calidad/certificatesApi";
-import { recordsApi, type CertificateDetail, type Need } from "@/services/Calidad/certificateRecordsApi";
+import { recordsApi, type CertificateDetail, type Need, type Reception } from "@/services/Calidad/certificateRecordsApi";
 import { PERM } from "@/services/Frm_Main/permissions";
 import { useSecurityStore } from "@/stores/securityStore";
 import DlgFicha from "./Dlg_FichaCertificado.vue";
@@ -31,7 +31,8 @@ import NecesidadesCertificado from "./Pn_NecesidadesCertificado.vue";
 const visible = ref(false);
 const from = ref<{ orderId?: number; deliveryId?: number; code: string }>();
 const needs = ref<Need[]>([]);
-const held = ref(0);
+const receptions = ref<Reception[]>([]);
+const held = computed(() => receptions.value.length);
 const active = ref(true);
 const loading = ref(false);
 const error = ref("");
@@ -48,7 +49,7 @@ async function load() {
     const [n, r, s] = await Promise.all([recordsApi.needs(filter), recordsApi.receptions(filter), recordsApi.settings()]);
     if (mine !== turn) return;
     needs.value = n;
-    held.value = r.length;
+    receptions.value = r;
     active.value = s.retention;
   } catch (e) {
     error.value = certificateMessage(e);
@@ -56,7 +57,7 @@ async function load() {
     loading.value = false;
   }
 }
-function open(f: { orderId?: number; deliveryId?: number; code: string }) { from.value = f; needs.value = []; held.value = 0; visible.value = true; void load(); }
+function open(f: { orderId?: number; deliveryId?: number; code: string }) { from.value = f; needs.value = []; receptions.value = []; visible.value = true; void load(); }
 const registering = ref<InstanceType<typeof DlgRegistrar>>();
 const ficha = ref<InstanceType<typeof DlgFicha>>();
 const register = (n: Need) => registering.value?.open({ typeId: n.typeId, typeName: n.typeName, supplierId: n.supplierId, supplier: n.supplier, scope: n.scope, needId: n.id });
