@@ -29,6 +29,8 @@ export type PromiseOrder = {
   refreshIssue: string | null;
 };
 
+export type PromiseInspection = { controlId: number; name: string; mode: "HOLD" | "WITNESS" | "DOCUMENT"; body: string | null; expected: string | null };
+
 export type PromiseLine = {
   productId: number;
   productCode: string;
@@ -39,6 +41,8 @@ export type PromiseLine = {
   problem: string | null;
   phases: PromisePhase[];
   orders?: PromiseOrder[];
+  /** Inspecciones externas obligatorias del artículo. expected: respuesta supuesta en esta consulta. */
+  inspections?: PromiseInspection[];
 };
 
 export type PromiseResult = {
@@ -51,10 +55,23 @@ export type PromiseResult = {
   meetsTarget: boolean | null;
   targetDate: string | null;
   problem: string | null;
+  /** No hay fecha porque una inspección externa no la tiene. */
+  qualityHold?: boolean;
+  /** De qué inspecciones depende la fecha. */
+  conditions?: string[];
   lines: PromiseLine[];
   warnings: string[];
   affected: PromiseAffected[];
 };
+
+/** Las inspecciones de todas las líneas, una vez cada una. */
+export const promiseInspections = (lines: PromiseLine[]) => [...new Map(lines.flatMap((l) => (l.inspections ?? []).map((i) => [i.controlId, { ...i, productCode: l.productCode }] as const))).values()];
+/** Qué se dice de la fecha pedida. Nunca «Llegamos» si faltan materiales o si depende de Calidad. */
+export function promiseVerdict(r: Pick<PromiseResult, "meetsTarget" | "conditions">, materials: boolean) {
+  if (!r.meetsTarget) return { text: "No llegamos", tone: "is-bad" };
+  if (materials) return { text: "Pendiente de materiales", tone: "is-conditional" };
+  return r.conditions?.length ? { text: "Solo si Calidad aprueba a tiempo", tone: "is-conditional" } : { text: "Llegamos", tone: "is-ok" };
+}
 
 /** "2026-12-10" o "2026-12-10T08:30" → "10/12/2026" (con hora si la trae). */
 export function promiseDate(value: string | null | undefined, withTime = false): string {

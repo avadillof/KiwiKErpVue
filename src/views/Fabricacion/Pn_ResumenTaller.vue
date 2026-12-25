@@ -217,6 +217,7 @@ import SelectButton from "primevue/selectbutton";
 import Skeleton from "primevue/skeleton";
 import Tag from "primevue/tag";
 import { ordGet, ordMessage } from "@/services/Fabricacion/ordersApi";
+import { setMilestones } from "@/services/Fabricacion/qualityMilestones";
 import { collapseLabel, hours } from "@/services/Fabricacion/planTimeline";
 import { sequencerSummary } from "@/services/Fabricacion/sequencerSummary";
 import { toIsoDate } from "@/services/Fabricacion/simulatorApi";
@@ -260,7 +261,7 @@ async function load() {
   error.value = "";
   try {
     const result = await ordGet<WorkshopData>("/WebGetManufacturingWorkshopWidgets", { day: selected });
-    if (mine === request) data.value = result;
+    if (mine === request) { data.value = result; setMilestones(result.milestones); }
   } catch (e) {
     if (mine === request) error.value = ordMessage(e) || "No se pudo cargar el resumen del taller.";
   } finally {
@@ -363,7 +364,7 @@ function go(action: () => void) {
 type Tone = "none" | "bad" | "tight" | "ok";
 const marginTone = (margin: number | null): Tone => (margin === null ? "none" : margin < 0 ? "bad" : margin <= 1 ? "tight" : "ok");
 const MARGIN_SEVERITY: Record<Tone, string> = { none: "secondary", bad: "danger", tight: "warn", ok: "success" };
-const deliveryText = (row: Delivery) => `Objetivo ${date(row.targetDate)}. ${row.finish ? `Fin previsto ${when(row.finish)}` : row.issue || "Sin fin previsto"}`;
+const deliveryText = (row: Delivery) => `Objetivo ${date(row.targetDate)}. ${row.finish ? `${row.deliveryCondition ? "Entrega prevista" : "Fin previsto"} ${when(row.finish)}${row.deliveryCondition ? `, condicionada a Calidad: ${row.deliveryCondition}` : ""}` : row.deliveryHold || row.issue || "Sin fin previsto"}`;
 const date = (value?: string | null) => value ? `${value.slice(8, 10)}/${value.slice(5, 7)}` : "—";
 const when = (value?: string | null) => value ? `${date(value)} ${value.slice(11, 16)}` : "—";
 const marginLabel = (days: number | null) => days === null ? "Sin previsión" : days === 0 ? "Sin margen" : days < 0

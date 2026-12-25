@@ -2,6 +2,7 @@
 import { backendUrl } from "@/services/backendUrl";
 import { HrApiError, hrMessage } from "@/services/RecursosHumanos/hrApi";
 import { useAuthStore } from "@/stores/authStore";
+import { qualityChanged } from "./qualityLive";
 
 
 export type PointKind = "NUMBER" | "CHECK" | "TEXT";
@@ -113,6 +114,7 @@ async function send(method: string, path: string, body?: unknown): Promise<Respo
     const text = (await response.text().catch(() => "")).trim();
     throw new HrApiError(text && !/^[{<]/.test(text) ? text : `No se pudo completar la operación (error ${response.status}).`, response.status);
   }
+  if (method !== "GET") qualityChanged(); // el plan, los bloqueos y las fichas abiertas se vuelven a cargar solos
   return response;
 }
 const call = async <T>(method: string, path: string, body?: unknown) => (await send(method, path, body)).json() as Promise<T>;

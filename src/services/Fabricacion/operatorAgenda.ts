@@ -1,12 +1,14 @@
 import { daySpanLabel } from "./dayReport";
 import { ordGet, type PlanRow } from "./ordersApi";
+import { setMilestones, type Milestone } from "./qualityMilestones";
 
-type PlanPage = { content: PlanRow[]; totalPages: number };
+type PlanPage = { content: PlanRow[]; totalPages: number; milestones?: Milestone[] };
 
 // La API sirve como máximo 200 filas. Orden estable por OT aunque el motor recalcule las horas entre páginas.
 export async function loadAgendaRows(): Promise<PlanRow[]> {
   const page = (index: number) => ordGet<PlanPage>("/WebGetManufacturingPlan", { page: index, size: 200, sort: "code" });
   const first = await page(0);
+  setMilestones(first.milestones);
   const rows = new Map<number, PlanRow>();
   for (let index = 0; index < first.totalPages; index++) {
     const data = index === 0 ? first : await page(index);

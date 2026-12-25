@@ -1,3 +1,4 @@
+import type { Milestone } from "./qualityMilestones";
 import type { SeqData, SeqJob } from "./sequencerSummary";
 
 type Interval = [string, string];
@@ -16,7 +17,7 @@ type Job = SeqJob & {
 };
 type Delivery = {
   orderId: number; orderCode: string; productCode: string; targetDate: string | null; finish: string | null;
-  issue: string | null;
+  issue: string | null; /** Entrega contando la espera de Calidad. */ deliveryFinish?: string | null; deliveryHold?: string | null; deliveryCondition?: string | null;
 };
 type Completed = {
   pkid: number; code: string; orderCode: string; phaseCode: string | null; operation: string | null;
@@ -26,7 +27,7 @@ export type WorkshopData = Omit<SeqData, "machines" | "unassigned"> & {
   day: string; now: string; historyFrom: string;
   machines: (Resource & { jobs: Job[]; label: string })[]; unassigned: Job[];
   capacityMachines: Resource[]; capacityOperators: Resource[];
-  workOrders: LiveOrder[]; orders: Delivery[]; completed: Completed[];
+  workOrders: LiveOrder[]; orders: Delivery[]; completed: Completed[]; milestones?: Milestone[];
 };
 export type PlanningFocus = { day?: string; query?: string; group?: "machines" | "operators" | "orders" };
 
@@ -135,6 +136,8 @@ export function workshopView(data: WorkshopData) {
   const running = dayJobs.filter((job) => job.status === "IN_PROGRESS" || job.status === "PAUSED");
   const pending = dayJobs.filter((job) => job.status === "READY" || job.status === "PENDING");
   const deliveries = data.orders.filter((row) => row.targetDate).map((row) => ({
+    ...row, finish: row.deliveryHold ? null : row.deliveryFinish ?? row.finish,
+  })).map((row) => ({
     ...row, margin: row.finish ? (time(row.targetDate!) - time(dayOf(row.finish))) / DAY : null,
   })).sort((a, b) => a.targetDate!.localeCompare(b.targetDate!) || (a.margin ?? -Infinity) - (b.margin ?? -Infinity));
   const deviations = (by: "center" | "phase") => {

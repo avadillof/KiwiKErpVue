@@ -37,19 +37,30 @@
 
     <template v-else>
       <section ref="resultStart" class="fr-result" tabindex="-1" aria-label="Resultado de la simulación">
-        <div v-if="result.problem" class="fr-error"><i class="pi pi-exclamation-triangle" aria-hidden="true"></i><span>{{ result.problem }}</span></div>
+        <div v-if="result.qualityHold" class="fr-kpis"><div class="fr-kpi is-conditional"><span>Entrega</span><b>Sin previsión de entrega</b><small>{{ result.problem }}</small></div></div>
+        <div v-else-if="result.problem" class="fr-error"><i class="pi pi-exclamation-triangle" aria-hidden="true"></i><span>{{ result.problem }}</span></div>
         <div v-else class="fr-kpis">
           <div class="fr-kpi"><span>Primer fin según el taller</span><b>{{ promiseDate(result.earliestFinish, true) }}</b></div>
-          <div class="fr-kpi is-main" :class="{ 'is-conditional': materialWarnings.length }">
-            <span>{{ materialWarnings.length ? "Fecha orientativa con margen" : "Fecha recomendada" }}</span>
+          <div class="fr-kpi is-main" :class="{ 'is-conditional': materialWarnings.length || result.conditions?.length }">
+            <span>{{ materialWarnings.length ? "Fecha orientativa con margen" : result.conditions?.length ? "Fecha condicionada a Calidad" : "Fecha recomendada" }}</span>
             <b>{{ promiseDate(result.recommendedDate) }}</b>
             <small>+{{ result.marginDays }} día(s) de margen ({{ result.marginPercent }} %)</small>
           </div>
-          <div v-if="result.targetDate" class="fr-kpi" :class="!result.meetsTarget ? 'is-bad' : materialWarnings.length ? 'is-conditional' : 'is-ok'">
+          <div v-if="result.targetDate" class="fr-kpi" :class="verdict.tone">
             <span>Fecha pedida {{ promiseDate(result.targetDate) }}</span>
-            <b>{{ !result.meetsTarget ? "No llegamos" : materialWarnings.length ? "Pendiente de materiales" : "Llegamos" }}</b>
+            <b>{{ verdict.text }}</b>
           </div>
         </div>
+      </section>
+
+      <section v-if="inspections.length" class="fr-quality">
+        <h3 class="fr-section"><i class="pi pi-verified" aria-hidden="true"></i> Inspecciones externas</h3>
+        <p>La orden todavía no existe, así que no hay convocatoria. Pon cuándo esperas cada respuesta para calcular la entrega. Solo vale para esta consulta, no se guarda.</p>
+        <div v-for="i in inspections" :key="i.controlId" class="fr-quality-row">
+          <span><b>{{ i.name }}</b><small>{{ [i.body, i.productCode].filter(Boolean).join(" · ") }}</small><small>{{ MODE_TEXT[i.mode] }}</small></span>
+          <FloatLabel variant="on"><DatePicker :id="`frAnswer${i.controlId}`" :modelValue="fromIsoDate(answers[i.controlId] ?? null)" dateFormat="dd/mm/yy" showIcon showButtonBar :minDate="today" fluid @update:modelValue="answer(i.controlId, $event as Date | null)" /><label :for="`frAnswer${i.controlId}`">Respuesta esperada</label></FloatLabel>
+        </div>
+        <ul v-if="result.conditions?.length"><li v-for="c in result.conditions" :key="c">{{ c }}</li></ul>
       </section>
 
       <details v-if="materialWarnings.length" class="fr-materials">
@@ -137,7 +148,7 @@ import Tag from "primevue/tag";
 import { PRIORITY_OPTIONS, formatQuantity, fromIsoDate, ordGet, ordMessage, ordPost, toIsoDate } from "@/services/Fabricacion/ordersApi";
 import { useConfirm } from "primevue/useconfirm";
 import { useToast } from "primevue/usetoast";
-import { promiseDate } from "@/services/Fabricacion/promiseApi";
+import { promiseDate, promiseInspections, promiseVerdict } from "@/services/Fabricacion/promiseApi";
 import type { PromiseOrder, PromisePhase, PromiseResult } from "@/services/Fabricacion/promiseApi";
 import type { RouteFixResult } from "@/services/Fabricacion/promiseApi";
 import DlgCorregirRuta from "./Dlg_CorregirRuta.vue";
@@ -170,6 +181,17 @@ const isMaterialWarning = (warning: string) => warning.startsWith("Faltan compon
 const materialWarnings = computed(() => allWarnings.value.filter(isMaterialWarning)
   .map((warning) => warning.replace(/^Faltan componentes: /, "").replace(/\. La fecha no incluye su llegada\.$/, "")));
 const otherWarnings = computed(() => allWarnings.value.filter((warning) => !isMaterialWarning(warning)));
+const verdict = computed(() => promiseVerdict(result.value!, materialWarnings.value.length > 0));
+const inspections = computed(() => promiseInspections(result.value?.lines ?? []));
+const MODE_TEXT = { HOLD: "La fabricación para hasta tener el resultado.", WITNESS: "El inspector tiene que estar presente.", DOCUMENT: "Se puede fabricar, pero no expedir sin el certificado." };
+/** Respuestas supuestas, por control. */
+const answers = ref<Record<number, string>>({});
+function answer(id: number, value: Date | null) {
+  const iso = toIsoDate(value);
+  if ((answers.value[id] ?? null) === (iso || null)) return;
+  if (iso) answers.value[id] = iso; else delete answers.value[id];
+  void calculate();
+}
 let filterTimer: number | undefined;
 
 const canCalculate = computed(() => lines.value.every((l) => !!l.productId && !!l.quantity && l.quantity > 0) && !loading.value);
@@ -193,6 +215,7 @@ const onProductFilter = (event: { value: string }) => {
 };
 const onShow = () => {
   result.value = null;
+  answers.value = {};
   error.value = "";
   if (!productOptions.value.length) void loadProducts("");
 };
@@ -253,6 +276,8 @@ async function calculate() {
       margin: margin.value ?? 0,
     };
     if (targetIso.value) params.targetDate = targetIso.value;
+    const expected = Object.entries(answers.value).map(([id, day]) => `${id}:${day}`).join(";");
+    if (expected) params.inspections = expected;
     result.value = await ordGet<PromiseResult>("/WebGetManufacturingPromise", params);
   } catch (e) {
     error.value = ordMessage(e);
@@ -287,6 +312,13 @@ async function calculate() {
 .fr-materials p { margin: 0 .85rem .5rem; font-size: .83rem; }
 .fr-materials ul { margin: 0; padding: 0 1rem .75rem 2rem; }
 .fr-materials li { padding: .18rem 0; }
+.fr-quality { margin: .6rem 0 1rem; padding: .1rem .9rem .7rem; border: 1px solid #ddd3f5; border-radius: 10px; background: #faf8ff; }
+.fr-quality h3 i { color: #6941b8; }
+.fr-quality p { margin: 0 0 .3rem; color: var(--p-text-muted-color); font-size: .85rem; line-height: 1.45; }
+.fr-quality-row { display: grid; grid-template-columns: minmax(0, 1fr) 14rem; align-items: center; gap: 1rem; padding: .6rem 0; }
+.fr-quality-row + .fr-quality-row { border-top: 1px solid #ddd3f5; }
+.fr-quality small { display: block; color: var(--p-text-muted-color); line-height: 1.45; }
+.fr-quality ul { margin: .2rem 0 0; padding-left: 1.1rem; font-size: .86rem; line-height: 1.5; }
 .fr-stale { border: 1px solid #f2d9a6; background: #fff9ec; border-radius: 10px; padding: 0.6rem 0.9rem; margin: 0.6rem 0; }
 .fr-stale p { margin: 0.2rem 0 0.5rem; color: #6b5a2a; font-size: 0.82rem; }
 .fr-stale-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 0; border-top: 1px dotted #ecd9ae; }
@@ -298,6 +330,7 @@ async function calculate() {
 .fr-go { align-self: start; }
 .fr-sub { color: var(--p-text-muted-color); }
 .fr-form :deep(.p-inputnumber), .fr-form :deep(.p-datepicker), .fr-form :deep(.p-select), .fr-line :deep(.p-inputnumber), .fr-line :deep(.p-select) { width: 100%; }
+.fr-line :deep(.p-inputnumber-input) { width: 100%; min-width: 0; }
 .fr-state { padding: 1.5rem; text-align: center; color: var(--p-text-muted-color); }
 .fr-error, .fr-warn { display: flex; gap: 0.5rem; align-items: flex-start; padding: 0.6rem 0.8rem; border-radius: 6px; margin: 0.5rem 0; }
 .fr-error { background: var(--p-red-50, #fef2f2); color: var(--p-red-700, #b91c1c); }

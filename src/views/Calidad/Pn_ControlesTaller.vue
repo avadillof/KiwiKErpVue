@@ -11,6 +11,7 @@ import { computed, ref, watch } from "vue";
 import Button from "primevue/button";
 import Tag from "primevue/tag";
 import { latest, outside, passes, pending, qualityApi, type OrderControl, type OrderControls } from "@/services/Calidad/qualityControlsApi";
+import { useQualityLive } from "@/services/Calidad/qualityLive";
 import { PERM } from "@/services/Frm_Main/permissions";
 import { useSecurityStore } from "@/stores/securityStore";
 import DlgControles from "./Dlg_ControlesOF.vue";
@@ -28,7 +29,8 @@ async function load() {
   const now = ++turn;
   try { const d = await qualityApi.order(props.orderId); if (now === turn) data.value = d; } catch { if (now === turn) data.value = undefined; /* la ficha sigue sirviendo sin este apartado */ }
 }
-function changed() { void load(); emit("changed"); }
+const changed = () => emit("changed");
+useQualityLive(() => void load());
 function say(c: OrderControl) {
   const all = c.perUnit ? data.value!.units.filter((u) => !u.scrapped).map((u) => u.id) : [null];
   const count = (test: (id: number | null) => boolean) => all.filter(test).length;

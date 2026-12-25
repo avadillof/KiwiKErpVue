@@ -89,7 +89,9 @@ import Message from "primevue/message";
 import Popover from "primevue/popover";
 import Skeleton from "primevue/skeleton";
 import GenericDataTable from "@/components/shared/GenericDataTable.vue";
+import { useQualityLive } from "@/services/Calidad/qualityLive";
 import { ordGet, ordMessage } from "@/services/Fabricacion/ordersApi";
+import { setMilestones, type Milestone } from "@/services/Fabricacion/qualityMilestones";
 import { machineWeek, toPlan, type CellItem, type DayCell, type WeekJob, type WeekMachine } from "@/services/Fabricacion/machineWeek";
 import FijarMaquina from "./Dlg_FijarMaquina.vue";
 
@@ -165,7 +167,8 @@ async function load(force = false) {
   loading.value = true;
   error.value = "";
   try {
-    const data = await ordGet<MonitorSource>("/WebGetManufacturingMonitor", { days });
+    const data = await ordGet<MonitorSource & { milestones?: Milestone[] }>("/WebGetManufacturingMonitor", { days });
+    setMilestones(data.milestones);
     machines.value = data.machines ?? [];
     unassigned.value = data.unassigned ?? [];
     loadedDays.value = days;
@@ -178,6 +181,7 @@ async function load(force = false) {
 }
 watch(dates, () => void load());
 onMounted(() => void load(true));
+useQualityLive(() => void load(true), { busy: () => loading.value });
 </script>
 
 <style scoped>

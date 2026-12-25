@@ -1,7 +1,7 @@
 /** Resumen del Secuenciador: ocupación de cada máquina, retrasos y fin previsto, calculados con los mismos datos que dibuja el plan. */
 export interface SeqJob {
   pkid: number; orderCode: string; productCode: string; start: string | null; end: string | null; status: string;
-  lateDays: number | null; targetDate: string | null; segments?: [string, string][];
+  lateDays: number | null; deliveryLateDays?: number | null; targetDate: string | null; segments?: [string, string][];
 }
 export interface SeqMachine { id: number; label: string; windows: [string, string][]; jobs: SeqJob[] }
 export interface SeqData { from: string; to: string; machines: SeqMachine[]; unassigned: { noTimes?: boolean }[] }
@@ -49,9 +49,10 @@ export function sequencerSummary(data: SeqData): SeqSummary {
   let planEnd: string | null = null;
   for (const m of data.machines) {
     for (const j of m.jobs) {
-      if ((j.lateDays ?? 0) > 0) {
+      const days = Math.max(j.lateDays ?? 0, j.deliveryLateDays ?? 0);
+      if (days > 0) {
         const known = late.get(j.orderCode);
-        if (!known || (j.lateDays ?? 0) > known.lateDays) late.set(j.orderCode, { orderCode: j.orderCode, productCode: j.productCode, lateDays: j.lateDays ?? 0, targetDate: j.targetDate });
+        if (!known || days > known.lateDays) late.set(j.orderCode, { orderCode: j.orderCode, productCode: j.productCode, lateDays: days, targetDate: j.targetDate });
       }
       if (j.end && (planEnd == null || ms(j.end) > ms(planEnd))) planEnd = j.end;
     }

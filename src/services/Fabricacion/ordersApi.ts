@@ -312,6 +312,8 @@ const MICRO = 1_000_000;
 export type PlanRow = {
   operation: string | null;
   lateDays: number | null;
+  /** Entrega contando a Calidad: fecha, por qué no la hay, de qué depende y días de retraso. */
+  deliveryFinish?: string | null; deliveryHold?: string | null; deliveryCondition?: string | null; deliveryLateDays?: number | null;
   segments?: [string, string][];
   issueInherited?: boolean;
   predecessors?: number[];

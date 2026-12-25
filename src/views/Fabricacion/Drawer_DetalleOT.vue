@@ -38,6 +38,7 @@
         </div>
         <div class="full"><dt>Duración entre inicio y fin</dt><dd>{{ duration }}</dd></div>
         <div><dt>Fin de la OF</dt><dd v-if="job.certificateHold">Sin previsión</dd><dd v-else :class="{ late }">{{ fmt(job.orderFinish) }}</dd></div>
+        <div v-if="!job.certificateHold && (job.deliveryHold || job.deliveryCondition)" class="full"><dt>Entrega</dt><dd>{{ job.deliveryHold ?? `${fmt(job.deliveryFinish)}, condicionada a Calidad: ${job.deliveryCondition}.` }}</dd></div>
         <div v-if="job.certificateHold" class="full"><dt>Por qué no hay fecha</dt><dd>{{ job.certificateHold }}</dd></div>
         <div><dt>Objetivo</dt><dd>{{ job.targetDate?.split("-").reverse().join("/") ?? "—" }}</dd></div>
         <div v-if="(job.finalWaitMinutes ?? 0) > 0" class="full">
@@ -45,6 +46,7 @@
           <dd>{{ Math.round(job.finalWaitMinutes ?? 0) }} min · última fase hasta {{ fmt(job.lastPhaseEnd) }}</dd>
         </div>
       </dl>
+      <EsperaCalidad v-if="!readOnly" :workOrderId="job.pkid" />
 
       <p v-if="before" class="note">
         <i class="pi pi-history" aria-hidden="true"></i>
@@ -117,6 +119,7 @@ import Tag from "primevue/tag";
 import DependenciasFase from "./Pn_DependenciasFase.vue";
 import PlanosTaller from "./Pn_PlanosTaller.vue";
 import ControlesTaller from "@/views/Calidad/Pn_ControlesTaller.vue";
+import EsperaCalidad from "./Pn_EsperaCalidad.vue";
 import type { MonitorJob } from "@/services/Fabricacion/monitorTypes";
 import type { PhaseDependencies } from "@/services/Fabricacion/planDependencies";
 import { WORK_ORDER_ACTIONS, WORK_ORDER_STATUS_LABELS, type WorkOrderAction } from "@/services/Fabricacion/ordersApi";

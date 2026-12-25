@@ -66,7 +66,8 @@
         <span>{{ order.productCode }}</span>
       </li>
     </ul>
-    <div v-if="shareStats.pairs || reuseStats.planned || reuseStats.confirmed || filtering || mode === 'machines' || hasProcessWaits" class="plan-key">
+    <div v-if="shareStats.pairs || reuseStats.planned || reuseStats.confirmed || filtering || mode === 'machines' || hasProcessWaits || quality.items.length" class="plan-key">
+      <span v-if="quality.items.length" class="quality-key"><i aria-hidden="true"></i> Inspección externa, espera estimada <i class="real" aria-hidden="true"></i> Resuelta</span>
       <span v-if="filtering" aria-live="polite"><strong>{{ matches.size }} {{ matches.size === 1 ? 'OT coincidente' : 'OT coincidentes' }}</strong> · Los huecos pueden contener OT ocultas por el filtro.</span>
       <span v-if="filtering && beyondHorizon.length" class="beyond" role="status">
         <i class="pi pi-calendar"></i> {{ beyondHorizon.length === 1 ? 'Una OT empieza' : `${beyondHorizon.length} OT empiezan` }} el {{ beyondFirst }}, fuera de lo que se ve ahora.
@@ -140,6 +141,7 @@
           </div>
           <small v-if="mode === 'machines'" title="Ocupación del periodo completo, sin aplicar filtros">Ocupación</small>
         </div>
+        <div v-if="quality.items.length" class="label-row quality-label" :style="{ height: `${quality.height}px` }"><strong><i class="pi pi-verified" aria-hidden="true"></i> Hitos de Calidad</strong><small>No ocupan recursos</small></div>
         <div v-for="(l, i) in lanes" :key="l.id" class="label-row"
           :class="{ odd: i % 2, highlighted: activeLane === l.id }" :style="{ height: `${laneHeightOf(l)}px` }"
           @mouseenter="hoverLane = l.id" @mouseleave="hoverLane = null">
@@ -173,6 +175,7 @@
           </div>
 
           <div class="time-grid" :style="{ '--step': `${pph * gridHours}px` }">
+            <CarrilCalidad v-if="quality.items.length" :items="quality.items" :height="quality.height" />
             <div v-for="(l, i) in lanes" :key="l.id" class="lane" :data-lane="l.id" :class="{ odd: i % 2, highlighted: activeLane === l.id }" :style="{ height: `${laneHeightOf(l)}px` }"
               @mouseenter="hoverLane = l.id" @mouseleave="hoverLane = null" @focusin="focusLane = l.id" @focusout="focusLane = null">
               <i v-for="(w, n) in l.windows" :key="n" class="shift" :style="winStyle(w)"></i>
@@ -247,6 +250,8 @@
         <li v-for="j in unassigned" :key="j.pkid">
           <button type="button" class="unassigned-detail" aria-haspopup="dialog" @click="pick(j)"><strong>{{ j.code }}</strong> <span class="muted">{{ j.orderCode }} · {{ j.productCode }}</span>
           <small>{{ j.issue ?? (j.noTimes ? "Sin tiempos (preparación y tiempo por unidad): el plan no puede darle duración." : "Sin máquina.") }}</small></button>
+          <Tag v-if="blockingMilestone(j.pkid, planMilestones)" value="Sin previsión" severity="warn" />
+          <Button v-if="blockingMilestone(j.pkid, planMilestones)" label="Ver inspección" icon="pi pi-verified" size="small" outlined class="assign-btn" @click.stop="openInspection(blockingMilestone(j.pkid, planMilestones)!.orderId, blockingMilestone(j.pkid, planMilestones)!.id)" />
           <Button v-if="j.canPin && !simulationActive" label="Fijar máquina y operarios" icon="pi pi-wrench" size="small" severity="warn" outlined class="assign-btn" @click.stop="openPin(j)" />
           <Button v-if="canAssign(j)" label="Asignar centro de trabajo" icon="pi pi-cog" size="small" severity="warn" outlined class="assign-btn" @click.stop="openAssign(j)" />
         </li>
@@ -265,7 +270,7 @@
 <script setup lang="ts">
 import { workFrames } from "@/services/Fabricacion/monitorFit";
 import { reservationDelayDays } from "@/services/Fabricacion/reservationDelay";
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import Button from "primevue/button";
 import DatePicker from "primevue/datepicker";
 import SelectButton from "primevue/selectbutton";
@@ -275,6 +280,9 @@ import Tag from "primevue/tag";
 import IconField from "primevue/iconfield";
 import InputIcon from "primevue/inputicon";
 import InputText from "primevue/inputtext";
+import { useQualityLive } from "@/services/Calidad/qualityLive";
+import { blockingMilestone, OPEN_INSPECTION, setMilestones, stackMarks, type Milestone } from "@/services/Fabricacion/qualityMilestones";
+import CarrilCalidad from "./Pn_CarrilCalidad.vue";
 import DetalleOT from "./Drawer_DetalleOT.vue";
 import LiberarOF from "./Dlg_LiberarOF.vue";
 import { planDependencies } from "@/services/Fabricacion/planDependencies";
@@ -301,7 +309,7 @@ const emit = defineEmits<{ (e: "open-order", orderId: number): void; (e: "assign
 
 interface MonitorMachine { id: number; label: string; maxOperators: number; operators: string[]; windows: [string, string][]; downtimes?: [string, string][]; jobs: MonitorJob[] }
 interface Lane { id: string; load?: number | null; label: string; sub: string; crew: string; jobs: MonitorJob[]; windows: [string, string][]; downs?: [string, string][]; orderColor?: string }
-interface MonitorData { from: string; to: string; now: string; machines: MonitorMachine[]; unassigned: MonitorJob[] }
+interface MonitorData { from: string; to: string; now: string; machines: MonitorMachine[]; unassigned: MonitorJob[]; milestones?: Milestone[] }
 
 const days = ref(1);
 /** Cada fila del monitor es una máquina, una persona o una OF. */
@@ -494,6 +502,11 @@ const t = (value: string) => new Date(value).getTime();
 const origin = computed(() => (data.value ? t(data.value.from) : 0));
 const minutesToPx = (ms: number) => ((ms - origin.value) / 3_600_000) * pph.value;
 const width = computed(() => days.value * 24 * pph.value);
+/** Hitos de Calidad del plan que se está viendo, también en un escenario. */
+const planMilestones = computed(() => data.value?.milestones ?? []);
+const quality = computed(() => stackMarks(planMilestones.value.filter((m) => m.at).map((m) => ({ m, x: minutesToPx(t(m.at!)) })).filter((mark) => mark.x >= 0 && mark.x <= width.value)
+  .map((mark) => ({ ...mark, x: Math.max(12, Math.min(width.value - 12, mark.x)) })), width.value));
+const openInspection = inject(OPEN_INSPECTION, () => {});
 const nowX = computed(() => (data.value ? minutesToPx(t(data.value.now)) : -1));
 const nowLabel = computed(() => (data.value ? data.value.now.substring(11, 16) : ""));
 const hoverLabel = computed(() => {
@@ -686,7 +699,7 @@ const barStyleIn = (j: MonitorJob, l: Lane) => {
 /** Días de desvío entre el día planificado a mano y donde el plan ha colocado la OT (0 si cae ese día). */
 const delayOf = (j: MonitorJob) => reservationDelayDays(j.reservedDay, barStart(j));
 const shortCode = (j: MonitorJob) => j.code.substring(j.code.lastIndexOf("-") + 1);
-const late = (j: MonitorJob) => (j.lateDays ?? 0) > 0;
+const late = (j: MonitorJob) => (j.lateDays ?? 0) > 0 || (j.deliveryLateDays ?? 0) > 0;
 const isWaiting = (j: MonitorJob) => j.status === "PENDING";
 // Comparación con el plan actual: qué fases cambian de sitio y si su OF termina antes o después.
 const indexJobs = (d?: MonitorData | null) => new Map((d ? [...d.machines.flatMap((m) => m.jobs), ...d.unassigned] : []).map((j) => [j.pkid, j] as const));
@@ -984,12 +997,14 @@ function scrollToFirstJob(smooth = false) {
 }
 
 defineExpose({ reload: () => load(true) });
+useQualityLive(() => void load(), { busy: () => loading.value });
 
 async function load(manual = false) {
   if (loading.value) return;
   loading.value = true;
   try {
     live.value = await ordGet<MonitorData>("/WebGetManufacturingMonitor", { days: days.value });
+    setMilestones(live.value.milestones);
     void loadIncidents();
     void loadBlocked();
     error.value = "";
@@ -1340,6 +1355,11 @@ onBeforeUnmount(() => {
 .resource-head i { margin-right: 4px; }
 .resource-head small { font-size: .82rem; font-weight: 600; }
 .label-row { display: grid; align-content: center; gap: 3px; grid-template-columns: minmax(0, 1fr); padding: 0 12px; border-bottom: 1px solid #dee5dd; }
+.label-row.quality-label { background: #faf8ff; }
+.quality-label i { color: #6941b8; }
+.quality-key { display: inline-flex; align-items: center; gap: 8px; }
+.quality-key i { width: 11px; height: 11px; margin-inline-start: 6px; box-sizing: border-box; border: 2px solid #6941b8; border-radius: 2px; transform: rotate(45deg); }
+.quality-key i.real { border-style: solid; border-color: #22774a; background: #22774a; }
 .label-row.empty-resource { min-height: 76px; }
 .label-row.empty-resource strong { white-space: normal; }
 .label-row.odd { background: #f8faf6; }

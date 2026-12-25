@@ -222,6 +222,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
+import { useQualityLive } from "@/services/Calidad/qualityLive";
 import axios from "axios";
 import { useRouter } from "vue-router";
 import Button from "primevue/button";
@@ -346,16 +347,16 @@ async function loadCustomers() {
 }
 
 let request: AbortController | undefined;
-async function load() {
+async function load(quiet = false) {
   request?.abort();
-  data.value = null;
+  if (!quiet) data.value = null;
   error.value = "";
   loading.value = false;
   const id = entityId.value;
   if (!id) return;
   const current = new AbortController();
   request = current;
-  loading.value = true;
+  loading.value = !quiet;
   try {
     const response = await axios.get<TrackingResult>(backendUrl("/WebGetSalesOrderTracking"), {
       params: { entityId: id },
@@ -377,6 +378,7 @@ function changeCustomer() {
   void load();
 }
 onMounted(loadCustomers);
+useQualityLive(() => { if (data.value) void load(true); });
 onUnmounted(() => request?.abort());
 </script>
 

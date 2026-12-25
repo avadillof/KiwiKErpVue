@@ -119,12 +119,14 @@
           <Column field="workMinutes" header="Duración" sortable style="width: 110px"><template #body="{ data }">{{ formatMinutes(data.workMinutes) }}</template></Column>
           <Column field="start" header="Inicio" sortable style="width: 150px"><template #body="{ data }">{{ data.start ? formatDateTime(data.start) : "—" }}</template></Column>
           <Column field="end" header="Fin" sortable style="width: 150px"><template #body="{ data }">{{ data.end ? formatDateTime(data.end) : "—" }}</template></Column>
-          <Column field="orderFinish" header="Fin de la OF" sortable style="width: 150px"><template #body="{ data }"><Tag v-if="data.certificateHold" severity="warn" icon="pi pi-lock" value="Sin previsión" v-tooltip.left="data.certificateHold" /><template v-else>{{ data.orderFinish ? formatDateTime(data.orderFinish) : "—" }}</template><small v-if="!data.certificateHold && data.orderFinish && Number(data.finalWaitMinutes) > 0" class="final-wait" title="La OF acaba cuando termina la última fase más su espera.">Espera final: {{ formatMinutes(data.finalWaitMinutes) }}</small></template></Column>
+          <Column field="orderFinish" header="Fin de la OF" sortable style="width: 150px"><template #body="{ data }"><Tag v-if="data.certificateHold" severity="warn" icon="pi pi-lock" value="Sin previsión" v-tooltip.left="data.certificateHold" /><Tag v-else-if="data.deliveryHold" severity="warn" icon="pi pi-verified" value="Sin previsión" v-tooltip.left="data.deliveryHold" /><template v-else>{{ data.orderFinish ? formatDateTime(data.orderFinish) : "—" }}</template><small v-if="!data.certificateHold && data.orderFinish && Number(data.finalWaitMinutes) > 0" class="final-wait" title="La OF acaba cuando termina la última fase más su espera.">Espera final: {{ formatMinutes(data.finalWaitMinutes) }}</small><small v-if="data.deliveryCondition && !data.deliveryHold" class="final-wait" v-tooltip.left="`Condicionada a Calidad: ${data.deliveryCondition}`">Entrega {{ formatDate(data.deliveryFinish) }}, si Calidad aprueba</small></template></Column>
           <Column field="targetDate" header="Objetivo" sortable style="width: 120px"><template #body="{ data }">{{ data.targetDate ? formatDate(data.targetDate) : "—" }}</template></Column>
           <Column field="lateDays" header="Situación" sortable style="min-width: 190px">
             <template #body="{ data }">
               <Tag v-if="data.lateDays === null || data.lateDays === undefined" severity="secondary" value="Sin fecha calculada" />
               <Tag v-else-if="data.noTimes" severity="warn" value="Sin tiempos en la ruta" />
+              <Tag v-else-if="data.deliveryHold" severity="warn" value="Espera a Calidad" />
+              <Tag v-else-if="!(data.lateDays > 0) && (data.deliveryLateDays ?? 0) > 0" severity="danger" :value="`Entrega ${data.deliveryLateDays} d tarde`" />
               <Tag v-else-if="data.lateDays > 0" severity="danger" :value="`Retraso de ${data.lateDays} d`" />
               <Tag v-else severity="success" value="A tiempo" />
               <br /><small v-if="data.issue" class="muted">{{ data.issue }}</small>
@@ -206,7 +208,8 @@
             <MotivosBloqueo :reasons="current.releaseBlockReason ? [current.releaseBlockReason] : []" />
             <small class="muted">No se puede iniciar hasta que Planificación reserve el material y libere la OF. Una compra prevista no habilita el inicio.</small>
           </div>
-          <ControlesTaller v-if="current.qualityControls" :orderId="current.orderId" :workOrderId="current.pkid" class="detail-block" @changed="refresh" />
+          <EsperaCalidad :workOrderId="current.pkid" class="detail-block" />
+          <ControlesTaller v-if="current.qualityControls" :orderId="current.orderId" :workOrderId="current.pkid" class="detail-block" />
           <PlanosTaller :orderId="current.orderId" class="detail-block" />
           <div class="detail-block">
             <strong>{{ current.releaseBlocked ? "También espera a:" : "Bloqueos:" }}</strong>
@@ -266,7 +269,8 @@
         </template>
       </Drawer>
     </div>
-    <ControlesOF ref="qualityDialog" @changed="refresh" />
+    <HitosCalidad />
+    <ControlesOF ref="qualityDialog" />
     <TrazabilidadOF v-model="traceVisible" :orderId="traceOrderId" />
     <ResumenTablero v-model="kpiVisible" :kpi="kpiOpen" :filters="filterParams" @trace="openTrace" @assign="openAssign" />
     <ResumenTaller v-if="view !== 'monitor'" v-model:day="planningDay" :revision="workshopRevision"
@@ -327,6 +331,10 @@
 </template>
 
 <script setup lang="ts">
+import { useQualityLive } from "@/services/Calidad/qualityLive";
+import { OPEN_INSPECTION } from "@/services/Fabricacion/qualityMilestones";
+import EsperaCalidad from "./Pn_EsperaCalidad.vue";
+import HitosCalidad from "./Pn_HitosCalidad.vue";
 import MotivosBloqueo from "./Pn_MotivosBloqueo.vue";
 import ControlesTaller from "@/views/Calidad/Pn_ControlesTaller.vue";
 import ControlesOF from "@/views/Calidad/Dlg_ControlesOF.vue";
@@ -334,7 +342,7 @@ import { deliverable, qualityApi, unitName } from "@/services/Calidad/qualityCon
 import MultiSelect from "primevue/multiselect";
 import { collapseLabel } from "@/services/Fabricacion/planTimeline";
 import { otherBlockReasons } from "@/services/Fabricacion/releaseStage";
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, reactive, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import SelectButton from "primevue/selectbutton";
 import { useToast } from "primevue/usetoast";
@@ -589,6 +597,21 @@ async function openReport(row: WorkOrderRow) {
   reportVisible.value = true;
 }
 const qualityDialog = ref<InstanceType<typeof ControlesOF>>();
+provide(OPEN_INSPECTION, (orderId, controlId) => void qualityDialog.value?.show(orderId, { controlId }));
+/** Calidad ha registrado, validado o rechazado algo, aquí o en otro puesto: el plan, los bloqueos y la ficha abierta se vuelven a pedir. */
+async function onQualityChanged() {
+  workshopRevision.value++;
+  refresh();
+  void planTable.value?.refresh(true);
+  if (!detailVisible.value || !current.value) return;
+  try {
+    const id = current.value.pkid, row = await ordGet<WorkOrderRow>(`/WebGetManufacturingWorkOrder/${id}`);
+    if (current.value?.pkid !== id) return;
+    current.value = row;
+    void loadDetailPlan(row);
+  } catch { /* la ficha conserva lo último que se leyó */ }
+}
+useQualityLive(() => void onQualityChanged(), { stamp: async () => (await ordGet<{ stamp: string }>("/WebGetManufacturingQualityStamp")).stamp });
 const reportUnits = ref<{ id: number; label: string }[]>([]);
 const reportUnitIds = ref<number[]>([]);
 /** Las unidades ya tienen su serie desde que empezó su control: el parte la reutiliza. */

@@ -164,6 +164,7 @@ import Popover from "primevue/popover";
 import Select from "primevue/select";
 import SelectButton from "primevue/selectbutton";
 import Skeleton from "primevue/skeleton";
+import { useQualityLive } from "@/services/Calidad/qualityLive";
 import { canAssign, crewIds, loadAgendaRows, operatorSchedule, phaseCount } from "@/services/Fabricacion/operatorAgenda";
 import { ordMessage, type PlanRow } from "@/services/Fabricacion/ordersApi";
 import { planDependencies } from "@/services/Fabricacion/planDependencies";
@@ -329,6 +330,7 @@ async function load() {
   }
 }
 onMounted(load);
+useQualityLive(() => void load(), { busy: () => loading.value });
 </script>
 
 <style scoped>

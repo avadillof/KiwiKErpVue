@@ -194,6 +194,7 @@ import PlanosOF from "./Pn_PlanosOF.vue";
 import CantidadesOF from "./CantidadesOF.vue";
 import ConsumoMaterial from "./ConsumoMaterial.vue";
 import AttachmentsDialog from "@/components/attachments/AttachmentsDialog.vue";
+import { useQualityLive } from "@/services/Calidad/qualityLive";
 import { useToast } from "primevue/usetoast";
 import { useCompanyStore } from "@/stores/companyStore";
 import { backendUrl } from "@/services/backendUrl";
@@ -236,14 +237,14 @@ const when = (value: string | null | undefined) => {
 
 async function load(id: number) {
   const seq = ++loadSeq;
-  loading.value = true;
+  loading.value = !trace.value || currentId.value !== id; // al releer la misma orden no se vacía la ficha
   error.value = "";
   try {
     const data = await ordGet<OrderTrace>(`/WebGetManufacturingOrderTrace/${id}`);
     if (seq !== loadSeq) return;
     trace.value = data;
+    if (currentId.value !== id) tab.value = "summary";
     currentId.value = id;
-    tab.value = "summary";
   } catch (e) {
     if (seq !== loadSeq) return;
     error.value = ordMessage(e) || "No se pudo cargar la trazabilidad.";
@@ -270,6 +271,7 @@ watch(() => [props.modelValue, props.orderId] as const, ([open, id]) => {
   trace.value = null;
   load(id);
 }, { immediate: true });
+useQualityLive(() => { if (props.modelValue && currentId.value != null) void load(currentId.value); });
 const toast = useToast();
 const companyStore = useCompanyStore();
 const reporting = ref(false);

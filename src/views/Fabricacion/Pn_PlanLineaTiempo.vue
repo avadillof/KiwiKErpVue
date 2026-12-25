@@ -118,7 +118,7 @@
               @click="focusOrder = focusOrder === order.id ? null : order.id"><i :style="{ background: colors.get(order.id) }" aria-hidden="true"></i><b>{{ order.code }}</b><span>{{ order.product }}</span></button>
           </div>
 
-          <div v-if="!lanes.length" class="empty">
+          <div v-if="!lanes.length && !quality.items.length" class="empty">
             <i class="pi pi-calendar-times" aria-hidden="true"></i>
             <div class="empty-message">
               <strong>{{ isPast ? "Este día ya ha pasado" : period === "week" ? "No hay trabajo previsto esta semana" : "No hay trabajo previsto este día" }}</strong>
@@ -137,6 +137,7 @@
           <div v-else ref="scroller" class="board" tabindex="0" role="region" :aria-label="`Fases de ${periodLabel}`" @wheel="onWheel" @mousemove="onMove" @mouseleave="hoverX = null">
             <div class="labels">
               <div class="corner"><b>{{ groupTitle }} · {{ lanes.length }}</b><small :title="periodLabel">{{ periodLabel }}</small></div>
+              <div v-if="quality.items.length" class="label quality-label" :style="{ height: quality.height + 'px' }"><strong><i class="pi pi-verified" aria-hidden="true"></i> Hitos de Calidad</strong><small>No ocupan recursos</small></div>
               <div v-for="lane in lanes" :key="lane.id" class="label" :style="{ height: laneHeight(lane) + 'px' }">
                 <strong :title="lane.label"><i v-if="groupBy === 'orders'" class="lane-color" :style="{ background: colors.get(lane.id) }" aria-hidden="true"></i>{{ lane.label }}</strong>
                 <small v-if="lane.sub" :title="lane.sub">{{ lane.sub }}</small>
@@ -151,6 +152,7 @@
                 <span v-for="tick in ticks" :key="tick.x" class="tick" :class="{ first: tick.first }" :style="{ left: tick.x + 'px' }">{{ tick.label }}</span>
                 <span v-if="hover" class="hover-time" :style="{ left: Math.min(width - 24, Math.max(24, hover.x)) + 'px' }">{{ hover.label }}</span>
               </div>
+              <CarrilCalidad v-if="quality.items.length" :items="quality.items" :height="quality.height" />
               <div v-for="lane in lanes" :key="lane.id" class="lane" :style="{ height: laneHeight(lane) + 'px' }">
                 <i v-for="tick in ticks" :key="tick.x" class="grid-line" :class="{ start: tick.first }" :style="{ left: tick.x + 'px' }"></i>
                 <i v-for="link in linksOf(lane)" :key="link.key" class="link" :style="{ left: link.x + 'px', width: link.width + 'px', top: link.top + 'px' }"></i>
@@ -176,6 +178,8 @@
             </div>
           </div>
 
+          <div v-if="quality.items.length" class="quality-key"><span><i aria-hidden="true"></i> Espera estimada</span><span class="real"><i aria-hidden="true"></i> Resuelta</span><small>Hitos de Calidad: pulsa uno para ver la inspección.</small></div>
+
           <div v-if="proposalIds.length" class="assign-bar">
             <span><Tag :value="proposalIds.length === 1 ? '1 propuesta' : `${proposalIds.length} propuestas`" severity="info" /> sin asignar · {{ periodLabel }}</span>
             <Button :label="period === 'week' ? 'Asignar las de la semana' : 'Asignar las del día'" icon="pi pi-user-edit" size="small" @click="review(proposalIds)" />
@@ -183,12 +187,12 @@
         </div>
       </section>
 
-      <Panel v-if="unscheduled.length" toggleable collapsed class="week-panel">
+      <Panel v-if="unscheduled.length" toggleable :collapsed="!unscheduled.some((row) => blockingMilestone(row.pkid, milestones))" class="week-panel">
         <template #header>
           <span class="week-title"><i class="pi pi-exclamation-triangle warn" aria-hidden="true"></i><b>{{ phaseCount(unscheduled.length) }} sin horario</b><small>sin hueco en el plan</small></span>
         </template>
         <ul class="pending">
-          <li v-for="row in unscheduled" :key="row.pkid"><b>{{ row.code }}</b><span>{{ row.operation }}</span><small>{{ row.issue || row.materialBlock || "Sin motivo indicado" }}</small></li>
+          <li v-for="row in unscheduled" :key="row.pkid"><b>{{ row.code }}</b><span>{{ row.operation }}</span><small>{{ row.issue || row.materialBlock || "Sin motivo indicado" }}</small><Tag v-if="blockingMilestone(row.pkid, milestones)" value="Sin previsión" severity="warn" /><Button v-if="blockingMilestone(row.pkid, milestones)" label="Ver inspección" icon="pi pi-verified" size="small" text @click="openInspection(blockingMilestone(row.pkid, milestones)!.orderId, blockingMilestone(row.pkid, milestones)!.id)" /></li>
         </ul>
       </Panel>
     </template>
@@ -200,6 +204,7 @@
       <div v-if="current" class="detail">
         <div class="d-title"><strong>{{ current.operation ?? "Fase" }}</strong><small>{{ current.orderCode }} · {{ current.productCode }}</small></div>
         <Message v-if="current.materialBlock" severity="warn" icon="pi pi-box" :closable="false">Horario provisional, pendiente de material. {{ current.materialBlock }}</Message>
+        <EsperaCalidad :workOrderId="current.pkid" />
         <Message v-if="currentWait" severity="info" icon="pi pi-hourglass" :closable="false">{{ currentWait.waitMandatory ? "No puede empezar" : "El plan no la coloca" }} antes del {{ dateTime(currentWait.readyAt) }}: «{{ currentWait.operation ?? currentWait.code }}» tiene {{ hours(waitAfter(currentWait)) }} de espera {{ currentWait.waitMandatory ? "obligatoria" : "prevista" }} al terminar.</Message>
         <Message v-if="currentConflict" severity="error" icon="pi pi-exclamation-triangle" :closable="false">Se solapa con otra fase del mismo operario.</Message>
         <dl>
@@ -237,7 +242,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import Button from "primevue/button";
 import DatePicker from "primevue/datepicker";
 import Drawer from "primevue/drawer";
@@ -258,6 +263,10 @@ import { axisOf, buildLanes, collapseLabel, hours, kindOf, limitingWait, orderCo
 import { simOptions, toIsoDate } from "@/services/Fabricacion/simulatorApi";
 import { PERM } from "@/services/Frm_Main/permissions";
 import { useSecurityStore } from "@/stores/securityStore";
+import { useQualityLive } from "@/services/Calidad/qualityLive";
+import { blockingMilestone, milestones, OPEN_INSPECTION, stackMarks } from "@/services/Fabricacion/qualityMilestones";
+import CarrilCalidad from "./Pn_CarrilCalidad.vue";
+import EsperaCalidad from "./Pn_EsperaCalidad.vue";
 import DlgMoverOrden from "./Dlg_MoverOrden.vue";
 import DlgPublicarRecursos from "./Dlg_PublicarRecursos.vue";
 import PlanCalendario from "./Pn_PlanCalendario.vue";
@@ -346,6 +355,7 @@ const loadTone = (id: number, day: string) => { const m = minutesOf(id, day); re
 const shownDays = computed(() => {
   if (period.value === "day") return [date.value];
   const busy = new Set([...loadByPerson.value.values()].flatMap((days) => [...days.keys()]));
+  for (const m of milestones.value) if (m.at) busy.add(m.at.slice(0, 10));
   return week.value.filter((day) => !day.weekend || busy.has(day.date)).map((day) => day.date);
 });
 const lanes = computed<Lane[]>(() => buildLanes(scheduled.value, shownDays.value, groupBy.value, names.value));
@@ -407,6 +417,12 @@ const axis = computed(() => axisOf(lanes.value));
 const dayWidth = computed(() => ((axis.value.to - axis.value.from) / 60) * pph.value);
 const width = computed(() => dayWidth.value * shownDays.value.length);
 const xOf = (day: string, minute: number) => shownDays.value.indexOf(day) * dayWidth.value + ((minute - axis.value.from) / 60) * pph.value;
+/** Hitos de Calidad de los días que se ven. Los de última hora van al borde de la jornada dibujada. */
+const quality = computed(() => stackMarks(milestones.value.filter((m) => m.at && shownDays.value.includes(m.at.slice(0, 10))).map((m) => {
+  const minute = Number(m.at!.slice(11, 13)) * 60 + Number(m.at!.slice(14, 16));
+  return { m, x: Math.max(12, Math.min(width.value - 12, xOf(m.at!.slice(0, 10), Math.min(axis.value.to, Math.max(axis.value.from, minute))))) };
+}), width.value));
+const openInspection = inject(OPEN_INSPECTION, () => {});
 const barWidth = (bar: Bar) => Math.max(3, ((bar.to - bar.from) / 60) * pph.value - 2);
 const barsHeight = (lane: Lane) => PAD * 2 + lane.levels * LEVEL - (LEVEL - BAR_H);
 const laneHeight = (lane: Lane) => Math.max(72, barsHeight(lane) + lane.waitLevels * WAIT_H);
@@ -470,6 +486,7 @@ function fitWork(explicit = false) {
     from = Math.min(from, at(bar.date, bar.from));
     to = Math.max(to, at(bar.date, bar.to));
   }
+  for (const m of milestones.value) if (m.at && shownDays.value.includes(m.at.slice(0, 10))) to = Math.max(to, at(m.at.slice(0, 10), Math.min(axis.value.to, Number(m.at.slice(11, 13)) * 60 + Number(m.at.slice(14, 16)))));
   if (explicit || chosenZoom.value === null) applyZoom((viewWidth() - 48) / ((to - from) / 60), explicit);
   void nextTick(() => { if (scroller.value) scroller.value.scrollLeft = Math.max(0, (from / 60) * pph.value - 24); });
 }
@@ -598,6 +615,7 @@ async function load() {
     operators.value = known;
     machines.value = new Map(options.machines.map((machine) => [machine.id, machine.label]));
     rows.value = plan;
+    if (current.value) current.value = plan.find((row) => row.pkid === current.value!.pkid) ?? null; // la ficha abierta, con lo nuevo
     today.value = toIsoDate(new Date());
   } catch (e) {
     error.value = ordMessage(e) || "No se pudo cargar el plan.";
@@ -607,6 +625,7 @@ async function load() {
   if (first) void nextTick(() => fitWork());
 }
 onMounted(load);
+useQualityLive(() => void load(), { busy: () => loading.value });
 </script>
 
 <style scoped>
@@ -803,6 +822,13 @@ onMounted(load);
 .label strong { font-size: .92rem; }
 .label small { color: #56637a; font-size: .8rem; }
 .label:nth-child(odd), .lane:nth-child(odd) { background: #f7faf6; }
+.quality-label { border-bottom-color: #dce3db; background: #faf8ff !important; }
+.quality-label i { color: #6941b8; }
+.quality-key { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; font-size: .84rem; }
+.quality-key span { display: inline-flex; align-items: center; gap: 8px; }
+.quality-key span i { width: 11px; height: 11px; box-sizing: border-box; border: 2px solid #6941b8; border-radius: 2px; transform: rotate(45deg); }
+.quality-key .real i { border-style: solid; border-color: #22774a; background: #22774a; }
+.quality-key small { color: #56637a; }
 .canvas { position: relative; flex: none; height: max-content; }
 .axis { position: sticky; top: 0; z-index: 5; height: 54px; box-sizing: border-box; background: #f8fbf1; border-bottom: 1px solid #cfd8c6; }
 .day { position: absolute; top: 0; height: 26px; box-sizing: border-box; border-left: 1px solid #b9c7a5; }
