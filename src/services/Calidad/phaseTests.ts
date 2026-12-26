@@ -14,4 +14,6 @@ export async function phaseTests(productId: number): Promise<PhaseTest[]> {
 export const testsOf = (tests: PhaseTest[], phaseCode: string) => tests.filter((t) => t.phaseCode === phaseCode);
 /** Ensayos cuya fase no está entre las que se aplican: la OF no se podrá confirmar. */
 export const homeless = (tests: PhaseTest[], phaseCodes: string[]) => tests.filter((t) => !phaseCodes.includes(t.phaseCode));
+/** «17,6 bar» no se parte entre dos líneas. */
+export const whole = (name: string) => name.replace(/(\d) (?=\S)/g, "$1\u00a0").replace(/ (?=\d)/g, "\u00a0");
 export const testHelp = (t: PhaseTest) => (t.external ? [`Inspección externa: ${t.name}`, named(MODE, t.mode), t.body].filter(Boolean).join(". ") : `Prueba en fábrica: ${t.name}`);

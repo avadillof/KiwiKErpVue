@@ -732,8 +732,8 @@
                     <div>
                       <b>Tiempos teóricos de esta pieza</b>
                       <small>
-                        Cada fase hereda el valor de la revisión. Personaliza sólo
-                        las diferencias de esta referencia.
+                        Cada fase usa el tiempo de la revisión. Escribe aquí solo
+                        lo que cambie en esta pieza.
                       </small>
                     </div>
                     <Tag
@@ -741,126 +741,15 @@
                       severity="secondary"
                     />
                   </div>
-                  <DataTable
-                    :value="manufacturingTimeRows"
+                  <TiemposFases
+                    :rows="manufacturingTimeRows"
                     :loading="manufacturingTimesLoading"
-                    dataKey="operationId"
-                    scrollable
-                    class="manufacturing-times-table"
+                    :tests="routeTests"
+                    :value="manufacturingTimeValue"
+                    :problem="manufacturingTestProblem"
+                    @change="setManufacturingTime"
+                    @enable="setManufacturingOperationEnabled"
                   >
-                    <template #empty>
-                      <div class="p-4 text-center text-color-secondary">
-                        La revisión seleccionada todavía no tiene fases.
-                      </div>
-                    </template>
-                    <Column header="Fase" frozen style="min-width: 260px">
-                      <template #body="{ data }">
-                        <div class="manufacturing-time-phase">
-                          <b>{{ data.sequence }} · {{ data.phaseCode }}</b>
-                          <span>{{ data.description || data.phaseDescription }}</span>
-                          <PruebasFase :tests="testsOf(routeTests, data.phaseCode)" />
-                        </div>
-                      </template>
-                    </Column>
-                    <Column header="Aplicación" style="min-width: 165px">
-                      <template #body="{ data }">
-                        <div class="manufacturing-application-field">
-                          <Checkbox
-                            :modelValue="data.enabled"
-                            binary
-                            :disabled="!data.optional"
-                            @update:modelValue="
-                              setManufacturingOperationEnabled(data, $event)
-                            "
-                          />
-                          <Tag
-                            :value="
-                              data.optional
-                                ? data.enabled
-                                  ? 'Opcional aplicada'
-                                  : 'Opcional omitida'
-                                : 'Obligatoria'
-                            "
-                            :severity="
-                              data.optional
-                                ? data.enabled
-                                  ? 'success'
-                                  : 'secondary'
-                                : 'info'
-                            "
-                          />
-                        </div>
-                      </template>
-                    </Column>
-                    <template v-for="column in manufacturingTimeColumns" :key="column.key">
-                    <Column
-                      :header="column.label"
-                      style="min-width: 190px"
-                    >
-                      <template #body="{ data }">
-                        <div class="manufacturing-time-field">
-                          <InputNumber
-                            :modelValue="manufacturingTimeValue(data, column.key)"
-                            :min="0"
-                            :maxFractionDigits="3"
-                            suffix=" min"
-                            fluid
-                            :disabled="!data.enabled"
-                            @update:modelValue="
-                              setManufacturingTime(data, column.key, $event)
-                            "
-                          />
-                          <div>
-                            <Tag
-                              :value="manufacturingTimeOriginLabel(data, column.key)"
-                              :severity="manufacturingTimeOriginSeverity(data, column.key)"
-                            />
-                            <Button
-                              v-if="data[column.key] !== null"
-                              icon="pi pi-undo"
-                              text
-                              rounded
-                              size="small"
-                              :disabled="!data.enabled"
-                              title="Restablecer valor heredado"
-                              aria-label="Restablecer valor heredado"
-                              @click="resetManufacturingTime(data, column.key)"
-                            />
-                          </div>
-                        </div>
-                      </template>
-                    </Column>
-                    <Column v-if="column.key === 'unitMinutes'" header="Ensayo, incluido en la duración" style="min-width: 210px">
-                      <template #body="{ data }">
-                        <div v-for="test in manufacturingTestColumns" :key="test.key" class="manufacturing-time-field manufacturing-test-field">
-                          <InputNumber
-                            :modelValue="manufacturingTimeValue(data, test.key)"
-                            :min="0"
-                            :maxFractionDigits="3"
-                            :suffix="test.suffix"
-                            :placeholder="test.label"
-                            :aria-label="`${test.label}, fase ${data.sequence}`"
-                            :invalid="!!manufacturingTestProblem(data)"
-                            fluid
-                            :disabled="!data.enabled"
-                            @update:modelValue="setManufacturingTime(data, test.key, $event)"
-                          />
-                          <Button
-                            v-if="data[test.key] !== null"
-                            icon="pi pi-undo"
-                            text
-                            rounded
-                            size="small"
-                            :disabled="!data.enabled"
-                            title="Restablecer valor heredado"
-                            aria-label="Restablecer valor heredado"
-                            @click="resetManufacturingTime(data, test.key)"
-                          />
-                        </div>
-                        <Message v-if="manufacturingTestProblem(data)" severity="error" size="small" variant="simple">{{ manufacturingTestProblem(data) }}</Message>
-                      </template>
-                    </Column>
-                    </template>
                     <template #footer>
                       <div class="manufacturing-times-summary">
                         <span><b>Totales simples para 1 unidad</b></span>
@@ -873,7 +762,7 @@
                         </span>
                       </div>
                     </template>
-                  </DataTable>
+                  </TiemposFases>
                   <EffectiveRoutePreview
                     :levels="manufacturingEffectiveLevels"
                     :omitted-count="manufacturingOmittedCount"
@@ -2261,8 +2150,8 @@ import ProductPricePreview from "@/components/shared/ProductPricePreview.vue";
 import { ref, watch, computed } from "vue";
 import axios from "axios";
 import ProductOperationsPanel from "./Pn_ProductoOperaciones.vue";
-import PruebasFase from "../Calidad/Pn_PruebasFase.vue";
-import { homeless, phaseTests, testsOf, type PhaseTest } from "@/services/Calidad/phaseTests";
+import TiemposFases from "./Pn_TiemposFases.vue";
+import { homeless, phaseTests, type PhaseTest } from "@/services/Calidad/phaseTests";
 import EffectiveRoutePreview from "./Pn_RutaEfectiva.vue";
 import Pn_SeccionesFicha from "./Pn_SeccionesFicha.vue";
 import Pn_DocumentosProducto from "./Pn_DocumentosProducto.vue";
@@ -2928,34 +2817,12 @@ const manufacturingTimeValue = (
   row: ManufacturingOperationTime,
   key: ManufacturingTimeKey,
 ) => row[key] ?? row[manufacturingTimeDefaultKey(key)];
-const manufacturingTimeOriginLabel = (
-  row: ManufacturingOperationTime,
-  key: ManufacturingTimeKey,
-) => {
-  if (row[key] !== null) return "Personalizado";
-  return row[manufacturingTimeDefaultKey(key)] !== null
-    ? "Heredado"
-    : "Pendiente";
-};
-const manufacturingTimeOriginSeverity = (
-  row: ManufacturingOperationTime,
-  key: ManufacturingTimeKey,
-): "success" | "secondary" | "warn" => {
-  if (row[key] !== null) return "success";
-  return row[manufacturingTimeDefaultKey(key)] !== null ? "secondary" : "warn";
-};
 const setManufacturingTime = (
   row: ManufacturingOperationTime,
   key: ManufacturingTimeKey,
   value: number | null,
 ) => {
   row[key] = value == null ? null : Number(value);
-};
-const resetManufacturingTime = (
-  row: ManufacturingOperationTime,
-  key: ManufacturingTimeKey,
-) => {
-  row[key] = null;
 };
 const setManufacturingOperationEnabled = (
   row: ManufacturingOperationTime,
@@ -6420,32 +6287,6 @@ const handleImageSelected = (event: Event) => {
 .manufacturing-times-note {
   margin-top: 0.2rem;
   color: var(--text-color-secondary);
-}
-.manufacturing-time-phase {
-  display: grid;
-  gap: 0.2rem;
-}
-.manufacturing-time-phase span {
-  color: var(--text-color-secondary);
-  font-size: 0.82rem;
-}
-.manufacturing-application-field {
-  display: flex;
-  align-items: center;
-  gap: 0.55rem;
-}
-.manufacturing-time-field.manufacturing-test-field { display: flex; align-items: center; margin-bottom: 0.4rem; }
-.manufacturing-time-field {
-  display: grid;
-  gap: 0.35rem;
-}
-.manufacturing-time-field > div {
-  display: flex;
-  align-items: center;
-  min-height: 28px;
-}
-.manufacturing-time-field .p-tag {
-  font-size: 0.72rem;
 }
 .manufacturing-times-summary {
   display: flex;

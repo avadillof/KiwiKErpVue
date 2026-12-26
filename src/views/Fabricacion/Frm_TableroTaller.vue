@@ -968,7 +968,8 @@ async function openOrderSerialLabels(orderId: number) {
 onMounted(async () => {
   const saved = await boardPrefs.load();
   if (saved) {
-    if (saved.view) view.value = saved.view;
+    // Al abrir, el Secuenciador sale siempre en cronograma aunque la última vez se dejara en lista.
+    if (saved.view) view.value = saved.view === "queue" ? "monitor" : saved.view;
     if (saved.centerId !== undefined) centerFilter.value = saved.centerId;
     if (saved.status !== undefined) statusFilter.value = saved.status as typeof statusFilter.value;
   }

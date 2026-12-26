@@ -576,7 +576,7 @@ function drawHeader(canvas: SheetCanvas, plan: RoutePlan, options: SheetOptions,
   });
   canvas.text(sanitize(title), M, 68, { size: 24, bold: true, color: COLORS.ink });
   subtitle.forEach((line, i) =>
-    canvas.text(fit(canvas, line, canvas.width - 2 * M, 8.6), M, 84 + i * 12, {
+    canvas.text(fit(canvas, line, canvas.width - 2 * M, 8.6, i === 2), M, 84 + i * 12, {
       size: 8.6,
       // La línea de las órdenes que se crean va en negrita y en el color de la marca: es lo primero que se quiere saber.
       bold: i === 2,
@@ -663,11 +663,19 @@ function orderIdentity(orders: RouteOrder[], order: RouteOrder): { title: string
 }
 
 const WAITS: Record<string, string> = { HOLD: "punto de parada", WITNESS: "punto de presencia", DOCUMENT: "control documental" };
-/** «Inspección externa: Presión de cuerpo (punto de parada, TPI Cyca)». */
-export const testLine = (test: SheetTest): string => {
-  const detail = test.external ? [WAITS[test.mode ?? ""], test.body].filter(Boolean).join(", ") : "";
-  return `${test.external ? "Inspección externa" : "Prueba"}: ${test.name}${detail ? ` (${detail})` : ""}`;
-};
+/**
+ * Pruebas de una fase, agrupadas: «6 inspecciones externas, punto de parada» y debajo sus nombres. Lo que es igual en todas va en el título; si no, con cada una.
+ */
+export function testGroups(tests: SheetTest[]): { title: string; items: string[] }[] {
+  return [false, true].flatMap((external) => {
+    const group = tests.filter((test) => test.external === external);
+    if (!group.length) return [];
+    const details = group.map((test) => (external ? [WAITS[test.mode ?? ""], test.body].filter(Boolean).join(", ") : ""));
+    const same = details.every((detail) => detail === details[0]);
+    const count = external ? (group.length === 1 ? "Inspección externa" : `${group.length} inspecciones externas`) : group.length === 1 ? "Prueba en fábrica" : `${group.length} pruebas en fábrica`;
+    return [{ title: same && details[0] ? `${count}, ${details[0]}` : count, items: group.map((test, i) => (same || !details[i] ? test.name : `${test.name} (${details[i]})`)) }];
+  });
+}
 const TEST_COLOR = "#25607f";
 
 function drawOrderRoutes(canvas: SheetCanvas, plan: RoutePlan, orders: RouteOrder[], options: SheetOptions): void {
@@ -732,7 +740,10 @@ function drawOrderRoutes(canvas: SheetCanvas, plan: RoutePlan, orders: RouteOrde
           const materials = operation.requiredMaterials?.length
             ? wrapText(canvas, `Material: ${operation.requiredMaterials.join(", ")}`, columnWidth - 20, 9.3, true)
             : [];
-          const tests = (operation.tests ?? []).flatMap((test) => wrapText(canvas, testLine(test), columnWidth - 20, 9.3, true));
+          const tests = testGroups(operation.tests ?? []).flatMap((group) => [
+            ...wrapText(canvas, group.title, columnWidth - 20, 9.3, true).map((text) => ({ text, bold: true })),
+            ...group.items.flatMap((item) => wrapText(canvas, item, columnWidth - 28, 9.3, false).map((text) => ({ text, bold: false }))),
+          ]);
           return {
             title,
             body,
@@ -771,7 +782,10 @@ function drawOrderRoutes(canvas: SheetCanvas, plan: RoutePlan, orders: RouteOrde
             lines(card.body, 10, false, COLORS.body, 12);
             lines(card.conditions, 9.3, true, COLORS.brandDark, 11);
             lines(card.materials, 9.3, true, COLORS.warn, 11);
-            lines(card.tests, 9.3, true, TEST_COLOR, 11);
+            for (const test of card.tests) {
+              canvas.text(test.text, x + (test.bold ? 10 : 18), baseline, { size: 9.3, bold: test.bold, color: test.bold ? TEST_COLOR : COLORS.body });
+              baseline += 11;
+            }
             lines([card.timing], 8.6, false, COLORS.muted, 10);
             cardTop += card.height + 6;
             column.next++;
@@ -782,6 +796,35 @@ function drawOrderRoutes(canvas: SheetCanvas, plan: RoutePlan, orders: RouteOrde
       }
     }
   }
+}
+
+const LABEL_WIDTH = 122;
+const PHANTOM = /^Conjunto fantasma (.+) desplegado: sin stock ni orden propia\.$/;
+/** Los avisos de conjuntos fantasma dicen todos lo mismo: basta la lista de códigos, sin repetir los que salen en varias ramas. */
+export function splitPhantoms(notes: string[]): { phantoms: string[]; rest: string[] } {
+  const phantoms = new Set<string>(), rest: string[] = [];
+  for (const note of notes) {
+    const code = note.trim().match(PHANTOM)?.[1];
+    if (code) phantoms.add(code);
+    else rest.push(note);
+  }
+  return { phantoms: [...phantoms], rest };
+}
+/** Reparte artículos en líneas sin separar un código de su cantidad. */
+function wrapItems(canvas: SheetCanvas, items: string[], maxWidth: number, size: number): string[] {
+  const out: string[] = [];
+  let line = "";
+  items.forEach((item, i) => {
+    const text = sanitize(item) + (i < items.length - 1 ? "," : "");
+    const next = line ? `${line}  ${text}` : text;
+    if (canvas.textWidth(next, size, false) <= maxWidth) { line = next; return; }
+    if (line) out.push(line);
+    const pieces = wrapText(canvas, text, maxWidth, size, false);
+    line = pieces.pop() ?? "";
+    out.push(...pieces);
+  });
+  if (line) out.push(line);
+  return out;
 }
 
 /**
@@ -836,14 +879,17 @@ function drawCondensed(canvas: SheetCanvas, plan: RoutePlan, orders: RouteOrder[
     const operations = [...order.operations].sort((a, b) => a.sequence - b.sequence);
     const rows = operations.map((operation) => {
       const wrap = (text: string, column: number, bold = false) => wrapText(canvas, text, widths[column] - 10, size, bold);
-      const cells: { lines: string[]; bold?: boolean; color?: string }[][] = [
+      const cells: { lines: string[]; bold?: boolean; color?: string; indent?: number }[][] = [
         [{ lines: [String(operation.sequence)], bold: true }],
         [{ lines: wrap(operation.phaseCode ?? "", 1, true), bold: true }],
         [{ lines: wrap(operation.description, 2) }],
         [{ lines: wrap(operation.predecessors.join(" + ") || "Inicio", 3) }],
         [{ lines: [operation.minutes > 0 ? `${fmtNumber(operation.minutes)} min` : "Sin definir"], color: operation.minutes > 0 ? undefined : COLORS.muted }],
         [
-          ...(operation.tests ?? []).map((test) => ({ lines: wrap(testLine(test), 5, true), bold: true, color: TEST_COLOR })),
+          ...testGroups(operation.tests ?? []).flatMap((group) => [
+            { lines: wrap(group.title, 5, true), bold: true, color: TEST_COLOR },
+            ...group.items.map((item) => ({ lines: wrapText(canvas, item, widths[5] - 18, size, false), indent: 8 })),
+          ]),
           ...(operation.requiredMaterials?.length ? [{ lines: wrap(`Material: ${operation.requiredMaterials.join(", ")}`, 5), color: COLORS.warn }] : []),
         ],
       ];
@@ -860,7 +906,7 @@ function drawCondensed(canvas: SheetCanvas, plan: RoutePlan, orders: RouteOrder[
       canvas.rect(M, y, width, row.height - 1, { fill: r % 2 ? COLORS.rowB : COLORS.rowA });
       row.cells.forEach((cell, i) => {
         let line = 0;
-        for (const part of cell) for (const text of part.lines) canvas.text(text, x(i) + 6, y + 10 + line++ * leading, { size, bold: part.bold, color: part.color ?? COLORS.body });
+        for (const part of cell) for (const text of part.lines) canvas.text(text, x(i) + 6 + (part.indent ?? 0), y + 10 + line++ * leading, { size, bold: part.bold, color: part.color ?? COLORS.body });
       });
       y += row.height;
     });
@@ -872,17 +918,24 @@ function drawCondensed(canvas: SheetCanvas, plan: RoutePlan, orders: RouteOrder[
       group.items.push(`${item.code}${item.quantity ? ` ×${item.quantity}` : ""}`);
       groups.set(item.action, group);
     }
-    const info = plan.steps.filter((s) => s.after[0] === order.stepId && s.kind === "INFO").map((s) => `${s.title}. ${s.lines.join(" ")}`);
-    const lines = [
-      ...[...groups.entries()].sort(([, a], [, b]) => a.order - b.order).map(([action, group]) => ({ text: `${action}: ${group.items.join(", ")}`, color: kindStyle(group.kind).title })),
-      ...[...info, ...order.notes].map((text) => ({ text, color: text.includes("no se podrá confirmar") ? COLORS.warn : COLORS.body })),
+    const { phantoms, rest } = splitPhantoms([...plan.steps.filter((s) => s.after[0] === order.stepId && s.kind === "INFO").map((s) => `${s.title}. ${s.lines.join(" ")}`), ...order.notes]);
+    // El rótulo, en su columna; lo demás se lee en vertical y no se mezcla.
+    const blocks: { label: string; lines: string[]; color: string }[] = [
+      ...[...groups.entries()].sort(([, a], [, b]) => a.order - b.order).map(([action, group]) => ({ label: `${action} (${group.items.length})`, lines: wrapItems(canvas, group.items, width - LABEL_WIDTH - 12, 8.4), color: kindStyle(group.kind).title })),
+      ...(phantoms.length ? [{ label: `Conjuntos fantasma (${phantoms.length})`, lines: [...wrapItems(canvas, phantoms, width - LABEL_WIDTH - 12, 8.4), "Van desplegados: no tienen stock ni orden propia."], color: COLORS.muted }] : []),
+      ...rest.map((text) => ({ label: "Aviso", lines: wrapText(canvas, text, width - LABEL_WIDTH - 12, 8.4, false), color: text.includes("no se podrá confirmar") ? COLORS.warn : COLORS.body })),
     ];
-    for (const line of lines) {
-      for (const text of wrapText(canvas, line.text, width - 12, 8.4, false)) {
+    y += blocks.length ? 3 : 0;
+    for (const block of blocks) {
+      // Un grupo que cabe entero en una página no se parte.
+      if (y + Math.min(block.lines.length * 10.4, bottom - 48) + 1 > bottom) startPage();
+      block.lines.forEach((text, i) => {
         if (y + 11 > bottom) startPage();
-        canvas.text(text, M + 6, y + 9, { size: 8.4, color: line.color });
+        if (!i) canvas.text(fit(canvas, block.label, LABEL_WIDTH - 6, 8.4, true), M + 6, y + 9, { size: 8.4, bold: true, color: block.color });
+        canvas.text(text, M + 6 + LABEL_WIDTH, y + 9, { size: 8.4, color: block.color === COLORS.warn && block.label === "Aviso" ? COLORS.warn : COLORS.body });
         y += 10.4;
-      }
+      });
+      y += 3;
     }
     y += 11;
   }
