@@ -20,10 +20,12 @@ export type OwnRevision = OwnCertificate & { lines: OwnLine[]; signers: OwnSigne
 export type OwnDetail = { id: number; code: string; revisions: OwnRevision[]; log: { action: string; detail: string | null; at: string; user: string }[]; incidents: { id: number; code: string; status: string; title: string }[] };
 export type OwnChecks = { ready: boolean; template: string | null; checks: { area: "UNITS" | "MATERIAL" | "TESTS"; message: string; blocks: boolean }[] };
 export type OwnType = { id: number; code: string; name: string; required: boolean; grouping: Grouping; template: string | null; signatures: Signature[] };
-export type OwnUnit = { serialId: number | null; serial: string | null; lotId: number | null; lot: string | null; quantity: number; /** Ya ha entrado en almacén. */ made: boolean; /** Certificado del mismo tipo que ya la ampara. */ taken: string | null };
+export type OwnUnit = { serialId: number | null; serial: string | null; lotId: number | null; lot: string | null; quantity: number; /** Ya ha entrado en almacén. */ made: boolean; /** Certificado del mismo tipo que ya la ampara. */ taken: string | null; /** Lo que ha dado la orden, con lo ya certificado. */ total: number; drafts: OwnDraft[] };
+/** Certificado sin validar que pide las mismas unidades. */
+export type OwnDraft = { code: string; quantity: number };
 export type OwnOrder = { orderId: number; order: string; status: string; route: string | null; bom: string | null; customerId: number | null; customer: string | null; salesOrderId: number | null; salesOrder: string | null; units: OwnUnit[] };
 export type OwnNeedStatus = "REJECTED" | "APPROVED" | "TO_SIGN" | "WAITING" | "TO_ISSUE";
-export type OwnNeed = { typeId: number; type: string; status: OwnNeedStatus; covered: number; total: number; serial: boolean; blocks: Step | null; reason: string | null; ownCertificateId: number | null; reference: string | null };
+export type OwnNeed = { typeId: number; type: string; status: OwnNeedStatus; covered: number; total: number; /** Validadas, emitidas o no. */ validated: number; /** Sin ningún certificado validado. */ pending: number; drafts: OwnDraft[]; /** Entre todos piden más unidades de las que hay. */ overlap: boolean; serial: boolean; blocks: Step | null; reason: string | null; ownCertificateId: number | null; reference: string | null };
 export type OwnMissing = OwnNeed & { orderId: number; order: string; finished: boolean; productId: number; productCode: string; product: string };
 export type OwnInput = { version?: number; typeId?: number; productId?: number; customerId: number | null; salesOrderId: number | null; date: string; notes: string | null; lines: Pick<OwnLine, "orderId" | "serialId" | "lotId" | "quantity">[] };
 export type OwnPreview = { pdf: string; pages: number; signature: string; publishable: boolean; issues: SheetIssue[] };
@@ -47,11 +49,15 @@ export const LOG_ACTION: Record<string, string> = {
 export const EVIDENCE_KIND: Record<OwnEvidence["kind"], string> = { MATERIAL: "Certificado de material", RESULT: "Ensayo o inspección", OWN: "Certificado propio de un componente" };
 export const AREA: Record<OwnChecks["checks"][number]["area"], string> = { UNITS: "Unidades", MATERIAL: "Materiales y certificados", TESTS: "Ensayos e inspecciones" };
 export const ownFile = (c: Pick<OwnCertificate, "code" | "number">) => `${c.code} Rev ${String(c.number).padStart(2, "0")}.pdf`;
+const n = (v: number) => new Intl.NumberFormat("es-ES", { maximumFractionDigits: 6 }).format(Number(v));
+/** «CER-000006 (1) y CER-000007 (2)». */
+export const draftsText = (drafts: OwnDraft[]) => new Intl.ListFormat("es-ES").format(drafts.map((d) => `${d.code} (${n(d.quantity)})`));
+export const overlapText = (need: Pick<OwnNeed, "drafts" | "pending">) => `Borradores solapados: ${draftsText(need.drafts)}. ${need.pending > 0 ? `Quedan ${n(need.pending)} por certificar y no llega para todos.` : "No queda ninguna unidad por certificar."} Cambia la cantidad o descarta el que sobre.`;
 /** «3 series», «lote L1» o «20 uds.». */
 export function unitsText(c: Pick<OwnCertificate, "serials" | "lots" | "quantity">): string {
   if (c.serials.length) return c.serials.length === 1 ? `Serie ${c.serials[0]}` : `${c.serials.length} series`;
-  const n = `${new Intl.NumberFormat("es-ES", { maximumFractionDigits: 6 }).format(Number(c.quantity))} uds.`;
-  return c.lots.length ? `${n}, ${c.lots.length === 1 ? "lote" : "lotes"} ${c.lots.slice(0, 2).join(", ")}${c.lots.length > 2 ? "…" : ""}` : n;
+  const units = `${n(c.quantity)} uds.`;
+  return c.lots.length ? `${units}, ${c.lots.length === 1 ? "lote" : "lotes"} ${c.lots.slice(0, 2).join(", ")}${c.lots.length > 2 ? "…" : ""}` : units;
 }
 
 /** Quién puede consultarlos: los mismos permisos que comprueba el Back. */

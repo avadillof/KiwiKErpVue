@@ -19,6 +19,7 @@
           <Button v-if="type?.grouping !== 'UNIT'" label="Elegir las que se ven" size="small" text type="button" :disabled="!free.length" @click="free.forEach((r) => pick(r.id, true))" />
           <Button label="Quitar todas" size="small" text severity="secondary" type="button" :disabled="!picked.length" @click="picked.forEach((r) => (r.on = false))" />
         </div>
+        <Message v-if="clashes.length" severity="warn" :closable="false" icon="pi pi-clone" class="mb-3"><b>Estas unidades también están en otro certificado sin validar.</b><ul class="pc-clash"><li v-for="c in clashes" :key="c">{{ c }}</li></ul>Puedes guardarlo, pero solo se validarán los que quepan en lo que queda.</Message>
         <Skeleton v-if="loadingUnits" height="14rem" />
         <p v-else-if="!units.length" class="muted">Este artículo no tiene órdenes confirmadas ni terminadas.</p>
         <div v-else class="pc-shell">
@@ -27,8 +28,9 @@
             <Column field="name" header="Serie o lote" sortable style="min-width: 13rem"><template #body="{ data }"><b>{{ data.name }}</b></template></Column>
             <Column field="order" header="Orden" sortable style="min-width: 11rem"><template #body="{ data }">{{ data.order }}<small class="muted">{{ data.route }}</small></template></Column>
             <Column field="salesOrder" header="Pedido" sortable style="min-width: 11rem"><template #body="{ data }">{{ data.salesOrder ?? "—" }}<small v-if="data.customer" class="muted">{{ data.customer }}</small></template></Column>
-            <Column field="quantity" header="Cantidad" style="width: 10rem"><template #body="{ data }"><template v-if="data.serialId">1</template><InputNumber v-else :modelValue="Number(data.wanted)" :min="0" :max="Number(data.quantity)" :maxFractionDigits="6" locale="es-ES" size="small" fluid :disabled="!data.on" :aria-label="`Cantidad de ${data.name}`" @update:modelValue="quantity(String(data.id), $event)" /></template></Column>
-            <Column field="situation" header="Situación" sortable style="min-width: 11rem"><template #body="{ data }"><Tag :value="data.situation" :severity="data.taken ? 'secondary' : data.made ? 'success' : 'info'" /></template></Column>
+            <Column v-if="!serial" field="quantity" header="Por certificar" sortable style="min-width: 9rem"><template #body="{ data }"><b>{{ amount(data.quantity as number) }}</b> de {{ amount(data.total as number) }}</template></Column>
+            <Column field="wanted" header="Cantidad" style="width: 9rem"><template #body="{ data }"><template v-if="data.serialId">1</template><InputNumber v-else :modelValue="Number(data.wanted)" :min="0" :max="Number(data.quantity)" :maxFractionDigits="6" locale="es-ES" size="small" fluid :disabled="!data.on" :aria-label="`Cantidad de ${data.name}`" @update:modelValue="quantity(String(data.id), $event)" /></template></Column>
+            <Column field="situation" header="Situación" sortable style="min-width: 11rem"><template #body="{ data }"><Tag :value="data.situation" :severity="data.taken ? 'secondary' : data.made ? 'success' : 'info'" /><small v-if="(data.drafts as OwnDraft[]).length" class="pc-draft">Sin validar en {{ draftsText(data.drafts as OwnDraft[]) }}</small></template></Column>
           </GenericDataTable>
         </div>
       </section>
@@ -57,7 +59,8 @@ import Tag from "primevue/tag";
 import Textarea from "primevue/textarea";
 import GenericDataTable from "@/components/shared/GenericDataTable.vue";
 import { certificateMessage, GROUPING } from "@/services/Calidad/certificatesApi";
-import { ownApi, type OwnDetail, type OwnInput, type OwnOrder, type OwnRevision, type OwnType, type OwnUnit } from "@/services/Calidad/ownCertificatesApi";
+import { amount } from "@/services/Calidad/certificateRecordsApi";
+import { draftsText, ownApi, type OwnDetail, type OwnDraft, type OwnInput, type OwnOrder, type OwnRevision, type OwnType, type OwnUnit } from "@/services/Calidad/ownCertificatesApi";
 import { isoDay } from "@/services/Calidad/qualityControlsApi";
 import { certificateTemplatesApi, rev, SHEETS_API, type ProductOption } from "@/services/Fabricacion/technicalSheetsApi";
 import SelArticulo from "@/views/Fabricacion/Sel_ArticuloFicha.vue";
@@ -91,6 +94,10 @@ const picked = computed(() => units.value.filter((r) => r.on));
 const plain = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 const shown = computed(() => units.value.filter((r) => (!orderFilter.value || r.orderId === orderFilter.value) && plain(`${r.name} ${r.order}`).includes(plain(search.value.trim()))));
 const free = computed(() => shown.value.filter((r) => !r.taken && !r.on));
+const serial = computed(() => units.value.length > 0 && units.value.every((r) => r.serialId));
+/** Elegidas que no alcanzan para este certificado y los que ya las piden sin validar. */
+const clashes = computed(() => picked.value.filter((r) => r.drafts.length && (r.serialId || r.wanted + r.drafts.reduce((s, d) => s + Number(d.quantity), 0) > r.quantity))
+  .map((r) => (r.serialId ? `${r.name}: ${draftsText(r.drafts)}` : `${r.order}, ${r.name.toLowerCase()}: quedan ${amount(r.quantity)} por certificar, este pide ${amount(r.wanted)} y ya las piden ${draftsText(r.drafts)}.`)));
 const orderOptions = computed(() => [{ value: 0, label: "Todas las órdenes" }, ...found.value.map((o) => ({ value: o.orderId, label: o.order }))]);
 /** La tabla trabaja con copias de las filas: se cambia la original. */
 function pick(id: string, on: boolean) {
@@ -134,7 +141,7 @@ async function loadUnits(orderId?: number) {
     units.value = list.flatMap((o) => o.units.map((u) => {
       const key = keyOf(o.orderId, u), before = chosen.get(key);
       return { ...u, id: key, on: before != null, wanted: before ?? Number(u.quantity), quantity: Math.max(Number(u.quantity), before ?? 0), name: u.serial ?? (u.lot ? `Lote ${u.lot}` : u.made ? "Sin lote" : "Por fabricar"), order: o.order, orderId: o.orderId, route: o.route, customer: o.customer, salesOrder: o.salesOrder,
-        situation: u.taken ? (u.taken === "otro certificado" ? "Ya amparada" : `En ${u.taken}`) : u.made ? "Fabricada" : "En fabricación" };
+        situation: u.taken ? `En ${u.taken}` : u.made ? "Fabricada" : "En fabricación" };
     }));
     const lost = [...chosen.keys()].filter((k) => !units.value.some((r) => r.id === k)).length;
     if (lost) error.value = lost === 1 ? "Una de las unidades que tenía ya no se puede amparar y se ha quitado." : `${lost} de las unidades que tenía ya no se pueden amparar y se han quitado.`;
@@ -194,6 +201,8 @@ defineExpose({ open, edit });
 .pc-units header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.3rem 0.9rem; margin-bottom: 0.7rem; }
 .pc-units h3 { margin: 0; font-size: 1.05rem; }
 .pc-count { margin-left: auto; }
+.pc-clash { margin: 0.3rem 0; padding-left: 1.2rem; }
+.pc-draft { color: var(--p-orange-700); }
 .pc-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; margin-bottom: 0.7rem; }
 .pc-shell { height: clamp(240px, 42vh, 420px); }
 .muted { color: var(--p-text-muted-color); }

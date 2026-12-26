@@ -28,7 +28,8 @@
           <Column field="order" header="Orden" sortable style="min-width: 10rem"><template #body="{ data }"><b>{{ data.order }}</b><small class="muted">{{ data.finished ? "Terminada" : "En fabricación" }}</small></template></Column>
           <Column field="productCode" header="Artículo" sortable style="min-width: 14rem"><template #body="{ data }">{{ data.productCode }}<small class="muted">{{ data.product }}</small></template></Column>
           <Column field="type" header="Certificado que falta" sortable style="min-width: 14rem" />
-          <Column field="covered" header="Amparadas" sortable style="width: 9rem"><template #body="{ data }">{{ amount(data.covered as number) }} de {{ amount(data.total as number) }}</template></Column>
+          <Column field="covered" header="Emitidas" sortable style="width: 9rem"><template #body="{ data }">{{ amount(data.covered as number) }} de {{ amount(data.total as number) }}</template></Column>
+          <Column field="pending" header="Por certificar" sortable style="min-width: 12rem"><template #body="{ data }"><b>{{ amount(data.pending as number) }}</b><small v-if="data.overlap" class="over" v-tooltip.top="overlapText(data as unknown as OwnMissing)"><i class="pi pi-clone" aria-hidden="true"></i> Borradores solapados</small></template></Column>
           <Column field="effect" header="Mientras tanto" style="min-width: 13rem" />
           <Column field="stateLabel" header="Situación" sortable style="min-width: 11rem"><template #body="{ data }"><Tag :value="data.stateLabel" :severity="NEED_STATUS[data.status as OwnNeedStatus].severity" /><small v-if="data.reason" class="late">{{ data.reason }}</small></template></Column>
           <Column header="" style="width: 4rem"><template #body="{ data }"><Button icon="pi pi-ellipsis-v" text rounded :aria-label="`Opciones de ${data.order}`" @click="toggleMissing($event, data as unknown as OwnMissing)" /></template></Column>
@@ -56,7 +57,7 @@ import { useToast } from "primevue/usetoast";
 import GenericDataTable from "@/components/shared/GenericDataTable.vue";
 import { amount, BLOCKS } from "@/services/Calidad/certificateRecordsApi";
 import { certificateMessage } from "@/services/Calidad/certificatesApi";
-import { NEED_STATUS, OWN_STATUS, ownApi, ownFile, ownLook, unitsText, type OwnCertificate, type OwnMissing, type OwnNeedStatus, type OwnStatus } from "@/services/Calidad/ownCertificatesApi";
+import { NEED_STATUS, overlapText, OWN_STATUS, ownApi, ownFile, ownLook, unitsText, type OwnCertificate, type OwnMissing, type OwnNeedStatus, type OwnStatus } from "@/services/Calidad/ownCertificatesApi";
 import { day, rev, saveBlob } from "@/services/Fabricacion/technicalSheetsApi";
 
 /** Certificados que emite la empresa y, si se pasan, las órdenes a las que les falta el suyo. Una tabla cada vez. */
@@ -99,6 +100,7 @@ function toggleMissing(event: Event, m: OwnMissing) {
 .muted { color: var(--p-text-muted-color); }
 small.muted, .late { display: block; }
 .late { color: var(--p-red-700); }
+.over { display: block; color: var(--p-orange-700); }
 .op-link { padding: 0; border: 0; background: none; color: var(--p-primary-800); font: inherit; font-weight: 700; text-align: left; cursor: pointer; }
 .op-link:hover { text-decoration: underline; }
 .op-empty { display: grid; justify-items: center; gap: 0.5rem; padding: 3.5rem 1.5rem; text-align: center; }
