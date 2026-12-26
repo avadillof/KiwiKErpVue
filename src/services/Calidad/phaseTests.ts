@@ -1,0 +1,17 @@
+import { hrGet, HrApiError } from "@/services/RecursosHumanos/hrApi";
+import { MODE, named, type InspectionMode } from "./qualityControlsApi";
+
+/** Ensayo o inspección que lleva un artículo en una fase de su ruta. Es lo que copiará una OF al confirmarse. */
+export type PhaseTest = { phaseId: number; phaseCode: string; phase: string; code: string; name: string; external: boolean; mode: InspectionMode | null; place: string | null; body: string | null };
+
+/** Sin permiso para ver Calidad no se señala nada: la ruta sigue siendo la misma. */
+export async function phaseTests(productId: number): Promise<PhaseTest[]> {
+  try { return await hrGet<PhaseTest[]>(`/WebQualityControls/products/${productId}/tests`); } catch (e) {
+    if (e instanceof HrApiError && (e.status === 401 || e.status === 403)) return [];
+    throw e;
+  }
+}
+export const testsOf = (tests: PhaseTest[], phaseCode: string) => tests.filter((t) => t.phaseCode === phaseCode);
+/** Ensayos cuya fase no está entre las que se aplican: la OF no se podrá confirmar. */
+export const homeless = (tests: PhaseTest[], phaseCodes: string[]) => tests.filter((t) => !phaseCodes.includes(t.phaseCode));
+export const testHelp = (t: PhaseTest) => (t.external ? [`Inspección externa: ${t.name}`, named(MODE, t.mode), t.body].filter(Boolean).join(". ") : `Prueba en fábrica: ${t.name}`);

@@ -758,6 +758,7 @@
                         <div class="manufacturing-time-phase">
                           <b>{{ data.sequence }} · {{ data.phaseCode }}</b>
                           <span>{{ data.description || data.phaseDescription }}</span>
+                          <PruebasFase :tests="testsOf(routeTests, data.phaseCode)" />
                         </div>
                       </template>
                     </Column>
@@ -846,7 +847,20 @@
                   <EffectiveRoutePreview
                     :levels="manufacturingEffectiveLevels"
                     :omitted-count="manufacturingOmittedCount"
+                    :tests="routeTests"
                   />
+                  <Message
+                    v-if="routeTestsMissing.length && !manufacturingTimesLoading"
+                    severity="error"
+                    :closable="false"
+                    icon="pi pi-exclamation-circle"
+                  >
+                    {{ routeTestsMissing.map((t) => `«${t.name}» se hace en la fase ${t.phaseCode} ${t.phase}`).join("; ") }}, y esta ruta no la aplica.
+                    Sus órdenes no se podrán confirmar.
+                  </Message>
+                  <Message v-if="routeTestsFailed" severity="warn" :closable="false">
+                    No se han podido cargar las pruebas de este artículo. Puede llevar alguna aunque no se vea aquí.
+                  </Message>
                   <InlineMessage
                     v-if="manufacturingPendingTimeCount"
                     severity="warn"
@@ -2214,6 +2228,8 @@ import ProductPricePreview from "@/components/shared/ProductPricePreview.vue";
 import { ref, watch, computed } from "vue";
 import axios from "axios";
 import ProductOperationsPanel from "./Pn_ProductoOperaciones.vue";
+import PruebasFase from "../Calidad/Pn_PruebasFase.vue";
+import { homeless, phaseTests, testsOf, type PhaseTest } from "@/services/Calidad/phaseTests";
 import EffectiveRoutePreview from "./Pn_RutaEfectiva.vue";
 import Pn_SeccionesFicha from "./Pn_SeccionesFicha.vue";
 import Pn_DocumentosProducto from "./Pn_DocumentosProducto.vue";
@@ -2385,6 +2401,27 @@ const manufacturingTimeColumns: Array<{
 ];
 const manufacturingTimeRows = ref<ManufacturingOperationTime[]>([]);
 const manufacturingTimesLoading = ref(false);
+/** Pruebas que lleva el artículo en cada fase. Se configuran en Calidad; aquí solo se señalan. */
+const routeTests = ref<PhaseTest[]>([]);
+const routeTestsFailed = ref(false);
+const routeTestsMissing = computed(() =>
+  manufacturingTimeRows.value.length
+    ? homeless(routeTests.value, manufacturingTimeRows.value.filter((row) => row.enabled).map((row) => row.phaseCode))
+    : [],
+);
+let routeTestsRequest = 0;
+const loadRouteTests = async (revisionId: number | null) => {
+  const request = ++routeTestsRequest;
+  routeTests.value = [];
+  routeTestsFailed.value = false;
+  if (!revisionId || !product.value.pkid) return;
+  try {
+    const found = await phaseTests(product.value.pkid);
+    if (request === routeTestsRequest) routeTests.value = found;
+  } catch {
+    if (request === routeTestsRequest) routeTestsFailed.value = true;
+  }
+};
 const manufacturingTimesRevisionId = ref<number | null>(null);
 const manufacturingMaterialAvailabilityPolicy = ref("COMPLETE");
 const manufacturingMaterialPolicies = [
@@ -2967,6 +3004,7 @@ const formatManufacturingMinutes = (value: number) =>
 const normalizeManufacturingTime = (value: unknown) =>
   value == null || value === "" ? null : Number(value);
 const loadManufacturingTimes = async (revisionId: number | null) => {
+  void loadRouteTests(revisionId);
   const request = ++manufacturingTimesRequest;
   manufacturingTimeRows.value = [];
   manufacturingTimesRevisionId.value = null;
@@ -4028,6 +4066,38 @@ const buildBomRouteAppendix = async (): Promise<ReportVisual[]> => {
     }));
   });
 
+  // Pruebas de cada artículo que se fabrica: una consulta por artículo aunque salga en varias ramas.
+  const testsByProduct = new Map<number, PhaseTest[] | null>();
+  await Promise.all(
+    [...new Set(nodes.filter((node) => node.productId && node.processId).map((node) => node.productId as number))].map(
+      async (productId) => {
+        try {
+          testsByProduct.set(productId, await phaseTests(productId));
+        } catch (error) {
+          console.warn("No se pudieron cargar las pruebas", productId, error);
+          testsByProduct.set(productId, null);
+        }
+      },
+    ),
+  );
+  const testsText = (node: BomRouteNode) => {
+    if (!node.productId || !node.processId) return "";
+    const tests = testsByProduct.get(node.productId);
+    if (tests === null) return "Pruebas: no se han podido cargar";
+    if (!tests?.length) return "";
+    const revision = (processDetails.get(node.processId)?.revisions || []).find(
+      (item: any) => Number(item.pkid) === Number(node.processRevisionId),
+    );
+    const parts = tests.map((test) => {
+      const phases = (revision?.operations || [])
+        .filter((operation: any) => operation.phaseCode === test.phaseCode)
+        .map((operation: any) => `${operation.sequence} ${operation.phaseCode}`);
+      const where = phases.length ? `en ${phases.join(" y ")}` : revision ? `en ${test.phaseCode}, que no está en la ruta` : `en ${test.phaseCode}`;
+      return `${test.name}${test.external ? " (inspección externa)" : ""} ${where}`;
+    });
+    return `${parts.length === 1 ? "Prueba" : `${parts.length} pruebas`}: ${parts.join("  ·  ")}`;
+  };
+
   const formatStock = (value: number | null) =>
     value == null
       ? ""
@@ -4042,8 +4112,16 @@ const buildBomRouteAppendix = async (): Promise<ReportVisual[]> => {
   return chunks.map((chunk, chunkIndex) => {
     const canvas = document.createElement("canvas");
     canvas.width = 1800;
-    canvas.height = 205 + chunk.length * 175;
     const context = canvas.getContext("2d")!;
+    // Un conjunto con pruebas es más alto: lleva una banda con todas.
+    const boxX = (node: BomRouteNode) => 170 + node.level * 100;
+    context.font = "700 16px Arial";
+    const testLines = chunk.map((node) => {
+      const text = testsText(node);
+      return text ? splitCanvasText(context, text, canvas.width - boxX(node) - 80 - 80) : [];
+    });
+    const boxHeights = testLines.map((lines) => 152 + (lines.length ? 14 + lines.length * 21 : 0));
+    canvas.height = 205 + boxHeights.reduce((sum, height) => sum + height + 23, 0);
     context.fillStyle = "#fbfcf8";
     context.fillRect(0, 0, canvas.width, canvas.height);
     context.fillStyle = "#253000";
@@ -4060,14 +4138,19 @@ const buildBomRouteAppendix = async (): Promise<ReportVisual[]> => {
     context.fillStyle = "#33430b";
     context.fillText("● Disponibilidad completa: bloqueo antes de iniciar", 55, 132);
     context.fillStyle = "#a35b00";
-    context.fillText("● Por operación: espera en la fase indicada", 470, 132);
+    context.fillText("● Por operación: espera en la fase indicada", 510, 132);
+    context.fillStyle = "#25607f";
+    context.fillText("● Pruebas e inspecciones, con la fase en la que se hacen", 890, 132);
     const positions = new Map<number, { x: number; y: number }>();
+    let nextY = 160;
     chunk.forEach((node, localIndex) => {
+      const boxHeight = boxHeights[localIndex];
       const globalIndex = chunkIndex * nodesPerPage + localIndex;
       // Se reserva un canal a la izquierda de cada nivel. Los conectores
       // recorren ese margen y sólo tocan las cajas en su borde.
-      const x = 170 + node.level * 100;
-      const y = 160 + localIndex * 175;
+      const x = boxX(node);
+      const y = nextY;
+      nextY += boxHeight + 23;
       positions.set(globalIndex, { x, y });
       const parent =
         node.parentIndex == null ? null : positions.get(node.parentIndex);
@@ -4112,7 +4195,7 @@ const buildBomRouteAppendix = async (): Promise<ReportVisual[]> => {
       context.strokeStyle = node.processId ? "#9cc10a" : "#cfd7bf";
       context.lineWidth = node.processId ? 5 : 2;
       context.beginPath();
-      context.roundRect(x, y, width, 152, 14);
+      context.roundRect(x, y, width, boxHeight, 14);
       context.fill();
       context.stroke();
 
@@ -4170,6 +4253,16 @@ const buildBomRouteAppendix = async (): Promise<ReportVisual[]> => {
         const waitLines = splitCanvasText(context, waitText, width - 80);
         context.fillText(waitLines[0], x + 40, y + 131);
       }
+      const lines = testLines[localIndex];
+      if (lines.length) {
+        context.fillStyle = "#e6f1f8";
+        context.beginPath();
+        context.roundRect(x + 24, y + 145, width - 48, 8 + lines.length * 21, 8);
+        context.fill();
+        context.fillStyle = "#25607f";
+        context.font = "700 16px Arial";
+        lines.forEach((line, index) => context.fillText(line, x + 40, y + 165 + index * 21));
+      }
       if (node.stockPhysical != null) {
         context.fillStyle = "#edf5dc";
         context.beginPath();
@@ -4187,7 +4280,7 @@ const buildBomRouteAppendix = async (): Promise<ReportVisual[]> => {
     return {
       title: `Anexo · Ruta global de fabricación${chunks.length > 1 ? ` (${chunkIndex + 1}/${chunks.length})` : ""}`,
       caption:
-        "La jerarquía une la formación de materiales con el proceso preferente de cada conjunto. Las marcas verdes exigen disponibilidad completa; las naranjas señalan la fase que espera materiales.",
+        "La jerarquía une la formación de materiales con el proceso preferente de cada conjunto. Las marcas verdes exigen disponibilidad completa; las naranjas señalan la fase que espera materiales, y las azules, las pruebas.",
       // JPEG: el PDF lo incrusta tal cual; en PNG hay que descodificar cada página y tarda mucho más.
       imageData: canvas.toDataURL("image/jpeg", 0.92),
       pixelWidth: canvas.width,

@@ -43,6 +43,7 @@
               <strong>{{ operation.phaseCode }}</strong>
             </span>
             <span class="route-description">{{ operation.description || operation.phaseDescription }}</span>
+            <PruebasFase :tests="testsOf(tests ?? [], operation.phaseCode)" />
             <span class="route-dependency" :class="{ 'route-dependency--join': operation.effectivePredecessorSequences.length > 1 }">
               <i :class="operation.effectivePredecessorSequences.length ? 'pi pi-link' : 'pi pi-play'" aria-hidden="true"></i>
               {{ dependencyLabel(operation.effectivePredecessorSequences) }}
@@ -59,6 +60,8 @@
 import { computed, onBeforeUnmount, ref, useId, watch } from "vue";
 import Message from "primevue/message";
 import Tag from "primevue/tag";
+import { testsOf, type PhaseTest } from "@/services/Calidad/phaseTests";
+import PruebasFase from "../Calidad/Pn_PruebasFase.vue";
 
 type RouteOperation = {
   operationId: number;
@@ -69,7 +72,7 @@ type RouteOperation = {
   effectivePredecessorSequences: number[];
 };
 
-const props = defineProps<{ levels: RouteOperation[][]; omittedCount: number }>();
+const props = defineProps<{ levels: RouteOperation[][]; omittedCount: number; tests?: PhaseTest[] }>();
 const headingId = useId();
 const arrowId = `${headingId}-arrow`;
 const canvas = ref<HTMLElement>();

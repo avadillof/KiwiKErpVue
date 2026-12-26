@@ -54,6 +54,15 @@ interface RouteOperation {
   minutes: number;
   predecessors: number[];
   requiredMaterials?: string[];
+  /** Pruebas que se hacen en esta fase. Un Back anterior no las envía. */
+  tests?: SheetTest[];
+}
+
+interface SheetTest {
+  name: string;
+  external: boolean;
+  mode?: string | null;
+  body?: string | null;
 }
 
 interface RouteOrder extends PlanOrder {
@@ -93,6 +102,8 @@ export interface RoutePlan {
 }
 
 export interface SheetOptions {
+  /** Una fila por fase y varias órdenes por página. Sin cuadre de almacén ni trazabilidad. */
+  condensed?: boolean;
   warehouseName?: string;
   date?: Date;
 }
@@ -651,6 +662,14 @@ function orderIdentity(orders: RouteOrder[], order: RouteOrder): { title: string
   return { title: `Orden de fabricación ${orders.indexOf(order) + 1} de ${orders.length} · ${main ? "Principal" : "Hija"} · ${order.productCode} ×${fmtNumber(order.quantity)}`, relation };
 }
 
+const WAITS: Record<string, string> = { HOLD: "punto de parada", WITNESS: "punto de presencia", DOCUMENT: "control documental" };
+/** «Inspección externa: Presión de cuerpo (punto de parada, TPI Cyca)». */
+export const testLine = (test: SheetTest): string => {
+  const detail = test.external ? [WAITS[test.mode ?? ""], test.body].filter(Boolean).join(", ") : "";
+  return `${test.external ? "Inspección externa" : "Prueba"}: ${test.name}${detail ? ` (${detail})` : ""}`;
+};
+const TEST_COLOR = "#25607f";
+
 function drawOrderRoutes(canvas: SheetCanvas, plan: RoutePlan, orders: RouteOrder[], options: SheetOptions): void {
   const width = canvas.width - 2 * M;
   const gap = 9;
@@ -713,13 +732,15 @@ function drawOrderRoutes(canvas: SheetCanvas, plan: RoutePlan, orders: RouteOrde
           const materials = operation.requiredMaterials?.length
             ? wrapText(canvas, `Material: ${operation.requiredMaterials.join(", ")}`, columnWidth - 20, 9.3, true)
             : [];
+          const tests = (operation.tests ?? []).flatMap((test) => wrapText(canvas, testLine(test), columnWidth - 20, 9.3, true));
           return {
             title,
             body,
             conditions,
             materials,
+            tests,
             timing: operation.minutes > 0 ? `${fmtNumber(operation.minutes)} min previstos` : "Tiempo sin definir",
-            height: 27 + title.length * 13 + body.length * 12 + (conditions.length + materials.length) * 11,
+            height: 27 + title.length * 13 + body.length * 12 + (conditions.length + materials.length + tests.length) * 11,
           };
         }),
       }));
@@ -750,6 +771,7 @@ function drawOrderRoutes(canvas: SheetCanvas, plan: RoutePlan, orders: RouteOrde
             lines(card.body, 10, false, COLORS.body, 12);
             lines(card.conditions, 9.3, true, COLORS.brandDark, 11);
             lines(card.materials, 9.3, true, COLORS.warn, 11);
+            lines(card.tests, 9.3, true, TEST_COLOR, 11);
             lines([card.timing], 8.6, false, COLORS.muted, 10);
             cardTop += card.height + 6;
             column.next++;
@@ -760,6 +782,123 @@ function drawOrderRoutes(canvas: SheetCanvas, plan: RoutePlan, orders: RouteOrde
       }
     }
   }
+}
+
+/**
+ * Versión condensada: cada orden es una banda con una fila por fase y sus materiales en unas líneas. Las órdenes van seguidas, sin empezar página, que es lo que
+ * alarga la hoja en artículos con muchas órdenes hijas.
+ */
+function drawCondensed(canvas: SheetCanvas, plan: RoutePlan, orders: RouteOrder[], options: SheetOptions): void {
+  const width = canvas.width - 2 * M;
+  const bottom = canvas.height - 40;
+  const size = 8.6;
+  const leading = 10.4;
+  const columns = [
+    { label: "N.º", share: 5 }, { label: "Fase", share: 11 }, { label: "Descripción", share: 32 },
+    { label: "Tras", share: 9 }, { label: "Tiempo", share: 9 }, { label: "Pruebas y material de la fase", share: 34 },
+  ];
+  const total = columns.reduce((sum, column) => sum + column.share, 0);
+  const widths = columns.map((column) => (width * column.share) / total);
+  const x = (index: number) => M + widths.slice(0, index).reduce((a, b) => a + b, 0);
+  const orderByStep = new Map(orders.map((order) => [order.stepId, order]));
+  const overview = `${orders.length === 1 ? "1 orden" : `${orders.length} órdenes`} de fabricación`;
+
+  drawHeader(canvas, plan, options, "Hoja de ruta condensada", [
+    `${plan.header.productCode} - ${plan.header.productDescription}`,
+    `${fmtNumber(plan.header.quantity)} ud · ${overview} · ${formatDate(options.date ?? new Date())}${options.warehouseName ? ` · Almacén ${options.warehouseName}` : ""}`,
+    "Las fases con el mismo «Tras» pueden ir en paralelo. «20 + 30» exige terminar ambas.",
+  ]);
+  let y = CONTENT_TOP;
+  // Desde la segunda página basta una línea de cabecera: el sitio es para las fases.
+  function startPage() {
+    canvas.newPage();
+    canvas.text(fit(canvas, `Hoja de ruta condensada · ${plan.header.productCode} ×${fmtNumber(plan.header.quantity)}`, width, 9.5, true), M, 32, { size: 9.5, bold: true, color: COLORS.ink });
+    canvas.line(M, 39, canvas.width - M, 39, COLORS.brand, 1.5);
+    y = 48;
+  }
+  /** Banda de la orden y títulos de las columnas. */
+  function head(order: RouteOrder, again: boolean) {
+    canvas.rect(M, y, width, 19, { fill: COLORS.tableHead, radius: 3 });
+    const role = order.role === "MAIN" ? "Principal" : `Para ${order.forProductCode ?? "la principal"}`;
+    const title = `OF ${orders.indexOf(order) + 1} de ${orders.length} · ${order.productCode} ×${fmtNumber(order.quantity)} · ${role} · Proceso ${order.processCode} rev. ${order.processRevision}${again ? " (continuación)" : ""}`;
+    canvas.text(fit(canvas, title, width - 170, 9.2, true), M + 8, y + 13, { size: 9.2, bold: true, color: "#ffffff" });
+    if (!again) {
+      // Hueco en blanco para anotar a mano el número, que no existe hasta crear la orden.
+      canvas.text("N.º de OF:", canvas.width - M - 104, y + 13, { size: 8.6, color: "#ffffff", align: "right" });
+      canvas.rect(canvas.width - M - 99, y + 2.5, 95, 14, { fill: "#ffffff", radius: 2 });
+    }
+    y += 21;
+    columns.forEach((column, i) => canvas.text(column.label, x(i) + 6, y + 8, { size: 7.6, bold: true, color: COLORS.muted }));
+    y += 12;
+  }
+
+  for (const order of orders) {
+    const operations = [...order.operations].sort((a, b) => a.sequence - b.sequence);
+    const rows = operations.map((operation) => {
+      const wrap = (text: string, column: number, bold = false) => wrapText(canvas, text, widths[column] - 10, size, bold);
+      const cells: { lines: string[]; bold?: boolean; color?: string }[][] = [
+        [{ lines: [String(operation.sequence)], bold: true }],
+        [{ lines: wrap(operation.phaseCode ?? "", 1, true), bold: true }],
+        [{ lines: wrap(operation.description, 2) }],
+        [{ lines: wrap(operation.predecessors.join(" + ") || "Inicio", 3) }],
+        [{ lines: [operation.minutes > 0 ? `${fmtNumber(operation.minutes)} min` : "Sin definir"], color: operation.minutes > 0 ? undefined : COLORS.muted }],
+        [
+          ...(operation.tests ?? []).map((test) => ({ lines: wrap(testLine(test), 5, true), bold: true, color: TEST_COLOR })),
+          ...(operation.requiredMaterials?.length ? [{ lines: wrap(`Material: ${operation.requiredMaterials.join(", ")}`, 5), color: COLORS.warn }] : []),
+        ],
+      ];
+      return { cells, height: Math.max(...cells.map((cell) => cell.reduce((sum, part) => sum + part.lines.length, 0))) * leading + 5 };
+    });
+    if (y + 33 + (rows[0]?.height ?? 16) > bottom) startPage();
+    head(order, false);
+    if (!rows.length) {
+      canvas.text("Esta orden no tiene fases definidas en su proceso de fabricación.", M + 6, y + 10, { size, bold: true, color: COLORS.warn });
+      y += 16;
+    }
+    rows.forEach((row, r) => {
+      if (y + row.height > bottom) { startPage(); head(order, true); }
+      canvas.rect(M, y, width, row.height - 1, { fill: r % 2 ? COLORS.rowB : COLORS.rowA });
+      row.cells.forEach((cell, i) => {
+        let line = 0;
+        for (const part of cell) for (const text of part.lines) canvas.text(text, x(i) + 6, y + 10 + line++ * leading, { size, bold: part.bold, color: part.color ?? COLORS.body });
+      });
+      y += row.height;
+    });
+    // Los materiales, agrupados por lo que hay que hacer con ellos.
+    const groups = new Map<string, { kind: string; order: number; items: string[] }>();
+    for (const step of plan.steps.filter((s) => s.after[0] === order.stepId && ["RESERVE", "PURCHASE", "OF_CHILD"].includes(s.kind))) {
+      const item = supplyRow(step, orderByStep.get(step.id));
+      const group = groups.get(item.action) ?? { kind: step.kind, order: item.order, items: [] };
+      group.items.push(`${item.code}${item.quantity ? ` ×${item.quantity}` : ""}`);
+      groups.set(item.action, group);
+    }
+    const info = plan.steps.filter((s) => s.after[0] === order.stepId && s.kind === "INFO").map((s) => `${s.title}. ${s.lines.join(" ")}`);
+    const lines = [
+      ...[...groups.entries()].sort(([, a], [, b]) => a.order - b.order).map(([action, group]) => ({ text: `${action}: ${group.items.join(", ")}`, color: kindStyle(group.kind).title })),
+      ...[...info, ...order.notes].map((text) => ({ text, color: text.includes("no se podrá confirmar") ? COLORS.warn : COLORS.body })),
+    ];
+    for (const line of lines) {
+      for (const text of wrapText(canvas, line.text, width - 12, 8.4, false)) {
+        if (y + 11 > bottom) startPage();
+        canvas.text(text, M + 6, y + 9, { size: 8.4, color: line.color });
+        y += 10.4;
+      }
+    }
+    y += 11;
+  }
+
+  const closing = [
+    ...(plan.blockedByPurchase ? ["Hay componentes que comprar: esas órdenes no pueden empezar hasta recibirlos y reservarlos."] : []),
+    ...plan.warnings,
+    "Versión condensada: el cuadre de almacén, la trazabilidad y las comprobaciones están en la hoja completa. Simulación informativa: no crea órdenes, reservas ni movimientos.",
+  ];
+  closing.forEach((note, i) => {
+    for (const text of wrapText(canvas, note, width, 8.4, false)) {
+      if (y + 11 > bottom) startPage();
+      canvas.text(text, M, y + 9, { size: 8.4, color: i === closing.length - 1 ? COLORS.muted : COLORS.warn });
+      y += 10.4;
+    }
+  });
 }
 
 interface SheetCell { text: string; bold?: boolean; color?: string }
@@ -1039,6 +1178,11 @@ export function drawRouteSheet(canvas: SheetCanvas, plan: RoutePlan, options: Sh
   // El diagrama de bloques queda solo para un Back antiguo que no envía las fases. Una orden sin fases definidas no obliga a volver a él.
   const hasRoute = (order: PlanOrder): order is RouteOrder => "operations" in order && Array.isArray(order.operations);
   if (plan.orders?.length && plan.orders.every(hasRoute)) {
+    if (options.condensed) {
+      drawCondensed(canvas, plan, plan.orders, options);
+      drawFooters(canvas, plan);
+      return;
+    }
     drawOrderRoutes(canvas, plan, plan.orders, options);
     drawSupplyDetails(canvas, plan, plan.orders, options);
     drawStockSection(canvas, plan, options);

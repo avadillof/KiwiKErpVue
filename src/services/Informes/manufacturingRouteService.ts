@@ -13,6 +13,8 @@ export interface RouteSheetRequest {
   processRevisionId?: number | null;
   /** true: aprovechar existencias; false: simular la fabricación completa. */
   useStock: boolean;
+  /** Una fila por fase, varias órdenes por página. */
+  condensed?: boolean;
 }
 
 /** Pide el plan al Back (cálculo sólo de lectura) y lo dibuja; devuelve la URL del PDF. */
@@ -27,16 +29,16 @@ export async function generateManufacturingRouteSheet(request: RouteSheetRequest
       useStock: request.useStock,
     },
   });
-  const url = buildManufacturingRoutePdf(data, { warehouseName: request.warehouseName, date: new Date() });
+  const url = buildManufacturingRoutePdf(data, { warehouseName: request.warehouseName, date: new Date(), condensed: request.condensed });
   return { url, plan: data };
 }
 
 /** Descarga el PDF con un nombre ordenado. */
-export function downloadRouteSheet(url: string, productCode: string): void {
+export function downloadRouteSheet(url: string, productCode: string, condensed = false): void {
   const safe = (productCode || "producto").replace(/[^a-zA-Z0-9_-]+/g, "_");
   const link = document.createElement("a");
   link.href = url;
-  link.download = `Hoja_de_ruta_${safe}.pdf`;
+  link.download = `Hoja_de_ruta_${condensed ? "condensada_" : ""}${safe}.pdf`;
   link.click();
   window.setTimeout(() => URL.revokeObjectURL(url), 30000);
 }

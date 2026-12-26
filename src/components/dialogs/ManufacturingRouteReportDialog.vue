@@ -74,6 +74,24 @@
       </FloatLabel>
 
       <div class="route-dialog__mode">
+        <b>Formato</b>
+        <label class="route-dialog__radio" for="routeFull">
+          <RadioButton v-model="condensed" inputId="routeFull" name="routeFormat" :value="false" />
+          <span>
+            Completa
+            <small>Cada orden en su página, con materiales, cuadre de almacén y trazabilidad.</small>
+          </span>
+        </label>
+        <label class="route-dialog__radio" for="routeCondensed">
+          <RadioButton v-model="condensed" inputId="routeCondensed" name="routeFormat" :value="true" />
+          <span>
+            Condensada
+            <small>Una fila por fase y las órdenes seguidas. Sin cuadre de almacén ni trazabilidad.</small>
+          </span>
+        </label>
+      </div>
+
+      <div class="route-dialog__mode">
         <b>Modo de simulación</b>
         <label class="route-dialog__radio">
           <RadioButton v-model="useStock" :value="true" />
@@ -98,14 +116,13 @@
     </div>
 
     <template #footer>
-      <Button label="Cancelar" severity="secondary" text :disabled="generating" @click="dialogVisible = false" />
-      <Button
-        label="Generar PDF"
-        icon="pi pi-file-pdf"
-        :loading="generating"
-        :disabled="!canGenerate"
-        @click="generate"
-      />
+      <div class="dialog-footer">
+        <div class="kiwik-separator"></div>
+        <div>
+          <Button label="Cancelar" severity="secondary" text :disabled="generating" @click="dialogVisible = false" />
+          <Button label="Generar PDF" icon="pi pi-file-pdf" :loading="generating" :disabled="!canGenerate" @click="generate" />
+        </div>
+      </div>
     </template>
   </Dialog>
 </template>
@@ -162,6 +179,7 @@ const bomId = ref<number | null>(null);
 const processRevisionId = ref<number | null>(null);
 const warehouseId = ref<number | null>(null);
 const useStock = ref(true);
+const condensed = ref(false);
 const generating = ref(false);
 const errorMessage = ref("");
 const loadingWarehouses = ref(false);
@@ -261,8 +279,9 @@ const generate = async () => {
       bomId: bomId.value,
       processRevisionId: processRevisionId.value,
       useStock: useStock.value,
+      condensed: condensed.value,
     });
-    downloadRouteSheet(url, props.product.code);
+    downloadRouteSheet(url, props.product.code, condensed.value);
     dialogVisible.value = false;
   } catch (error: any) {
     console.error(error);
