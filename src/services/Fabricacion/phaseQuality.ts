@@ -7,12 +7,14 @@ export type PhaseControl = { id: number; name: string; external: boolean; mode: 
 /** Ensayos de una OT. Se cuentan controles: uno por unidad solo está conforme cuando lo están todas. */
 export type PhaseTests = { internal: TestGroup; external: TestGroup; controls: PhaseControl[] };
 export type DocumentKind = "SUPPLIER" | "REPORT" | "FINAL";
-export type DocumentStatus = "TO_REQUEST" | "TO_RECEIVE" | "WAITING" | "APPROVED" | "REJECTED" | "TO_ISSUE";
+export type DocumentStatus = "TO_REQUEST" | "TO_RECEIVE" | "WAITING" | "APPROVED" | "REJECTED" | "TO_ISSUE" | "TO_SIGN";
 /** Documento que se le exige a una OT, a su material o, en su última fase, a su producto. blocks: primer paso que impide; sin valor, no impide nada. */
 export type PhaseDocument = {
-  kind: DocumentKind; status: DocumentStatus; name: string; subject: string | null; blocks: "RESERVE" | "RELEASE" | "CONSUME" | "LATER" | "SHIP" | null; reason?: string | null; detail?: string | null; reference?: string | null;
+  kind: DocumentKind; status: DocumentStatus; name: string; subject: string | null; blocks: "RESERVE" | "RELEASE" | "CONSUME" | "LATER" | "SHIP" | "NEVER" | null; reason?: string | null; detail?: string | null; reference?: string | null;
   settled?: "WAIVED" | "CONCESSION" | null; unordered?: boolean; document?: string | null;
   controlId?: number; reportId?: number | null; certificateId?: number | null; purchaseOrderId?: number | null; deliveryId?: number | null;
+  /** Certificado propio que ya existe. unlinked: la orden se confirmó antes de que hubiera certificados propios y no lo exige. */
+  ownCertificateId?: number | null; unlinked?: boolean;
 };
 /** Lo que el Back añade a cada OT. testMinutes está dentro de workMinutes. */
 export type PhaseQuality = { tests?: PhaseTests | null; documents?: PhaseDocument[]; workMinutes?: number | null; testMinutes?: number | null };
@@ -32,6 +34,7 @@ export const DOCUMENT_STATUS: Record<DocumentStatus, Look> = {
   TO_RECEIVE: { label: "Pendiente de recibir", severity: "warn", icon: "pi pi-file-import", tone: "todo" },
   WAITING: { label: "Por validar", severity: "info", icon: "pi pi-file-edit", tone: "info" },
   TO_ISSUE: { label: "Pendiente de emitir", severity: "secondary", icon: "pi pi-file", tone: "todo" },
+  TO_SIGN: { label: "Pendiente de firma", severity: "info", icon: "pi pi-pen-to-square", tone: "info" },
   APPROVED: { label: "Aprobado", severity: "success", icon: "pi pi-file-check", tone: "ok" },
 };
 export const DOCUMENT_KIND: Record<DocumentKind, string> = { SUPPLIER: "Certificado de proveedor", REPORT: "Acta de inspección externa", FINAL: "Certificado del producto terminado" };
@@ -51,11 +54,12 @@ export function groupText(g: TestGroup): string {
 }
 export const testsTitle = (t: PhaseTests) => [`Ensayos: ${progressText(t)}`, ...t.controls.map((c) => `${c.external ? "TPI" : "Interno"} · ${c.name}: ${TEST_STATUS[c.status].label.toLowerCase()}${c.units > 1 && c.status !== "OK" ? ` (${c.passed} de ${c.units} unidades)` : ""}`)].join("\n");
 
-export const documentLabel = (d: PhaseDocument) => (d.settled === "WAIVED" ? "Resuelto por renuncia" : d.settled === "CONCESSION" ? "Resuelto por concesión" : DOCUMENT_STATUS[d.status].label);
+export const documentLabel = (d: PhaseDocument) => (d.settled === "WAIVED" ? "Resuelto por renuncia" : d.settled === "CONCESSION" ? "Resuelto por concesión" : d.kind === "FINAL" && !d.unlinked ? { TO_ISSUE: "Sin preparar", WAITING: "En preparación", APPROVED: "Emitido" }[d.status as string] ?? DOCUMENT_STATUS[d.status].label : DOCUMENT_STATUS[d.status].label);
 /** Qué impide. Son las reglas de Calidad que ya se aplican; aquí solo se cuentan. */
 export function documentEffect(d: PhaseDocument): string {
-  if (d.kind === "FINAL") return "Pertenece al producto terminado. KiwiKERP todavía no lo emite ni lo exige al expedir.";
+  if (d.kind === "FINAL" && d.unlinked) return "Pertenece al producto terminado. Esta orden se confirmó antes de que hubiera certificados propios: no se le exige.";
   if (d.status === "APPROVED") return "";
+  if (d.kind === "FINAL") return { RESERVE: "No retiene la fabricación. El producto terminado no se puede reservar ni expedir.", RELEASE: "No retiene la fabricación. El producto terminado no se puede llevar al taller ni expedir.", CONSUME: "No retiene la fabricación. El producto terminado no se puede consumir ni expedir.", SHIP: "No retiene la fabricación. Impide expedir." }[d.blocks as string] ?? "Solo avisa. No impide nada.";
   if (d.kind === "REPORT") return d.blocks === "SHIP" ? "No retiene la fabricación. Impide expedir." : "Retiene las fases posteriores.";
   switch (d.blocks) {
     case "RESERVE": return "Bloquea el inicio: su material no se puede reservar.";

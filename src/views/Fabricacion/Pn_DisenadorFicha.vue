@@ -2,7 +2,7 @@
   <div class="ds" :class="{ 'ds-readonly': readonly }" @keydown="shortcuts">
     <div v-if="!readonly" class="ds-tools">
       <div class="ds-group" role="group" aria-label="Añadir elementos">
-        <Button v-for="t in TOOLS" :key="t.type" :label="t.label" :icon="t.icon" size="small" severity="secondary" outlined :disabled="t.type === 'tabla' && zone !== 'pagina'" @click="add(t.type)" />
+        <Button v-for="t in tools" :key="t.type" :label="t.label" :icon="t.icon" size="small" severity="secondary" outlined :disabled="(t.type === 'tabla' || t.type === 'datos') && zone !== 'pagina'" @click="add(t.type)" />
       </div>
       <div class="ds-into"><label id="ds-into">Añadir en</label><SelectButton v-model="zone" :options="ZONES" optionLabel="label" optionValue="value" :allowEmpty="false" size="small" aria-labelledby="ds-into" /></div>
       <div class="ds-group">
@@ -50,6 +50,11 @@
                     <tr v-for="a in e.continuaDe ? [] : rowsOf(e)" v-else :key="a.code"><td>{{ a.name }}</td><td class="ds-field">Valor</td><td v-if="e.mostrarUnidad !== false">{{ a.unit }}</td></tr>
                   </tbody>
                 </table>
+                <table v-else-if="e.tipo === 'datos'" class="ds-data" :style="tableStyle(e)">
+                  <colgroup><col v-for="(c, i) in e.columnas" :key="i" :style="{ width: `${(c.ancho * 100) / e.columnas!.reduce((n, x) => n + (x.ancho || 1), 0)}%` }" /></colgroup>
+                  <thead v-if="e.mostrarCabecera !== false"><tr :style="{ background: e.colorCabecera ?? '#E8F0D0', color: e.colorTextoCabecera ?? '#000' }"><th v-for="(c, i) in e.columnas" :key="i">{{ c.titulo }}</th></tr></thead>
+                  <tbody><tr v-for="n in 3" :key="n"><td v-for="(c, i) in e.columnas" :key="i" class="ds-field">{{ columnsOf(e.fuente, catalogue)[c.campo] ?? c.campo }}</td></tr></tbody>
+                </table>
                 <button v-if="!readonly && selection.length === 1 && selection[0] === e.id && !e.locked" type="button" class="ds-handle" aria-label="Cambiar tamaño arrastrando" @pointerdown.stop.prevent="startResize($event, e)"></button>
               </div>
             </div>
@@ -88,9 +93,25 @@
             <div v-if="continuations.length" class="ds-f full"><label id="p-cont">Continúa otra tabla</label><Select v-model="one.continuaDe" :options="continuations" optionLabel="label" optionValue="value" showClear placeholder="No" aria-labelledby="p-cont" fluid @update:modelValue="!$event && delete one.continuaDe" /></div>
           </template>
 
+          <template v-if="one.tipo === 'datos'">
+            <div class="ds-f full"><label id="p-source">Qué enseña</label><Select :modelValue="one.fuente" :options="sources" optionLabel="label" optionValue="value" aria-labelledby="p-source" fluid @update:modelValue="setSource" /></div>
+            <div class="ds-f full"><label>Columnas</label>
+              <ol class="ds-cols">
+                <li v-for="(c, i) in one.columnas" :key="i">
+                  <Select v-model="c.campo" :options="columnOptions" optionLabel="label" optionValue="value" filter size="small" :aria-label="`Dato de la columna ${i + 1}`" fluid @update:modelValue="c.titulo = columnsOf(one.fuente, catalogue)[c.campo] ?? c.titulo" />
+                  <InputText v-model="c.titulo" :maxlength="100" size="small" placeholder="Título" :aria-label="`Título de la columna ${i + 1}`" fluid />
+                  <InputNumber v-model="c.ancho" :min="1" :max="100" size="small" :aria-label="`Ancho relativo de la columna ${i + 1}`" fluid />
+                  <span><Button icon="pi pi-arrow-up" text rounded size="small" severity="secondary" :disabled="!i" :aria-label="`Adelantar la columna ${i + 1}`" @click="one.columnas!.splice(i - 1, 0, one.columnas!.splice(i, 1)[0])" /><Button icon="pi pi-trash" text rounded size="small" severity="danger" :disabled="one.columnas!.length < 2" :aria-label="`Quitar la columna ${i + 1}`" @click="one.columnas!.splice(i, 1)" /></span>
+                </li>
+              </ol>
+              <Button label="Añadir columna" icon="pi pi-plus" text size="small" :disabled="(one.columnas?.length ?? 0) >= 16" @click="addColumn" />
+              <small class="ds-hint">El ancho es relativo a las demás. Lo que no cabe sigue en páginas nuevas, con la misma cabecera y el mismo pie.</small>
+            </div>
+          </template>
+
           <template v-if="hasText">
             <div class="ds-f"><label for="p-font">Letra (pt)</label><InputNumber inputId="p-font" v-model="one.fontPt" :min="5" :max="72" :step="0.5" :maxFractionDigits="1" locale="es-ES" showButtons fluid /></div>
-            <div class="ds-f"><label>Estilo</label><div class="ds-inline"><ToggleButton v-model="one.bold" onLabel="Negrita" offLabel="Negrita" size="small" /><ToggleButton v-if="one.tipo !== 'tabla'" v-model="one.italic" onLabel="Cursiva" offLabel="Cursiva" size="small" /></div></div>
+            <div class="ds-f"><label>Estilo</label><div class="ds-inline"><ToggleButton v-model="one.bold" onLabel="Negrita" offLabel="Negrita" size="small" /><ToggleButton v-if="one.tipo !== 'tabla' && one.tipo !== 'datos'" v-model="one.italic" onLabel="Cursiva" offLabel="Cursiva" size="small" /></div></div>
           </template>
           <div v-if="['texto', 'campo', 'imagen'].includes(one.tipo)" class="ds-f full"><label id="p-al">Alineación</label><SelectButton :modelValue="one.alinear ?? (one.tipo === 'imagen' ? 'centro' : 'izquierda')" :options="HOR" optionLabel="label" optionValue="value" :allowEmpty="false" size="small" aria-labelledby="p-al" @update:modelValue="one.alinear = $event" /></div>
           <div v-if="['texto', 'campo'].includes(one.tipo)" class="ds-f full"><label id="p-va">Posición en el recuadro</label><SelectButton :modelValue="one.vertical ?? 'arriba'" :options="VER" optionLabel="label" optionValue="value" :allowEmpty="false" size="small" aria-labelledby="p-va" @update:modelValue="one.vertical = $event" /></div>
@@ -103,6 +124,10 @@
             <label><Checkbox :modelValue="one.mostrarUnidad !== false" binary @update:modelValue="one.mostrarUnidad = $event" /> Unidad en su columna</label>
             <label><Checkbox v-model="one.ocultarVacias" binary /> Ocultar las opcionales sin valor</label>
           </div>
+          <div v-if="one.tipo === 'datos'" class="ds-checks full">
+            <label><Checkbox :modelValue="one.mostrarCabecera !== false" binary @update:modelValue="one.mostrarCabecera = $event" /> Mostrar títulos</label>
+            <label><Checkbox v-model="one.obligatorio" binary /> No validar si no tiene filas</label>
+          </div>
           <div v-if="['texto', 'campo'].includes(one.tipo)" class="ds-checks full"><label><Checkbox v-model="one.ajustar" binary /> Reducir la letra si no cabe</label></div>
           <div v-if="one.tipo === 'campo' || one.tipo === 'texto' || (one.tipo === 'imagen' && one.origen !== 'fija')" class="ds-checks full"><label><Checkbox v-model="one.obligatorio" binary /> No publicar si falta el dato</label></div>
 
@@ -110,7 +135,7 @@
           <div class="ds-f"><label for="p-y">Y (mm)</label><InputNumber inputId="p-y" :modelValue="one.yMm" :min="0" :max="size.h" :maxFractionDigits="2" locale="es-ES" fluid @update:modelValue="setBox('yMm', $event)" /></div>
           <div class="ds-f"><label for="p-w">Ancho (mm)</label><InputNumber inputId="p-w" :modelValue="one.wMm" :min="0" :max="size.w" :maxFractionDigits="2" locale="es-ES" fluid @update:modelValue="setBox('wMm', $event)" /></div>
           <div class="ds-f"><label for="p-h">Alto (mm)</label><InputNumber inputId="p-h" :modelValue="one.hMm" :min="0" :max="size.h" :maxFractionDigits="2" locale="es-ES" fluid @update:modelValue="setBox('hMm', $event)" /></div>
-          <div v-if="one.tipo !== 'tabla'" class="ds-f full"><label id="p-zone">Se repite</label><SelectButton :modelValue="oneZone" :options="ZONES" optionLabel="label" optionValue="value" :allowEmpty="false" size="small" aria-labelledby="p-zone" @update:modelValue="moveTo" /></div>
+          <div v-if="one.tipo !== 'tabla' && one.tipo !== 'datos'" class="ds-f full"><label id="p-zone">Se repite</label><SelectButton :modelValue="oneZone" :options="ZONES" optionLabel="label" optionValue="value" :allowEmpty="false" size="small" aria-labelledby="p-zone" @update:modelValue="moveTo" /></div>
           <div class="ds-f full ds-inline"><Button label="Traer delante" text size="small" severity="secondary" @click="order(true)" /><Button label="Enviar detrás" text size="small" severity="secondary" @click="order(false)" /><Button v-if="one.tipo === 'linea'" label="Girar" text size="small" severity="secondary" @click="turn" /></div>
         </div>
 
@@ -140,6 +165,7 @@ import Checkbox from "primevue/checkbox";
 import ColorPicker from "primevue/colorpicker";
 import FileUpload from "primevue/fileupload";
 import InputNumber from "primevue/inputnumber";
+import InputText from "primevue/inputtext";
 import Message from "primevue/message";
 import MultiSelect from "primevue/multiselect";
 import Select from "primevue/select";
@@ -147,9 +173,10 @@ import SelectButton from "primevue/selectbutton";
 import Textarea from "primevue/textarea";
 import ToggleButton from "primevue/togglebutton";
 import { useToast } from "primevue/usetoast";
-import { align, allElements, canvasText, continuable, duplicate, elementName, fieldGroups, fit, listOf, newElement, pageSize, removeElements, removePage, setOrientation, snap, type AlignAction, type SheetAttribute, type SheetDesign, type SheetElement, type SheetElementType, type SheetFields, type SheetZone } from "@/libs/sheets/sheetDesign";
-import { sheetMessage, sheetsApi } from "@/services/Fabricacion/technicalSheetsApi";
+import { align, allElements, canvasText, columnsOf, continuable, duplicate, elementName, fieldGroups, fit, listOf, newElement, pageSize, removeElements, removePage, setOrientation, snap, type AlignAction, type SheetAttribute, type SheetDesign, type SheetElement, type SheetElementType, type SheetFields, type SheetZone } from "@/libs/sheets/sheetDesign";
+import { sheetMessage, useSheetsApi } from "@/services/Fabricacion/technicalSheetsApi";
 
+const sheetsApi = useSheetsApi();
 /** Lienzo A4 de una ficha técnica. Es orientativo: el PDF definitivo lo dibuja el Back y se ve en la vista previa. */
 const props = defineProps<{ catalogue: SheetFields; readonly?: boolean }>();
 const design = defineModel<SheetDesign>({ required: true });
@@ -187,16 +214,29 @@ const picked = computed(() => visible.value.filter((e) => selection.value.includ
 const one = computed(() => (picked.value.length === 1 ? picked.value[0] : null));
 const oneZone = computed(() => (one.value ? listOf(design.value, one.value.id)?.zone : undefined));
 const anyLocked = computed(() => picked.value.some((e) => e.locked));
-const hasText = computed(() => !!one.value && ["texto", "campo", "tabla"].includes(one.value.tipo));
+const hasText = computed(() => !!one.value && ["texto", "campo", "tabla", "datos"].includes(one.value.tipo));
 const groups = computed(() => fieldGroups(props.catalogue));
 const colors = computed<{ key: ColorKey; label: string; def: string; optional?: boolean }[]>(() => {
   const t = one.value?.tipo;
   if (t === "linea") return [{ key: "color", label: "Color", def: "#000000" }];
   if (t === "rect") return [{ key: "borde", label: "Borde", def: "#000000", optional: true }, { key: "fondo", label: "Fondo", def: "#FFFFFF", optional: true }];
-  if (t === "tabla") return [{ key: "color", label: "Texto", def: "#000000" }, { key: "colorCabecera", label: "Fondo del título", def: "#E8F0D0" }, { key: "colorTextoCabecera", label: "Texto del título", def: "#000000" }];
+  if (t === "tabla" || t === "datos") return [{ key: "color", label: "Texto", def: "#000000" }, { key: "colorCabecera", label: "Fondo del título", def: "#E8F0D0" }, { key: "colorTextoCabecera", label: "Texto del título", def: "#000000" }];
   if (t === "imagen") return [];
   return [{ key: "color", label: "Color", def: "#000000" }, { key: "fondo", label: "Fondo", def: "#FFFFFF", optional: true }, { key: "borde", label: "Borde", def: "#000000", optional: true }];
 });
+const tools = computed(() => (props.catalogue.tables ? [...TOOLS.slice(0, 2), { type: "datos" as const, label: "Tabla de datos", icon: "pi pi-list" }, ...TOOLS.slice(2)] : TOOLS));
+const sources = computed(() => Object.entries(props.catalogue.tables ?? {}).map(([value, t]) => ({ value, label: t.label })));
+const columnOptions = computed(() => Object.entries(columnsOf(one.value?.fuente, props.catalogue)).map(([value, label]) => ({ value, label: value.startsWith("ensayo.") ? `Resultado: ${label}` : label })));
+/** Otra tabla, otras columnas: se proponen las primeras. */
+function setSource(source: string) {
+  if (!one.value) return;
+  one.value.fuente = source;
+  one.value.columnas = Object.entries(props.catalogue.tables?.[source]?.columns ?? {}).slice(0, 5).map(([campo, titulo]) => ({ campo, titulo, ancho: 20 }));
+}
+function addColumn() {
+  const used = new Set(one.value?.columnas?.map((c) => c.campo)), next = columnOptions.value.find((o) => !used.has(o.value)) ?? columnOptions.value[0];
+  if (one.value && next) (one.value.columnas ??= []).push({ campo: next.value, titulo: columnsOf(one.value.fuente, props.catalogue)[next.value] ?? "", ancho: 20 });
+}
 const continuations = computed(() => (one.value?.tipo === "tabla" ? continuable(design.value, one.value.id).map((t) => ({ value: t.id, label: `La de la página ${design.value.paginas.findIndex((p) => p.elementos.includes(t)) + 1}` })) : []));
 /** Las elegidas que ya no están en el catálogo siguen a la vista, para poder quitarlas. */
 const attributeOptions = computed(() => [...props.catalogue.attributes, ...(one.value?.atributos ?? []).filter((c) => !props.catalogue.attributes.some((a) => a.code === c)).map((code) => ({ code, name: `${code} (no existe)` }))]);
@@ -461,4 +501,10 @@ onBeforeUnmount(() => { stop?.(); clearTimeout(timer); Object.values(pictures).f
 .ds-list button { display: flex; align-items: center; gap: 0.4rem; padding: 0.45rem 0.6rem; border: 1px solid var(--p-content-border-color); border-radius: 6px; background: none; color: inherit; font: inherit; font-size: 0.85rem; text-align: left; cursor: pointer; }
 .ds-list button:hover { background: var(--p-surface-100); }
 @media (max-width: 960px) { .ds-work { grid-template-columns: minmax(0, 1fr); overflow-y: auto; } .ds-props { overflow: visible; } }
+.ds-data { table-layout: fixed; }
+.ds-data th, .ds-data td { width: auto !important; }
+.ds-cols { display: grid; gap: 0.6rem; margin: 0; padding: 0; list-style: none; }
+.ds-cols li { display: grid; grid-template-columns: minmax(0, 1fr) 4rem auto; gap: 0.3rem; padding-bottom: 0.6rem; border-bottom: 1px solid var(--p-content-border-color); }
+.ds-cols li > :first-child { grid-column: 1 / -1; }
+.ds-cols span { display: inline-flex; }
 </style>

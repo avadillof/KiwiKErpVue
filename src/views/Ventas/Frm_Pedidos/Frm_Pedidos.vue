@@ -96,6 +96,7 @@
 
         <Frm_PresupuestoForm ref="orderFormRef" document-type="order" @saved="onOrderSaved" />
         <SalesTraceabilityDialog ref="traceabilityRef" />
+        <CertificadosDe ref="ownCertificatesRef" />
         <DlgEstadoPedido ref="orderStatusRef" />
         <MaintenanceCompletionDialog ref="maintenanceDialogRef" @saved="onOrderSaved" />
         <OrderInvoiceDialog ref="orderInvoiceDialogRef" @generated="onOrderInvoiceGenerated" />
@@ -140,6 +141,8 @@ import MaintenanceCompletionDialog from './MaintenanceCompletionDialog.vue';
 import AttachmentsDialog from '@/components/attachments/AttachmentsDialog.vue';
 import DialogNotes from '@/components/dialogs/DialogNotes.vue';
 import SalesTraceabilityDialog from '../SalesTraceabilityDialog.vue';
+import CertificadosDe from '@/views/Calidad/Dlg_CertificadosDe.vue';
+import { canSeeOwn } from '@/services/Calidad/ownCertificatesApi';
 import DlgEstadoPedido from './Dlg_EstadoPedido.vue';
 import { useSecurityStore } from '@/stores/securityStore';
 import { PERM } from '@/services/Frm_Main/permissions';
@@ -148,6 +151,7 @@ const pageView = ref<'list' | 'tracking'>('list');
 const pageViews = [{ label: 'Listado', value: 'list' }, { label: 'Seguimiento', value: 'tracking' }];
 const orderInvoiceDialogRef = ref<any>();
 const maintenanceDialogRef = ref<any>();
+const ownCertificatesRef = ref<InstanceType<typeof CertificadosDe>>();
 const traceabilityRef = ref<any>();
 const orderStatusRef = ref<any>();
 const onOrderInvoiceGenerated = (invoice:any) => { tableRef.value?.refresh(); loadOrderStatistics(); router.push({name:'Facturas',query:{invoiceId:String(invoice.pkid)}}); };
@@ -257,6 +261,7 @@ const orderMenuItems = computed(() => {
     }
     items.push({ separator: true },
         { label: 'Trazabilidad comercial', icon: 'pi pi-sitemap', command: () => traceabilityRef.value?.open('ORDER', selectedOrder.value?.pkid) },
+        { label: 'Certificados propios', icon: 'pi pi-verified', visible: canSeeOwn(securityStore), command: () => ownCertificatesRef.value?.open({ title: selectedOrder.value?.code ?? 'el pedido', salesOrderId: selectedOrder.value?.pkid }) },
         { label: 'Notas', icon: 'pi pi-comments', visible: securityStore.hasPermission(PERM.ORDER_NOTES), command: openNotes },
         { label: `Documentos${selectedOrder.value?.attachmentCount ? ` (${selectedOrder.value.attachmentCount})` : ''}`, icon: 'pi pi-paperclip', visible: securityStore.hasPermission(PERM.ORDER_DOCS), command: () => { showAttachments.value = true; } });
     return items;

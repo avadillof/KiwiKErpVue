@@ -14,7 +14,7 @@
       </GenericDataTable>
     </div>
     <Menu ref="menu" :model="items" popup />
-    <DlgRequisito v-model:visible="editing" :target="target" :types="types" :classes="line ? undefined : classes" :taken="taken" :line="line" :excludable="!!line" @saved="saved" />
+    <DlgRequisito v-model:visible="editing" :target="target" :types="types" :templates="templates" :classes="line ? undefined : classes" :taken="taken" :line="line" :excludable="!!line" @saved="saved" />
   </div>
 </template>
 
@@ -29,10 +29,11 @@ import { useConfirm } from "primevue/useconfirm";
 import { useToast } from "primevue/usetoast";
 import GenericDataTable from "@/components/shared/GenericDataTable.vue";
 import { certificateMessage, certificatesApi, moment, SCOPE, STEP, type CertificateType, type ClassOption, type ClassRequirement, type Requirement, type Scope, type Step } from "@/services/Calidad/certificatesApi";
+import type { SheetTemplate } from "@/services/Fabricacion/technicalSheetsApi";
 import DlgRequisito from "./Dlg_RequisitoCertificado.vue";
 
 /** Requisitos de las clases: los heredan sus artículos. */
-const props = defineProps<{ types: CertificateType[]; classes: ClassOption[]; requirements: ClassRequirement[]; canEdit: boolean }>();
+const props = defineProps<{ types: CertificateType[]; templates: SheetTemplate[]; classes: ClassOption[]; requirements: ClassRequirement[]; canEdit: boolean }>();
 const emit = defineEmits<{ changed: [] }>();
 const toast = useToast();
 const confirm = useConfirm();

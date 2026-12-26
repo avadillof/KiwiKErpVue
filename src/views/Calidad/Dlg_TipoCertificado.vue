@@ -38,6 +38,18 @@
         </ol>
         <Button v-if="form.signatures.length < 6" label="Añadir firma" icon="pi pi-plus" size="small" text type="button" @click="form.signatures.push({ party: 'COMPANY', title: '' })" />
       </Fieldset>
+      <Fieldset v-if="form.origin === 'INTERNAL'" legend="Cuando lo emite tu empresa">
+        <div class="tc-grid">
+          <FloatLabel variant="on"><Select v-model="form.templateId" inputId="tc-tpl" :options="usable" optionLabel="label" optionValue="id" showClear filter fluid emptyMessage="No hay plantillas de certificado" /><label for="tc-tpl">Plantilla</label></FloatLabel>
+          <FloatLabel variant="on"><Select v-model="form.grouping" inputId="tc-group" :options="GROUPINGS" optionLabel="label" optionValue="value" fluid /><label for="tc-group">Cómo se agrupa *</label></FloatLabel>
+        </div>
+        <div class="tc-own">
+          <label><ToggleSwitch v-model="form.checkMaterials" inputId="tc-mat" /><span><b>Exigir los certificados de los materiales consumidos</b></span></label>
+          <label><ToggleSwitch v-model="form.checkTests" inputId="tc-tests" /><span><b>Exigir los ensayos internos aprobados</b></span></label>
+          <label><ToggleSwitch v-model="form.checkExternal" inputId="tc-tpi" /><span><b>Exigir las inspecciones externas aprobadas</b></span></label>
+          <label><ToggleSwitch v-model="form.separatePeople" inputId="tc-people" /><span><b>Separar a las personas</b><small>Quien lo prepara no puede validarlo ni registrar la firma de la empresa.</small></span></label>
+        </div>
+      </Fieldset>
       <label class="tc-active"><ToggleSwitch v-model="form.active" inputId="tc-active" /><span><b>Activo</b><small>{{ type?.uses ? `Lo ${type.uses === 1 ? "pide 1 clase o artículo" : `piden ${type.uses} clases o artículos`}. Desactivado deja de exigirse.` : "Desactivado no se puede pedir." }}</small></span></label>
     </form>
     <template #footer>
@@ -57,16 +69,18 @@ import Message from "primevue/message";
 import Select from "primevue/select";
 import Textarea from "primevue/textarea";
 import ToggleSwitch from "primevue/toggleswitch";
-import { certificateMessage, certificatesApi, ORIGINS, PARTIES, SCOPES, STEPS, type CertificateType, type Origin, type Scope, type Signature, type Step } from "@/services/Calidad/certificatesApi";
+import { certificateMessage, certificatesApi, GROUPINGS, ORIGINS, PARTIES, SCOPES, STEPS, type CertificateType, type Grouping, type Origin, type Scope, type Signature, type Step } from "@/services/Calidad/certificatesApi";
+import type { SheetTemplate } from "@/services/Fabricacion/technicalSheetsApi";
 
 /** Alta y edición de un tipo de certificado. Lo define la empresa: aquí no hay ninguno predefinido. */
-const props = defineProps<{ type: CertificateType | null }>();
+const props = defineProps<{ type: CertificateType | null; templates: SheetTemplate[] }>();
 const emit = defineEmits<{ saved: [name: string] }>();
 const visible = defineModel<boolean>("visible", { required: true });
 const saving = ref(false);
 const tried = ref(false);
 const error = ref("");
-const form = reactive({ code: "", name: "", description: "", origin: null as Origin | null, scope: null as Scope | null, duePending: null as Step | null, dueRejected: null as Step | null, needsReference: true, needsDate: true, instructions: "", signatures: [] as Signature[], active: true });
+const form = reactive({ code: "", name: "", description: "", origin: null as Origin | null, scope: null as Scope | null, duePending: null as Step | null, dueRejected: null as Step | null, needsReference: true, needsDate: true, instructions: "", signatures: [] as Signature[], active: true, templateId: null as number | null, grouping: "GROUP" as Grouping, checkMaterials: true, checkTests: true, checkExternal: true, separatePeople: false });
+const usable = computed(() => props.templates.filter((t) => t.current || t.draft || t.id === form.templateId).map((t) => ({ id: t.id, label: t.current ? t.name : `${t.name} (sin publicar)` })));
 watch(form, () => { error.value = ""; });
 /** Rechazado no puede permitir más que pendiente. */
 const rejectedSteps = computed(() => (form.duePending ? STEPS.slice(0, STEPS.findIndex((s) => s.value === form.duePending) + 1) : STEPS));
@@ -74,7 +88,7 @@ watch(() => form.duePending, () => { if (form.dueRejected && !rejectedSteps.valu
 watch(visible, (open) => {
   if (!open) return;
   const t = props.type;
-  Object.assign(form, { code: t?.code ?? "", name: t?.name ?? "", description: t?.description ?? "", origin: t?.origin ?? null, scope: t?.scope ?? null, duePending: t?.duePending ?? null, dueRejected: t?.dueRejected ?? null, needsReference: t?.needsReference ?? true, needsDate: t?.needsDate ?? true, instructions: t?.instructions ?? "", signatures: (t?.signatures ?? []).map((s) => ({ ...s })), active: t?.active ?? true });
+  Object.assign(form, { code: t?.code ?? "", name: t?.name ?? "", description: t?.description ?? "", origin: t?.origin ?? null, scope: t?.scope ?? null, duePending: t?.duePending ?? null, dueRejected: t?.dueRejected ?? null, needsReference: t?.needsReference ?? true, needsDate: t?.needsDate ?? true, instructions: t?.instructions ?? "", templateId: t?.templateId ?? null, grouping: t?.grouping ?? "GROUP", checkMaterials: t?.checkMaterials ?? true, checkTests: t?.checkTests ?? true, checkExternal: t?.checkExternal ?? true, separatePeople: t?.separatePeople ?? false, signatures: (t?.signatures ?? []).map((s) => ({ ...s })), active: t?.active ?? true });
   tried.value = false;
   error.value = "";
 });
@@ -105,6 +119,9 @@ async function save() {
 .tc-none { margin: 0 0 0.4rem; }
 .tc-signs { display: grid; gap: 0.6rem; margin: 0 0 0.5rem; padding: 0; list-style: none; }
 .tc-signs li { display: grid; grid-template-columns: 1.2rem 13rem minmax(0, 1fr) auto auto; align-items: center; gap: 0.5rem; }
+.tc-own { display: grid; gap: 0.7rem; margin-top: 1rem; }
+.tc-own label { display: flex; align-items: flex-start; gap: 0.75rem; }
+.tc-own span { display: grid; }
 .tc-active { display: flex; align-items: flex-start; gap: 0.75rem; }
 .tc-active span { display: grid; gap: 0.15rem; }
 @media (max-width: 640px) { .tc-grid { grid-template-columns: minmax(0, 1fr); } .tc-signs li { grid-template-columns: 1.2rem minmax(0, 1fr) auto auto; } .tc-signs li > .p-inputtext { grid-column: 2 / -1; grid-row: 2; } }

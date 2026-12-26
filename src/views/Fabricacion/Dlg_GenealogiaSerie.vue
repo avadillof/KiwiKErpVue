@@ -16,6 +16,7 @@
         <Tag :value="m.status" severity="secondary" />
         <span class="gen-sub">{{ m.productCode }} · {{ m.productName }}</span>
         <span v-if="m.externalCode" class="gen-sub">Cód. externo {{ m.externalCode }}</span>
+        <Button v-if="canOwn" label="Certificados propios" icon="pi pi-verified" size="small" text class="gen-own" @click="propios?.open({ title: m.code, serialId: m.id })" />
       </div>
 
       <div class="gen-section">Se usó en</div>
@@ -34,6 +35,7 @@
         <GenNode v-for="c in m.components" :key="c.id" :node="c" @open="open" />
       </ul>
     </div>
+    <DlgDe ref="propios" />
     <template #footer>
       <div class="dialog-footer">
         <div class="kiwik-separator"></div>
@@ -51,6 +53,9 @@ import FloatLabel from "primevue/floatlabel";
 import InputText from "primevue/inputtext";
 import Tag from "primevue/tag";
 import { ordGet, ordMessage } from "@/services/Fabricacion/ordersApi";
+import { canSeeOwn } from "@/services/Calidad/ownCertificatesApi";
+import { useSecurityStore } from "@/stores/securityStore";
+import DlgDe from "../Calidad/Dlg_CertificadosDe.vue";
 import GenNode from "./Pn_GenealogiaNodo.vue";
 import type { SerialMatch } from "@/services/Fabricacion/genealogyApi";
 
@@ -59,6 +64,9 @@ const emit = defineEmits<{ (e: "update:modelValue", value: boolean): void }>();
 
 const visible = computed({ get: () => props.modelValue, set: (v: boolean) => emit("update:modelValue", v) });
 const code = ref("");
+const security = useSecurityStore();
+const canOwn = computed(() => canSeeOwn(security));
+const propios = ref<InstanceType<typeof DlgDe>>();
 const loading = ref(false);
 const error = ref("");
 const matches = ref<SerialMatch[]>([]);
@@ -103,4 +111,5 @@ watch(() => [props.modelValue, props.serial] as const, ([isOpen, serial]) => {
 .gen-warn { margin: 0.25rem 0; color: var(--p-orange-600); font-size: 0.9rem; }
 .gen-chain, .gen-tree { list-style: none; margin: 0; padding: 0; }
 .gen-chain li { padding: 0.2rem 0; display: flex; gap: 0.4rem; align-items: baseline; }
+.gen-own { margin-left: auto; }
 </style>

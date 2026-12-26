@@ -17,16 +17,17 @@
 
     <section class="data-panel">
       <div class="ft-head">
-        <Tabs v-model:value="tab"><TabList><Tab v-for="t in TABS" :key="t.value" :value="t.value"><span class="ft-tab">{{ t.label }}<Badge v-if="t.value === 'products' && unset" :value="unset" severity="warn" v-tooltip.top="`${unset} sin configurar`" :aria-label="`${unset} sin configurar`" /></span></Tab></TabList></Tabs>
+        <Tabs v-model:value="tab" scrollable><TabList><Tab v-for="t in TABS" :key="t.value" :value="t.value"><span class="ft-tab">{{ t.label }}<Badge v-if="t.value === 'products' && unset" :value="unset" severity="warn" v-tooltip.top="`${unset} sin configurar`" :aria-label="`${unset} sin configurar`" /></span></Tab></TabList></Tabs>
         <span class="ft-actions"><Button icon="pi pi-refresh" text rounded severity="secondary" aria-label="Actualizar" v-tooltip.left="'Actualizar'" :loading="loading" @click="load" /></span>
       </div>
-      <Message v-if="settings && !settings.retention && tab !== 'controls' && tab !== 'inspections' && tab !== 'reports' && tab !== 'tests'" severity="warn" :closable="false" icon="pi pi-power-off" class="ft-soon"><span class="ft-switch"><span><b>El control de certificados está apagado.</b> Los pedidos no piden certificados y el material nuevo entra sin retener.<template v-if="settings.batches"> Lo que ya estaba retenido sigue así.</template></span><Button v-if="canEdit" label="Ir a la configuración" size="small" @click="configure" /></span></Message>
+      <Message v-if="settings && !settings.retention && tab !== 'own' && tab !== 'controls' && tab !== 'inspections' && tab !== 'reports' && tab !== 'tests'" severity="warn" :closable="false" icon="pi pi-power-off" class="ft-soon"><span class="ft-switch"><span><b>El control de certificados está apagado.</b> Los pedidos no piden certificados y el material nuevo entra sin retener.<template v-if="settings.batches"> Lo que ya estaba retenido sigue así.</template></span><Button v-if="canEdit" label="Ir a la configuración" size="small" @click="configure" /></span></Message>
       <Message v-if="error" severity="error" :closable="false" class="m-3">{{ error }}</Message>
       <div class="ft-body">
         <Skeleton v-if="loading && !loaded" height="20rem" class="mb-3" />
         <template v-if="loaded">
           <NecesidadesCertificado v-show="tab === 'needs'" v-model:state="needState" :needs="needs" :receptions="receptions" :active="!!settings?.retention" :canRegister="canRegister" :canValidate="canValidate" @changed="load" @register="register" @open="show" />
           <CertificadosRecibidos v-show="tab === 'records'" v-model:status="recordStatus" :records="records" @open="show" @document="(c) => ficha?.openDocument(c)" />
+          <CertificadosPropios v-show="tab === 'own'" v-model:mode="ownMode" v-model:status="ownStatus" :records="ownRecords" :missing="ownMissing" :canPrepare="canPrepare" @open="(id) => propio?.show(id)" @prepare="prepare" />
           <ArticulosCertificado v-show="tab === 'products'" v-model:onlyPending="onlyPending" :products="products" @changed="load" />
           <MaterialRetenido v-show="tab === 'held'" :receptions="receptions" :canRegister="canRegister" :canValidate="canValidate" @changed="load" @register="register" />
           <ControlesOrdenes v-show="tab === 'controls'" v-model:show="controlShow" :rows="board" @tests="showTests" @open="(order, control) => controls?.show(order, { controlId: control })" />
@@ -37,6 +38,8 @@
         </template>
       </div>
     </section>
+    <DlgPropio ref="propio" @changed="load" />
+    <DlgPreparar ref="preparing" @saved="prepared" />
     <DlgRegistrar ref="registering" @saved="registered" />
     <DlgControles ref="controls" @changed="load" />
     <DlgActa ref="reporting" @saved="reported" />
@@ -58,12 +61,16 @@ import Tabs from "primevue/tabs";
 import { useToast } from "primevue/usetoast";
 import { certificateMessage, certificatesApi, type ProductCertificates } from "@/services/Calidad/certificatesApi";
 import { recordsApi, type CertificateDetail, type CertificateRecord, type HoldReason, type Incident, type Need, type NeedState, type Reception, type RecordStatus, type RetentionSettings } from "@/services/Calidad/certificateRecordsApi";
+import { ownApi, type OwnCertificate, type OwnDetail, type OwnMissing, type OwnStatus } from "@/services/Calidad/ownCertificatesApi";
 import { MODULES, PERM } from "@/services/Frm_Main/permissions";
 import { useSecurityStore } from "@/stores/securityStore";
 import { qualityApi, type BoardRow, type InspectionRow, type TestOrder } from "@/services/Calidad/qualityControlsApi";
 import type { ReportDetail, ReportRow } from "@/services/Calidad/inspectionReports";
 import { openReport } from "@/services/Calidad/openEvidence";
 import ActasInspeccion from "./Pn_ActasInspeccion.vue";
+import CertificadosPropios from "./Pn_CertificadosPropios.vue";
+import DlgPropio from "./Dlg_CertificadoPropio.vue";
+import DlgPreparar from "./Dlg_PrepararCertificado.vue";
 import DlgActa from "./Dlg_ActaInspeccion.vue";
 import DlgFichaActa from "./Dlg_FichaActa.vue";
 import ArticulosCertificado from "./Pn_ArticulosCertificado.vue";
@@ -79,7 +86,7 @@ import MaterialRetenido from "./Pn_MaterialRetenido.vue";
 import NecesidadesCertificado from "./Pn_NecesidadesCertificado.vue";
 
 /** Calidad y certificados: el día a día. Qué falta, qué ha llegado, qué está retenido y qué hay que decidir. */
-const TABS = [{ value: "needs", label: "Lo que falta" }, { value: "records", label: "Certificados" }, { value: "products", label: "Artículos con certificado" }, { value: "held", label: "Material retenido" }, { value: "controls", label: "Controles en fábrica" }, { value: "inspections", label: "Inspecciones externas" }, { value: "reports", label: "Actas" }, { value: "tests", label: "Ensayos por serie" }, { value: "incidents", label: "Incidencias" }];
+const TABS = [{ value: "needs", label: "Lo que falta" }, { value: "records", label: "Certificados recibidos" }, { value: "own", label: "Certificados propios" }, { value: "products", label: "Artículos" }, { value: "held", label: "Material retenido" }, { value: "controls", label: "Controles en fábrica" }, { value: "inspections", label: "Inspecciones externas" }, { value: "reports", label: "Actas" }, { value: "tests", label: "Ensayos por serie" }, { value: "incidents", label: "Incidencias" }];
 const router = useRouter();
 const route = useRoute();
 const toast = useToast();
@@ -111,6 +118,18 @@ const controlShow = ref("OPEN");
 const inspections = ref<InspectionRow[]>([]);
 const inspectionShow = ref("OPEN");
 const reports = ref<ReportRow[]>([]);
+const ownRecords = ref<OwnCertificate[]>([]);
+const ownMissing = ref<OwnMissing[]>([]);
+const ownMode = ref<"records" | "missing">("records");
+const ownStatus = ref<OwnStatus | "ALL" | "OPEN" | "BROKEN">("ALL");
+const canPrepare = computed(() => security.hasPermission(PERM.OWN_CERTIFICATES_PREPARE));
+const propio = ref<InstanceType<typeof DlgPropio>>();
+const preparing = ref<InstanceType<typeof DlgPreparar>>();
+function prepare(from?: { productId: number; typeId: number; orderId: number }) {
+  const m = from && ownMissing.value.find((x) => x.orderId === from.orderId && x.typeId === from.typeId);
+  void preparing.value?.open(m ? { product: { id: m.productId, code: m.productCode, description: m.product, className: "" }, typeId: m.typeId, orderId: m.orderId } : {});
+}
+function prepared(d: OwnDetail) { toast.add({ severity: "success", summary: `${d.code} creado`, detail: "Queda en borrador.", life: 4000 }); void load(); propio.value?.start(d); }
 const reporting = ref<InstanceType<typeof DlgActa>>();
 const act = ref<InstanceType<typeof DlgFichaActa>>();
 /** Lo de un organismo externo lo registra quien lleva los certificados, o Calidad. */
@@ -126,7 +145,9 @@ async function load() {
   loading.value = true;
   error.value = "";
   try {
-    const [s, n, r, h, i, b, x, p, a] = await Promise.all([recordsApi.settings(), recordsApi.needs(), recordsApi.list(), recordsApi.receptions(), recordsApi.incidents(), qualityApi.board(), qualityApi.inspections(), certificatesApi.products(), qualityApi.reports()]);
+    const [s, n, r, h, i, b, x, p, a, o, m] = await Promise.all([recordsApi.settings(), recordsApi.needs(), recordsApi.list(), recordsApi.receptions(), recordsApi.incidents(), qualityApi.board(), qualityApi.inspections(), certificatesApi.products(), qualityApi.reports(), ownApi.list(), ownApi.missing()]);
+    ownRecords.value = o;
+    ownMissing.value = m;
     reports.value = a;
     products.value = p;
     inspections.value = x;
@@ -144,10 +165,12 @@ async function load() {
   }
 }
 const kpis = computed(() => {
+  const broken = ownRecords.value.filter((c) => c.problems.length).length, pendingOwn = ownRecords.value.filter((c) => c.status === "REVIEW" || c.status === "SIGNING").length;
   const attend = board.value.reduce((n, b) => n + b.waiting + b.failed, 0), ask = needs.value.filter((n) => n.state === "PENDING").length, check = records.value.filter((r) => r.status === "RECEIVED").length, open = incidents.value.filter((i) => i.status === "OPEN").length, late = inspections.value.filter((x) => ["UNPLANNED", "NODATE", "LATE"].includes(x.situation) || (x.situation === "PERFORMED" && (!x.expected || x.late))).length;
   return [
     { label: "Por pedir", value: ask, note: "A proveedores y laboratorios", icon: "pi pi-send", tone: ask ? "changed" : "done", active: tab.value === "needs" && needState.value === "PENDING", show: () => { tab.value = "needs"; needState.value = "PENDING"; } },
     { label: "Por validar", value: check, note: "Recibidos, sin revisar", icon: "pi pi-file-check", tone: "draft", active: tab.value === "records" && recordStatus.value === "RECEIVED", show: () => { tab.value = "records"; recordStatus.value = "RECEIVED"; } },
+    { label: "Propios por atender", value: broken || pendingOwn, note: broken ? "Con una evidencia que no vale" : "Por validar, firmar o emitir", icon: "pi pi-verified", tone: broken ? "alert" : pendingOwn ? "draft" : "done", active: tab.value === "own", show: () => { tab.value = "own"; ownMode.value = "records"; ownStatus.value = broken ? "BROKEN" : pendingOwn ? "OPEN" : "ALL"; } },
     { label: "Material retenido", value: receptions.value.length, note: "Entradas sin amparar del todo", icon: "pi pi-lock", tone: receptions.value.length ? "changed" : "done", active: tab.value === "held", show: () => { tab.value = "held"; } },
     { label: "Controles por atender", value: attend, note: "Por validar o no conformes", icon: "pi pi-list-check", tone: attend ? "alert" : "done", active: tab.value === "controls", show: () => { tab.value = "controls"; controlShow.value = "OPEN"; } },
     { label: "Inspecciones sin fecha", value: late, note: "Sin convocar o vencidas", icon: "pi pi-calendar-times", tone: late ? "changed" : "done", active: tab.value === "inspections" && inspectionShow.value === "DATE", show: () => { tab.value = "inspections"; inspectionShow.value = "DATE"; } },
@@ -195,7 +218,8 @@ onMounted(load);
 .kpi-text strong { font-size: 1.4rem; line-height: 1.25; }
 .kpi-text em { color: var(--p-text-muted-color); font-size: 0.78rem; font-style: normal; line-height: 1.3; }
 .data-panel { overflow: hidden; border: 1px solid #dde4d1; border-radius: 14px; background: #fff; box-shadow: 0 5px 18px rgba(31, 41, 55, 0.055); }
-.ft-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; padding: 0.35rem 1rem 0 0.5rem; border-bottom: 1px solid var(--p-content-border-color); }
+.ft-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; padding: 0.35rem 1rem 0 0.5rem; border-bottom: 1px solid var(--p-content-border-color); }
+.ft-head > :first-child { min-width: 0; }
 .ft-head :deep(.p-tablist-tab-list) { border: 0; }
 .ft-actions { display: inline-flex; align-items: center; gap: 0.35rem; }
 .ft-tab { display: inline-flex; align-items: center; gap: 0.45rem; }

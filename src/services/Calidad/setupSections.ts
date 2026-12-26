@@ -3,6 +3,7 @@ import type { FichaSection } from "@/services/Productos/fichaSections";
 /** Lo que hay configurado, para resumirlo en el menú. Solo presentación. */
 export type SetupFacts = {
   types: { active: boolean }[];
+  templates: { current: unknown }[];
   requirements: { classId: number; excluded: boolean }[];
   retention: boolean;
   controls: { external: boolean; active: boolean; uses: number }[];
@@ -21,6 +22,7 @@ export function setupSections(f: SetupFacts): FichaSection[] {
   const external = catalog(true, "Ninguna");
   return [
     { key: "types", group: certificates, label: "Tipos de certificado", icon: "pi pi-verified", description: "Los certificados que usa tu empresa: quién los emite, qué amparan y qué impiden mientras faltan.", status: f.types.length ? plural(f.types.filter((t) => t.active).length, "activo", "activos") : "Ninguno" },
+    { key: "templates", group: certificates, label: "Plantillas de certificado", icon: "pi pi-objects-column", description: "El documento de los certificados que emite tu empresa, con sus revisiones.", status: f.templates.length ? plural(f.templates.filter((t) => t.current).length, "vigente", "vigentes") : "Ninguna" },
     { key: "classes", group: certificates, label: "Requisitos por clase", icon: "pi pi-sitemap", description: "Lo que pide una clase lo heredan sus artículos y las clases que cuelgan de ella.", status: classes ? plural(classes, "clase", "clases") : "Ninguno" },
     { key: "retention", group: certificates, label: "Retener sin certificado", icon: "pi pi-shield", description: "Si los pedidos nuevos piden sus certificados y lo que entra sin validar queda retenido.", status: f.retention ? "Activado" : "Apagado", warn: !f.retention && f.types.length > 0 },
     { key: "factory", group: controls, label: "Controles en fábrica", icon: "pi pi-list-check", description: "Ensayos y comprobaciones que hace tu gente dentro de una fase.", ...catalog(false, "Ninguno") },

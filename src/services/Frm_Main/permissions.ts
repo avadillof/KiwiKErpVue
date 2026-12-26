@@ -44,6 +44,13 @@ export const PERM = {
   CERTIFICATES_VALIDATE: 'PROSER_GEN_0092', // validar, rechazar y revocar certificados
   QUALITY_RESOLVE: 'PROSER_GEN_0093', // validar controles y resolver no conformidades
   QUALITY_CONCESSION: 'PROSER_GEN_0094', // autorizar concesiones
+  OWN_CERTIFICATES_TEMPLATES: 'PROSER_GEN_0095', // configurar plantillas de certificados propios
+  OWN_CERTIFICATES_PREPARE: 'PROSER_GEN_0096', // preparar certificados propios
+  OWN_CERTIFICATES_VALIDATE: 'PROSER_GEN_0097', // validar certificados propios
+  OWN_CERTIFICATES_SIGN: 'PROSER_GEN_0098', // registrar sus firmas
+  OWN_CERTIFICATES_ISSUE: 'PROSER_GEN_0099', // emitirlos
+  OWN_CERTIFICATES_REVOKE: 'PROSER_GEN_0100', // revocarlos
+  OWN_CERTIFICATES_DELIVER: 'PROSER_GEN_0101', // registrar su entrega al cliente
   PROD_DOC_DELETE: 'PROSER_GEN_0014',
   PROD_DOC_UPLOAD: 'PROSER_GEN_0015',
   PROD_DELETE: 'PROSER_GEN_0016', // NUEVO (antes se reusaba 0001 para borrar)

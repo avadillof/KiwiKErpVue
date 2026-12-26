@@ -17,6 +17,7 @@
         <FloatLabel variant="on"><Select v-model="scope" inputId="rc-scope" :options="scopes" optionLabel="label" optionValue="value" fluid /><label for="rc-scope">Qué ampara cada certificado</label></FloatLabel>
         <FloatLabel variant="on"><Select v-model="due" inputId="rc-due" :options="steps" optionLabel="label" optionValue="value" fluid /><label for="rc-due">Mientras falta, impide</label></FloatLabel>
         <FloatLabel variant="on"><Select v-model="external" inputId="rc-ext" :options="externals" optionLabel="label" optionValue="value" fluid /><label for="rc-ext">Inspección o firma externa</label></FloatLabel>
+        <FloatLabel v-if="onManufacture && type?.origin === 'INTERNAL' && templates.length" variant="on"><Select v-model="template" inputId="rc-tpl" :options="usable" optionLabel="label" optionValue="value" filter fluid /><label for="rc-tpl">Plantilla del certificado</label></FloatLabel>
       </template>
       <FloatLabel variant="on"><Textarea id="rc-notes" v-model="notes" :maxlength="500" rows="2" autoResize fluid /><label for="rc-notes">{{ excluded ? "Por qué no hace falta" : "Notas" }}</label></FloatLabel>
     </form>
@@ -37,11 +38,14 @@ import Select from "primevue/select";
 import SelectButton from "primevue/selectbutton";
 import Textarea from "primevue/textarea";
 import { certificateMessage, certificatesApi, SCOPE, SCOPES, STEP, STEPS, type CertificateType, type ClassOption, type Requirement, type Scope, type Step } from "@/services/Calidad/certificatesApi";
+import { certificateTemplatesApi, type SheetTemplate } from "@/services/Fabricacion/technicalSheetsApi";
 
 /** Lo que una clase o un artículo pide de un tipo de certificado. Lo que se deja «Según el tipo» cambia con él. */
 const props = defineProps<{
   target: { classId?: number; productId?: number; name: string };
   types: CertificateType[];
+  /** Plantillas de certificado, para usar otra que la del tipo. */
+  templates?: SheetTemplate[];
   /** Para elegir la clase en un requisito nuevo. */
   classes?: ClassOption[];
   /** Tipos que ya tiene el artículo o cada clase. */
@@ -64,6 +68,11 @@ const AS_TYPE = "TYPE";
 const scope = ref<Scope | typeof AS_TYPE>(AS_TYPE);
 const due = ref<Step | typeof AS_TYPE>(AS_TYPE);
 const external = ref<"YES" | "NO" | typeof AS_TYPE>(AS_TYPE);
+const template = ref<number | typeof AS_TYPE>(AS_TYPE);
+const templates = computed(() => (props.templates ?? own.value).filter((t) => t.current || t.id === template.value));
+const usable = computed(() => [asType(templates.value.find((t) => t.id === type.value?.templateId)?.name), ...templates.value.map((t) => ({ value: t.id, label: t.name }))]);
+/** Desde la ficha del artículo no vienen: se piden al abrir. */
+const own = ref<SheetTemplate[]>([]);
 const notes = ref("");
 const saving = ref(false);
 const tried = ref(false);
@@ -86,6 +95,8 @@ watch(visible, (open) => {
   onManufacture.value = l?.onManufacture ?? false;
   scope.value = l?.own.scope ?? AS_TYPE;
   due.value = l?.own.duePending ?? AS_TYPE;
+  template.value = l?.own.templateId ?? AS_TYPE;
+  if (!props.templates && !own.value.length) void certificateTemplatesApi.templates().then((t) => { own.value = t; }).catch(() => { /* sin ellas se queda la del tipo */ });
   external.value = l?.own.external == null ? AS_TYPE : l.own.external ? "YES" : "NO";
   notes.value = l && !props.override ? (l.notes ?? "") : "";
   tried.value = false;
@@ -101,7 +112,7 @@ async function save() {
     await certificatesApi.saveRequirement(update ? props.line!.id : null, {
       ...(update ? { version: props.line!.version } : { typeId: typeId.value, ...(props.target.productId ? { productId: props.target.productId } : { classId: classId.value! }) }),
       excluded: excluded.value, onPurchase: onPurchase.value, onManufacture: onManufacture.value,
-      scope: scope.value === AS_TYPE ? null : scope.value, duePending: due.value === AS_TYPE ? null : due.value, external: external.value === AS_TYPE ? null : external.value === "YES", notes: notes.value.trim() || null,
+      scope: scope.value === AS_TYPE ? null : scope.value, duePending: due.value === AS_TYPE ? null : due.value, external: external.value === AS_TYPE ? null : external.value === "YES", templateId: template.value === AS_TYPE ? null : template.value, notes: notes.value.trim() || null,
     });
     visible.value = false;
     emit("saved", type.value?.name ?? "");

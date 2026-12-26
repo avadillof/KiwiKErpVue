@@ -15,7 +15,7 @@
       </GenericDataTable>
     </div>
     <Menu ref="menu" :model="items" popup />
-    <DlgTipo v-model:visible="editing" :type="chosen" @saved="saved" />
+    <DlgTipo v-model:visible="editing" :type="chosen" :templates="templates" @saved="saved" />
   </div>
 </template>
 
@@ -30,10 +30,11 @@ import { useConfirm } from "primevue/useconfirm";
 import { useToast } from "primevue/usetoast";
 import GenericDataTable from "@/components/shared/GenericDataTable.vue";
 import { certificateMessage, certificatesApi, ORIGIN, SCOPE, STEP, type CertificateType, type Origin, type Scope, type Signature, type Step } from "@/services/Calidad/certificatesApi";
+import type { SheetTemplate } from "@/services/Fabricacion/technicalSheetsApi";
 import DlgTipo from "./Dlg_TipoCertificado.vue";
 
 /** Catálogo de tipos de certificado de la empresa. */
-defineProps<{ types: CertificateType[]; canEdit: boolean }>();
+defineProps<{ types: CertificateType[]; templates: SheetTemplate[]; canEdit: boolean }>();
 const emit = defineEmits<{ changed: [] }>();
 const toast = useToast();
 const confirm = useConfirm();

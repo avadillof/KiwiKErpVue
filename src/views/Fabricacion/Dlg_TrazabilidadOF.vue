@@ -30,6 +30,7 @@
           <Tab value="materials">Materiales <span class="trace-count">{{ trace.materials?.length ?? 0 }}</span></Tab>
           <Tab value="drawings">Planos <span class="trace-count">{{ drawingCount }}</span></Tab>
           <Tab v-if="canTests" value="tests">Ensayos por serie <span class="trace-count">{{ testCount }}</span></Tab>
+          <Tab v-if="canOwn" value="own">Certificados propios</Tab>
           <Tab value="stock">Almacén y series <span class="trace-count">{{ trace.movements.length }}</span></Tab>
           <Tab value="history">Historial <span class="trace-count">{{ timeline.length }}</span></Tab>
         </TabList>
@@ -129,6 +130,7 @@
 
           <TabPanel value="drawings"><PlanosOF v-if="currentId" :orderId="currentId" readOnly @count="drawingCount = $event" /></TabPanel>
 
+          <TabPanel v-if="canOwn" value="own"><CertificadosDe v-if="tab === 'own'" :about="ownAbout" height="clamp(240px, calc(92vh - 560px), 380px)" /></TabPanel>
           <TabPanel v-if="canTests" value="tests"><MatrizEnsayos v-if="currentId" :orderId="currentId" height="clamp(260px, calc(92vh - 480px), 420px)" @count="testCount = $event" /></TabPanel>
 
           <TabPanel value="stock">
@@ -193,6 +195,8 @@ import Tag from "primevue/tag";
 import ProgressBar from "primevue/progressbar";
 import DlgEtiquetasSerie from "../Frm_Products/Frm_Etiquetas/Dlg_EtiquetasSerie.vue";
 import GenealogiaSerie from "./Dlg_GenealogiaSerie.vue";
+import { canSeeOwn } from "@/services/Calidad/ownCertificatesApi";
+import CertificadosDe from "../Calidad/Pn_CertificadosDe.vue";
 import MatrizEnsayos from "../Calidad/Pn_MatrizEnsayos.vue";
 import { PERM } from "@/services/Frm_Main/permissions";
 import { useSecurityStore } from "@/stores/securityStore";
@@ -222,6 +226,8 @@ const drawingCount = ref(0);
 const testCount = ref(0);
 const security = useSecurityStore();
 /** Los mismos permisos que deja consultar el Back. */
+const ownAbout = computed(() => ({ title: trace.value!.code ?? "", orderId: trace.value!.pkid ?? 0, product: { id: trace.value!.productId ?? 0, code: trace.value!.productCode ?? "", description: trace.value!.productDescription ?? "", className: "" } }));
+const canOwn = computed(() => canSeeOwn(security));
 const canTests = computed(() => [PERM.CERTIFICATES_VIEW, PERM.CERTIFICATES_SETUP, PERM.CERTIFICATES_REGISTER, PERM.CERTIFICATES_VALIDATE, PERM.QUALITY_RESOLVE, PERM.QUALITY_CONCESSION, PERM.MANUFACTURING_EXECUTION, PERM.MANUFACTURING_ORDERS].some((p) => security.hasPermission(p)));
 const currentId = ref<number | null>(null);
 const history = ref<number[]>([]);

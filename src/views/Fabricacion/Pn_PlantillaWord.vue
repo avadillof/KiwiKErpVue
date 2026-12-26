@@ -23,7 +23,7 @@
       <Message v-if="found.unknown.length" severity="error" :closable="false" icon="pi pi-ban">
         <b>{{ found.unknown.length === 1 ? "Hay un campo que no existe" : `Hay ${found.unknown.length} campos que no existen` }} en la clase de la plantilla</b>
         <div class="pw-codes"><code v-for="t in found.unknown" :key="t">{{ t }}</code></div>
-        Corrígelos en el Word y vuelve a subirlo. Mientras tanto no se podrá publicar la ficha de un artículo que no los tenga.
+        Corrígelos en el Word y vuelve a subirlo. {{ sheetsApi.certificate ? "Mientras tanto no se podrá publicar la plantilla." : "Mientras tanto no se podrá publicar la ficha de un artículo que no los tenga." }}
       </Message>
       <Message v-if="!found.known.length && !found.unknown.length" severity="info" :closable="false" icon="pi pi-info-circle">
         <b>Este Word todavía no lleva campos</b>
@@ -72,6 +72,7 @@
         <ul>
           <li>Copia un campo de la lista y pégalo donde quieras ese dato. Toma el formato que tenga en el Word.</li>
           <li><b>Características:</b> haz una tabla con una sola fila que lleve <code v-pre>{{caracteristica.nombre}}</code>, <code v-pre>{{caracteristica.valor}}</code> y <code v-pre>{{caracteristica.unidad}}</code>. Esa fila se repite para cada una.</li>
+          <li v-if="sheetsApi.certificate"><b>Unidades, ensayos, materiales y firmas:</b> haz una tabla con su cabecera y una fila con los campos de esa tabla, como <code v-pre>{{unidad.serie}}</code>. La fila se repite para cada elemento y la tabla sigue en las páginas que haga falta.</li>
           <li><b>Imagen del producto:</b> pon una imagen de muestra del tamaño que quieras y escribe <code v-pre>{{producto.imagen}}</code> en su texto alternativo (botón derecho, Ver texto alternativo). O escribe el campo en una línea con el tamaño que quieras, ancho por alto: <code v-pre>{{producto.imagen 60x40 mm}}</code>.</li>
           <li><b>Número de página:</b> usa el de Word.</li>
         </ul>
@@ -95,8 +96,9 @@ import Skeleton from "primevue/skeleton";
 import Tag from "primevue/tag";
 import { useToast } from "primevue/usetoast";
 import { sizedImage, wordFields, wordGroups, type SheetFields, type SheetWord } from "@/libs/sheets/sheetDesign";
-import { saveBlob, sheetMessage, sheetsApi } from "@/services/Fabricacion/technicalSheetsApi";
+import { saveBlob, sheetMessage, useSheetsApi } from "@/services/Fabricacion/technicalSheetsApi";
 
+const sheetsApi = useSheetsApi();
 /** Plantilla hecha con el Word del cliente: qué campos lleva, cuáles se pueden usar y cómo cambiar el archivo. */
 const props = defineProps<{ catalogue: SheetFields; readonly?: boolean; revisionId: number; classId: number | null; changed: boolean }>();
 const word = defineModel<SheetWord>({ required: true });
@@ -166,7 +168,7 @@ async function run(kind: "get" | "put", action: () => Promise<void>) {
 }
 const download = () => run("get", async () => saveBlob(await sheetsApi.word(props.revisionId), word.value.nombre));
 const downloadWithFields = () => run("get", () => sheetsApi.saveWordWithFields(word.value, props.classId));
-const example = () => run("get", async () => saveBlob(await sheetsApi.wordExample(), "Ficha tecnica de ejemplo.docx"));
+const example = () => run("get", async () => saveBlob(await sheetsApi.wordExample(), sheetsApi.certificate ? "Certificado de ejemplo.docx" : "Ficha tecnica de ejemplo.docx"));
 const replace = (event: { files: File | File[] }) => run("put", async () => {
   const file = Array.isArray(event.files) ? event.files[0] : event.files;
   if (file) word.value = await sheetsApi.uploadWord(file);

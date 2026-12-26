@@ -20,10 +20,10 @@
           <div class="tp-product">
             <label for="tp-article">Artículo de ejemplo</label>
             <ArticuloFicha v-model="article" inputId="tp-article" />
-            <p>La vista previa es el PDF real, con los datos actuales del artículo. No se guarda nada.</p>
+            <p>{{ sheetsApi.certificate ? "Sale con los datos de su último certificado. Sin ninguno, las tablas van vacías. No se guarda nada." : "La vista previa es el PDF real, con los datos actuales del artículo. No se guarda nada." }}</p>
             <Button v-if="article" label="Actualizar" icon="pi pi-refresh" size="small" severity="secondary" outlined :loading="previewing" @click="runPreview" />
           </div>
-          <VistaPdf :blob="blob" :issues="issues" :loading="previewing" :linkable="!isWord(design)" empty="Elige un artículo para ver cómo queda la ficha con sus datos." @locate="locate" />
+          <VistaPdf :blob="blob" :issues="issues" :loading="previewing" :linkable="!isWord(design)" :empty="sheetsApi.certificate ? 'Elige un artículo. Si ya tiene algún certificado, se enseña con sus datos.' : 'Elige un artículo para ver cómo queda la ficha con sus datos.'" @locate="locate" />
         </div>
       </template>
     </div>
@@ -51,12 +51,13 @@ import Skeleton from "primevue/skeleton";
 import { useConfirm } from "primevue/useconfirm";
 import { useToast } from "primevue/usetoast";
 import { isWord, type SheetDefinition, type SheetFields } from "@/libs/sheets/sheetDesign";
-import { pdfBlob, rev, sheetMessage, sheetsApi, STATUS, type ProductOption, type SheetIssue, type SheetTemplate } from "@/services/Fabricacion/technicalSheetsApi";
+import { pdfBlob, rev, sheetMessage, useSheetsApi, STATUS, type ProductOption, type SheetIssue, type SheetTemplate } from "@/services/Fabricacion/technicalSheetsApi";
 import DisenadorFicha from "./Pn_DisenadorFicha.vue";
 import PlantillaWord from "./Pn_PlantillaWord.vue";
 import ArticuloFicha from "./Sel_ArticuloFicha.vue";
 import VistaPdf from "./Pn_VistaPdf.vue";
 
+const sheetsApi = useSheetsApi();
 const props = defineProps<{ template: SheetTemplate | null; canEdit: boolean; canPublish: boolean }>();
 const emit = defineEmits<{ saved: [] }>();
 const visible = defineModel<boolean>("visible", { required: true });
@@ -158,7 +159,7 @@ function askPublish() {
   const t = props.template!;
   confirm.require({
     header: `Publicar ${rev(t.draft!.number)}`,
-    message: `${t.current ? `La ${rev(t.current.number)} quedará obsoleta. ` : ""}Las fichas ya publicadas no cambian: se avisará de que hay un diseño nuevo.`,
+    message: `${t.current ? `La ${rev(t.current.number)} quedará obsoleta. ` : ""}${sheetsApi.certificate ? "Los certificados ya validados no cambian. Los borradores usarán esta." : "Las fichas ya publicadas no cambian: se avisará de que hay un diseño nuevo."}`,
     icon: "pi pi-check-circle", acceptLabel: "Publicar", rejectLabel: "Cancelar", rejectProps: { severity: "secondary", text: true },
     accept: () => void save(true),
   });

@@ -27,7 +27,7 @@
       <FloatLabel variant="on"><Textarea id="td-desc" v-model="description" :maxlength="500" rows="2" autoResize fluid /><label for="td-desc">Descripción (opcional)</label></FloatLabel>
       <FloatLabel variant="on"><Select v-model="form.classId" inputId="td-class" :options="classes" optionLabel="label" optionValue="pkid" filter showClear fluid /><label for="td-class">Clase de producto</label></FloatLabel>
       <small class="td-hint">{{ form.classId ? "La pueden usar los artículos de esta clase y de las que cuelgan de ella." : "Sin clase, la puede usar cualquier artículo." }}</small>
-      <label class="td-check" :class="{ off: !form.classId }"><ToggleSwitch v-model="form.classDefault" :disabled="!form.classId" inputId="td-default" /><span><b>Usar por defecto en esta clase</b><small>Se propone al crear la ficha de un artículo que no tenga plantilla propia.</small></span></label>
+      <label v-if="!sheetsApi.certificate" class="td-check" :class="{ off: !form.classId }"><ToggleSwitch v-model="form.classDefault" :disabled="!form.classId" inputId="td-default" /><span><b>Usar por defecto en esta clase</b><small>Se propone al crear la ficha de un artículo que no tenga plantilla propia.</small></span></label>
     </form>
     <template #footer>
       <div class="dialog-footer">
@@ -54,9 +54,10 @@ import Select from "primevue/select";
 import Textarea from "primevue/textarea";
 import ToggleSwitch from "primevue/toggleswitch";
 import { useToast } from "primevue/usetoast";
-import { starterDesign, type SheetWord } from "@/libs/sheets/sheetDesign";
-import { rev, saveBlob, sheetMessage, sheetsApi, type SheetTemplate, type TemplateHeader } from "@/services/Fabricacion/technicalSheetsApi";
+import { starterCertificate, starterDesign, type SheetWord } from "@/libs/sheets/sheetDesign";
+import { rev, saveBlob, sheetMessage, useSheetsApi, type SheetTemplate, type TemplateHeader } from "@/services/Fabricacion/technicalSheetsApi";
 
+const sheetsApi = useSheetsApi();
 const props = defineProps<{ mode: "new" | "edit" | "copy"; template: SheetTemplate | null; classes: { pkid: number; label: string }[] }>();
 const emit = defineEmits<{ saved: [template: SheetTemplate, created: boolean] }>();
 const visible = defineModel<boolean>("visible", { required: true });
@@ -66,7 +67,7 @@ const description = computed({ get: () => form.description ?? "", set: (v) => { 
 const saving = ref(false);
 const tried = ref(false);
 const error = ref("");
-const title = computed(() => ({ new: "Nueva plantilla de ficha técnica", edit: "Datos de la plantilla", copy: "Duplicar plantilla" })[props.mode]);
+const title = computed(() => ({ new: sheetsApi.certificate ? "Nueva plantilla de certificado" : "Nueva plantilla de ficha técnica", edit: "Datos de la plantilla", copy: "Duplicar plantilla" })[props.mode]);
 const KINDS = [
   { value: "word", label: "Subir un Word", icon: "pi pi-file-word", text: "El tuyo, con tu diseño. Se rellena con los datos del artículo." },
   { value: "design", label: "Diseñar aquí", icon: "pi pi-objects-column", text: "Si no tienes Word: partes de un diseño ya hecho y lo cambias." },
@@ -97,7 +98,7 @@ async function withFields() {
   try { await sheetsApi.saveWordWithFields(word.value!, form.classId); } catch (e) { error.value = sheetMessage(e); } finally { listing.value = false; }
 }
 async function example() {
-  try { saveBlob(await sheetsApi.wordExample(), "Ficha tecnica de ejemplo.docx"); } catch (e) { error.value = sheetMessage(e); }
+  try { saveBlob(await sheetsApi.wordExample(), sheetsApi.certificate ? "Certificado de ejemplo.docx" : "Ficha tecnica de ejemplo.docx"); } catch (e) { error.value = sheetMessage(e); }
 }
 const copyOf = computed(() => props.template?.current ?? props.template?.draft ?? props.template?.revisions[0]);
 
@@ -120,7 +121,7 @@ async function save() {
   error.value = "";
   try {
     const header = { ...form };
-    const saved = props.mode === "edit" ? await sheetsApi.updateTemplate(props.template!.id, header) : props.mode === "copy" ? await sheetsApi.copyTemplate(header, copyOf.value!.id) : await sheetsApi.createTemplate(header, kind.value === "word" ? word.value! : starterDesign());
+    const saved = props.mode === "edit" ? await sheetsApi.updateTemplate(props.template!.id, header) : props.mode === "copy" ? await sheetsApi.copyTemplate(header, copyOf.value!.id) : await sheetsApi.createTemplate(header, kind.value === "word" ? word.value! : (sheetsApi.certificate ? starterCertificate() : starterDesign()));
     toast.add({ severity: "success", summary: props.mode === "edit" ? "Datos guardados" : "Plantilla creada", detail: saved.name, life: 3500 });
     visible.value = false;
     emit("saved", saved, props.mode !== "edit");

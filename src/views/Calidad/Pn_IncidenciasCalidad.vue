@@ -54,7 +54,7 @@ const own = (i: Incident) => i.kind === "NONCONFORMITY";
 const look = (i: any) => (i.status !== "OPEN" ? { label: "Cerrada", severity: "success" } : i.lastState === "REPEAT" ? { label: "A repetir", severity: "warn" } : { label: "Abierta", severity: "danger" });
 function controls(i: Incident) { visible.value = false; emit("controls", i.orderId!); }
 const toast = useToast();
-const KINDS = [["MATERIAL", "Material usado"], ["ORDER", "Órdenes de fabricación"], ["SERIAL", "Números de serie fabricados"], ["CUSTOMER", "Pedidos de cliente"], ["DELIVERY", "Entregado a"]] as const;
+const KINDS = [["MATERIAL", "Material usado"], ["ORDER", "Órdenes de fabricación"], ["SERIAL", "Números de serie fabricados"], ["CUSTOMER", "Pedidos de cliente"], ["DELIVERY", "Entregado a"], ["OWN_CERT", "Certificados propios"]] as const;
 const count = (i: Incident, kind: string) => i.items.filter((x) => x.kind === kind).length;
 const say = (n: number, one: string, many: string) => (n ? `${n} ${n === 1 ? one : many}` : "");
 const rows = computed(() => props.incidents.map((i) => ({ ...i, reach: [say(count(i, "ORDER"), "orden", "órdenes"), say(count(i, "SERIAL"), "serie", "series"), say(count(i, "CUSTOMER"), "pedido de cliente", "pedidos de cliente"), say(count(i, "DELIVERY"), "entrega", "entregas")].filter(Boolean).join(", ") || "Sin orden ni entrega identificada", ...(own(i) ? { reach: `${i.items[0]?.code ?? ""}, ${i.items[0]?.productCode ?? ""}` } : {}) })));

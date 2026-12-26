@@ -9,8 +9,9 @@
 import { ref } from "vue";
 import AutoComplete from "primevue/autocomplete";
 import { useToast } from "primevue/usetoast";
-import { sheetMessage, sheetsApi, type ProductOption } from "@/services/Fabricacion/technicalSheetsApi";
+import { sheetMessage, useSheetsApi, type ProductOption } from "@/services/Fabricacion/technicalSheetsApi";
 
+const sheetsApi = useSheetsApi();
 defineProps<{ inputId: string }>();
 const value = defineModel<ProductOption | null>({ required: true });
 const options = ref<ProductOption[]>([]);
