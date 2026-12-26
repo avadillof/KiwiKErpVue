@@ -312,7 +312,7 @@ import { WORK_ORDER_STATUS_LABELS, ordGet, ordMessage, type WorkOrderAction, typ
 import { monitorPrefs } from "@/services/Fabricacion/boardPrefs";
 import { ancestorsOf, packRows } from "@/services/Fabricacion/laneRows";
 
-const emit = defineEmits<{ (e: "open-order", orderId: number): void; (e: "assigned", workOrderId: number): void; (e: "act", workOrderId: number, action: WorkOrderAction): void }>();
+const emit = defineEmits<{ (e: "open-order", orderId: number): void; (e: "assigned", workOrderId: number): void; (e: "act", workOrderId: number, action: WorkOrderAction): void; (e: "loaded"): void }>();
 
 interface MonitorMachine { id: number; label: string; maxOperators: number; operators: string[]; windows: [string, string][]; downtimes?: [string, string][]; jobs: MonitorJob[] }
 interface Lane { id: string; load?: number | null; label: string; sub: string; crew: string; jobs: MonitorJob[]; windows: [string, string][]; downs?: [string, string][]; orderColor?: string }
@@ -1022,6 +1022,7 @@ async function load(manual = false) {
   try {
     live.value = await ordGet<MonitorData>("/WebGetManufacturingMonitor", { days: days.value });
     setMilestones(live.value.milestones);
+    emit("loaded");
     void loadIncidents();
     void loadBlocked();
     error.value = "";

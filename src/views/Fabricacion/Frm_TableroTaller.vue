@@ -69,7 +69,7 @@
       </template>
     </Dialog>
     <FijarMaquina v-model="startPinVisible" :workOrderId="startPinId" startMode :marginNotes="startPinNotes" :conflictError="startPinError" :starting="startingWorkOrder" @confirmed="onStartConfirmed" />
-    <MonitorFabrica v-if="view === 'monitor'" ref="monitorRef" @open-order="openTrace" @assigned="onAssigned" @act="onMonitorAct" />
+    <MonitorFabrica v-if="view === 'monitor'" ref="monitorRef" @open-order="openTrace" @assigned="onAssigned" @act="onMonitorAct" @loaded="loadSummary" />
 
     <section v-if="view === 'planning'" ref="planningPanel" class="data-panel plan-panel" :class="{ 'plan-agenda': operatorAgenda }">
       <div v-if="!operatorAgenda" class="plan-intro">
@@ -194,7 +194,7 @@
           </GenericDataTable>
           <Menu ref="rowMenu" :model="rowMenuItems" popup />
         </div>
-        <p class="foot-note">Las cifras resumen la selección actual. Una alerta no cambia el estado de ejecución.</p>
+        <p class="foot-note">Las cifras de arriba son de todo el taller, sin contar los filtros de la lista. Una alerta no cambia el estado de ejecución.</p>
       </section>
 
       <Drawer v-model:visible="detailVisible" position="right" :style="{ width: 'min(440px, 96vw)' }">
@@ -275,7 +275,7 @@
     <ControlesOF ref="qualityDialog" />
     <ExpedientesFase ref="records" @tests="(phase) => qualityDialog?.show(phase.orderId, { workOrderId: phase.pkid })" @control="(orderId, controlId, unitId) => qualityDialog?.show(orderId, { controlId, unitId })" @changed="qualityChanged()" />
     <TrazabilidadOF v-model="traceVisible" :orderId="traceOrderId" />
-    <ResumenTablero v-model="kpiVisible" :kpi="kpiOpen" :filters="filterParams" @trace="openTrace" @assign="openAssign" />
+    <ResumenTablero v-model="kpiVisible" :kpi="kpiOpen" @trace="openTrace" @assign="openAssign" />
     <ResumenTaller v-if="view !== 'monitor'" v-model:day="planningDay" :revision="workshopRevision"
       @plan="openWorkshopPlan" @detail="openWorkshopPhase" @order="openTrace" />
 
@@ -472,15 +472,19 @@ const filterParams = computed(() => ({ centerId: centerFilter.value || undefined
 const tableParams = computed(() => filterParams.value);
 const summary = reactive<WorkOrderSummary>({ ready: 0, inProgress: 0, blocked: 0, atRisk: 0, total: 0 });
 
+/** Los contadores son de todo el taller: no cambian con los filtros de la lista, que en Cronograma y Planificación ni siquiera se ven. */
+let summaryTurn = 0;
 async function loadSummary() {
+  const turn = ++summaryTurn;
   try {
-    const searchText = String((table.value as any)?.searchQuery ?? "").trim();
-    Object.assign(summary, await ordGet<WorkOrderSummary>("/WebGetManufacturingWorkOrderSummary", { ...filterParams.value, query: encodeURIComponent(searchText) }));
+    const fresh = await ordGet<WorkOrderSummary>("/WebGetManufacturingWorkOrderSummary");
+    // Si se han pedido varios seguidos, vale el último: una respuesta lenta no pisa la nueva.
+    if (turn === summaryTurn) Object.assign(summary, fresh);
   } catch (error) {
-    notify("error", "No se pudo calcular el resumen", ordMessage(error));
+    if (turn === summaryTurn) notify("error", "No se pudo calcular el resumen", ordMessage(error));
   }
 }
-// El resumen se recalcula cada vez que la tabla carga datos (búsqueda, filtros, refresco), con la misma selección.
+// El resumen se recalcula cada vez que la lista o el cronograma cargan datos.
 const refresh = (silent = true) => void table.value?.refresh(silent);
 watch([centerFilter, statusFilter, blockerFilter], async () => {
   await nextTick();

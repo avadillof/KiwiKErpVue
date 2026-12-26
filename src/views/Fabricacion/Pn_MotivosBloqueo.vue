@@ -5,7 +5,7 @@
       <span v-else class="blk-other"><i class="pi pi-lock" aria-hidden="true"></i>{{ item.label }}</span>
       <small v-if="item.ref" class="blk-ref">{{ item.ref }}</small>
       <ul v-if="item.parts?.length" class="blk-parts">
-        <li v-for="part in item.parts" :key="part.code"><b>{{ part.code }}</b><span>{{ part.missing === part.needed ? `faltan ${part.missing}` : `faltan ${part.missing} de ${part.needed}` }}</span></li>
+        <li v-for="part in item.parts" :key="part.code"><b>{{ part.code }}</b><span>{{ part.missing === part.needed ? `faltan ${part.missing}` : `faltan ${part.missing} de ${part.needed}` }}<small v-if="part.stock"> · {{ part.stock === part.missing ? "sin stock suficiente" : `en almacén faltan ${part.stock}` }}</small></span></li>
       </ul>
     </div>
   </div>
