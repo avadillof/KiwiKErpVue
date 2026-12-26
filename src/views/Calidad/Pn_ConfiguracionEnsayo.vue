@@ -7,13 +7,15 @@
       <Fieldset legend="Mientras se espera">
         <div class="qc-options" role="radiogroup" aria-label="Qué pasa mientras se espera"><label v-for="m in MODE" :key="m.value" :for="`qc-m-${m.value}`" :class="{ on: form.mode === m.value }"><RadioButton v-model="form.mode" :inputId="`qc-m-${m.value}`" name="qc-mode" :value="m.value" /><span><b>{{ m.label }}</b><small>{{ m.help }}</small></span></label></div>
       </Fieldset>
+      <Fieldset legend="Cómo se registra">
+        <div class="qc-options two" role="radiogroup" aria-label="Cómo se registra el resultado"><label v-for="m in RECORD" :key="m.value" :for="`qc-r-${m.value}`" :class="{ on: form.recordMode === m.value }"><RadioButton v-model="form.recordMode" :inputId="`qc-r-${m.value}`" name="qc-record" :value="m.value" /><span><b>{{ m.label }}</b><small>{{ m.help }}</small></span></label></div>
+        <label class="qc-check qc-after"><ToggleSwitch v-model="form.byQuality" /> Calidad tiene que validar el acta</label>
+      </Fieldset>
       <Fieldset legend="Dónde y qué se inspecciona">
         <div class="qc-options two" role="radiogroup" aria-label="Dónde se inspecciona"><label v-for="p in PLACE" :key="p.value" :for="`qc-p-${p.value}`" :class="{ on: form.place === p.value }"><RadioButton v-model="form.place" :inputId="`qc-p-${p.value}`" name="qc-place" :value="p.value" /><span><b>{{ p.label }}</b><small>{{ p.help }}</small></span></label></div>
         <div class="qc-grid qc-after">
           <FloatLabel variant="on"><Select v-model="form.scope" inputId="qc-scope" :options="SCOPE" optionLabel="label" optionValue="value" fluid /><label for="qc-scope">Se inspecciona *</label></FloatLabel>
           <FloatLabel v-if="form.scope === 'SOME'" variant="on"><InputNumber v-model="form.sampleSize" inputId="qc-sample" :min="1" :max="500" fluid :invalid="tried && !form.sampleSize" /><label for="qc-sample">Unidades de la muestra *</label></FloatLabel>
-          <label v-if="!form.evidences.length" class="qc-check wide"><ToggleSwitch v-model="form.needsFile" /> Exige adjuntar el acta o el certificado</label>
-          <label class="qc-check wide"><ToggleSwitch v-model="form.byQuality" /> Además, Calidad tiene que validar el resultado</label>
         </div>
       </Fieldset>
     </template>
@@ -25,8 +27,8 @@
         <label v-if="!form.evidences.length" class="qc-check"><ToggleSwitch v-model="form.needsFile" /> Exige adjuntar una evidencia</label>
       </div>
     </Fieldset>
-    <Fieldset :legend="form.external ? 'Qué se anota del acta' : 'Qué se comprueba'">
-      <p v-if="form.external" class="qc-note">Siempre se anota si es conforme. Añade más solo si quieres guardar aquí algún valor.</p>
+    <Fieldset :legend="form.external ? 'Mediciones del acta' : 'Qué se comprueba'">
+      <p v-if="form.external" class="qc-note">{{ form.recordMode === "MEASURES" ? "Las que hay que pasar del acta para poder validarla." : "Opcionales: se pueden dejar en blanco. Añádelas solo si alguna vez quieres guardar aquí algún valor." }}</p>
       <ol v-if="form.points.length" class="qc-points">
         <li v-for="(p, i) in form.points" :key="i">
           <FloatLabel variant="on" class="name"><InputText :id="`${uid}-n${i}`" v-model="p.name" :maxlength="120" fluid :invalid="tried && !p.name.trim()" /><label :for="`${uid}-n${i}`">Qué *</label></FloatLabel>
@@ -46,7 +48,7 @@
     <Fieldset legend="Instrumentos y evidencias">
       <div class="qc-needs">
         <section><h4>Instrumentos</h4><p class="qc-note">Al ensayar se anota cuál se ha usado: su número o identificación.</p><ListaExigencias :id="`${uid}-i`" v-model="form.instruments" label="Instrumento" add="Añadir instrumento" :tried="tried" /></section>
-        <section><h4>Evidencias</h4><p class="qc-note">Cada una necesita su propio archivo. Sin las obligatorias, el ensayo no se puede dar por bueno.</p><ListaExigencias :id="`${uid}-e`" v-model="form.evidences" label="Evidencia" add="Añadir evidencia" :suggestions="form.external ? ['Acta', 'Informe de laboratorio'] : ['Foto de inicio', 'Foto de fin']" :tried="tried" /></section>
+        <section><h4>Evidencias</h4><p class="qc-note">Cada una necesita su propio archivo. Sin las obligatorias, el ensayo no se puede dar por bueno.{{ form.external ? " El acta ya cuenta: no hace falta pedirla aquí." : "" }}</p><ListaExigencias :id="`${uid}-e`" v-model="form.evidences" label="Evidencia" add="Añadir evidencia" :suggestions="form.external ? ['Foto de la inspección', 'Hoja de asistencia'] : ['Foto de inicio', 'Foto de fin']" :tried="tried" /></section>
       </div>
     </Fieldset>
     <Fieldset legend="Método">
@@ -71,7 +73,7 @@ import Select from "primevue/select";
 import SelectButton from "primevue/selectbutton";
 import Textarea from "primevue/textarea";
 import ToggleSwitch from "primevue/toggleswitch";
-import { judged, MODE, PLACE, POINT_KINDS, SCOPE, type Point, type TestConfig } from "@/services/Calidad/qualityControlsApi";
+import { judged, MODE, PLACE, POINT_KINDS, RECORD, SCOPE, type Point, type TestConfig } from "@/services/Calidad/qualityControlsApi";
 import ListaExigencias from "./Pn_ListaExigencias.vue";
 
 /** Configuración de un ensayo: qué se mide, con qué límites, con qué instrumentos y evidencias, y quién lo da por bueno. La usan el catálogo y cada fase con configuración propia. */

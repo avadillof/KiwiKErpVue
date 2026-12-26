@@ -3,6 +3,7 @@ import { backendUrl } from "@/services/backendUrl";
 import { HrApiError, hrMessage } from "@/services/RecursosHumanos/hrApi";
 import { useAuthStore } from "@/stores/authStore";
 import { qualityChanged } from "./qualityLive";
+import type { Cover, ReportDetail, ReportInput, ReportRef, ReportRow } from "./inspectionReports";
 
 
 export type PointKind = "NUMBER" | "CHECK" | "TEXT";
@@ -13,15 +14,18 @@ export type Requirement = { name: string; required: boolean };
 export type InspectionMode = "HOLD" | "WITNESS" | "DOCUMENT";
 export type InspectionPlace = "FACTORY" | "LAB" | "SPECIMEN" | "PAPER";
 export type InspectionScope = "UNIT" | "ORDER" | "SOME";
-export type Inspection = { external: boolean; mode: InspectionMode | null; place: InspectionPlace | null; scope: InspectionScope | null; sampleSize: number | null; body: string | null };
+/** Cómo se registra lo que hace un organismo externo: basta su acta o hay que pasar además sus mediciones. */
+export type RecordMode = "RESULT" | "MEASURES";
+export type Inspection = { external: boolean; /** Vacío: configurada antes de distinguirlo. */ recordMode: RecordMode | null; mode: InspectionMode | null; place: InspectionPlace | null; scope: InspectionScope | null; sampleSize: number | null; body: string | null };
 /** Una convocatoria. expected: día en que se espera la respuesta. */
 export type Visit = {
   id: number; version: number; whole: boolean; body: string; reference: string | null; expected: string | null; notes: string | null; status: "OPEN" | "DONE" | "CANCELLED";
   specimen: string | null; destination: string | null; specimenAt: string | null; specimenBy: string | null; createdAt: string; createdBy: string;
+  /** El inspector ya la ha hecho y falta su acta. */ doneOn: string | null; doneInspector: string | null; doneAt: string | null; doneBy: string | null;
   units: { unitId: number; outAt: string | null; outBy: string | null; backAt: string | null; backBy: string | null; backNote: string | null; /** Salió sin que Almacén lo supiera: todavía la sitúa en su ubicación. */ unmoved: boolean; /** Ubicación de la que salió, si estaba en Almacén. */ origin: string | null }[];
 };
-export type Situation = "FAILED" | "WAITING" | "LATE" | "OUT" | "UNPLANNED" | "NODATE" | "PLANNED" | "DONE";
-export type InspectionRow = { id: number; orderId: number; order: string; orderStatus: string; productCode: string; product: string; name: string; mode: InspectionMode; place: InspectionPlace; scope: InspectionScope; sampleSize: number | null; body: string | null; workOrder: string; status: string; phase: string | null; situation: Situation; expected: string | null; why: string | null; todo: number; waiting: number; failed: number; passed: number; outside: number };
+export type Situation = "FAILED" | "WAITING" | "PERFORMED" | "LATE" | "OUT" | "UNPLANNED" | "NODATE" | "PLANNED" | "DONE";
+export type InspectionRow = { id: number; orderId: number; order: string; orderStatus: string; productCode: string; product: string; name: string; mode: InspectionMode; place: InspectionPlace; scope: InspectionScope; sampleSize: number | null; body: string | null; workOrder: string; status: string; phase: string | null; situation: Situation; expected: string | null; why: string | null; todo: number; waiting: number; failed: number; passed: number; outside: number; performedOn: string | null; late: boolean };
 export type QualityControl = { id: number; version: number; code: string; name: string; perUnit: boolean; byQuality: boolean; needsFile: boolean; needsInstrument: boolean; instructions: string | null; active: boolean; uses: number; points: Point[]; method: string | null; instruments: Requirement[]; evidences: Requirement[] } & Inspection;
 /** Configuración de un ensayo, la del catálogo o la propia de una fase. */
 export type TestConfig = Omit<QualityControl, "id" | "version" | "code" | "name" | "active" | "uses">;
@@ -33,7 +37,7 @@ export type ResultState = "WAITING" | "OK" | "NOK" | "REPEAT" | "CONCESSION" | "
 export type Result = {
   id: number; unitId: number | null; attempt: number; conforming: boolean | null; state: ResultState; instrument: string | null; notes: string | null; madeAt: string; madeBy: string; reviewedAt: string | null; reviewedBy: string | null; reviewNote: string | null;
   /** Del acta de una inspección externa; sample: unidades de la muestra. */ inspectedOn: string | null; inspector: string | null; reference: string | null; sample: number[];
-  /** Expediente: el mismo número en todas las unidades de un ensayo conjunto. missing: evidencias obligatorias que faltan. */ testId: number | null; test: string | null; instruments: { name: string; reference: string }[]; missing: string[];
+  /** Expediente: el mismo número en todas las unidades de un ensayo conjunto. missing: evidencias obligatorias que faltan. */ testId: number | null; test: string | null; instruments: { name: string; reference: string }[]; missing: string[]; /** Faltan las mediciones que se exigen de un acta. */ measuresMissing: boolean; report: ReportRef | null;
   values: { position: number; number: number | null; text: string | null; conforming: boolean | null }[]; files: { id: number; name: string; contentType: string; evidence: string | null; addedAt: string | null; addedBy: string | null }[];
 };
 export type OrderControl = {
@@ -69,10 +73,14 @@ export const PLACE: { value: InspectionPlace; label: string; help: string }[] = 
   { value: "SPECIMEN", label: "Con una probeta o muestra", help: "Se anota qué se extrae y a dónde va. No tiene que volver." },
   { value: "PAPER", label: "Solo documentos", help: "Se revisa el expediente, no el producto." },
 ];
+export const RECORD: { value: RecordMode; label: string; help: string }[] = [
+  { value: "RESULT", label: "Acta y resultado", help: "Basta con lo que declara el inspector. Sus mediciones quedan en el acta; pasarlas es opcional." },
+  { value: "MEASURES", label: "Acta, resultado y mediciones", help: "Además hay que pasar las mediciones que indiques. Sin ellas no se puede validar." },
+];
 export const SCOPE: { value: InspectionScope; label: string }[] = [{ value: "UNIT", label: "Cada unidad" }, { value: "ORDER", label: "Toda la orden de una vez" }, { value: "SOME", label: "Una muestra que representa a todas" }];
 export const SITUATION: Record<Situation, Look & { order: number }> = {
   FAILED: { label: "No conforme", severity: "danger", order: 0 }, LATE: { label: "Sin respuesta a tiempo", severity: "danger", order: 1 }, WAITING: { label: "Por validar", severity: "info", order: 2 },
-  UNPLANNED: { label: "Sin convocar", severity: "warn", order: 3 }, NODATE: { label: "Sin fecha", severity: "warn", order: 4 }, OUT: { label: "En el laboratorio", severity: "info", order: 5 },
+  PERFORMED: { label: "Realizada, falta el acta", severity: "warn", order: 2.5 }, UNPLANNED: { label: "Sin convocar", severity: "warn", order: 3 }, NODATE: { label: "Sin fecha", severity: "warn", order: 4 }, OUT: { label: "En el laboratorio", severity: "info", order: 5 },
   PLANNED: { label: "Convocada", severity: "secondary", order: 6 }, DONE: { label: "Resuelta", severity: "success", order: 7 },
 };
 export const named = <T extends string>(list: { value: T; label: string }[], value: T | null) => list.find((x) => x.value === value)?.label ?? "";
@@ -109,17 +117,18 @@ export function limits(p: Pick<Point, "kind" | "unit" | "min" | "max" | "target"
 export const judged = (p: Pick<Point, "kind" | "min" | "max">) => p.kind === "NUMBER" && p.min == null && p.max == null;
 /** «17,8 bar», o el texto anotado. */
 export const amount = (v: Result["values"][number], p?: Pick<Point, "unit">) => (v.number != null ? `${plain(v.number)}${p?.unit ? ` ${p.unit}` : ""}` : (v.text ?? "—"));
-export const emptyConfig = (external: boolean): TestConfig => ({ instructions: "", method: "", perUnit: true, byQuality: false, needsInstrument: false, needsFile: false, points: external ? [] : [{ name: "", kind: "NUMBER", unit: null, min: null, max: null, target: null }], instruments: [], evidences: [], external, mode: "HOLD", place: "FACTORY", scope: "UNIT", sampleSize: null, body: "" });
+export const emptyConfig = (external: boolean): TestConfig => ({ instructions: "", method: "", perUnit: true, byQuality: false, needsInstrument: false, needsFile: false, points: external ? [] : [{ name: "", kind: "NUMBER", unit: null, min: null, max: null, target: null }], instruments: [], evidences: [], external, mode: "HOLD", place: "FACTORY", scope: "UNIT", sampleSize: null, body: "", recordMode: external ? "RESULT" : null });
 /** Comprobación que se añade sola al guardar una inspección que no tiene otra. */
 const AUTO = "Resultado de la inspección";
 const num = (v: number | null) => (v == null ? null : Number(v));
 /** Copia para editarla. */
-export const editable = (c: TestConfig): TestConfig => ({ instructions: c.instructions, method: c.method, perUnit: c.perUnit, byQuality: c.byQuality, needsInstrument: c.needsInstrument, needsFile: c.needsFile, external: c.external, mode: c.mode ?? "HOLD", place: c.place ?? "FACTORY", scope: c.scope ?? "UNIT", sampleSize: c.sampleSize, body: c.body, instruments: c.instruments.map((r) => ({ ...r })), evidences: c.evidences.map((r) => ({ ...r })),
+export const editable = (c: TestConfig): TestConfig => ({ instructions: c.instructions, method: c.method, perUnit: c.perUnit, byQuality: c.byQuality, needsInstrument: c.needsInstrument, needsFile: c.needsFile, external: c.external, mode: c.mode ?? "HOLD", place: c.place ?? "FACTORY", scope: c.scope ?? "UNIT", sampleSize: c.sampleSize, body: c.body, recordMode: c.external ? (c.recordMode ?? (c.points.some((p) => p.name !== AUTO) ? "MEASURES" : "RESULT")) : null, instruments: c.instruments.map((r) => ({ ...r })), evidences: c.evidences.map((r) => ({ ...r })),
   points: c.points.filter((p) => !(c.external && p.kind === "CHECK" && p.name === AUTO)).map((p) => ({ ...p, min: num(p.min), max: num(p.max), target: num(p.target) })) });
 /** Lo que falta por rellenar en una configuración, o vacío. */
 export function configProblem(c: TestConfig) {
   if (c.points.some((p) => !p.name.trim()) || [...c.instruments, ...c.evidences].some((r) => !r.name.trim())) return "Completa los campos marcados.";
   if (c.external && c.scope === "SOME" && !c.sampleSize) return "Indica cuántas unidades tiene la muestra.";
+  if (c.external && c.recordMode === "MEASURES" && !c.points.length) return "Añade qué mediciones hay que pasar, o elige «Acta y resultado».";
   return !c.external && !c.points.some((p) => p.kind !== "TEXT") ? "Añade al menos una medida o una comprobación: son las que deciden si cumple." : "";
 }
 export const unitName = (u: Pick<Unit, "serial" | "number">) => u.serial ?? `Unidad ${u.number}`;
@@ -183,6 +192,15 @@ export const qualityApi = {
   plan: (input: VisitInput & { controlId: number; unitIds: number[] }) => call<OrderControls>("POST", "/inspections", input),
   changeVisit: (v: Visit, input: VisitInput) => call<OrderControls>("PUT", `/inspections/${v.id}`, { version: v.version, ...input }),
   visit: (v: Visit, action: "out" | "back" | "store" | "specimen" | "cancel", input: Record<string, unknown>) => call<OrderControls>("POST", `/inspections/${v.id}/${action}`, { version: v.version, ...input }),
+  /** El inspector ha terminado; falta el acta. others: las demás convocatorias que hizo en la misma visita. */
+  done: (v: Visit, input: { doneOn: string; inspector: string | null; expected: string | null; others: { id: number; version: number }[] }) => call<OrderControls>("POST", `/inspections/${v.id}/done`, { version: v.version, ...input }),
+  reports: () => call<ReportRow[]>("GET", "/reports"),
+  report: (id: number) => call<ReportDetail>("GET", `/reports/${id}`),
+  registerReport: (input: ReportInput, file: File) => { const form = new FormData(); form.append("data", JSON.stringify(input)); form.append("file", file); return call<ReportDetail>("POST", "/reports", form); },
+  extendReport: (id: number, covers: Cover[]) => call<ReportDetail>("POST", `/reports/${id}/covers`, { covers }),
+  reviewReport: (id: number, resultIds: number[], accepted: boolean, reason: string | null) => call<ReportDetail>("POST", `/reports/${id}/review`, { resultIds, accepted, reason }),
+  reportFile: async (id: number) => (await send("GET", `/reports/${id}/file`)).blob(),
+  measures: (testId: number, input: Pick<Cover, "unitValues" | "values" | "instruments">) => call<OrderControls>("POST", `/tests/${testId}/measures`, input),
   waive: (input: { controlId: number; unitIds: number[]; reason: string; authorizedBy: string }, files: File[]) => { const form = new FormData(); form.append("data", JSON.stringify(input)); for (const f of files) form.append("files", f); return call<OrderControls>("POST", "/waivers", form); },
   file: async (id: number) => (await send("GET", `/files/${id}`)).blob(),
 };

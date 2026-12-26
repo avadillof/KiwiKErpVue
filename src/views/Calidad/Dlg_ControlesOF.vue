@@ -8,7 +8,7 @@
       <Tabs v-if="data.controls.length > 1" :value="String(control.id)" @update:value="(v) => pick(Number(v))"><TabList><Tab v-for="c in data.controls" :key="c.id" :value="String(c.id)">{{ c.name }}<small class="tab-phase">{{ c.phase ?? c.workOrder }}</small></Tab></TabList></Tabs>
       <header class="qo-head"><div><h3>{{ control.name }}</h3><small>{{ control.workOrder }}, {{ control.phase }}. {{ control.byQuality ? "Lo valida Calidad." : control.external ? "Basta con el acta del organismo." : "Basta con que cumpla." }}{{ control.method ? ` Método: ${control.method}.` : "" }}</small></div><span v-if="control.perUnit && units.length" class="qo-count"><b>{{ good }}</b> de {{ units.length }} {{ control.external ? "resueltas" : "conformes" }}</span></header>
       <Message v-if="control.instructions" severity="secondary" :closable="false" icon="pi pi-info-circle">{{ control.instructions }}</Message>
-      <Convocatorias v-if="control.external" :order="data" :control="control" :canManage="canManage" :canResolve="canResolve" :open="live" @step="(s, v) => step?.open(s, data!, control!, v, unitId)" @cancel="cancel" @store="store" />
+      <Convocatorias v-if="control.external" :order="data" :control="control" :canManage="canManage" :canResolve="canResolve" :open="live" @step="(s, v) => step?.open(s, data!, control!, v, unitId)" @cancel="cancel" @store="store" @report="(v) => reporting?.open({ orderId: data!.orderId, body: v.body, inspector: v.doneInspector, testedOn: v.doneOn })" />
       <Message v-if="notStarted" severity="warn" :closable="false" icon="pi pi-play">{{ control.external ? `El resultado se anota cuando se haya iniciado ${control.workOrder}.` : `Inicia ${control.workOrder} para anotar resultados.` }}{{ control.perUnit && !units.length ? " Al iniciarla se identifica cada unidad." : "" }}</Message>
 
       <div v-else class="qo-body" :class="{ whole: !control.perUnit }">
@@ -21,6 +21,7 @@
           <Message v-if="unit?.scrapped" severity="secondary" :closable="false">Desechada: ya no cuenta en la orden.</Message>
           <Message v-else-if="unit && !control.arriving.includes(unit.id)" severity="warn" :closable="false">Todavía no ha superado los controles de las fases anteriores.</Message>
           <Message v-else-if="canRecord && isPending && open && blocked" severity="secondary" :closable="false" icon="pi pi-info-circle">{{ blocked }}</Message>
+          <Message v-else-if="isPending && control.recordMode" severity="secondary" :closable="false" icon="pi pi-file-check"><span class="qo-act"><span>El resultado lo da el acta del inspector.{{ control.recordMode === "RESULT" ? " No hace falta pasar sus mediciones." : " Habrá que pasar también sus mediciones." }}</span><Button v-if="canRecord && open" label="Registrar acta" icon="pi pi-plus" size="small" outlined @click="reporting?.open({ orderId: data!.orderId, body: control!.body })" /></span></Message>
           <form v-else-if="canRecord && isPending && open" class="qo-form" novalidate @submit.prevent="record">
             <Message v-if="last" severity="warn" :closable="false" icon="pi pi-refresh">Hay que repetirlo. Este será el intento {{ last.attempt + 1 }}.</Message>
             <FloatLabel v-if="others.length" variant="on"><MultiSelect v-model="joint" inputId="qv-joint" :options="others" :optionLabel="unitName" optionValue="id" filter display="chip" :maxSelectedLabels="6" selectedItemsLabel="{0} unidades más" fluid showClear /><label for="qv-joint">Unidades ensayadas a la vez que esta</label></FloatLabel>
@@ -67,7 +68,8 @@
           <Message v-else-if="isPending" severity="info" :closable="false">Sin resultado todavía.</Message>
 
           <div v-if="last && last.missing.length && ['WAITING', 'NOK'].includes(last.state) && live" class="qo-decide lack"><span>{{ last.missing.length === 1 ? "Falta una evidencia obligatoria" : `Faltan ${last.missing.length} evidencias obligatorias` }}. Sin {{ last.missing.length === 1 ? "ella" : "ellas" }} no se puede validar.</span><template v-if="canRecord"><Button v-for="m in last.missing" :key="m" :label="`Añadir ${m}`" icon="pi pi-paperclip" size="small" outlined :disabled="busy" @click="complete(last, m)" /></template></div>
-          <div v-if="last?.state === 'WAITING' && canResolve && open" class="qo-decide"><span>{{ last.missing.length ? "Podrás validarlo cuando estén todas las evidencias." : "Cumple. Falta que lo valides." }}</span><Button label="No validar" icon="pi pi-times" severity="danger" outlined size="small" :disabled="busy" @click="refuse(last)" /><Button label="Validar" icon="pi pi-check" size="small" :loading="busy" :disabled="!!last.missing.length" @click="accept(last)" /></div>
+          <div v-if="last?.measuresMissing && live" class="qo-decide lack"><span>Faltan las mediciones del acta. Sin ellas no se puede validar.</span><Button v-if="canManage" label="Pasar las mediciones" icon="pi pi-pencil" size="small" outlined :disabled="busy" @click="measuring?.open({ orderId: data!.orderId, controlId: control!.id, testId: last!.testId!, test: last!.test ?? '' })" /></div>
+          <div v-if="last?.state === 'WAITING' && canResolve && open" class="qo-decide"><span>{{ last.missing.length || last.measuresMissing ? "Podrás validarlo cuando esté todo." : last.report ? "El acta lo declara conforme. Falta que lo valides." : "Cumple. Falta que lo valides." }}</span><Button label="No validar" icon="pi pi-times" severity="danger" outlined size="small" :disabled="busy" @click="refuse(last)" /><Button label="Validar" icon="pi pi-check" size="small" :loading="busy" :disabled="!!last.missing.length || last.measuresMissing" @click="accept(last)" /></div>
           <div v-if="incident && last?.state === 'NOK'" class="qo-decide bad"><span>No conforme, incidencia {{ incident.code }}. {{ choices.length && open ? "Decide qué se hace." : "Calidad tiene que decidir qué se hace." }}</span><Button v-if="choices.length && open" label="Decidir" icon="pi pi-directions" size="small" :disabled="busy" @click="decide" /></div>
 
           <ol v-if="history.length" class="qo-history"><li v-for="x in history" :key="x.id"><IntentoEnsayo :result="x" :control="control" :units="units" @see="see" /></li></ol>
@@ -76,6 +78,8 @@
     </div>
     <input ref="proofPicker" type="file" accept="application/pdf,image/png,image/jpeg" hidden @change="pickedProof" />
     <DlgMotivo ref="ask" />
+    <DlgActa ref="reporting" @saved="reported" />
+    <DlgMediciones ref="measuring" @saved="(d) => put(d, 'Mediciones guardadas', false)" />
     <DlgAccion ref="step" @saved="(d, summary) => put(d, summary, true)" />
     <template #footer><div class="dialog-footer"><div class="kiwik-separator"></div><div><Button label="Cerrar" severity="secondary" text :disabled="busy" @click="visible = false" /></div></div></template>
   </Dialog>
@@ -101,6 +105,8 @@ import { decisions, isoDay, judged, latest, limits, outside, passes, pending, qu
 import { openEvidence } from "@/services/Calidad/openEvidence";
 import { PERM } from "@/services/Frm_Main/permissions";
 import { useSecurityStore } from "@/stores/securityStore";
+import DlgActa from "./Dlg_ActaInspeccion.vue";
+import DlgMediciones from "./Dlg_MedicionesActa.vue";
 import DlgAccion from "./Dlg_AccionInspeccion.vue";
 import DlgMotivo from "./Dlg_MotivoCertificado.vue";
 import Convocatorias from "./Pn_Convocatorias.vue";
@@ -262,6 +268,12 @@ const cancel = (v: Visit) => ask.value?.open({ title: "Anular la convocatoria", 
 async function store(v: Visit) {
   try { put(await qualityApi.visit(v, "store", {}), "Almacén ya las sitúa en laboratorio", false); } catch (e) { toast.add({ severity: "error", summary: "No se han podido trasladar", detail: qualityMessage(e), life: 7000 }); }
 }
+const reporting = ref<InstanceType<typeof DlgActa>>();
+const measuring = ref<InstanceType<typeof DlgMediciones>>();
+async function reported(r: { reference: string; lines: unknown[] }) {
+  const what = `Acta ${r.reference}: ${r.lines.length === 1 ? "1 resultado" : `${r.lines.length} resultados`}`;
+  try { put(await qualityApi.order(data.value!.orderId), what, false); } catch (e) { failed.value = qualityMessage(e); }
+}
 const refuse = (r: Result) => ask.value?.open({ title: "No validar el resultado", action: "No validar", danger: true, warning: "Queda como no conforme y se abre una incidencia. Después decides qué se hace.", run: async ({ reason }) => put(await qualityApi.review(r.id, false, reason), "Marcado como no conforme", false) });
 function decide() {
   const i = incident.value!;
@@ -273,6 +285,7 @@ defineExpose({ show });
 
 <style scoped>
 .qo { display: grid; gap: 0.9rem; }
+.qo-act { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 1rem; }
 .qo p, .qo h3, .qo h4 { margin: 0; }
 .qo small { color: var(--p-text-muted-color); }
 .tab-phase { display: block; font-weight: 400; }

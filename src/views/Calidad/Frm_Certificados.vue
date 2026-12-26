@@ -20,7 +20,7 @@
         <Tabs v-model:value="tab"><TabList><Tab v-for="t in TABS" :key="t.value" :value="t.value"><span class="ft-tab">{{ t.label }}<Badge v-if="t.value === 'products' && unset" :value="unset" severity="warn" v-tooltip.top="`${unset} sin configurar`" :aria-label="`${unset} sin configurar`" /></span></Tab></TabList></Tabs>
         <span class="ft-actions"><Button icon="pi pi-refresh" text rounded severity="secondary" aria-label="Actualizar" v-tooltip.left="'Actualizar'" :loading="loading" @click="load" /></span>
       </div>
-      <Message v-if="settings && !settings.retention && tab !== 'controls' && tab !== 'inspections' && tab !== 'tests'" severity="warn" :closable="false" icon="pi pi-power-off" class="ft-soon"><span class="ft-switch"><span><b>El control de certificados está apagado.</b> Los pedidos no piden certificados y el material nuevo entra sin retener.<template v-if="settings.batches"> Lo que ya estaba retenido sigue así.</template></span><Button v-if="canEdit" label="Ir a la configuración" size="small" @click="configure" /></span></Message>
+      <Message v-if="settings && !settings.retention && tab !== 'controls' && tab !== 'inspections' && tab !== 'reports' && tab !== 'tests'" severity="warn" :closable="false" icon="pi pi-power-off" class="ft-soon"><span class="ft-switch"><span><b>El control de certificados está apagado.</b> Los pedidos no piden certificados y el material nuevo entra sin retener.<template v-if="settings.batches"> Lo que ya estaba retenido sigue así.</template></span><Button v-if="canEdit" label="Ir a la configuración" size="small" @click="configure" /></span></Message>
       <Message v-if="error" severity="error" :closable="false" class="m-3">{{ error }}</Message>
       <div class="ft-body">
         <Skeleton v-if="loading && !loaded" height="20rem" class="mb-3" />
@@ -30,7 +30,8 @@
           <ArticulosCertificado v-show="tab === 'products'" v-model:onlyPending="onlyPending" :products="products" @changed="load" />
           <MaterialRetenido v-show="tab === 'held'" :receptions="receptions" :canRegister="canRegister" :canValidate="canValidate" @changed="load" @register="register" />
           <ControlesOrdenes v-show="tab === 'controls'" v-model:show="controlShow" :rows="board" @tests="showTests" @open="(order, control) => controls?.show(order, { controlId: control })" />
-          <InspeccionesExternas v-show="tab === 'inspections'" v-model:show="inspectionShow" :rows="inspections" @tests="showTests" @open="(order, control) => controls?.show(order, { controlId: control })" />
+          <InspeccionesExternas v-show="tab === 'inspections'" v-model:show="inspectionShow" :rows="inspections" :canManage="canManage" @tests="showTests" @report="(r) => reporting?.open({ orderId: r.orderId, body: r.body, testedOn: r.performedOn })" @open="(order, control) => controls?.show(order, { controlId: control })" />
+          <ActasInspeccion v-show="tab === 'reports'" :rows="reports" :canManage="canManage" @open="(id) => act?.show(id)" @document="seeReport" @register="reporting?.open()" />
           <EnsayosPorSerie v-show="tab === 'tests'" ref="tests" />
           <IncidenciasCalidad v-show="tab === 'incidents'" :incidents="incidents" :canValidate="canValidate" @changed="load" @open="show" @controls="(order) => controls?.show(order)" />
         </template>
@@ -38,6 +39,8 @@
     </section>
     <DlgRegistrar ref="registering" @saved="registered" />
     <DlgControles ref="controls" @changed="load" />
+    <DlgActa ref="reporting" @saved="reported" />
+    <DlgFichaActa ref="act" @changed="load" @control="(order, control, unit) => controls?.show(order, { controlId: control, unitId: unit })" />
     <DlgFicha ref="ficha" :canRegister="canRegister" :canValidate="canValidate" @changed="load" />
   </main>
 </template>
@@ -58,6 +61,11 @@ import { recordsApi, type CertificateDetail, type CertificateRecord, type HoldRe
 import { MODULES, PERM } from "@/services/Frm_Main/permissions";
 import { useSecurityStore } from "@/stores/securityStore";
 import { qualityApi, type BoardRow, type InspectionRow, type TestOrder } from "@/services/Calidad/qualityControlsApi";
+import type { ReportDetail, ReportRow } from "@/services/Calidad/inspectionReports";
+import { openReport } from "@/services/Calidad/openEvidence";
+import ActasInspeccion from "./Pn_ActasInspeccion.vue";
+import DlgActa from "./Dlg_ActaInspeccion.vue";
+import DlgFichaActa from "./Dlg_FichaActa.vue";
 import ArticulosCertificado from "./Pn_ArticulosCertificado.vue";
 import ControlesOrdenes from "./Pn_ControlesOrdenes.vue";
 import DlgControles from "./Dlg_ControlesOF.vue";
@@ -71,7 +79,7 @@ import MaterialRetenido from "./Pn_MaterialRetenido.vue";
 import NecesidadesCertificado from "./Pn_NecesidadesCertificado.vue";
 
 /** Calidad y certificados: el día a día. Qué falta, qué ha llegado, qué está retenido y qué hay que decidir. */
-const TABS = [{ value: "needs", label: "Lo que falta" }, { value: "records", label: "Certificados" }, { value: "products", label: "Artículos con certificado" }, { value: "held", label: "Material retenido" }, { value: "controls", label: "Controles en fábrica" }, { value: "inspections", label: "Inspecciones externas" }, { value: "tests", label: "Ensayos por serie" }, { value: "incidents", label: "Incidencias" }];
+const TABS = [{ value: "needs", label: "Lo que falta" }, { value: "records", label: "Certificados" }, { value: "products", label: "Artículos con certificado" }, { value: "held", label: "Material retenido" }, { value: "controls", label: "Controles en fábrica" }, { value: "inspections", label: "Inspecciones externas" }, { value: "reports", label: "Actas" }, { value: "tests", label: "Ensayos por serie" }, { value: "incidents", label: "Incidencias" }];
 const router = useRouter();
 const route = useRoute();
 const toast = useToast();
@@ -102,6 +110,13 @@ const board = ref<BoardRow[]>([]);
 const controlShow = ref("OPEN");
 const inspections = ref<InspectionRow[]>([]);
 const inspectionShow = ref("OPEN");
+const reports = ref<ReportRow[]>([]);
+const reporting = ref<InstanceType<typeof DlgActa>>();
+const act = ref<InstanceType<typeof DlgFichaActa>>();
+/** Lo de un organismo externo lo registra quien lleva los certificados, o Calidad. */
+const canManage = computed(() => canRegister.value || security.hasPermission(PERM.QUALITY_RESOLVE));
+function reported(r: ReportDetail) { toast.add({ severity: "success", summary: `Acta ${r.reference} registrada`, life: 4000 }); void load(); act.value?.show(r.id); }
+async function seeReport(id: number) { try { await openReport(id); } catch (e) { toast.add({ severity: "error", summary: "No se ha podido abrir", detail: certificateMessage(e), life: 6000 }); } }
 const controls = ref<InstanceType<typeof DlgControles>>();
 const tests = ref<InstanceType<typeof EnsayosPorSerie>>();
 function showTests(o: TestOrder) { tab.value = "tests"; tests.value?.show(o); }
@@ -111,7 +126,8 @@ async function load() {
   loading.value = true;
   error.value = "";
   try {
-    const [s, n, r, h, i, b, x, p] = await Promise.all([recordsApi.settings(), recordsApi.needs(), recordsApi.list(), recordsApi.receptions(), recordsApi.incidents(), qualityApi.board(), qualityApi.inspections(), certificatesApi.products()]);
+    const [s, n, r, h, i, b, x, p, a] = await Promise.all([recordsApi.settings(), recordsApi.needs(), recordsApi.list(), recordsApi.receptions(), recordsApi.incidents(), qualityApi.board(), qualityApi.inspections(), certificatesApi.products(), qualityApi.reports()]);
+    reports.value = a;
     products.value = p;
     inspections.value = x;
     board.value = b;
@@ -128,7 +144,7 @@ async function load() {
   }
 }
 const kpis = computed(() => {
-  const attend = board.value.reduce((n, b) => n + b.waiting + b.failed, 0), ask = needs.value.filter((n) => n.state === "PENDING").length, check = records.value.filter((r) => r.status === "RECEIVED").length, open = incidents.value.filter((i) => i.status === "OPEN").length, late = inspections.value.filter((x) => ["UNPLANNED", "NODATE", "LATE"].includes(x.situation)).length;
+  const attend = board.value.reduce((n, b) => n + b.waiting + b.failed, 0), ask = needs.value.filter((n) => n.state === "PENDING").length, check = records.value.filter((r) => r.status === "RECEIVED").length, open = incidents.value.filter((i) => i.status === "OPEN").length, late = inspections.value.filter((x) => ["UNPLANNED", "NODATE", "LATE"].includes(x.situation) || (x.situation === "PERFORMED" && (!x.expected || x.late))).length;
   return [
     { label: "Por pedir", value: ask, note: "A proveedores y laboratorios", icon: "pi pi-send", tone: ask ? "changed" : "done", active: tab.value === "needs" && needState.value === "PENDING", show: () => { tab.value = "needs"; needState.value = "PENDING"; } },
     { label: "Por validar", value: check, note: "Recibidos, sin revisar", icon: "pi pi-file-check", tone: "draft", active: tab.value === "records" && recordStatus.value === "RECEIVED", show: () => { tab.value = "records"; recordStatus.value = "RECEIVED"; } },

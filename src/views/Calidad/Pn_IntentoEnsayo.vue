@@ -6,10 +6,12 @@
       <thead><tr><th scope="col">Comprobación</th><th scope="col">Se pide</th><th scope="col">Medido</th><th scope="col">Resultado</th></tr></thead>
       <tbody><tr v-for="v in result.values" :key="v.position" :class="{ bad: v.conforming === false }"><th scope="row">{{ point(v.position)?.name }}</th><td>{{ point(v.position) ? limits(point(v.position)!) : "" }}</td><td>{{ amount(v, point(v.position)) }}</td><td>{{ v.conforming == null ? "Solo se anota" : v.conforming ? "Cumple" : "No cumple" }}</td></tr></tbody>
     </table></div>
+    <p v-else-if="result.report && result.state !== 'NOK'" class="ie-act"><i class="pi pi-info-circle" aria-hidden="true"></i> {{ result.measuresMissing ? "Faltan por pasar las mediciones del acta." : "Conformidad declarada en el acta. Las mediciones están en el documento." }}</p>
     <dl v-if="facts.length"><div v-for="[name, value] in facts" :key="name"><dt>{{ name }}</dt><dd>{{ value }}</dd></div></dl>
     <p v-if="result.notes">{{ result.notes }}</p>
     <p v-if="result.reviewedBy"><b>{{ result.state === "NOK" || result.reviewNote ? "No validado" : "Validado" }} por {{ result.reviewedBy }}</b>, {{ stamp(result.reviewedAt!) }}{{ result.reviewNote ? `: ${result.reviewNote}` : "" }}</p>
-    <ul v-if="result.files.length || result.missing.length" class="ie-files">
+    <ul v-if="result.report || result.files.length || result.missing.length" class="ie-files">
+      <li v-if="result.report"><button type="button" @click="act"><i :class="result.report.contentType === 'application/pdf' ? 'pi pi-file-pdf' : 'pi pi-image'" aria-hidden="true"></i><span><b>Acta {{ result.report.reference }}</b><small>{{ result.report.code }}, recibida el {{ day(result.report.receivedOn) }}</small></span></button></li>
       <li v-for="f in result.files" :key="f.id"><button type="button" @click="emit('see', f.id)"><i :class="f.contentType === 'application/pdf' ? 'pi pi-file-pdf' : 'pi pi-image'" aria-hidden="true"></i><span><b>{{ f.evidence ?? "Otro archivo" }}</b><small>{{ f.name }}</small></span></button></li>
       <li v-for="m in result.missing" :key="m" class="lack"><i class="pi pi-exclamation-circle" aria-hidden="true"></i><span><b>{{ m }}</b><small>Falta</small></span></li>
     </ul>
@@ -19,19 +21,23 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import Tag from "primevue/tag";
+import { useToast } from "primevue/usetoast";
+import { openReport } from "@/services/Calidad/openEvidence";
 import { day } from "@/services/Fabricacion/technicalSheetsApi";
-import { amount, limits, RESULT, unitName, type OrderControl, type Result, type Unit } from "@/services/Calidad/qualityControlsApi";
+import { amount, limits, qualityMessage, RESULT, unitName, type OrderControl, type Result, type Unit } from "@/services/Calidad/qualityControlsApi";
 
 /** Un intento de un ensayo: lo pedido, lo medido, con qué, sus evidencias y quién lo dio por bueno. */
 const props = defineProps<{ result: Result; control: OrderControl; units: Unit[] }>();
 const emit = defineEmits<{ see: [fileId: number] }>();
+const toast = useToast();
+async function act() { try { await openReport(props.result.report!.id); } catch (e) { toast.add({ severity: "error", summary: "No se ha podido abrir", detail: qualityMessage(e), life: 6000 }); } }
 const point = (position: number) => props.control.points.find((p) => p.position === position);
 const stamp = (iso: string) => new Date(iso).toLocaleString("es-ES", { dateStyle: "short", timeStyle: "short" });
 /** Las demás unidades del mismo ensayo. */
 const together = computed(() => (props.result.testId == null ? [] : props.units.filter((u) => u.id !== props.result.unitId && props.control.results.some((r) => r.testId === props.result.testId && r.unitId === u.id))));
 const facts = computed(() => {
   const r = props.result;
-  return ([...r.instruments.map((i) => [i.name, i.reference]), ["Instrumento", r.instrument], ["Fecha del acta", r.inspectedOn && day(r.inspectedOn)], ["Acta", r.reference], [r.state === "WAIVED" ? "Renuncia de" : "Inspector", r.inspector],
+  return ([...r.instruments.map((i) => [i.name, i.reference]), ["Instrumento", r.instrument], [r.report ? "Día de los ensayos" : "Fecha del acta", r.inspectedOn && day(r.inspectedOn)], ["Organismo", r.report?.body ?? null], ["Acta", r.report ? null : r.reference], [r.state === "WAIVED" ? "Renuncia de" : "Inspector", r.inspector],
     ["Muestra", props.units.filter((u) => r.sample.includes(u.id)).map(unitName).join(", ")]] as [string, string | null][]).filter(([, value]) => value);
 });
 </script>
@@ -41,6 +47,7 @@ const facts = computed(() => {
 .ie p { margin: 0; }
 .ie small { color: var(--p-text-muted-color); }
 .ie header { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
+.ie-act { color: var(--p-text-muted-color); }
 .ie-joint i { color: var(--p-primary-700); }
 .ie-scroll { overflow-x: auto; }
 .ie table { width: 100%; border-collapse: collapse; }

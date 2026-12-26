@@ -17,7 +17,7 @@
     <div v-else-if="!controls.length" class="tt-empty"><i :class="external ? 'pi pi-id-card' : 'pi pi-list-check'" aria-hidden="true"></i><b>{{ external ? "Todavía no hay inspecciones externas" : "Todavía no hay controles" }}</b><p>{{ external ? "Crea las que exigen tus clientes o la norma: una prueba presenciada, una radiografía de laboratorio, la revisión de un dossier…" : "Crea los ensayos y comprobaciones que hace tu empresa: una prueba de presión, un arranque, una revisión visual…" }} Después di a qué artículos se hacen y en qué fase.</p><Button v-if="canEdit" :label="external ? 'Nueva inspección' : 'Nuevo control'" outlined size="small" @click="create()" /></div>
     <div v-else class="tt-shell"><GenericDataTable :localRows="controls" :showPaginator="false">
       <Column field="code" :header="external ? 'Inspección' : 'Control'" sortable style="min-width: 13rem"><template #body="{ data }"><b>{{ data.code }}</b><small class="muted">{{ data.name }}</small></template></Column>
-      <Column v-if="external" field="mode" header="Mientras se espera" sortable style="min-width: 11rem"><template #body="{ data }">{{ named(MODE, data.mode as InspectionMode) }}</template></Column>
+      <Column v-if="external" field="mode" header="Mientras se espera" sortable style="min-width: 11rem"><template #body="{ data }">{{ named(MODE, data.mode as InspectionMode) }}<small class="muted">{{ named(RECORD, data.recordMode as RecordMode | null) }}</small></template></Column>
       <Column v-if="external" field="body" header="Quién la hace" sortable style="min-width: 12rem"><template #body="{ data }">{{ data.body || "Sin organismo habitual" }}<small class="muted">{{ named(PLACE, data.place as InspectionPlace) }}</small></template></Column>
       <Column v-if="!external" field="points" header="Qué se comprueba" style="min-width: 16rem"><template #body="{ data }"><small v-for="(p, i) in data.points as Point[]" :key="i" class="line">{{ p.name }}: <span class="muted">{{ limits(p) }}</span></small></template></Column>
       <Column field="perUnit" :header="external ? 'Se inspecciona' : 'Resultado'" sortable style="min-width: 11rem"><template #body="{ data }">{{ data.external ? scopeText(data as unknown as QualityControl) : data.perUnit ? "Por unidad" : "Por OT" }}<small class="muted">{{ data.byQuality ? "Lo valida Calidad" : data.external ? "Basta con el resultado del organismo" : "Basta el operario" }}</small></template></Column>
@@ -45,7 +45,7 @@ import { useConfirm } from "primevue/useconfirm";
 import { useToast } from "primevue/usetoast";
 import GenericDataTable from "@/components/shared/GenericDataTable.vue";
 import type { ClassOption } from "@/services/Calidad/certificatesApi";
-import { limits, MODE, named, PLACE, qualityApi, qualityMessage, scopeText, type ControlRule, type InspectionMode, type InspectionPlace, type Point, type QualityControl, type QualitySetup } from "@/services/Calidad/qualityControlsApi";
+import { limits, MODE, named, PLACE, qualityApi, qualityMessage, RECORD, scopeText, type RecordMode, type ControlRule, type InspectionMode, type InspectionPlace, type Point, type QualityControl, type QualitySetup } from "@/services/Calidad/qualityControlsApi";
 import DlgControl from "./Dlg_ControlCalidad.vue";
 import DlgRegla from "./Dlg_ReglaControl.vue";
 
