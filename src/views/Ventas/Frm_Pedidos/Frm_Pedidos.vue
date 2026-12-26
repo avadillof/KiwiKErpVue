@@ -109,6 +109,8 @@
 </template>
 
 <script setup lang="ts">
+import { userPhoto } from '@/services/userPhoto';
+import { openSessionFile } from '@/services/sessionFiles';
 import { backendUrl } from '@/services/backendUrl';
 import { computed, onMounted, ref, watch } from 'vue';
 import axios from 'axios';
@@ -181,7 +183,7 @@ const loadDeliverySettings=async()=>{deliverySettingsLoading.value=true;try{cons
 const deliveryDeadlineOptions = computed(()=>[{ label: 'Vencidos', value: 'OVERDUE' }, { label: 'Vencen hoy', value: 'TODAY' }, { label: `Próximos ${deliverySettings.value.deliveryDeadlineShortDays} días`, value: 'NEXT_7' }, { label: `Próximos ${deliverySettings.value.deliveryDeadlineLongDays} días`, value: 'NEXT_30' }, { label: 'Sin fecha prevista', value: 'NO_DATE' }]);
 const isDraft = (state?: string) => state === 'Para Aprobar / To Approved Sale';
 const stateLabel = (state = '') => ({ 'Para Aprobar / To Approved Sale': 'Borrador', 'Confirmado / In Progress': 'En curso', 'Para Generar Albarán / To Make Delivery Note': 'En curso', 'Parcialmente completado / Partially completed': 'Parcial', 'Entregado / Delivered': 'Entregado', 'Completado / Completed': 'Completado', 'Cancelado / Canceled': 'Cancelado' }[state] ?? state);
-const getCreatorPhotoUrl = (userId: number) => backendUrl(`/gestdoc/users/${userId}/photoPerfil.jpg`);
+const getCreatorPhotoUrl = (userId: number) => userPhoto(userId);
 const handleCreatorPhotoError = (userId: number) => { creatorPhotoErrors.value[userId] = true; };
 const creatorInitials = (creator?: string) => (creator || '?').trim().split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part.charAt(0).toUpperCase()).join('');
 const originPopover = ref<any>(); const originRow = ref<any>(null); const originLoading = ref(false); const originError = ref(''); const originSummary = ref<any>(null);
@@ -283,15 +285,15 @@ const generateProforma = async () => {
     if (!selectedOrder.value?.pkid || generatingProforma.value) return;
     generatingProforma.value = true;
     const reportWindow = window.open('', '_blank');
-    try { const { data } = await axios.post(backendUrl(`/WebGenerateSalesProforma/${selectedOrder.value.pkid}`)); selectedOrder.value.proformaCount = Number(selectedOrder.value.proformaCount ?? 0) + 1; tableRef.value?.refresh(); toast.add({ severity: 'success', summary: 'Proforma generada', detail: `Se ha creado la proforma ${data.code}.`, life: 4000 }); const reportUrl = backendUrl(`/WebGetSalesProformaPdf/${data.pkid}`); if (reportWindow) reportWindow.location.href = reportUrl; else window.open(reportUrl, '_blank', 'noopener'); }
+    try { const { data } = await axios.post(backendUrl(`/WebGenerateSalesProforma/${selectedOrder.value.pkid}`)); selectedOrder.value.proformaCount = Number(selectedOrder.value.proformaCount ?? 0) + 1; tableRef.value?.refresh(); toast.add({ severity: 'success', summary: 'Proforma generada', detail: `Se ha creado la proforma ${data.code}.`, life: 4000 }); const reportUrl = backendUrl(`/WebGetSalesProformaPdf/${data.pkid}`); void openSessionFile(reportUrl, reportWindow); }
     catch (error: any) { reportWindow?.close(); toast.add({ severity: 'error', summary: 'No se pudo generar la proforma', detail: error.response?.data ?? 'Inténtalo de nuevo.', life: 5000 }); }
     finally { generatingProforma.value = false; }
 };
 const openProformas = async () => { if (!selectedOrder.value?.pkid) return; showProformas.value = true; loadingProformas.value = true; try { const { data } = await axios.get(backendUrl(`/WebGetSalesOrderProformas/${selectedOrder.value.pkid}`)); proformas.value = data ?? []; } catch { toast.add({ severity: 'error', summary: 'No se pudieron cargar las proformas', life: 3000 }); } finally { loadingProformas.value = false; } };
 const orderEmailRef = ref<any>();
-const printOrder = () => { if (!selectedOrder.value?.pkid) return; window.open(backendUrl(`/WebGetSalesOrderPdf/${selectedOrder.value.pkid}`), '_blank', 'noopener'); window.setTimeout(() => tableRef.value?.refresh(), 1500); };
+const printOrder = () => { if (!selectedOrder.value?.pkid) return; void openSessionFile(backendUrl(`/WebGetSalesOrderPdf/${selectedOrder.value.pkid}`)); window.setTimeout(() => tableRef.value?.refresh(), 1500); };
 const sendOrder = () => { if (selectedOrder.value?.pkid) orderEmailRef.value?.open(selectedOrder.value.pkid, selectedOrder.value.code, selectedOrder.value.dateSend); };
-const downloadProforma = (proforma: any) => window.open(backendUrl(`/WebGetSalesProformaPdf/${proforma.pkid}`), '_blank', 'noopener');
+const downloadProforma = (proforma: any) => void openSessionFile(backendUrl(`/WebGetSalesProformaPdf/${proforma.pkid}`));
 const onDeliveryGenerated = () => { selectedOrder.value = null; tableRef.value?.refresh(); loadOrderStatistics(); };
 const loadOrderStatistics = async () => { loadingStatistics.value = true; try { const { data } = await axios.get(backendUrl(`/WebGetSalesOrderStatistics`), { params: { year: selectedStatisticsYear.value } }); statistics.value = { ...statistics.value, ...data }; } catch { toast.add({ severity: 'error', summary: 'No se pudieron cargar las estadísticas', life: 3000 }); } finally { loadingStatistics.value = false; } };
 const refreshTable = async () => { await loadDeliverySettings();await tableRef.value?.refresh(); await loadOrderStatistics(); };

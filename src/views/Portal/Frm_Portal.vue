@@ -290,6 +290,7 @@
 </template>
 
 <script setup lang="ts">
+import { fetchCompanyBrand } from '@/services/companyBrand';
 import { computed, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import Button from 'primevue/button';
@@ -397,9 +398,9 @@ async function sendLink() {
         await requestPortalLink(email.value.trim());
         loginOk.value = true;
         loginMsg.value = 'Si el correo existe, recibirás un enlace válido 24 horas.';
-    } catch {
+    } catch (e: any) {
         loginOk.value = false;
-        loginMsg.value = 'No se pudo solicitar el enlace.';
+        loginMsg.value = e?.response?.status === 403 ? 'El Portal no está disponible en este momento.' : 'No se pudo solicitar el enlace.';
     } finally {
         sending.value = false;
     }
@@ -422,6 +423,8 @@ async function init(token: string) {
             retryToken.value = null;
             loginMsg.value = 'Enlace no válido o caducado. Solicita uno nuevo.';
             void router.replace({ name: 'Portal' });
+        } else if (e?.response?.status === 403) {
+            loginMsg.value = 'El Portal no está disponible en este momento.';
         } else {
             setPortalToken(token);
             retryToken.value = token;
@@ -471,12 +474,7 @@ onMounted(() => {
 
 async function loadCompany() {
     try {
-        const response = await fetch(backendUrl('/WebGetParameters'), {
-            method: 'GET',
-            headers: { 'Content-Type': 'application/json' }
-        });
-        if (!response.ok) return;
-        const data = await response.json();
+        const data = await fetchCompanyBrand();
         const logoSource = data.urlLogoCompany || backendUrl('/base/logo.png');
         company.value = {
             name: data.nameCompany || '',

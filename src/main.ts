@@ -1,4 +1,5 @@
 // src/main.ts
+import './services/sessionTransport'; // lo primero: añade la sesión a todas las llamadas al Back
 import { createApp } from 'vue';
 import PrimeVue from 'primevue/config';
 import KiwiKTheme from './theme/KiwiKTheme.ts';

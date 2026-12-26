@@ -142,6 +142,7 @@
 </template>
 
 <script setup lang="ts">
+import { openSessionFile } from '@/services/sessionFiles';
 import { backendUrl } from '@/services/backendUrl';
 import { invoiceLineIssue } from '@/services/Ventas/invoiceQuantity';
 import { computed, onMounted, ref, watch } from 'vue';
@@ -252,8 +253,8 @@ const reportCompany=()=>({name:companyStore.companyInfo.nameCompany,slogan:compa
 // Informe de trazabilidad de fabricación de las series entregadas: se guarda como anexo del albarán, del pedido y de la OF. Con «open» también se abre.
 const makeTraceReports=async(item:any,open=true)=>{if(!item?.pkid||traceReportBusy.value)return;traceReportBusy.value=true;try{const made=await generateDeliveryTraceReports(item.pkid,reportCompany());if(!made.length){if(open)toast.add({severity:'info',summary:'Sin series fabricadas',detail:'Este albarán no entrega series de productos fabricados.',life:4000});return;}if(open)made.forEach(m=>window.open(m.url,'_blank','noopener'));toast.add({severity:'success',summary:'Informe de trazabilidad guardado',detail:`${made.length===1?made[0].orderCode:made.length+' informes'} como anexo del albarán y del pedido.`,life:4000});}catch(e:any){toast.add({severity:open?'error':'warn',summary:open?'No se pudo generar el informe':'El albarán se ha confirmado, pero no se pudo guardar su informe de trazabilidad',detail:open?(e?.response?.data||e?.message||'Inténtalo de nuevo.'):'Puedes generarlo desde el menú «...» del albarán.',life:5000});}finally{traceReportBusy.value=false;}};
 const openTraceAnnexes=(item:any)=>{if(!item?.pkid)return;traceAnnexDelivery.value=item;showTraceAnnexes.value=true;};
-const openDeliveryPdf=(item:any,valued=false)=>{if(item?.pkid)window.open(backendUrl(`/WebGetSalesDeliveryPdf/${item.pkid}?valued=${valued}`),'_blank','noopener');};
-const openSignature=(item:any)=>{if(item?.pkid)window.open(backendUrl(`/WebGetSalesDeliverySignature/${item.pkid}`),'_blank','noopener');};
+const openDeliveryPdf=(item:any,valued=false)=>{if(item?.pkid)void openSessionFile(backendUrl(`/WebGetSalesDeliveryPdf/${item.pkid}?valued=${valued}`));};
+const openSignature=(item:any)=>{if(item?.pkid)void openSessionFile(backendUrl(`/WebGetSalesDeliverySignature/${item.pkid}`));};
 const onReceiptSaved=(data:any)=>{if(detail.value?.pkid===data?.pkid)detail.value=data;refresh();};
 const openAttachments=(item:any)=>{if(!item?.pkid)return;attachmentsFromDetail.value=detailVisible.value&&detail.value?.pkid===item.pkid;attachmentDelivery.value=item;showAttachments.value=true;};
 const onAttachmentsVisible=(value:boolean)=>{showAttachments.value=value;if(!value){if(attachmentsFromDetail.value&&detail.value?.pkid)openDetail(detail.value);refresh();}};

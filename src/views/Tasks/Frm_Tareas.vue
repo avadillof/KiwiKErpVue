@@ -341,6 +341,7 @@
 </template>
 
 <script setup lang="ts">
+import { userPhoto } from '@/services/userPhoto';
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { useConfirm } from 'primevue/useconfirm';
@@ -847,7 +848,7 @@ function onFilterEntitieInput(value: number | null) {
     }
 }
 
-const userPhotoUrl = (userPkid: number) => backendUrl(`/gestdoc/users/${userPkid}/photoPerfil.jpg`);
+const userPhotoUrl = (userPkid: number) => userPhoto(userPkid);
 const onPhotoError = (userPkid: number) => {
     photoErrors.value[userPkid] = true;
 };

@@ -1,3 +1,4 @@
+import { fetchCompanyBrand } from "@/services/companyBrand";
 import { ref } from "vue";
 import { printViaBrowserPrint } from "../../libs/labels/zplGenerator";
 import { sendQzHtml, sendQzRaw } from "./qzTransport";
@@ -236,8 +237,8 @@ async function companyHeader(): Promise<{ name: string; cif: string }> {
   const store = useCompanyStore();
   if (!store.companyInfo.nameCompany || !store.companyInfo.cifCompany) {
     try {
-      const response = await fetch(backendUrl("/WebGetParameters"));
-      if (response.ok) store.setCompanyParameters(await response.json());
+      const { urlLogoCompany, ...brand } = await fetchCompanyBrand();
+      store.setCompanyParameters(urlLogoCompany ? { ...brand, urlLogo: urlLogoCompany } : brand);
     } catch {
       /* sin empresa: el recibo sale sin cabecera fiscal */
     }

@@ -348,6 +348,7 @@
   </Dialog>
 </template>
 <script setup lang="ts">
+import { openSessionFile } from '@/services/sessionFiles';
 import { backendUrl } from "@/services/backendUrl";
 import { computed, ref } from "vue";
 import axios from "axios";
@@ -500,11 +501,7 @@ function prepareResend(row: any) {
     "Reenvío preparado. Revisa los contactos y correos actuales, el asunto y el mensaje antes de confirmar.";
 }
 function viewPdf() {
-  window.open(
-    backendUrl(`/WebGetSalesRecInvoicePdf/${invoice.value.pkid}`),
-    "_blank",
-    "noopener",
-  );
+  void openSessionFile(backendUrl(`/WebGetSalesRecInvoicePdf/${invoice.value.pkid}`));
 }
 async function send() {
   if (!canCompose.value) return;

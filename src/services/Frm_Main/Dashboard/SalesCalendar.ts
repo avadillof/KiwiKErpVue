@@ -5,6 +5,7 @@ import { backendUrl } from '@/services/backendUrl';
 import { useAuthStore } from '@/stores/authStore';
 import { useSecurityStore } from '@/stores/securityStore';
 import { PERM } from '@/services/Frm_Main/permissions';
+import { commercialAccess } from './commercialAccess';
 
 export interface SalesCalendarEvent {
   type: 'invoice' | 'order' | 'quote' | 'delivery' | 'task' | 'purchase_invoice' | 'purchase_delivery' | 'manufacturing_buy' | 'manufacturing_order';
@@ -70,9 +71,16 @@ export function useSalesCalendar() {
   const security = useSecurityStore();
   const router = useRouter();
 
-  const canSales = computed(() => security.isApplicationModuleEnabled('SALES'));
-  const canPurchases = computed(() => security.isApplicationModuleEnabled('PURCHASES'));
-  const canTasks = computed(() => security.isApplicationModuleEnabled('TASKS'));
+  // Cada uno ve en el calendario lo que puede abrir en su módulo; el Back aplica la misma regla.
+  const can = computed(() => commercialAccess(security));
+  const visibleTypes = computed(() => {
+    const c = can.value;
+    return Object.entries({ quote: c.quotes, order: c.orders, invoice: c.invoices, delivery: c.deliveries, purchase_invoice: c.purchaseInvoices, purchase_delivery: c.purchaseDeliveries,
+      manufacturing_buy: canManufacturing.value, manufacturing_order: canManufacturing.value, task: canTasks.value }).filter(([, yes]) => yes).map(([type]) => type);
+  });
+  const canSales = computed(() => can.value.sales || can.value.deliveries);
+  const canPurchases = computed(() => can.value.purchases);
+  const canTasks = computed(() => security.isApplicationModuleEnabled('TASKS') && security.hasPermission(PERM.TASK_ACCESS));
   const canManufacturing = computed(() => security.isApplicationModuleEnabled('MANUFACTURING') && security.hasPermission(PERM.MANUFACTURING_ORDERS));
 
   const anchor = ref<Date>(startOfMonth(new Date()));
@@ -80,13 +88,7 @@ export function useSalesCalendar() {
   const area = ref<'all' | 'sales' | 'purchases' | 'manufacturing'>('all');
 
   const visibleEvents = computed(() => {
-    const enabledEvents = events.value.filter((item) => {
-      if (SALES_AREA_TYPES.includes(item.type)) return canSales.value;
-      if (PURCHASES_AREA_TYPES.includes(item.type)) return canPurchases.value;
-      if (MANUFACTURING_AREA_TYPES.includes(item.type)) return canManufacturing.value;
-      if (item.type === 'task') return canTasks.value;
-      return false;
-    });
+    const enabledEvents = events.value.filter((item) => visibleTypes.value.includes(item.type));
     if (area.value === 'sales') return enabledEvents.filter((item) => SALES_AREA_TYPES.includes(item.type) || item.type === 'task');
     if (area.value === 'purchases') return enabledEvents.filter((item) => PURCHASES_AREA_TYPES.includes(item.type) || item.type === 'task');
     if (area.value === 'manufacturing') return enabledEvents.filter((item) => MANUFACTURING_AREA_TYPES.includes(item.type) || item.type === 'task');
@@ -252,6 +254,8 @@ export function useSalesCalendar() {
 
   onMounted(load);
   watch(anchor, load);
+  // Los permisos pueden llegar después que la pantalla.
+  watch(() => security.loaded, (ready) => { if (ready) void load(); });
 
   return {
     anchor,
@@ -260,6 +264,7 @@ export function useSalesCalendar() {
     canPurchases,
     canTasks,
     canManufacturing,
+    visibleTypes,
     events,
     loading,
     error,

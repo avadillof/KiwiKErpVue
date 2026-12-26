@@ -98,6 +98,7 @@
 </template>
 
 <script setup lang="ts">
+import { userPhoto } from '@/services/userPhoto';
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import Button from 'primevue/button';
 import Select from 'primevue/select';
@@ -128,7 +129,7 @@ function initials(name?: string): string {
     return (name || '?').trim().split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p.charAt(0).toUpperCase()).join('');
 }
 
-const userPhotoUrl = (userPkid: number) => backendUrl(`/gestdoc/users/${userPkid}/photoPerfil.jpg`);
+const userPhotoUrl = (userPkid: number) => userPhoto(userPkid);
 const onPhotoError = (userPkid: number) => {
     photoErrors.value[userPkid] = true;
 };

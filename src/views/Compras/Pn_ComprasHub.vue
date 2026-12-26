@@ -175,8 +175,8 @@ const kpiCards = computed(() => {
 });
 async function loadStats() {
   const settled = await Promise.allSettled([
-    api.get(backendUrl("/WebGetPurchasesDeliveryStatistics")),
-    api.get(backendUrl("/WebGetPurchasesInvoiceStatistics")),
+    can(PERM.PURCHASE_NAV_DELIVERY) ? api.get(backendUrl("/WebGetPurchasesDeliveryStatistics")) : Promise.resolve({ data: null }),
+    can(PERM.PURCHASE_NAV_INVOICES) ? api.get(backendUrl("/WebGetPurchasesInvoiceStatistics")) : Promise.resolve({ data: null }),
   ]);
   stats.deliveries = settled[0].status === "fulfilled" ? settled[0].value.data : null;
   stats.invoices = settled[1].status === "fulfilled" ? settled[1].value.data : null;

@@ -1,3 +1,4 @@
+import { userPhoto } from '@/services/userPhoto';
 import { backendUrl } from '@/services/backendUrl';
 import { computed, defineComponent, onMounted, onUnmounted, onActivated, ref } from 'vue';
 import { useAuthStore } from '../../stores/authStore';
@@ -32,6 +33,7 @@ export default defineComponent({
         // Control del margen nativo del navegador
         onMounted(async function () {
             refreshSecurity();
+            void loadDocumentRoot();
             getBackVersion().then((v) => { backVersion.value = v; });
             startClock();
             if (userPkid.value > 0) {
@@ -70,7 +72,7 @@ export default defineComponent({
         const profilePhotoUrl = computed(() => {
             const pkid = authStore.user?.pkid;
             if (!pkid) return '';
-            return backendUrl(`/gestdoc/users/${pkid}/photoPerfil.jpg?t=${authStore.photoTimestamp}`);
+            return userPhoto(pkid);
         });
 
         // Nombre de usuario reactivo
@@ -119,7 +121,7 @@ export default defineComponent({
         const getProfilePhotoUrl = computed(() => (pkid: number) => {
             if (!pkid || pkid === 0) return '';
             // Al usar authStore.photoTimestamp, Vue "se suscribe" a su valor
-            return backendUrl(`/gestdoc/users/${pkid}/photoPerfil.jpg?t=${authStore.photoTimestamp}`);
+            return userPhoto(pkid);
         });
 
         // En Frm_Main.ts
@@ -136,6 +138,14 @@ export default defineComponent({
             }
         }
 
+
+        // La ruta de GestDoc que se ve en el pie: no forma parte de lo que se enseña antes de entrar.
+        async function loadDocumentRoot() {
+            try {
+                const response = await fetch(backendUrl('/WebGetParameters'));
+                if (response.ok) companyStore.setCompanyParameters({ documentRoot: (await response.json()).documentRoot || '' });
+            } catch { /* el pie se queda sin la ruta */ }
+        }
 
         async function refreshSecurity() {
             document.body.style.margin = '0';

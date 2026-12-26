@@ -1350,6 +1350,7 @@
   </main>
 </template>
 <script setup lang="ts">
+import { openSessionFile } from '@/services/sessionFiles';
 import { backendUrl } from '@/services/backendUrl';
 import InvoiceAssistantDialog from "./InvoiceAssistantDialog.vue";
 import SalesTraceabilityDialog from "../SalesTraceabilityDialog.vue";
@@ -2719,11 +2720,7 @@ const cancelDraft = (item: any) => {
 };
 const openInvoicePdf = (item: any) => {
   if (item?.pkid && item.verifactuStatus === "ACCEPTED") {
-    window.open(
-      backendUrl(`/WebGetSalesInvoicePdf/${item.pkid}`),
-      "_blank",
-      "noopener",
-    );
+    void openSessionFile(backendUrl(`/WebGetSalesInvoicePdf/${item.pkid}`));
   }
 };
 const downloadingFacturae = ref(false);

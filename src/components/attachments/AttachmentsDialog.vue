@@ -111,6 +111,7 @@
               rounded
               severity="danger"
               v-tooltip="'Eliminar'"
+              v-if="mayRemove"
               :disabled="uploading"
               @click="remove(slot.data)"
             />
@@ -138,6 +139,7 @@
         </div>
 
         <FileUpload
+          v-if="mayUpload"
           mode="basic"
           chooseLabel="Añadir documento"
           :multiple="true"
@@ -149,6 +151,7 @@
         />
 
         <Button
+          v-if="mayUpload"
           icon="pi pi-camera"
           label="Escanear"
           severity="secondary"
@@ -412,8 +415,12 @@
 <script setup lang="ts">
 import { backendUrl } from "@/services/backendUrl";
 import { useCompanyStore } from "../../stores/companyStore";
+import { useSecurityStore } from "../../stores/securityStore";
+import { canRemove, canUpload } from "@/services/recordPermissions";
+import { sessionBlob } from "@/services/sessionFiles";
+import { addSession } from "@/services/sessionTransport";
 import { useToast } from "primevue/usetoast";
-import { ref, computed, watch } from "vue";
+import { ref, computed, onBeforeUnmount, watch } from "vue";
 import { useConfirm } from "primevue/useconfirm";
 import Avatar from "primevue/avatar";
 import ProgressBar from "primevue/progressbar";
@@ -428,6 +435,9 @@ interface Props {
 
 const props = defineProps<Props>();
 const companyStore = useCompanyStore();
+const securityStore = useSecurityStore();
+const mayUpload = computed(() => !companyStore.companyInfo.secured || canUpload(props.moduleFolder, securityStore.hasPermission));
+const mayRemove = computed(() => !companyStore.companyInfo.secured || canRemove(props.moduleFolder, securityStore.hasPermission));
 const toast = useToast();
 const confirm = useConfirm();
 
@@ -611,21 +621,37 @@ function canPreview(file: Attachment) {
   return ["pdf", "jpg", "jpeg", "png"].includes(file.extension.toLowerCase());
 }
 
-function preview(file: Attachment) {
+async function preview(file: Attachment) {
   const url =
     backendUrl(`/api/gestdoc/preview`) +
     `?entity=${props.moduleFolder}` +
     `&entityId=${props.entityId}` +
     `&fileName=${encodeURIComponent(file.name)}`;
 
-  previewDocument.value = {
-    ...file,
-
-    previewUrl: url,
-  };
-
-  previewVisible.value = true;
+  try {
+    // Un visor no puede llevar la sesión: se pide el archivo y se enseña desde el navegador.
+    const previewUrl = URL.createObjectURL(await sessionBlob(url));
+    releasePreview();
+    previewDocument.value = { ...file, previewUrl };
+    previewVisible.value = true;
+  } catch (error) {
+    toast.add({
+      severity: "error",
+      summary: "Documentos",
+      detail: error instanceof Error ? error.message : "No se ha podido abrir el documento",
+      life: companyStore.companyInfo.toastDuration ?? 3000,
+    });
+  }
 }
+
+function releasePreview() {
+  if (previewDocument.value?.previewUrl) URL.revokeObjectURL(previewDocument.value.previewUrl);
+  previewDocument.value = null;
+}
+watch(previewVisible, (open) => {
+  if (!open) releasePreview();
+});
+onBeforeUnmount(releasePreview);
 
 async function download(file: Attachment) {
   const toastLife = companyStore.companyInfo.toastDuration ?? 3000;
@@ -699,6 +725,7 @@ function remove(file: Attachment) {
             fileName: file.name,
           }),
         });
+        if (!response.ok) throw new Error((await response.text()) || "No se pudo eliminar el documento");
 
         await loadDocuments();
       } catch (error) {
@@ -709,7 +736,7 @@ function remove(file: Attachment) {
 
           summary: "Error",
 
-          detail: "No se pudo eliminar el documento",
+          detail: error instanceof Error && error.message ? error.message : "No se pudo eliminar el documento",
 
           life: toastLife,
         });
@@ -753,7 +780,9 @@ async function uploadFiles(files: File[]) {
 
     await new Promise<void>((resolve, reject) => {
       const request = new XMLHttpRequest();
-      request.open("POST", backendUrl(`/api/gestdoc/upload`));
+      const target = backendUrl(`/api/gestdoc/upload`);
+      request.open("POST", target);
+      addSession(request, target);
 
       request.upload.addEventListener("progress", (progressEvent) => {
         if (!progressEvent.lengthComputable) {
@@ -822,7 +851,6 @@ async function uploadFiles(files: File[]) {
 
 async function loadDocuments() {
   try {
-    console.log("loadDocuments");
     const response = await fetch(
       backendUrl(
         `/api/gestdoc/list?entity=${props.moduleFolder}&entityId=${props.entityId}`,

@@ -26,6 +26,8 @@ export interface CompanyState {
     paginationTable:number;
     smtpPasswordCountSmtp:string
     documentRoot:string
+    /** El Back exige permisos en notas y documentos: se esconden los botones que rechazaría. */
+    secured: boolean
 }
 
 export const useCompanyStore = defineStore('company', {
@@ -55,7 +57,8 @@ export const useCompanyStore = defineStore('company', {
             toastDuration: 3000,
             paginationTable: 500,
             smtpPasswordCountSmtp: '',
-            documentRoot: 'C:\\gestdoc'
+            documentRoot: '',
+            secured: false
         } as CompanyState
     }),
     actions: {

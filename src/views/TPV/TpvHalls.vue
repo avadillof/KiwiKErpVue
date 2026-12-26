@@ -371,6 +371,7 @@
 </template>
 
 <script setup lang="ts">
+import { userPhoto } from '@/services/userPhoto';
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import axios from "axios";
 import TpvZonesDialog from "./TpvZonesDialog.vue";
@@ -435,8 +436,7 @@ function elapsed(value?: number | null) {
 const loading = ref(false);
 const error = ref("");
 const brokenWaiters = ref(new Set<number>());
-const waiterPhotoUrl = (id: number) =>
-  backendUrl(`/gestdoc/users/${id}/photoPerfil.jpg?t=${auth.photoTimestamp}`);
+const waiterPhotoUrl = (id: number) => userPhoto(id);
 const allTables = computed(() =>
   halls.value
     .filter((h) => h.zoneId === zoneId.value)

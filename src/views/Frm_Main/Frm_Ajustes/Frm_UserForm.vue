@@ -293,6 +293,7 @@
 </style>
 
 <script setup lang="ts">
+import { userPhoto } from '@/services/userPhoto';
 import { backendUrl } from "@/services/backendUrl";
 import { computed, ref, watch } from "vue";
 import { TPV_GROUP_ID } from "@/services/Frm_Main/permissions";
@@ -670,10 +671,7 @@ const openCamera = async () => {
 
 const getProfilePhotoUrl = () => {
   if (formData.value.pkid > 0) {
-    const timestamp = new Date().getTime();
-    return backendUrl(
-      `/gestdoc/users/${formData.value.pkid}/photoPerfil.jpg?t=${timestamp}`,
-    );
+    return userPhoto(formData.value.pkid);
   }
   return undefined; // Si es usuario nuevo, no hay pkid aún
 };

@@ -130,7 +130,7 @@
     <DialogNotes v-model:visible="showNotes" :request="noteRequest" @saved="refreshTable" />
 
 
-    <AttachmentsDialog v-model:visible="showAttachments" moduleFolder="ATTACHEMENTS_ENTITIES_DOCUMENTS"
+    <AttachmentsDialog v-model:visible="showAttachments" :moduleFolder="documentsFolder"
         :title="`Documentos indexados a ${selectedFamily?.description ?? ''}`" :entityId="selectedFamily?.pkid" />
 
 </template>
@@ -174,6 +174,8 @@ const toast = useToast();
 const deleteDialogVisible = ref(false);
 const deleteConfirmationText = ref('');
 const showAttachments = ref(false);
+// Las familias guardaban sus documentos en la carpeta de los clientes, con el mismo número. En Cloud cada una tiene ya la suya.
+const documentsFolder = computed(() => companyStore.companyInfo.secured ? 'ATTACHEMENTS_PRODUCTFAMILIES_DOCUMENTS' : 'ATTACHEMENTS_ENTITIES_DOCUMENTS');
 
 
 const noteRequest = {

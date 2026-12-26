@@ -410,6 +410,7 @@
 </template>
 
 <script setup lang="ts">
+import { openSessionFile } from '@/services/sessionFiles';
 import { backendUrl } from "@/services/backendUrl";
 import { computed, onUnmounted, ref, watch } from "vue";
 import axios from "axios";
@@ -696,11 +697,7 @@ async function uploadDocument(event: Event, kind: string) {
   }
 }
 function openDocument(kind: string) {
-  window.open(
-    `${base}/${activeCase.value.id}/documents/${kind}`,
-    "_blank",
-    "noopener",
-  );
+  void openSessionFile(`${base}/${activeCase.value.id}/documents/${kind}`);
 }
 function open() {
   visible.value = true;

@@ -30,7 +30,7 @@
       </div>
     </section>
 
-    <section class="actions-section" aria-label="Acciones pendientes">
+    <section v-if="generalActionCards.length || salesActionCards.length || purchaseActionCards.length || manufacturingActionCards.length" class="actions-section" aria-label="Acciones pendientes">
       <div class="section-heading compact">
         <div><span class="section-kicker">Atención general</span><h2>Tu trabajo pendiente</h2></div>
       </div>
@@ -108,6 +108,8 @@ import { useMessagesStore } from '@/stores/messagesStore';
 import SalesCalendar from './SalesCalendar.vue';
 import CompanySnapshot from './CompanySnapshot.vue';
 import { useSecurityStore } from '@/stores/securityStore';
+import { PERM } from '@/services/Frm_Main/permissions';
+import { commercialAccess } from '@/services/Frm_Main/Dashboard/commercialAccess';
 
 export default defineComponent({
   name: 'Pn_DashBoard',
@@ -116,15 +118,14 @@ export default defineComponent({
     const { recents, generalActionCards, salesActionCards, purchaseActionCards, manufacturingActionCards, fmt, navegarA, refresh } = DashboardController();
     const messagesStore = useMessagesStore();
     const security = useSecurityStore();
+    // Sin permiso en Ventas ni en Compras no se enseñan sus cifras ni su calendario.
+    const commercial = computed(() => commercialAccess(security));
     const showCalendar = computed(() =>
-      security.isApplicationModuleEnabled('SALES')
-      || security.isApplicationModuleEnabled('PURCHASES')
-      || security.isApplicationModuleEnabled('TASKS')
+      commercial.value.sales || commercial.value.deliveries || commercial.value.purchases
+      || (security.isApplicationModuleEnabled('TASKS') && security.hasPermission(PERM.TASK_ACCESS))
+      || (security.isApplicationModuleEnabled('MANUFACTURING') && security.hasPermission(PERM.MANUFACTURING_ORDERS))
     );
-    const showCompanySnapshot = computed(() =>
-      security.isApplicationModuleEnabled('SALES')
-      || security.isApplicationModuleEnabled('PURCHASES')
-    );
+    const showCompanySnapshot = computed(() => commercial.value.sales || commercial.value.purchases);
     watch(
       () => messagesStore.feedVersion,
       () => refresh()

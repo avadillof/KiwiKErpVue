@@ -281,6 +281,7 @@
 </template>
 
 <script setup lang="ts">
+import { userPhoto } from '@/services/userPhoto';
 import { computed, nextTick, onMounted, ref } from 'vue';
 import { useConfirm } from 'primevue/useconfirm';
 import { useToast } from 'primevue/usetoast';
@@ -589,7 +590,7 @@ const initials = (name?: string) =>
     (name || '?').trim().split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p.charAt(0).toUpperCase()).join('');
 
 const photoErrors = ref<Record<number, boolean>>({});
-const userPhotoUrl = (userPkid: number) => backendUrl(`/gestdoc/users/${userPkid}/photoPerfil.jpg`);
+const userPhotoUrl = (userPkid: number) => userPhoto(userPkid);
 const onPhotoError = (userPkid: number) => {
     photoErrors.value[userPkid] = true;
 };

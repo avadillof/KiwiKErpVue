@@ -94,6 +94,7 @@
   </Dialog>
 </template>
 <script setup lang="ts">
+import { openSessionFile } from '@/services/sessionFiles';
 import { ref } from "vue";
 import axios from "axios";
 import { backendUrl } from "@/services/backendUrl";
@@ -118,11 +119,7 @@ async function open(quoteId: number) {
   }
 }
 const openPdf = (id: number) =>
-  window.open(
-    backendUrl(`/WebGetSalesQuoteVersionPdf/${id}`),
-    "_blank",
-    "noopener",
-  );
+  void openSessionFile(backendUrl(`/WebGetSalesQuoteVersionPdf/${id}`));
 const dateTime = (value: string | null) =>
   value
     ? new Intl.DateTimeFormat("es-ES", {

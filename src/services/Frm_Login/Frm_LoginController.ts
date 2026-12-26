@@ -1,6 +1,7 @@
 import { backendUrl } from '@/services/backendUrl';
 import { FRONT_VERSION, getBackVersion } from '@/services/appVersion';
 import { onReconnected } from '../composables/Sv_MonitorConnectionBack.ts';
+import { fetchCompanyBrand } from '@/services/companyBrand';
 import { ref, watch, computed } from 'vue';
 import { useToast } from 'primevue/usetoast';
 import { useAuthStore } from '../../stores/authStore';
@@ -57,18 +58,7 @@ export function loginController() {
         
 
         try {
-            const response = await fetch(backendUrl('/WebGetParameters'), {
-                method: 'GET',
-                headers: {
-                    'Content-Type': 'application/json'
-                }
-            });
-
-            if (!response.ok) {
-                throw new Error('Error al conectar con el servidor de parámetros');
-            }
-
-            return await response.json();
+            return await fetchCompanyBrand();
         } catch (error) {
             console.error('Error recuperando parámetros:', error);
             return null;
@@ -101,11 +91,11 @@ export function loginController() {
             companyStore.setCompanyParameters({
                 nameCompany: data.nameCompany,
                 cifCompany: data.cifCompany,
-                urlServer: data.urlServer,
                 urlLogo: logoSource,
                 toastDuration: data.toastDuration,
                 sloganCompany: data.sloganCompany,
-                documentRoot: data.documentRoot || '',
+                secured: data.secured === true,
+                documentRoot: '', // se carga al entrar
                 paginationTable: data.paginationTable
                 
             });

@@ -112,6 +112,7 @@ export default defineComponent({
       }).map((area) => ({
         label: area.label,
         items: area.types
+          .filter((key) => calendar.visibleTypes.value.includes(key))
           .map((key) => (calendar.types as Record<string, { label: string; color: string }>)[key])
           .filter(Boolean)
       })).filter((area) => area.items.length)

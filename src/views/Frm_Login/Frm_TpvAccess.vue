@@ -195,6 +195,7 @@
 </template>
 
 <script setup lang="ts">
+import { userPhoto } from '@/services/userPhoto';
 import { computed, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
 import axios from "axios";
@@ -254,8 +255,7 @@ const initials = (name: string) =>
     .map((w) => w[0] ?? "")
     .join("")
     .toLocaleUpperCase("es") || "?";
-const photoUrl = (id: number) =>
-  backendUrl(`/gestdoc/users/${id}/photoPerfil.jpg`);
+const photoUrl = (id: number) => userPhoto(id);
 
 // Changing identity always clears the previous PIN, including when returning to the list.
 function selectOperator(operator: TpvOperator | null) {

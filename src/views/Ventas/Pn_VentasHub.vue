@@ -233,12 +233,12 @@ const kpiCards = computed(() => {
 });
 async function loadStats() {
   const paths = [
-    "/WebGetSalesQuoteStatistics",
-    "/WebGetSalesOrderStatistics",
-    "/WebGetSalesInvoiceStatistics",
-    "/WebGetSalesRecInvoiceStatistics",
+    ["/WebGetSalesQuoteStatistics", PERM.SALES_NAV_QUOTES],
+    ["/WebGetSalesOrderStatistics", PERM.SALES_NAV_ORDERS],
+    ["/WebGetSalesInvoiceStatistics", PERM.SALES_NAV_INVOICES],
+    ["/WebGetSalesRecInvoiceStatistics", PERM.SALES_NAV_CREDIT],
   ];
-  const settled = await Promise.allSettled(paths.map((p) => api.get(backendUrl(p))));
+  const settled = await Promise.allSettled(paths.map(([p, perm]) => can(perm) ? api.get(backendUrl(p)) : Promise.resolve({ data: null })));
   const [q, o, f, r] = settled.map((s) => (s.status === "fulfilled" ? s.value.data : null));
   stats.quotes = q;
   stats.orders = o;

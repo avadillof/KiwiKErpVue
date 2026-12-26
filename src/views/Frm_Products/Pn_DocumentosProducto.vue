@@ -17,13 +17,13 @@
   <Menu ref="menu" :model="items" popup />
   <AttachmentsDialog v-if="productId" v-model:visible="adding" :moduleFolder="FOLDER" :entityId="productId" :title="title" @update:visible="closed" />
   <Dialog v-model:visible="viewing" modal class="kiwik-dialog" :header="viewed?.name" :style="{ width: 'min(75rem, 95vw)', height: '88vh' }" :draggable="false" dismissableMask>
-    <iframe v-if="viewed?.extension.toLowerCase() === 'pdf'" class="pd-view" :src="link('preview', viewed)" :title="viewed.name"></iframe>
-    <img v-else-if="viewed" class="pd-view" :src="link('preview', viewed)" :alt="viewed.name" />
+    <iframe v-if="viewedUrl && viewed?.extension.toLowerCase() === 'pdf'" class="pd-view" :src="viewedUrl" :title="viewed.name"></iframe>
+    <img v-else-if="viewedUrl && viewed" class="pd-view" :src="viewedUrl" :alt="viewed.name" />
   </Dialog>
 </template>
 
 <script setup lang="ts">
-import { ref, watch } from "vue";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
 import Button from "primevue/button";
 import Column from "primevue/column";
 import Dialog from "primevue/dialog";
@@ -36,6 +36,10 @@ import { useToast } from "primevue/usetoast";
 import AttachmentsDialog from "@/components/attachments/AttachmentsDialog.vue";
 import GenericDataTable from "@/components/shared/GenericDataTable.vue";
 import { backendUrl } from "@/services/backendUrl";
+import { canRemove } from "@/services/recordPermissions";
+import { sessionBlob } from "@/services/sessionFiles";
+import { useCompanyStore } from "@/stores/companyStore";
+import { useSecurityStore } from "@/stores/securityStore";
 import { fileSize } from "@/services/Productos/fichaSections";
 
 /** Documentos adjuntos del artículo: los mismos de siempre (menú «Documentos» del listado), dentro de su ficha. */
@@ -45,6 +49,9 @@ const props = defineProps<{ productId: number | null; title: string; /** Se pued
 const emit = defineEmits<{ state: [files: number | null]; changed: []; drawing: [file: File] }>();
 const toast = useToast();
 const confirm = useConfirm();
+const company = useCompanyStore();
+const security = useSecurityStore();
+const mayRemove = computed(() => !company.companyInfo.secured || canRemove(FOLDER, security.hasPermission));
 const files = ref<ProductFile[]>([]);
 const loading = ref(false);
 const loaded = ref(false);
@@ -79,7 +86,21 @@ defineExpose({ add: () => { adding.value = true; } });
 
 const icon = (extension: string) => { const e = String(extension).toLowerCase(); return e === "pdf" ? "pi pi-file-pdf" : ["jpg", "jpeg", "png", "webp"].includes(e) ? "pi pi-image" : ["xls", "xlsx"].includes(e) ? "pi pi-file-excel" : ["doc", "docx"].includes(e) ? "pi pi-file-word" : "pi pi-file"; };
 const viewable = (file: ProductFile) => ["pdf", "jpg", "jpeg", "png"].includes(file.extension.toLowerCase());
-function view(file: ProductFile) { viewed.value = file; viewing.value = true; }
+const viewedUrl = ref("");
+function release() { if (viewedUrl.value) URL.revokeObjectURL(viewedUrl.value); viewedUrl.value = ""; }
+watch(viewing, (open) => { if (!open) release(); });
+onBeforeUnmount(release);
+async function view(file: ProductFile) {
+  try {
+    const url = URL.createObjectURL(await sessionBlob(link("preview", file)));
+    release();
+    viewed.value = file;
+    viewedUrl.value = url;
+    viewing.value = true;
+  } catch (e) {
+    toast.add({ severity: "error", summary: "Documentos", detail: e instanceof Error ? e.message : `No se ha podido abrir ${file.name}.`, life: 5000 });
+  }
+}
 
 const menu = ref<InstanceType<typeof Menu>>();
 const items = ref<MenuItem[]>([]);
@@ -88,8 +109,7 @@ function openMenu(event: Event, file: ProductFile) {
     ...(viewable(file) ? [{ label: "Ver", icon: "pi pi-eye", command: () => view(file) }] : []),
     { label: "Descargar", icon: "pi pi-download", command: () => void download(file) },
     ...(props.toDrawing && file.extension.toLowerCase() === "pdf" ? [{ label: "Convertir en plano", icon: "pi pi-compass", command: () => void convert(file) }] : []),
-    { separator: true },
-    { label: "Eliminar", icon: "pi pi-trash", command: () => remove(file) },
+    ...(mayRemove.value ? [{ separator: true }, { label: "Eliminar", icon: "pi pi-trash", command: () => remove(file) }] : []),
   ];
   menu.value?.toggle(event);
 }

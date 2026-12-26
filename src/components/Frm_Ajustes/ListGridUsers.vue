@@ -107,6 +107,7 @@
 
 
 <script setup lang="ts">
+import { userPhoto } from '@/services/userPhoto';
 import { backendUrl } from '@/services/backendUrl';
 import { useRouter, } from 'vue-router';
 import { useCompanyStore } from '../../stores/companyStore.ts';
@@ -305,11 +306,7 @@ const exportToExcel = () => {
 
 
 const getProfilePhotoUrl = (pkid: number) => {
-  // Si necesitas caché busting, mantén el timestamp, 
-  // aunque en una tabla con muchos registros, a veces es mejor omitirlo para que el navegador cachee bien.
-
-  const timestamp = new Date().getTime();
-  return backendUrl(`/gestdoc/users/${pkid}/photoPerfil.jpg?t=${timestamp}`);
+  return userPhoto(pkid);
 };
 
 const deleteUser = () => {

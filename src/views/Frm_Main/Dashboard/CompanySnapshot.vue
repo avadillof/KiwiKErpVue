@@ -20,21 +20,21 @@
       <article v-if="canSales" class="area-summary area-summary--sales">
         <header><span class="area-summary__icon"><i class="pi pi-shopping-cart" /></span><div><small>VENTAS</small><strong>Actividad con clientes</strong></div></header>
         <div class="summary-kpis">
-          <div><small>Facturado</small><strong>{{ money(invoices?.issuedAmount) }}</strong></div>
-          <div><small>Pendiente de cobro</small><strong>{{ money(invoices?.pendingAmount) }}</strong></div>
-          <div><small>Abonos pagados</small><strong>{{ rects ? money(rects.paidAmount) : "—" }}</strong></div>
-          <div><small>Cobrado neto</small><strong>{{ netCollected === null ? "—" : money(netCollected) }}</strong></div>
-          <div><small>Pedidos</small><strong>{{ integer(orders?.totalCount) }}</strong></div>
-          <div><small>Facturas vencidas</small><strong>{{ integer(invoices?.overdueCount) }}</strong></div>
+          <div v-if="can.invoices"><small>Facturado</small><strong>{{ money(invoices?.issuedAmount) }}</strong></div>
+          <div v-if="can.invoices"><small>Pendiente de cobro</small><strong>{{ money(invoices?.pendingAmount) }}</strong></div>
+          <div v-if="can.credits"><small>Abonos pagados</small><strong>{{ rects ? money(rects.paidAmount) : "—" }}</strong></div>
+          <div v-if="can.invoices && can.credits"><small>Cobrado neto</small><strong>{{ netCollected === null ? "—" : money(netCollected) }}</strong></div>
+          <div v-if="can.orders"><small>Pedidos</small><strong>{{ integer(orders?.totalCount) }}</strong></div>
+          <div v-if="can.invoices"><small>Facturas vencidas</small><strong>{{ integer(invoices?.overdueCount) }}</strong></div>
         </div>
       </article>
       <article v-if="canPurchases" class="area-summary area-summary--purchases">
         <header><span class="area-summary__icon"><i class="pi pi-truck" /></span><div><small>COMPRAS</small><strong>Actividad con proveedores</strong></div></header>
         <div class="summary-kpis">
-          <div><small>Recepciones</small><strong>{{ integer(purchaseDeliveries?.confirmedCount) }}</strong></div>
-          <div><small>Pendientes de facturar</small><strong>{{ integer(purchaseDeliveries?.pendingInvoiceCount) }}</strong></div>
-          <div><small>Facturas pendientes</small><strong>{{ integer(purchaseInvoices?.pendingCount) }}</strong></div>
-          <div><small>Facturas vencidas</small><strong>{{ integer(purchaseInvoices?.overdueCount) }}</strong></div>
+          <div v-if="can.purchaseDeliveries"><small>Recepciones</small><strong>{{ integer(purchaseDeliveries?.confirmedCount) }}</strong></div>
+          <div v-if="can.purchaseDeliveries"><small>Pendientes de facturar</small><strong>{{ integer(purchaseDeliveries?.pendingInvoiceCount) }}</strong></div>
+          <div v-if="can.purchaseInvoices"><small>Facturas pendientes</small><strong>{{ integer(purchaseInvoices?.pendingCount) }}</strong></div>
+          <div v-if="can.purchaseInvoices"><small>Facturas vencidas</small><strong>{{ integer(purchaseInvoices?.overdueCount) }}</strong></div>
         </div>
       </article>
       <article class="summary-note">
@@ -44,7 +44,7 @@
     </div>
 
     <div v-else-if="activeTab === 'sales'" class="widgets-grid">
-      <article class="widget-card widget-card--wide">
+      <article v-if="chartLine.series.length" class="widget-card widget-card--wide">
         <header class="widget-card__head">
           <span>Evolución de ventas</span>
           <small>Documentos comerciales (€)</small>
@@ -70,7 +70,7 @@
         </div>
       </article>
 
-      <article class="widget-card">
+      <article v-if="can.invoices" class="widget-card">
         <header class="widget-card__head"><span>Cobros de clientes</span><small>Facturación emitida</small></header>
         <div class="widget-doughnut">
           <div class="widget-chart widget-chart--donut">
@@ -103,8 +103,8 @@
           </div>
         </div>
         <div class="widget-bars">
-          <div class="widget-row"><span class="widget-row__label">Abonos pagados</span><strong>{{ rects ? money(rects.paidAmount) : "—" }}</strong></div>
-          <div class="widget-row"><span class="widget-row__label">Cobrado neto</span><strong>{{ netCollected === null ? "—" : money(netCollected) }}</strong></div>
+          <div v-if="can.credits" class="widget-row"><span class="widget-row__label">Abonos pagados</span><strong>{{ rects ? money(rects.paidAmount) : "—" }}</strong></div>
+          <div v-if="can.credits" class="widget-row"><span class="widget-row__label">Cobrado neto</span><strong>{{ netCollected === null ? "—" : money(netCollected) }}</strong></div>
         </div>
         <div class="widget-yearchart">
           <span class="widget-yearchart__title">Facturación del año pasado ({{ prevYear }})</span>
@@ -135,7 +135,7 @@
         </div>
       </article>
 
-      <article class="widget-card">
+      <article v-if="funnel.length" class="widget-card">
         <header class="widget-card__head"><span>Embudo comercial</span><small>Documentos del ejercicio</small></header>
         <div class="widget-funnel">
           <div v-for="f in funnel" :key="f.label" class="funnel-row">
@@ -146,7 +146,7 @@
         </div>
       </article>
 
-      <article class="widget-card widget-card--wide widget-card--top">
+      <article v-if="can.invoices" class="widget-card widget-card--wide widget-card--top">
         <header class="widget-card__head"><span>Productos más vendidos</span><small>Facturados en {{ topYear }}</small></header>
         <ol v-if="!topError" class="top-products">
           <li v-for="(p, idx) in topProducts" :key="p.productId ?? p.productName" class="top-product">
@@ -167,7 +167,7 @@
     </div>
 
     <div v-else class="widgets-grid purchases-grid">
-      <article class="widget-card widget-card--wide">
+      <article v-if="can.purchaseDeliveries" class="widget-card widget-card--wide">
         <header class="widget-card__head"><span>Recepciones mensuales</span><small>Albaranes confirmados</small></header>
         <div class="purchase-bars" aria-label="Recepciones mensuales">
           <div v-for="bar in purchaseMonthlyBars" :key="bar.label" class="purchase-bar"><span><i :style="{ height: bar.height }"><em>{{ bar.value }}</em></i></span><small>{{ bar.label }}</small></div>
@@ -176,14 +176,14 @@
       <article class="widget-card purchase-status-card">
         <header class="widget-card__head"><span>Situación de compras</span><small>Ejercicio {{ topYear }}</small></header>
         <div class="purchase-status-list">
-          <div><span><i class="pi pi-file-edit" /> Albaranes en borrador</span><strong>{{ integer(purchaseDeliveries?.draftCount) }}</strong></div>
-          <div><span><i class="pi pi-clock" /> Pendientes de facturar</span><strong>{{ integer(purchaseDeliveries?.pendingInvoiceCount) }}</strong></div>
-          <div><span><i class="pi pi-receipt" /> Facturados</span><strong>{{ integer(purchaseDeliveries?.invoicedCount) }}</strong></div>
-          <div><span><i class="pi pi-wallet" /> Facturas por pagar</span><strong>{{ integer(purchaseInvoices?.pendingCount) }}</strong></div>
-          <div class="danger"><span><i class="pi pi-exclamation-triangle" /> Facturas vencidas</span><strong>{{ integer(purchaseInvoices?.overdueCount) }}</strong></div>
+          <div v-if="can.purchaseDeliveries"><span><i class="pi pi-file-edit" /> Albaranes en borrador</span><strong>{{ integer(purchaseDeliveries?.draftCount) }}</strong></div>
+          <div v-if="can.purchaseDeliveries"><span><i class="pi pi-clock" /> Pendientes de facturar</span><strong>{{ integer(purchaseDeliveries?.pendingInvoiceCount) }}</strong></div>
+          <div v-if="can.purchaseDeliveries"><span><i class="pi pi-receipt" /> Facturados</span><strong>{{ integer(purchaseDeliveries?.invoicedCount) }}</strong></div>
+          <div v-if="can.purchaseInvoices"><span><i class="pi pi-wallet" /> Facturas por pagar</span><strong>{{ integer(purchaseInvoices?.pendingCount) }}</strong></div>
+          <div v-if="can.purchaseInvoices" class="danger"><span><i class="pi pi-exclamation-triangle" /> Facturas vencidas</span><strong>{{ integer(purchaseInvoices?.overdueCount) }}</strong></div>
         </div>
       </article>
-      <article class="widget-card widget-card--wide">
+      <article v-if="can.purchaseDeliveries" class="widget-card widget-card--wide">
         <header class="widget-card__head"><span>Principales proveedores</span><small>Volumen de albaranes en {{ topYear }}</small></header>
         <ol class="top-products top-suppliers">
           <li v-for="(supplier, idx) in purchaseSuppliers" :key="`${supplier.name}-${idx}`" class="top-product">
@@ -199,9 +199,8 @@
 <script lang="ts">
 import { computed, ref } from 'vue';
 import { useCompanyStats, monthlyRow, MONTHS } from '../../../services/Frm_Main/Dashboard/CompanyStats';
-import { useAuthStore } from '@/stores/authStore';
 import { useSecurityStore } from '@/stores/securityStore';
-import { PERM } from '@/services/Frm_Main/permissions';
+import { commercialAccess } from '@/services/Frm_Main/Dashboard/commercialAccess';
 
 const C = {
   quote: '#7c5cbf',
@@ -237,16 +236,16 @@ export default {
     const netCollected = computed(() => stats.invoices.value && stats.rects.value
       ? Math.round((Number(stats.invoices.value.paidAmount ?? 0) - Number(stats.rects.value.paidAmount ?? 0)) * 100) / 100
       : null);
-    const auth = useAuthStore();
     const security = useSecurityStore();
-    const canSales = computed(() => security.isApplicationModuleEnabled('SALES'));
-    const canPurchases = computed(() =>
-      security.isApplicationModuleEnabled('PURCHASES')
-      && (auth.user?.admin === true || security.hasPermission(PERM.PURCHASE_OPTIONS))
-    );
-    const activeTab = ref<'summary' | 'sales' | 'purchases'>(
-      canSales.value && canPurchases.value ? 'summary' : canSales.value ? 'sales' : 'purchases'
-    );
+    const can = computed(() => commercialAccess(security));
+    const canSales = computed(() => can.value.sales);
+    const canPurchases = computed(() => can.value.purchases);
+    const chosen = ref<'summary' | 'sales' | 'purchases'>('summary');
+    // Solo se queda en una pestaña que el usuario tenga.
+    const activeTab = computed({
+      get: () => tabs.value.some((tab) => tab.value === chosen.value) ? chosen.value : tabs.value[0]?.value ?? 'summary',
+      set: (value) => { chosen.value = value; }
+    });
     const tabs = computed(() => [
       ...(canSales.value && canPurchases.value ? [{ value: 'summary' as const, label: 'Resumen', icon: 'pi pi-th-large' }] : []),
       ...(canSales.value ? [{ value: 'sales' as const, label: 'Ventas', icon: 'pi pi-shopping-cart' }] : []),
@@ -259,10 +258,10 @@ export default {
       const x = (i: number) => PAD_L + (i * (LINE_W - PAD_L - PAD_R)) / 11;
       const y = (v: number) => PAD_T + (LINE_H - PAD_T - PAD_B) * (1 - v / maxV);
       const series = [
-        { label: 'Presupuestos', color: C.quote, data: row.quotesData },
-        { label: 'Pedidos', color: C.order, data: row.ordersData },
-        { label: 'Facturas', color: C.invoice, data: row.invoicesData }
-      ].map((s) => {
+        { label: 'Presupuestos', color: C.quote, data: row.quotesData, show: can.value.quotes },
+        { label: 'Pedidos', color: C.order, data: row.ordersData, show: can.value.orders },
+        { label: 'Facturas', color: C.invoice, data: row.invoicesData, show: can.value.invoices }
+      ].filter((s) => s.show).map((s) => {
         const pts = s.data.map((v, i) => [x(i), y(v)] as [number, number]);
         const line = pts.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(' ');
         const baseY = LINE_H - PAD_B;
@@ -347,10 +346,10 @@ export default {
 
     const funnel = computed(() => {
       const rows = [
-        { label: 'Presupuestos', count: Number(stats.quotes.value?.totalCount ?? 0), color: C.quote },
-        { label: 'Pedidos', count: Number(stats.orders.value?.totalCount ?? 0), color: C.order },
-        { label: 'Facturas', count: Number(stats.invoices.value?.issuedCount ?? 0), color: C.invoice }
-      ];
+        { label: 'Presupuestos', count: Number(stats.quotes.value?.totalCount ?? 0), color: C.quote, show: can.value.quotes },
+        { label: 'Pedidos', count: Number(stats.orders.value?.totalCount ?? 0), color: C.order, show: can.value.orders },
+        { label: 'Facturas', count: Number(stats.invoices.value?.issuedCount ?? 0), color: C.invoice, show: can.value.invoices }
+      ].filter((r) => r.show);
       const max = Math.max(1, ...rows.map((r) => r.count));
       return rows.map((r) => ({ ...r, pct: Math.max(2, Math.round((r.count / max) * 100)) }));
     });
@@ -402,6 +401,7 @@ export default {
       tabs,
       purchaseMonthlyBars,
       purchaseSuppliers,
+      can,
       canSales,
       canPurchases
     };

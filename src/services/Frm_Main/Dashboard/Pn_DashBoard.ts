@@ -1,10 +1,11 @@
 import axios from 'axios';
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { backendUrl } from '@/services/backendUrl';
 import { useAuthStore } from '../../../stores/authStore';
 import { useSecurityStore } from '@/stores/securityStore';
 import { PERM } from '../permissions';
+import { commercialAccess } from './commercialAccess';
 import { getBillingPending } from '@/services/Tasks/taskService';
 import { visibleRecentModules, type RecentModule } from '../recentModules';
 
@@ -57,15 +58,15 @@ export function DashboardController() {
     const stats = ref<Stats>({ quotes: null, orders: null, invoices: null, rects: null, tasks: null, billing: null, purchaseDeliveries: null, purchaseInvoices: null, manufacturing: null });
 
     async function loadStats() {
-        const paths = moduleEnabled('SALES') ? [
-            "/WebGetSalesQuoteStatistics",
-            "/WebGetSalesOrderStatistics",
-            "/WebGetSalesInvoiceStatistics",
-            "/WebGetSalesRecInvoiceSummary",
-        ] : [];
-        const settled = await Promise.allSettled(
-            paths.map((p) => axios.get(backendUrl(p), apiConfig()))
-        );
+        // Solo se piden las cifras de los apartados que el usuario puede abrir.
+        const can = commercialAccess(securityStore);
+        const get = (allowed: boolean, path: string) => allowed ? axios.get(backendUrl(path), apiConfig()) : Promise.resolve({ data: null });
+        const settled = await Promise.allSettled([
+            get(can.quotes, "/WebGetSalesQuoteStatistics"),
+            get(can.orders, "/WebGetSalesOrderStatistics"),
+            get(can.invoices, "/WebGetSalesInvoiceStatistics"),
+            get(can.credits, "/WebGetSalesRecInvoiceSummary"),
+        ]);
         const [q = null, o = null, f = null, r = null] = settled.map((s) => (s.status === "fulfilled" ? s.value.data : null));
         let t: Stats['tasks'] = null;
         try {
@@ -86,12 +87,10 @@ export function DashboardController() {
         } catch {
             b = null;
         }
-        const purchasePaths = moduleEnabled('PURCHASES')
-            ? ['/WebGetPurchasesDeliveryStatistics', '/WebGetPurchasesInvoiceStatistics']
-            : [];
-        const purchaseSettled = await Promise.allSettled(
-            purchasePaths.map((p) => axios.get(backendUrl(p), apiConfig()))
-        );
+        const purchaseSettled = await Promise.allSettled([
+            get(can.purchaseDeliveries, '/WebGetPurchasesDeliveryStatistics'),
+            get(can.purchaseInvoices, '/WebGetPurchasesInvoiceStatistics'),
+        ]);
         const [pd = null, pi = null] = purchaseSettled.map((s) => (s.status === 'fulfilled' ? s.value.data : null));
         let manufacturing = null;
         if (moduleEnabled('MANUFACTURING') && canCard(PERM.MANUFACTURING_ACCESS)) {
@@ -112,6 +111,8 @@ export function DashboardController() {
     onMounted(() => {
         loadStats();
     });
+    // Los permisos pueden llegar después que la pantalla.
+    watch(() => securityStore.loaded, (ready) => { if (ready) void loadStats(); });
 
     const actionCards = computed(() => {
         const q = stats.value.quotes;

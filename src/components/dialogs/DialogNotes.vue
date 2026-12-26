@@ -2,7 +2,7 @@
     <Dialog 
         v-model:visible="dialogVisible"
         modal
-        :header="readonly ? 'Consultar observaciones' : 'Editar observaciones'"
+        :header="locked ? 'Consultar observaciones' : 'Editar observaciones'"
         :style="{ width: '55rem' }"
         :closable="true"
         :draggable="false"
@@ -32,7 +32,7 @@
                 autoResize
                 fluid
                 class="note-textarea"
-                :readonly="readonly"
+                :readonly="locked"
             />
 
         </div>
@@ -42,8 +42,8 @@
         <template #footer>
 
             <Button 
-                :label="readonly ? 'Cerrar' : 'Cancelar'"
-                :icon="readonly ? 'pi pi-check' : 'pi pi-times'"
+                :label="locked ? 'Cerrar' : 'Cancelar'"
+                :icon="locked ? 'pi pi-check' : 'pi pi-times'"
                 severity="secondary"
                 outlined
                 @click="close"
@@ -51,7 +51,7 @@
 
 
             <Button
-                v-if="!readonly"
+                v-if="!locked"
                 label="Guardar"
                 icon="pi pi-save"
                 :loading="isSaving"
@@ -124,6 +124,8 @@ import { backendUrl } from '@/services/backendUrl';
 import { computed, ref, watch } from 'vue'
 import { useToast } from 'primevue/usetoast'
 import { useCompanyStore } from '@/stores/companyStore'
+import { useSecurityStore } from '@/stores/securityStore'
+import { canEditNote } from '@/services/recordPermissions'
 
 
 
@@ -152,6 +154,8 @@ const emit = defineEmits<{
 
 const toast = useToast()
 const companyStore = useCompanyStore()
+const securityStore = useSecurityStore()
+const locked = computed(() => props.readonly || !!props.request && companyStore.companyInfo.secured && !canEditNote(props.request.table, securityStore.hasPermission))
 const note = ref('')
 const isSaving = ref(false)
 

@@ -1453,6 +1453,7 @@
 </template>
 
 <script setup lang="ts">
+import { userPhoto } from '@/services/userPhoto';
 import { createUuid } from "@/libs/createUuid";
 import {
   computed,
@@ -2918,8 +2919,7 @@ const opPin = ref("");
 const opBusy = ref(false);
 const opError = ref("");
 const brokenOps = ref(new Set<number>());
-const opPhotoUrl = (id: number) =>
-  backendUrl(`/gestdoc/users/${id}/photoPerfil.jpg?t=${auth.photoTimestamp}`);
+const opPhotoUrl = (id: number) => userPhoto(id);
 const opInitials = (name: string) =>
   name
     .trim()

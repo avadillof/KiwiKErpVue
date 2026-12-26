@@ -665,6 +665,8 @@
 </template>
 
 <script setup lang="ts">
+import { userPhoto } from '@/services/userPhoto';
+import { openSessionFile } from '@/services/sessionFiles';
 import { backendUrl } from "@/services/backendUrl";
 import { computed, onMounted, ref, watch } from "vue";
 import axios from "axios";
@@ -807,8 +809,7 @@ const tableMenuItems = computed(() => {
 });
 const isDraftQuote = (quote: any) =>
   quote?.state === "Para Aprobar / To Approved Estimation";
-const getCreatorPhotoUrl = (userId: number) =>
-  backendUrl(`/gestdoc/users/${userId}/photoPerfil.jpg`);
+const getCreatorPhotoUrl = (userId: number) => userPhoto(userId);
 const handleCreatorPhotoError = (userId: number) => {
   creatorPhotoErrors.value[userId] = true;
 };
@@ -1003,11 +1004,7 @@ const onAttachmentsVisible = (value: boolean) => {
 const openQuotePdf = (regenerate = false) => {
   if (!selectedQuote.value?.pkid) return;
   const query = regenerate ? "?regenerate=true" : "";
-  window.open(
-    backendUrl(`/WebGetSalesQuotePdf/${selectedQuote.value.pkid}${query}`),
-    "_blank",
-    "noopener",
-  );
+  void openSessionFile(backendUrl(`/WebGetSalesQuotePdf/${selectedQuote.value.pkid}${query}`));
 };
 const loadQuoteStatistics = async () => {
   loadingStatistics.value = true;

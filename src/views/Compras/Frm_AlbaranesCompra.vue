@@ -136,6 +136,7 @@
 </template>
 
 <script setup lang="ts">
+import { openSessionFile } from '@/services/sessionFiles';
 import { computed, onMounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import axios from "axios";
@@ -434,7 +435,7 @@ const openPdf = (valued = false) => {
   openPdfRow(detail.value, valued);
 };
 const openPdfRow = (item: any, valued = false) => {
-  if (item?.pkid) window.open(backendUrl(`/WebGetPurchasesDeliveryPdf/${item.pkid}?valued=${valued}`), '_blank', 'noopener');
+  if (item?.pkid) void openSessionFile(backendUrl(`/WebGetPurchasesDeliveryPdf/${item.pkid}?valued=${valued}`));
 };
 const openAttachments = () => {
   openAttachmentsRow(detail.value);

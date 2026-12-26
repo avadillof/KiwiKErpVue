@@ -53,6 +53,7 @@
   </Dialog>
 </template>
 <script setup lang="ts">
+import { openSessionFile } from '@/services/sessionFiles';
 import { backendUrl } from '@/services/backendUrl';
 import {computed,ref} from 'vue';
 import axios from 'axios';
@@ -80,7 +81,7 @@ async function load(target:number,initial:boolean){
 }
 function open(item:any,view:'compose'|'history'='compose'){if(!item?.pkid||sending.value)return;mode.value=view;hasDraft.value=view==='compose';invoice.value=item;source.value=null;pendingRequest.value=null;uncertain.value=false;notice.value='';loaded.value=false;confirmVisible.value=false;visible.value=true;void load(0,true);}
 function prepareResend(row:any){mode.value='compose';hasDraft.value=true;source.value=row;uncertain.value=false;pendingRequest.value=null;subject.value=row.subject;message.value=row.message;const old=recipients(row);selectedIds.value=data.value.contacts.filter((c:any)=>old.some(r=>r.pkid===c.pkid)).map((c:any)=>c.pkid);noticeSeverity.value='warn';notice.value='Reenvío preparado. Revisa los contactos y correos actuales, el asunto y el mensaje antes de confirmar.';}
-function viewPdf(){window.open(backendUrl(`/WebGetSalesInvoicePdf/${invoice.value.pkid}`),'_blank','noopener');}
+function viewPdf(){void openSessionFile(backendUrl(`/WebGetSalesInvoicePdf/${invoice.value.pkid}`));}
 async function send(){if(!canCompose.value)return;pendingRequest.value={operationKey:crypto.randomUUID(),contactIds:[...selectedIds.value],expectedEmails:Object.fromEntries(selectedContacts.value.map(c=>[c.pkid,c.email])),subject:subject.value,message:message.value,resendOfId:source.value?.id??null,confirmed:true};await dispatch();}
 async function retrySameRequest(){if(!pendingRequest.value||sending.value)return;await dispatch();}
 async function dispatch(){
