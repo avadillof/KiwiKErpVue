@@ -1,3 +1,4 @@
+import type { PhaseQuality } from "./phaseQuality";
 /**
  * Cliente de órdenes de fabricación (fase 1: manual para stock). Reutiliza el cliente Fetch de RR. HH. (sesión del
  * portal y mensajes de error del servidor). Las reglas de negocio son del Back; aquí sólo hay etiquetas y tipos.
@@ -154,7 +155,7 @@ export type WorkOrderStatus = "PENDING" | "READY" | "IN_PROGRESS" | "PAUSED" | "
 
 export type WorkOrderReport = { quantity: number | string; user: string | null; at: string | null; serials: string | null; deliversOutput: boolean };
 
-export type WorkOrderRow = {
+export type WorkOrderRow = PhaseQuality & {
   pkid: number;
   code: string;
   status: WorkOrderStatus;
@@ -309,7 +310,7 @@ const MICRO = 1_000_000;
 // ------------------------------------------------------------------------------------- planificación por operario (PLAN-01)
 
 /** Una fila por fase abierta del plan (`/WebGetManufacturingPlan`): máquina, operarios y horario calculados por el motor. */
-export type PlanRow = {
+export type PlanRow = PhaseQuality & {
   operation: string | null;
   lateDays: number | null;
   /** Entrega contando a Calidad: fecha, por qué no la hay, de qué depende y días de retraso. */

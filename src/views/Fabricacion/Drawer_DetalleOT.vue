@@ -46,6 +46,7 @@
           <dd>{{ Math.round(job.finalWaitMinutes ?? 0) }} min · última fase hasta {{ fmt(job.lastPhaseEnd) }}</dd>
         </div>
       </dl>
+      <CalidadFase :phase="job" />
       <EsperaCalidad v-if="!readOnly" :workOrderId="job.pkid" />
 
       <p v-if="before" class="note">
@@ -120,6 +121,7 @@ import DependenciasFase from "./Pn_DependenciasFase.vue";
 import PlanosTaller from "./Pn_PlanosTaller.vue";
 import ControlesTaller from "@/views/Calidad/Pn_ControlesTaller.vue";
 import EsperaCalidad from "./Pn_EsperaCalidad.vue";
+import CalidadFase from "./Pn_CalidadFase.vue";
 import type { MonitorJob } from "@/services/Fabricacion/monitorTypes";
 import type { PhaseDependencies } from "@/services/Fabricacion/planDependencies";
 import { WORK_ORDER_ACTIONS, WORK_ORDER_STATUS_LABELS, type WorkOrderAction } from "@/services/Fabricacion/ordersApi";

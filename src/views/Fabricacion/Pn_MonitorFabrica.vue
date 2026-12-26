@@ -66,7 +66,10 @@
         <span>{{ order.productCode }}</span>
       </li>
     </ul>
-    <div v-if="shareStats.pairs || reuseStats.planned || reuseStats.confirmed || filtering || mode === 'machines' || hasProcessWaits || quality.items.length" class="plan-key">
+    <div v-if="shareStats.pairs || reuseStats.planned || reuseStats.confirmed || filtering || mode === 'machines' || hasProcessWaits || quality.items.length || hasTests || hasDocuments" class="plan-key">
+      <span v-if="hasSplit" class="test-key" title="La ruta no dice en qué momento se ensaya: se dibuja al final de la OT"><i aria-hidden="true"></i> Ensayo, incluido en la duración; el resto de la barra es fabricación (posición orientativa)</span>
+      <span v-if="hasTests"><i class="pi pi-list-check" aria-hidden="true"></i> Ensayos: conformes de los que lleva (TPI, externos)</span>
+      <span v-if="hasDocuments"><i class="pi pi-file" aria-hidden="true"></i> Certificado o acta</span>
       <span v-if="quality.items.length" class="quality-key"><i aria-hidden="true"></i> Inspección externa, espera estimada <i class="real" aria-hidden="true"></i> Resuelta</span>
       <span v-if="filtering" aria-live="polite"><strong>{{ matches.size }} {{ matches.size === 1 ? 'OT coincidente' : 'OT coincidentes' }}</strong> · Los huecos pueden contener OT ocultas por el filtro.</span>
       <span v-if="filtering && beyondHorizon.length" class="beyond" role="status">
@@ -189,6 +192,7 @@
                 :aria-label="jobLabel(j)"
                 @click="hideTipNow(); pick(j)">
                 <span v-for="(segment, index) in barSegments(j, l)" :key="segment.x" class="bar-segment" :style="{ left: segment.x + 'px', width: segment.width + 'px' }">
+                  <i v-for="part in testParts(j, segment)" :key="part.x" class="bar-test" :style="{ left: part.x + 'px', width: part.width + 'px' }" aria-hidden="true"></i>
                   <i class="bar-order-stripe" aria-hidden="true"></i>
                   <i v-if="index === 0 && startsBeforeAxis(j)" class="pi pi-angle-double-left bar-cut" :title="`Empezó antes de lo que se ve (${fmt(barStart(j))})`"></i>
                   <span v-if="segment.width > 28" class="bar-text">
@@ -196,6 +200,7 @@
                     <small v-if="segment.width > 60 && j.operation" class="bar-desc">{{ j.operation }}</small>
                     <small v-if="segment.width > 114" class="bar-time">{{ barTimes(j) }}<template v-if="segment.width > 200"> · {{ mode === 'machines' ? barWho(j) : j.resource ?? j.productCode }}</template></small>
                   </span>
+                  <DistintivosFase v-if="segment.width > 44 && (segment.width > 60 || !barMarks(j, segment.width).length)" :phase="j" :mini="segment.width < 260" class="bar-quality" />
                   <span v-if="segment.width > 18 && barMarks(j, segment.width).length" class="bar-marks">
                     <i v-for="m in barMarks(j, segment.width)" :key="m.icon" :class="[m.icon, m.cls]" :title="m.title"></i>
                   </span>
@@ -284,6 +289,8 @@ import { useQualityLive } from "@/services/Calidad/qualityLive";
 import { blockingMilestone, OPEN_INSPECTION, setMilestones, stackMarks, type Milestone } from "@/services/Fabricacion/qualityMilestones";
 import CarrilCalidad from "./Pn_CarrilCalidad.vue";
 import DetalleOT from "./Drawer_DetalleOT.vue";
+import DistintivosFase from "./Pn_DistintivosFase.vue";
+import { breakdown, breakdownText, documentsTitle, testSpans, testsTitle } from "@/services/Fabricacion/phaseQuality";
 import LiberarOF from "./Dlg_LiberarOF.vue";
 import { planDependencies } from "@/services/Fabricacion/planDependencies";
 import { matchingJobIds, type SequencerFilter } from "@/services/Fabricacion/sequencerFilters";
@@ -672,6 +679,16 @@ const barSegments = (job: MonitorJob, lane: Lane) => {
   if (x < end) segments.push({ x, width: end - x });
   return segments;
 };
+/** Parte de un tramo que es ensayo, en píxeles desde su comienzo. */
+const testParts = (job: MonitorJob, segment: { x: number; width: number }) => testSpans(job).flatMap(([from, to]) => {
+  const base = barLeft(job) + segment.x;
+  const x = Math.max(0, minutesToPx(t(from)) - base), end = Math.min(segment.width, minutesToPx(t(to)) - base);
+  return end > x ? [{ x, width: end - x }] : [];
+});
+const drawnJobs = computed(() => lanes.value.flatMap((lane) => lane.visibleJobs));
+const hasSplit = computed(() => drawnJobs.value.some((job) => breakdown(job)));
+const hasTests = computed(() => drawnJobs.value.some((job) => job.tests));
+const hasDocuments = computed(() => drawnJobs.value.some((job) => job.documents?.length));
 /** Estilo de la barra: en su fila y recortada en los tramos fuera de turno (acaba al terminar el turno y sigue en el siguiente). */
 const barStyleIn = (j: MonitorJob, l: Lane) => {
   const style: Record<string, string> = { left: `${barLeft(j) + 1}px`, width: `${Math.max(8, barWidth(j) - 2)}px`, top: `${11 + (packing.value.get(l.id)?.rows.get(j.pkid) ?? 0) * laneHeight}px` };
@@ -1241,6 +1258,7 @@ const jobLabel = (j: MonitorJob) => [
   isBlocked(j) ? "Bloqueada" : WORK_ORDER_STATUS_LABELS[j.status] ?? j.status,
   fmt(barStart(j)) + " – " + fmt(barEnd(j)), late(j) && "OF con retraso",
   (j.setupShare || j.setupShareNext) && "Puede compartir preparación",
+  breakdownText(j), j.tests && testsTitle(j.tests), j.documents?.length && documentsTitle(j.documents),
 ].filter(Boolean).join(" · ");
 const barTimes = (j: MonitorJob) => `${(barStart(j) ?? "").substring(11, 16)} – ${(barEnd(j) ?? "").substring(11, 16)}`;
 
@@ -1440,8 +1458,15 @@ onBeforeUnmount(() => {
 .bar-cut { position: absolute; left: 8px; top: 3px; font-size: .8rem; opacity: .75; pointer-events: none; }
 .bar.cut-left .bar-text { padding-left: 14px; }
 .bar-of { font-weight: 600; opacity: .8; }
+.bar-test { position: absolute; inset-block: 0; background: #6941b8; border-left: 2px solid #fff; }
+.bar:is(.wait, .blocked, .pause) .bar-test { background: #dccff5; border-left-color: #6941b8; }
+.bar-quality { position: relative; margin-left: auto; padding-left: 5px; }
+.bar-quality.mini { flex-direction: column; }
+.test-key { display: inline-flex; align-items: center; gap: 6px; }
+.test-key i { width: 14px; height: 11px; border-radius: 3px; background: #6941b8; }
 .bar-text small.bar-desc { font-size: .92rem; font-weight: 650; }
-.bar-marks { display: grid; flex: none; gap: 2px; margin-left: auto; padding-left: 3px; }
+.bar-quality + .bar-marks { margin-left: 0; }
+.bar-marks { position: relative; display: grid; flex: none; gap: 2px; margin-left: auto; padding-left: 3px; }
 .bar-marks i { font-size: .83rem; }
 .bar-marks .flag { color: #b62032; background: #fff; border-radius: 4px; padding: 2px; }
 .off-shift { position: absolute; height: 0; border-top: 2px dotted #8a9bb0; pointer-events: none; }

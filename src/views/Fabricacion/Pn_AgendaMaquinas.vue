@@ -64,7 +64,7 @@
         <Column field="code" header="OT / OF" sortable style="min-width: 11rem">
           <template #body="{ data }"><strong>{{ data.code }}</strong><br /><small class="muted">{{ data.orderCode }} · {{ data.productCode }}</small></template>
         </Column>
-        <Column field="operation" header="Fase" sortable style="min-width: 10rem"><template #body="{ data }">{{ data.operation || '—' }}</template></Column>
+        <Column field="operation" header="Fase" sortable style="min-width: 10rem"><template #body="{ data }">{{ data.operation || '—' }} <DistintivosFase :phase="data" /></template></Column>
         <Column field="resource" header="Máquina" sortable style="min-width: 9rem"><template #body="{ data }">{{ data.resource || 'Sin máquina' }}</template></Column>
         <Column field="start" header="Previsto por el plan" sortable style="min-width: 10rem"><template #body="{ data }">{{ data.startLabel }}</template></Column>
         <Column columnKey="actions" header="" style="width: 9rem">
@@ -89,6 +89,7 @@ import Message from "primevue/message";
 import Popover from "primevue/popover";
 import Skeleton from "primevue/skeleton";
 import GenericDataTable from "@/components/shared/GenericDataTable.vue";
+import DistintivosFase from "./Pn_DistintivosFase.vue";
 import { useQualityLive } from "@/services/Calidad/qualityLive";
 import { ordGet, ordMessage } from "@/services/Fabricacion/ordersApi";
 import { setMilestones, type Milestone } from "@/services/Fabricacion/qualityMilestones";

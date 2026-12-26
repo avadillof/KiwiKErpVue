@@ -634,6 +634,21 @@
             <label>Operarios necesarios</label>
           </FloatLabel>
         </div>
+        <div class="operation-configuration__tests">
+          <b>Tiempo de ensayo, incluido en la duración</b>
+          <div class="operation-configuration__times">
+            <FloatLabel variant="on">
+              <InputNumber v-model="selectedOperation.testFixedMinutes" inputId="testFixed" :min="0" :maxFractionDigits="2" :invalid="!!testProblem" :disabled="!editable" />
+              <label for="testFixed">Ensayo fijo (min)</label>
+            </FloatLabel>
+            <FloatLabel variant="on">
+              <InputNumber v-model="selectedOperation.testUnitMinutes" inputId="testUnit" :min="0" :maxFractionDigits="2" :invalid="!!testProblem" :disabled="!editable" />
+              <label for="testUnit">Ensayo por unidad (min)</label>
+            </FloatLabel>
+          </div>
+          <Message v-if="testProblem" severity="error" size="small" variant="simple">{{ testProblem }}</Message>
+          <small>No alarga la operación: dice qué parte de la preparación y del tiempo por unidad es ensayo. Si varias pruebas se hacen a la vez, indica el tiempo real, no la suma. Vacío, no se desglosa. La espera del inspector o del laboratorio no va aquí.</small>
+        </div>
         <small class="operators-hint">
           Una máquina trabaja en una orden a la vez. «Operarios necesarios» son las personas que esa fase ocupa a la vez; el planificador
           las reserva en esa máquina y no puede asignar al mismo operario a dos sitios a la vez. El tiempo indicado no se acorta por sumar operarios.
@@ -697,6 +712,7 @@
 </template>
 
 <script setup lang="ts">
+import { testTimeProblem } from "@/services/Fabricacion/phaseQuality";
 import {
   computed,
   nextTick,
@@ -748,6 +764,8 @@ type Operation = {
   waitMinutes: number | null;
   waitMandatory: boolean;
   subcontractMinutes: number | null;
+  testFixedMinutes: number | null;
+  testUnitMinutes: number | null;
   requiredOperators: number;
   instructions: string;
   qualityControl: boolean;
@@ -802,6 +820,10 @@ const operationNodeElements = new Map<number, HTMLElement>();
 let flowLayoutFrame: number | null = null;
 let flowResizeObserver: ResizeObserver | null = null;
 const selectedOperation = ref<Operation | null>(null);
+const testProblem = computed(() => {
+  const o = selectedOperation.value;
+  return o ? testTimeProblem(o.setupMinutes, o.unitMinutes, o.testFixedMinutes, o.testUnitMinutes) : "";
+});
 const revisionReadOnly = ref(false);
 const phases = ref<any[]>([]),
   workCenters = ref<any[]>([]);
@@ -844,6 +866,8 @@ function blankOperation(sequence: number): Operation {
     waitMinutes: null,
     waitMandatory: false,
     subcontractMinutes: null,
+    testFixedMinutes: null,
+    testUnitMinutes: null,
     requiredOperators: 1,
     instructions: "",
     qualityControl: false,
@@ -1396,6 +1420,9 @@ function phaseReportRows(): ReportRow[] {
             `Por unidad: ${reportMinutes(operation.unitMinutes)}`,
             `Espera: ${reportMinutes(operation.waitMinutes)}`,
             `Subcontratación: ${reportMinutes(operation.subcontractMinutes)}`,
+            ...(operation.testFixedMinutes || operation.testUnitMinutes
+              ? [`Incluye ensayo: ${reportMinutes(operation.testFixedMinutes || 0)} fijo, ${reportMinutes(operation.testUnitMinutes || 0)} por unidad`]
+              : []),
           ].join("\n"),
           baseTime: hasTime ? reportMinutes(totalMinutes) : "—",
           hourlyCost: reportMoney(phase?.hourlyCost),
@@ -2506,6 +2533,15 @@ onBeforeUnmount(() => {
 }
 .configuration-dependencies {
   grid-column: 1/-1;
+}
+.operation-configuration__tests {
+  display: grid;
+  gap: 0.6rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--p-content-border-color);
+}
+.operation-configuration__tests small {
+  color: var(--p-text-muted-color);
 }
 .operation-configuration__times {
   display: grid;

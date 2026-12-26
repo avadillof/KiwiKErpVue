@@ -43,6 +43,7 @@
           <span>{{ data.row.orderCode }}</span>
           <span v-if="data.row.productCode">{{ data.row.productCode }}</span>
         </div>
+        <DistintivosFase :phase="data.row" />
         <div v-if="!unscheduled && data.issue" class="reason">
           <i class="pi pi-exclamation-triangle" aria-hidden="true"></i> {{ data.issue }}
         </div>
@@ -121,6 +122,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import Button from "primevue/button";
+import DistintivosFase from "./Pn_DistintivosFase.vue";
 import Checkbox from "primevue/checkbox";
 import Column from "primevue/column";
 import Tag from "primevue/tag";

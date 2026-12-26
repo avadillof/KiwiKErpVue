@@ -792,9 +792,8 @@
                         </div>
                       </template>
                     </Column>
+                    <template v-for="column in manufacturingTimeColumns" :key="column.key">
                     <Column
-                      v-for="column in manufacturingTimeColumns"
-                      :key="column.key"
                       :header="column.label"
                       style="min-width: 190px"
                     >
@@ -831,6 +830,37 @@
                         </div>
                       </template>
                     </Column>
+                    <Column v-if="column.key === 'unitMinutes'" header="Ensayo, incluido en la duración" style="min-width: 210px">
+                      <template #body="{ data }">
+                        <div v-for="test in manufacturingTestColumns" :key="test.key" class="manufacturing-time-field manufacturing-test-field">
+                          <InputNumber
+                            :modelValue="manufacturingTimeValue(data, test.key)"
+                            :min="0"
+                            :maxFractionDigits="3"
+                            :suffix="test.suffix"
+                            :placeholder="test.label"
+                            :aria-label="`${test.label}, fase ${data.sequence}`"
+                            :invalid="!!manufacturingTestProblem(data)"
+                            fluid
+                            :disabled="!data.enabled"
+                            @update:modelValue="setManufacturingTime(data, test.key, $event)"
+                          />
+                          <Button
+                            v-if="data[test.key] !== null"
+                            icon="pi pi-undo"
+                            text
+                            rounded
+                            size="small"
+                            :disabled="!data.enabled"
+                            title="Restablecer valor heredado"
+                            aria-label="Restablecer valor heredado"
+                            @click="resetManufacturingTime(data, test.key)"
+                          />
+                        </div>
+                        <Message v-if="manufacturingTestProblem(data)" severity="error" size="small" variant="simple">{{ manufacturingTestProblem(data) }}</Message>
+                      </template>
+                    </Column>
+                    </template>
                     <template #footer>
                       <div class="manufacturing-times-summary">
                         <span><b>Totales simples para 1 unidad</b></span>
@@ -872,7 +902,9 @@
                   <small class="manufacturing-times-note">
                     Estos totales son una suma teórica para una unidad. No estiman
                     la fecha final cuando existen ramas paralelas, calendarios o
-                    recursos compartidos.
+                    recursos compartidos. El ensayo ya está dentro de la preparación y
+                    del tiempo por unidad: no se suma. Si varias pruebas se hacen a
+                    la vez, indica el tiempo real.
                   </small>
                 </div>
                 <small class="manufacturing-hint"
@@ -2220,6 +2252,7 @@
 </template>
 
 <script setup lang="ts">
+import { testTimeProblem } from "@/services/Fabricacion/phaseQuality";
 import { innerBranches, innerBranchText, repeatedComponents } from "@/services/Fabricacion/bomBranches";
 import { backendUrl } from "@/services/backendUrl";
 import ManufacturingRouteReportDialog from "@/components/dialogs/ManufacturingRouteReportDialog.vue";
@@ -2334,7 +2367,9 @@ type ManufacturingTimeKey =
   | "setupMinutes"
   | "unitMinutes"
   | "waitMinutes"
-  | "subcontractMinutes";
+  | "subcontractMinutes"
+  | "testFixedMinutes"
+  | "testUnitMinutes";
 type ManufacturingOperationTime = {
   operationId: number;
   sequence: number;
@@ -2348,6 +2383,10 @@ type ManufacturingOperationTime = {
   unitMinutes: number | null;
   waitMinutes: number | null;
   subcontractMinutes: number | null;
+  testFixedMinutes: number | null;
+  testUnitMinutes: number | null;
+  defaultTestFixedMinutes: number | null;
+  defaultTestUnitMinutes: number | null;
   defaultSetupMinutes: number | null;
   defaultUnitMinutes: number | null;
   defaultWaitMinutes: number | null;
@@ -2399,6 +2438,20 @@ const manufacturingTimeColumns: Array<{
     shortLabel: "Subcontratación",
   },
 ];
+/** Parte de esa duración que es ensayo. No es otro tiempo: ni suma en los totales ni cuenta como pendiente. */
+const manufacturingTestColumns = [
+  { key: "testFixedMinutes", defaultKey: "defaultTestFixedMinutes", label: "Fijo", suffix: " min fijo" },
+  { key: "testUnitMinutes", defaultKey: "defaultTestUnitMinutes", label: "Por unidad", suffix: " min / ud." },
+] as const;
+const manufacturingTestProblem = (row: ManufacturingOperationTime) =>
+  row.enabled
+    ? testTimeProblem(
+        manufacturingTimeValue(row, "setupMinutes"),
+        manufacturingTimeValue(row, "unitMinutes"),
+        manufacturingTimeValue(row, "testFixedMinutes"),
+        manufacturingTimeValue(row, "testUnitMinutes"),
+      )
+    : "";
 const manufacturingTimeRows = ref<ManufacturingOperationTime[]>([]);
 const manufacturingTimesLoading = ref(false);
 /** Pruebas que lleva el artículo en cada fase. Se configuran en Calidad; aquí solo se señalan. */
@@ -2870,7 +2923,7 @@ const selectedManufacturingProcessLabel = computed(
     )?.displayName || product.value.manufacturingProcessLabel || "Sin asignar",
 );
 const manufacturingTimeDefaultKey = (key: ManufacturingTimeKey) =>
-  manufacturingTimeColumns.find((column) => column.key === key)!.defaultKey;
+  [...manufacturingTimeColumns, ...manufacturingTestColumns].find((column) => column.key === key)!.defaultKey;
 const manufacturingTimeValue = (
   row: ManufacturingOperationTime,
   key: ManufacturingTimeKey,
@@ -2976,6 +3029,8 @@ const manufacturingTimeTotals = computed<Record<ManufacturingTimeKey, number>>(
       unitMinutes: 0,
       waitMinutes: 0,
       subcontractMinutes: 0,
+      testFixedMinutes: 0,
+      testUnitMinutes: 0,
     };
     manufacturingTimeRows.value.forEach((row) => {
       if (!row.enabled) return;
@@ -3030,6 +3085,10 @@ const loadManufacturingTimes = async (revisionId: number | null) => {
       unitMinutes: normalizeManufacturingTime(item.unitMinutes),
       waitMinutes: normalizeManufacturingTime(item.waitMinutes),
       subcontractMinutes: normalizeManufacturingTime(item.subcontractMinutes),
+      testFixedMinutes: normalizeManufacturingTime(item.testFixedMinutes),
+      testUnitMinutes: normalizeManufacturingTime(item.testUnitMinutes),
+      defaultTestFixedMinutes: normalizeManufacturingTime(item.defaultTestFixedMinutes),
+      defaultTestUnitMinutes: normalizeManufacturingTime(item.defaultTestUnitMinutes),
       defaultSetupMinutes: normalizeManufacturingTime(item.defaultSetupMinutes),
       defaultUnitMinutes: normalizeManufacturingTime(item.defaultUnitMinutes),
       defaultWaitMinutes: normalizeManufacturingTime(item.defaultWaitMinutes),
@@ -4800,6 +4859,8 @@ const save = async () => {
             unitMinutes: row.unitMinutes,
             waitMinutes: row.waitMinutes,
             subcontractMinutes: row.subcontractMinutes,
+            testFixedMinutes: row.testFixedMinutes,
+            testUnitMinutes: row.testUnitMinutes,
           })),
         },
       );
@@ -6373,6 +6434,7 @@ const handleImageSelected = (event: Event) => {
   align-items: center;
   gap: 0.55rem;
 }
+.manufacturing-time-field.manufacturing-test-field { display: flex; align-items: center; margin-bottom: 0.4rem; }
 .manufacturing-time-field {
   display: grid;
   gap: 0.35rem;

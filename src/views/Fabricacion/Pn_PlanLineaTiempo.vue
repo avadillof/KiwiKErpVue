@@ -160,12 +160,14 @@
                   :class="[bar.kind, { conflict: bar.conflict, dim: isDim(bar), tight: barWidth(bar) <= 78, same: current && current.orderId === bar.row.orderId, picked: current?.pkid === bar.row.pkid }]"
                   :style="{ left: xOf(bar.date, bar.from) + 'px', width: barWidth(bar) + 'px', top: PAD + bar.level * LEVEL + 'px' }"
                   :aria-label="barTitle(bar)" @click="open(bar)">
+                  <i v-for="part in testParts(bar)" :key="part.x" class="bar-test" :style="{ left: part.x + 'px', width: part.width + 'px' }" aria-hidden="true"></i>
                   <i class="stripe" :style="{ background: colors.get(bar.row.orderId) }" aria-hidden="true"></i>
                   <span v-if="barWidth(bar) > 34" class="bar-text">
                     <strong>{{ barWidth(bar) > 120 ? bar.row.code : barWidth(bar) > 78 ? shortCode(bar) : phaseNo(bar) }}<em v-if="barWidth(bar) > 215"> · {{ bar.row.orderCode }}</em></strong>
                     <span v-if="barWidth(bar) > 78">{{ bar.row.operation }}</span>
                     <small v-if="barWidth(bar) > 96">{{ hhmm(bar.from) }} – {{ hhmm(bar.to) }}</small>
                   </span>
+                  <DistintivosFase v-if="barWidth(bar) > 60" :phase="planRow(bar)" :mini="barWidth(bar) < 260" class="bar-quality" />
                   <i v-if="planRow(bar).materialBlock && barWidth(bar) > 120" class="pi pi-box mark" aria-hidden="true"></i>
                 </button>
                 <div v-for="wait in waitsOf(lane)" :key="wait.key" v-tooltip.bottom="{ value: wait.title, showDelay: 250 }" class="wait" :class="{ dim: isDimRow(wait.row) }"
@@ -178,6 +180,11 @@
             </div>
           </div>
 
+          <div v-if="hasTests || hasDocuments" class="quality-key test-key">
+            <span v-if="hasSplit" title="La ruta no dice en qué momento se ensaya: se dibuja al final de la OT"><i class="test" aria-hidden="true"></i> Ensayo, incluido en la duración; el resto de la barra es fabricación (posición orientativa)</span>
+            <span v-if="hasTests"><b class="pi pi-list-check" aria-hidden="true"></b> Ensayos: conformes de los que lleva (TPI, externos)</span>
+            <span v-if="hasDocuments"><b class="pi pi-file" aria-hidden="true"></b> Certificado o acta</span>
+          </div>
           <div v-if="quality.items.length" class="quality-key"><span><i aria-hidden="true"></i> Espera estimada</span><span class="real"><i aria-hidden="true"></i> Resuelta</span><small>Hitos de Calidad: pulsa uno para ver la inspección.</small></div>
 
           <div v-if="proposalIds.length" class="assign-bar">
@@ -204,6 +211,7 @@
       <div v-if="current" class="detail">
         <div class="d-title"><strong>{{ current.operation ?? "Fase" }}</strong><small>{{ current.orderCode }} · {{ current.productCode }}</small></div>
         <Message v-if="current.materialBlock" severity="warn" icon="pi pi-box" :closable="false">Horario provisional, pendiente de material. {{ current.materialBlock }}</Message>
+        <CalidadFase :phase="current" />
         <EsperaCalidad :workOrderId="current.pkid" />
         <Message v-if="currentWait" severity="info" icon="pi pi-hourglass" :closable="false">{{ currentWait.waitMandatory ? "No puede empezar" : "El plan no la coloca" }} antes del {{ dateTime(currentWait.readyAt) }}: «{{ currentWait.operation ?? currentWait.code }}» tiene {{ hours(waitAfter(currentWait)) }} de espera {{ currentWait.waitMandatory ? "obligatoria" : "prevista" }} al terminar.</Message>
         <Message v-if="currentConflict" severity="error" icon="pi pi-exclamation-triangle" :closable="false">Se solapa con otra fase del mismo operario.</Message>
@@ -257,9 +265,12 @@ import Slider from "primevue/slider";
 import Tag from "primevue/tag";
 import { canAssign, hasSchedule, loadAgendaRows, phaseCount } from "@/services/Fabricacion/operatorAgenda";
 import { WORK_ORDER_STATUS_LABELS, ordMessage, type PlanRow } from "@/services/Fabricacion/ordersApi";
+import { breakdown, breakdownText, documentsTitle, testSpans, testsTitle } from "@/services/Fabricacion/phaseQuality";
+import CalidadFase from "./Pn_CalidadFase.vue";
+import DistintivosFase from "./Pn_DistintivosFase.vue";
 import { planDependencies } from "@/services/Fabricacion/planDependencies";
 import type { PlanningFocus } from "@/services/Fabricacion/workshopWidgets";
-import { axisOf, buildLanes, collapseLabel, hours, kindOf, limitingWait, orderColors, tickStep, waitAfter, weekLoad, type Bar, type GroupBy, type Lane, type TimelineRow } from "@/services/Fabricacion/planTimeline";
+import { axisOf, buildLanes, daySpans, collapseLabel, hours, kindOf, limitingWait, orderColors, tickStep, waitAfter, weekLoad, type Bar, type GroupBy, type Lane, type TimelineRow } from "@/services/Fabricacion/planTimeline";
 import { simOptions, toIsoDate } from "@/services/Fabricacion/simulatorApi";
 import { PERM } from "@/services/Frm_Main/permissions";
 import { useSecurityStore } from "@/stores/securityStore";
@@ -553,7 +564,20 @@ const KIND_LABEL = { running: "En curso", assigned: "Asignada", proposal: "Propu
 const KIND_SEVERITY = { running: "success", assigned: "info", proposal: "secondary" } as const;
 const shortCode = (bar: Bar) => bar.row.code.replace(/^OT-0*/, "");
 const phaseNo = (bar: Bar) => bar.row.code.split("-").pop() ?? "";
-const barTitle = (bar: Bar) => `${bar.row.code} · ${bar.row.operation ?? "Fase"} · ${bar.row.orderCode} · ${hhmm(bar.from)} – ${hhmm(bar.to)} · ${KIND_LABEL[bar.kind]}${bar.conflict ? " · se solapa" : ""}${waitText(bar.row.pkid)}`;
+const qualityText = (row: PlanRow) => [breakdownText(row), row.tests ? testsTitle(row.tests) : "", row.documents?.length ? documentsTitle(row.documents) : ""].filter(Boolean).map((text) => `\n${text}`).join("");
+/** Parte de una barra que es ensayo, en píxeles desde su comienzo. */
+const testParts = (bar: Bar) => {
+  const segments = testSpans(bar.row);
+  if (!segments.length) return [];
+  return daySpans({ ...bar.row, segments }, bar.date).flatMap(([from, to]) => {
+    const x = Math.max(from, bar.from), end = Math.min(to, bar.to);
+    return end > x ? [{ x: ((x - bar.from) / 60) * pph.value, width: ((end - x) / 60) * pph.value }] : [];
+  });
+};
+const hasSplit = computed(() => bars.value.some((bar) => breakdown(planRow(bar))));
+const hasTests = computed(() => bars.value.some((bar) => planRow(bar).tests));
+const hasDocuments = computed(() => bars.value.some((bar) => planRow(bar).documents?.length));
+const barTitle = (bar: Bar) => `${bar.row.code} · ${bar.row.operation ?? "Fase"} · ${bar.row.orderCode} · ${hhmm(bar.from)} – ${hhmm(bar.to)} · ${KIND_LABEL[bar.kind]}${bar.conflict ? " · se solapa" : ""}${waitText(bar.row.pkid)}${qualityText(planRow(bar))}`;
 const dateTime = (value?: string | null) => (value ? `${value.slice(8, 10)}/${value.slice(5, 7)} ${value.slice(11, 16)}` : "sin hora");
 const current = ref<PlanRow | null>(null);
 const drawer = computed({ get: () => !!current.value, set: (value: boolean) => { if (!value) current.value = null; } });
@@ -851,6 +875,12 @@ useQualityLive(() => void load(), { busy: () => loading.value });
 .bar.assigned, .dot.assigned { background: #d7e1ef; border: 1px solid #7d9cc9; color: #263a57; }
 .bar.proposal, .dot.proposal { background: #fff; border: 1.5px dashed #3f6bb0; color: #274a80; }
 .bar.conflict, .dot.conflict { background: #ffe2dc; border: 1.5px solid #bc2638; color: #822821; }
+.bar-test { position: absolute; inset-block: 0; background: #dccff5; border-left: 2px solid #6941b8; }
+.bar.running .bar-test { background: #6941b8; border-left-color: #fff; }
+.bar-quality { position: relative; margin-left: auto; padding-left: 5px; }
+.bar-quality.mini { flex-direction: column; }
+.test-key { flex-wrap: wrap; gap: 4px 18px; }
+.test-key span i.test { width: 14px; height: 11px; border: 0; border-radius: 3px; transform: none; background: #6941b8; }
 .bar.tight { justify-content: center; padding: 0 0 0 5px; }
 /* La franja dice de qué orden es; el relleno y el borde siguen diciendo el estado. */
 .stripe { position: absolute; inset-block: 0; left: 0; width: min(6px, 60%); border-right: 1px solid #fff; }

@@ -97,7 +97,7 @@
             </template>
           </Column>
           <Column field="code" header="OT / OF" sortable style="min-width: 160px">
-            <template #body="{ data }"><strong>{{ data.code }}</strong><br /><small class="muted">{{ data.orderCode }} · {{ data.productCode }}</small></template>
+            <template #body="{ data }"><strong>{{ data.code }}</strong><br /><small class="muted">{{ data.orderCode }} · {{ data.productCode }}</small><DistintivosFase :phase="data" class="row-quality" @detail="openWorkshopPhase(data.pkid)" /></template>
           </Column>
           <Column field="route" header="Ruta" sortable style="min-width: 150px">
             <template #body="{ data }">
@@ -116,7 +116,7 @@
               <br /><small class="muted">Necesarios: {{ data.operatorsNeeded ?? 1 }}</small>
             </template>
           </Column>
-          <Column field="workMinutes" header="Duración" sortable style="width: 110px"><template #body="{ data }">{{ formatMinutes(data.workMinutes) }}</template></Column>
+          <Column field="workMinutes" header="Duración" sortable style="width: 110px"><template #body="{ data }">{{ formatMinutes(data.workMinutes) }}<small v-if="breakdown(data)" class="muted split-note">{{ breakdown(data)!.make }} min + {{ breakdown(data)!.test }} de ensayo</small></template></Column>
           <Column field="start" header="Inicio" sortable style="width: 150px"><template #body="{ data }">{{ data.start ? formatDateTime(data.start) : "—" }}</template></Column>
           <Column field="end" header="Fin" sortable style="width: 150px"><template #body="{ data }">{{ data.end ? formatDateTime(data.end) : "—" }}</template></Column>
           <Column field="orderFinish" header="Fin de la OF" sortable style="width: 150px"><template #body="{ data }"><Tag v-if="data.certificateHold" severity="warn" icon="pi pi-lock" value="Sin previsión" v-tooltip.left="data.certificateHold" /><Tag v-else-if="data.deliveryHold" severity="warn" icon="pi pi-verified" value="Sin previsión" v-tooltip.left="data.deliveryHold" /><template v-else>{{ data.orderFinish ? formatDateTime(data.orderFinish) : "—" }}</template><small v-if="!data.certificateHold && data.orderFinish && Number(data.finalWaitMinutes) > 0" class="final-wait" title="La OF acaba cuando termina la última fase más su espera.">Espera final: {{ formatMinutes(data.finalWaitMinutes) }}</small><small v-if="data.deliveryCondition && !data.deliveryHold" class="final-wait" v-tooltip.left="`Condicionada a Calidad: ${data.deliveryCondition}`">Entrega {{ formatDate(data.deliveryFinish) }}, si Calidad aprueba</small></template></Column>
@@ -169,6 +169,7 @@
               <template #body="{ data }">
                 <strong>{{ data.operation }}</strong><br /><small class="muted">{{ data.workCenter ?? "Sin centro" }}</small>
                 <br /><small v-if="Number(data.reportedQuantity) > 0" class="progress-note"><i class="pi pi-chart-bar"></i> {{ formatQuantity(data.reportedQuantity) }} de {{ formatQuantity(data.plannedQuantity) }} registradas</small>
+                <DistintivosFase :phase="data" class="row-quality" @detail="openWorkshopPhase(data.pkid)" />
               </template>
             </Column>
             <Column field="status" header="Estado / alerta" sortable style="min-width: 190px">
@@ -208,6 +209,7 @@
             <MotivosBloqueo :reasons="current.releaseBlockReason ? [current.releaseBlockReason] : []" />
             <small class="muted">No se puede iniciar hasta que Planificación reserve el material y libere la OF. Una compra prevista no habilita el inicio.</small>
           </div>
+          <CalidadFase :phase="{ ...current, ...detailTimes }" class="detail-block" />
           <EsperaCalidad :workOrderId="current.pkid" class="detail-block" />
           <ControlesTaller v-if="current.qualityControls" :orderId="current.orderId" :workOrderId="current.pkid" class="detail-block" />
           <PlanosTaller :orderId="current.orderId" class="detail-block" />
@@ -271,6 +273,7 @@
     </div>
     <HitosCalidad />
     <ControlesOF ref="qualityDialog" />
+    <ExpedientesFase ref="records" @tests="(phase) => qualityDialog?.show(phase.orderId, { workOrderId: phase.pkid })" @control="(orderId, controlId, unitId) => qualityDialog?.show(orderId, { controlId, unitId })" @changed="qualityChanged()" />
     <TrazabilidadOF v-model="traceVisible" :orderId="traceOrderId" />
     <ResumenTablero v-model="kpiVisible" :kpi="kpiOpen" :filters="filterParams" @trace="openTrace" @assign="openAssign" />
     <ResumenTaller v-if="view !== 'monitor'" v-model:day="planningDay" :revision="workshopRevision"
@@ -331,7 +334,11 @@
 </template>
 
 <script setup lang="ts">
-import { useQualityLive } from "@/services/Calidad/qualityLive";
+import { qualityChanged, useQualityLive } from "@/services/Calidad/qualityLive";
+import { breakdown, PHASE_QUALITY, type PhaseQuality } from "@/services/Fabricacion/phaseQuality";
+import CalidadFase from "./Pn_CalidadFase.vue";
+import DistintivosFase from "./Pn_DistintivosFase.vue";
+import ExpedientesFase from "./Pn_ExpedientesFase.vue";
 import { OPEN_INSPECTION } from "@/services/Fabricacion/qualityMilestones";
 import EsperaCalidad from "./Pn_EsperaCalidad.vue";
 import HitosCalidad from "./Pn_HitosCalidad.vue";
@@ -597,6 +604,11 @@ async function openReport(row: WorkOrderRow) {
   reportVisible.value = true;
 }
 const qualityDialog = ref<InstanceType<typeof ControlesOF>>();
+const records = ref<InstanceType<typeof ExpedientesFase>>();
+provide(PHASE_QUALITY, {
+  canTests: () => !!records.value?.canTests(), canOpen: (d) => !!records.value?.canOpen(d),
+  tests: (phase) => records.value?.tests(phase), matrix: (phase) => records.value?.matrix(phase), document: (phase, d) => records.value?.document(phase, d),
+});
 provide(OPEN_INSPECTION, (orderId, controlId) => void qualityDialog.value?.show(orderId, { controlId }));
 /** Calidad ha registrado, validado o rechazado algo, aquí o en otro puesto: el plan, los bloqueos y la ficha abierta se vuelven a pedir. */
 async function onQualityChanged() {
@@ -887,6 +899,9 @@ const onAssigned = async () => {
 const detailVisible = ref(false);
 // Hora y máquina que le da el plan a la fase de la ficha; se pide al abrirla.
 const detailPlanText = ref("");
+/** Duración que le da el plan a la fase de la ficha; una terminada ya trae la prevista. */
+const detailTimes = ref<PhaseQuality>({});
+let timesOf = 0;
 async function openWorkshopPhase(id: number) {
   try {
     const row = await ordGet<WorkOrderRow>(`/WebGetManufacturingWorkOrder/${id}`);
@@ -899,14 +914,20 @@ async function openWorkshopPhase(id: number) {
 }
 async function loadDetailPlan(row: WorkOrderRow) {
   detailPlanText.value = "calculando…";
+  if (timesOf !== row.pkid || row.status === "DONE") detailTimes.value = {}; // al releer la misma ficha no parpadea
+  timesOf = row.pkid;
+  let times: PhaseQuality = {};
   let text = "no disponible";
   try {
     const page = await ordGet<{ content: PlanRow[] }>("/WebGetManufacturingPlan", { page: 0, size: 5, query: row.code });
     const found = page.content.find((item) => item.pkid === row.pkid);
+    if (found) times = { workMinutes: found.workMinutes, testMinutes: found.testMinutes };
     const at = (value: string) => `${value.slice(8, 10)}/${value.slice(5, 7)} ${value.slice(11, 16)}`;
     text = found?.start && found.end ? `${at(found.start)} – ${found.end.slice(0, 10) === found.start.slice(0, 10) ? found.end.slice(11, 16) : at(found.end)}${found.resource ? ` · ${collapseLabel(found.resource)}` : ""}` : found?.issue || "sin hueco en el plan";
   } catch { /* La ficha sirve igual sin el horario. */ }
-  if (current.value?.pkid === row.pkid) detailPlanText.value = text;
+  if (current.value?.pkid !== row.pkid) return;
+  detailPlanText.value = text;
+  detailTimes.value = times;
 }
 const openRowMenu = (event: Event, row: WorkOrderRow) => {
   menuRow.value = row;
@@ -920,6 +941,8 @@ const rowMenuItems = computed(() => {
     ...row.actions.map((action) => ({ label: WORK_ORDER_ACTIONS[action].label, icon: WORK_ORDER_ACTIONS[action].icon, command: () => runAction(row, action) })),
     ...(canAssign(row) ? [{ label: row.workCenter ? "Cambiar centro de trabajo" : "Asignar centro de trabajo", icon: "pi pi-cog", command: () => openAssign(row.pkid) }] : []),
     ...(row.qualityControls ? [{ label: "Controles de calidad", icon: "pi pi-list-check", command: () => qualityDialog.value?.show(row.orderId, { workOrderId: row.pkid }) }] : []),
+    ...(row.tests && records.value?.canTests() ? [{ label: "Matriz de ensayos por serie", icon: "pi pi-table", command: () => records.value?.matrix(row) }] : []),
+    ...(row.documents ?? []).filter((d) => records.value?.canOpen(d)).slice(0, 3).map((d) => ({ label: d.kind === "REPORT" ? `Acta: ${d.name}` : `Certificado: ${d.name}`, icon: "pi pi-file", command: () => records.value?.document(row, d) })),
     { label: "Ver OF y trazabilidad", icon: "pi pi-sitemap", command: () => openTrace(row.orderId) },
     { label: "Etiquetas de series", icon: "pi pi-print", command: () => openOrderSerialLabels(row.orderId) },
   ];
@@ -1101,6 +1124,8 @@ onMounted(async () => {
 .release-block { background: #fdf0d9; border-left: 3px solid #c96a1e; padding: 8px 10px; border-radius: 4px; }
 .release-block p { margin: 4px 0; }
 .muted { color: #8a93a2; }
+.split-note { display: block; }
+.row-quality { margin-top: 0.3rem; }
 @media (max-width: 1100px) { .kpi-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 680px) { .page-toolbar { align-items: flex-start; flex-direction: column; } .board-filter { width: 100%; } }
 .final-wait { display: block; font-size: 0.74rem; color: var(--p-text-muted-color); }
