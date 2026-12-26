@@ -39,3 +39,10 @@ test("separa bloqueos de listas y esperas y limita los retrasos a las OT planifi
   assert.deepEqual(ids("late"), new Set([2]));
   assert.deepEqual(ids("pause"), new Set([7]));
 });
+
+test("las terminadas solo salen en «Todas» y en «Terminadas hoy»", () => {
+  const all = [...jobs, { pkid: 9, status: "DONE", code: "OT-109", lateDays: 4 }];
+  assert.ok(matchingJobIds(all, "", "all", context).has(9));
+  assert.deepEqual(matchingJobIds(all, "", "done", context), new Set([9]));
+  for (const filter of ["run", "pause", "ready", "wait", "late", "blocked", "unassigned"]) assert.ok(!matchingJobIds(all, "", filter, context).has(9));
+});

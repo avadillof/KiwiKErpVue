@@ -188,6 +188,18 @@
                 <i v-for="(g, n) in gapsOf(j, l)" :key="'o' + n" class="off-shift" :style="{ left: `${g.abs}px`, width: `${g.width}px`, top: `${11 + 27 + (packing.get(l.id)?.rows.get(j.pkid) ?? 0) * laneHeight}px` }"
                   @mouseenter="showTip($event, 'gap', j)" @mousemove="moveTip($event, 'gap', j)" @mouseleave="hideTip"></i>
               </template>
+              <button v-for="j in l.visibleDone" :key="'t' + j.pkid" class="bar done" :class="{ selected: picked?.pkid === j.pkid, 'cut-left': startsBeforeAxis(j) }" :style="barStyleIn(j, l)" type="button"
+                :aria-label="jobLabel(j)" :title="`${j.code} · ${j.operation ?? ''} · Terminada: ${fmt(j.start)} – ${fmt(j.end)}`" @click="hideTipNow(); pick(j)">
+                <span v-for="segment in barSegments(j, l)" :key="segment.x" class="bar-segment" :style="{ left: segment.x + 'px', width: segment.width + 'px' }">
+                  <i class="bar-order-stripe" aria-hidden="true"></i>
+                  <span v-if="segment.width > 30" class="bar-text">
+                    <strong>{{ segment.width > 118 ? j.code : shortCode(j) }}</strong>
+                    <small v-if="segment.width > 62 && j.operation" class="bar-desc">{{ j.operation }}</small>
+                    <small v-if="segment.width > 116" class="bar-time">{{ barTimes(j) }}<template v-if="segment.width > 202"> · {{ mode === 'machines' ? barWho(j) : j.resource ?? j.productCode }}</template></small>
+                  </span>
+                  <i v-if="segment.width > 140" class="pi pi-check bar-check" aria-hidden="true"></i>
+                </span>
+              </button>
               <button v-for="j in l.visibleJobs" :key="j.pkid" class="bar" :class="barClass(j)" :style="barStyleIn(j, l)" type="button"
                 :aria-label="jobLabel(j)"
                 @click="hideTipNow(); pick(j)">
@@ -315,8 +327,8 @@ import { ancestorsOf, packRows } from "@/services/Fabricacion/laneRows";
 const emit = defineEmits<{ (e: "open-order", orderId: number): void; (e: "assigned", workOrderId: number): void; (e: "act", workOrderId: number, action: WorkOrderAction): void; (e: "loaded"): void }>();
 
 interface MonitorMachine { id: number; label: string; maxOperators: number; operators: string[]; windows: [string, string][]; downtimes?: [string, string][]; jobs: MonitorJob[] }
-interface Lane { id: string; load?: number | null; label: string; sub: string; crew: string; jobs: MonitorJob[]; windows: [string, string][]; downs?: [string, string][]; orderColor?: string }
-interface MonitorData { from: string; to: string; now: string; machines: MonitorMachine[]; unassigned: MonitorJob[]; milestones?: Milestone[] }
+interface Lane { id: string; load?: number | null; label: string; sub: string; crew: string; jobs: MonitorJob[]; /** Terminadas hoy: solo se dibujan, no cuentan como trabajo ni ocupación. */ done: MonitorJob[]; windows: [string, string][]; downs?: [string, string][]; orderColor?: string }
+interface MonitorData { from: string; to: string; now: string; machines: MonitorMachine[]; unassigned: MonitorJob[]; completed?: MonitorJob[]; milestones?: Milestone[] }
 
 const days = ref(1);
 /** Cada fila del monitor es una máquina, una persona o una OF. */
@@ -632,7 +644,7 @@ const ancestors = computed(() => {
   for (const j of data.value?.machines.flatMap((m) => m.jobs) ?? []) direct.set(j.pkid, j.predecessors ?? []);
   return ancestorsOf(direct);
 });
-const packing = computed(() => new Map(lanes.value.map((l) => [l.id, rowsOf(l.visibleJobs)] as const)));
+const packing = computed(() => new Map(lanes.value.map((l) => [l.id, rowsOf([...l.visibleDone, ...l.visibleJobs])] as const)));
 const workHeight = (l: Lane) => laneHeight * (packing.value.get(l.id)?.count ?? 1);
 const processWaits = computed(() => {
   const end = origin.value + days.value * 24 * 3_600_000;
@@ -893,6 +905,7 @@ const shownStatus = (j: MonitorJob) => (isBlocked(j) ? "PENDING" : j.status);
 const runningOf = (m: { jobs: MonitorJob[] }) => m.jobs.find((j) => j.status === "IN_PROGRESS") ?? null;
 const nextOf = (m: { jobs: MonitorJob[] }) => [...m.jobs].filter((j) => j.start).sort((a, b) => t(a.start!) - t(b.start!))[0] ?? null;
 function laneStatus(l: Lane) {
+  if (l.id === NO_MACHINE || (!l.jobs.length && l.done.length && (mode.value === "orders" || l.id === NO_OPERATOR))) return { tone: "idle", label: "Fases terminadas" };
   if (l.id === NO_OPERATOR) return { tone: "idle", label: "Sin dotar" };
   if (runningOf(l)) return { tone: "run", label: mode.value === "operators" ? "Trabajando" : "En curso" };
   if (l.jobs.some((j) => j.status === "PAUSED")) return { tone: "pause", label: "Pausada" };
@@ -956,7 +969,7 @@ let pendingFit = false;
 async function fit() {
   const el = scroller.value;
   if (!el) return;
-  const drawn = lanes.value.flatMap((lane) => lane.visibleJobs).filter((j) => barStart(j) && barEnd(j));
+  const drawn = lanes.value.flatMap((lane) => [...lane.visibleDone, ...lane.visibleJobs]).filter((j) => barStart(j) && barEnd(j));
   const open = drawn.filter((j) => j.status !== "DONE" && j.status !== "CANCELLED");
   const spans = (open.length ? open : drawn).map((j) => ({ from: barLeft(j) / pph.value, to: (t(barEnd(j)!) - origin.value) / 3_600_000 }));
   const hours = days.value * 24;
@@ -1023,7 +1036,7 @@ async function load(manual = false) {
     void loadBlocked();
     error.value = "";
     if (picked.value) {
-      const all = [...(data.value?.machines.flatMap((m) => m.jobs) ?? []), ...(data.value?.unassigned ?? [])];
+      const all = [...(data.value?.machines.flatMap((m) => m.jobs) ?? []), ...(data.value?.unassigned ?? []), ...(data.value?.completed ?? [])];
       picked.value = all.find((j) => j.pkid === picked.value?.pkid) ?? null;
     }
     if (manual) await nextTick();
@@ -1105,6 +1118,7 @@ watch([days, pph, auto, mode], () => {
 });
 
 const NO_OPERATOR = "__none__";
+const NO_MACHINE = "__nomachine__";
 /**
  * Filas del monitor. Por máquina: una por máquina activa. Por operario: una por persona autorizada en alguna máquina, con las OT
  * que el plan le asigna (a una OT con varios operarios le salen barras en cada uno); las OT planificadas sin ningún operario
@@ -1113,29 +1127,34 @@ const NO_OPERATOR = "__none__";
 const machineLoads = computed(() => new Map(data.value
   ? sequencerSummary(data.value).loads.map((item) => [item.id, item.percent] as const) : []));
 const buildLanes = (d: MonitorData): Lane[] => {
+  const finished = d.completed ?? [];
   if (mode.value === "machines") {
-    return d.machines.map((m) => {
+    const known = new Set(d.machines.map((m) => m.id));
+    const elsewhere = finished.filter((j) => j.machineId === null || !known.has(j.machineId));
+    const rows: Lane[] = d.machines.map((m) => {
       const current = runningOf(m);
       return {
-        id: `m${m.id}`, label: m.label, load: machineLoads.value.get(m.id), jobs: m.jobs, windows: m.windows, downs: m.downtimes,
+        id: `m${m.id}`, label: m.label, load: machineLoads.value.get(m.id), jobs: m.jobs, done: finished.filter((j) => j.machineId === m.id), windows: m.windows, downs: m.downtimes,
         sub: current ? `${current.code} · ${current.productCode}` : m.jobs.length ? `Siguiente: ${nextOf(m)?.code ?? "—"}` : "Libre",
         crew: current ? barWho(current) : `${m.operators.length} autorizados · máx. ${m.maxOperators}`,
       };
     });
+    if (elsewhere.length) rows.push({ id: NO_MACHINE, label: "Sin máquina activa", jobs: [], done: elsewhere, windows: [], sub: "", crew: "Terminadas sin máquina o en una dada de baja" });
+    return rows;
   }
   const allJobs = d.machines.flatMap((m) => m.jobs);
   if (mode.value === "orders") {
     const orders = new Map<number, Lane>();
-    for (const job of allJobs) {
+    for (const job of [...allJobs, ...finished]) {
       if (!barStart(job) || !barEnd(job)) continue;
       const lane = orders.get(job.orderId) ?? {
         id: `of${job.orderId}`, label: job.orderCode, sub: job.productCode, crew: "",
-        jobs: [], windows: [], orderColor: orderColor(job),
+        jobs: [], done: [], windows: [], orderColor: orderColor(job),
       };
-      lane.jobs.push(job);
+      (job.status === "DONE" ? lane.done : lane.jobs).push(job);
       orders.set(job.orderId, lane);
     }
-    return [...orders.values()].map((lane) => ({ ...lane, crew: phaseCount(lane.jobs.length) }))
+    return [...orders.values()].map((lane) => ({ ...lane, crew: [lane.jobs.length ? phaseCount(lane.jobs.length) : "", lane.done.length ? `${lane.done.length} ${lane.done.length === 1 ? "terminada" : "terminadas"} hoy` : ""].filter(Boolean).join(" · ") }))
       .sort((a, b) => a.label.localeCompare(b.label, "es", { numeric: true }));
   }
   const names = new Set<string>();
@@ -1147,19 +1166,25 @@ const buildLanes = (d: MonitorData): Lane[] => {
       where.get(person)!.add(m.label.split(" · ")[0]);
     }
   }
-  for (const j of allJobs) for (const person of j.operators ?? []) names.add(person);
+  for (const j of [...allJobs, ...finished]) for (const person of j.operators ?? []) names.add(person);
   const result: Lane[] = [...names].sort((a, b) => a.localeCompare(b, "es")).map((person) => {
     const jobs = allJobs.filter((j) => (j.operators ?? []).includes(person));
     const l = { jobs };
     const running = runningOf(l);
     return {
-      id: `o${person}`, label: person, jobs, windows: [],
+      id: `o${person}`, label: person, jobs, done: finished.filter((j) => j.operators.includes(person)), windows: [],
       sub: running ? `En ${running.resource ?? "una máquina"} · ${running.code}` : jobs.length ? `Siguiente: ${nextOf(l)?.code ?? "—"}` : "Libre",
       crew: where.get(person)?.size ? `Autorizado: ${[...where.get(person)!].join(", ")}` : "Sin máquinas autorizadas",
     };
   });
   const unstaffed = allJobs.filter((j) => j.start && !(j.operators ?? []).length);
-  if (unstaffed.length) result.push({ id: NO_OPERATOR, label: "Sin operario asignado", jobs: unstaffed, windows: [], sub: `${unstaffed.length} OT sin personal en el plan`, crew: "Faltan operarios autorizados o de turno" });
+  const anonymous = finished.filter((j) => !j.operators.length);
+  if (unstaffed.length || anonymous.length) {
+    result.push({
+      id: NO_OPERATOR, label: "Sin operario asignado", jobs: unstaffed, done: anonymous, windows: [], sub: unstaffed.length ? `${unstaffed.length} OT sin personal en el plan` : "",
+      crew: unstaffed.length ? "Faltan operarios autorizados o de turno" : "Terminadas sin operario registrado",
+    });
+  }
   return result;
 };
 // Los filtros solo cambian la vista. Carga, rutas y alertas se calculan con el plan completo.
@@ -1173,10 +1198,11 @@ const filterOptions: { id: SequencerFilter; label: string; icon?: string; title?
   { id: "blocked", label: "Bloqueadas", icon: "pi pi-lock" },
   { id: "late", label: "Con retraso", icon: "pi pi-flag-fill", title: "OT cuya OF terminaría fuera de plazo" },
   { id: "unassigned", label: "Sin máquina", icon: "pi pi-exclamation-circle" },
+  { id: "done", label: "Terminadas hoy", title: "Con su hora real de inicio y fin" },
 ];
 const filters = computed(() => {
   const plan = data.value;
-  const jobs = [...indexJobs(plan).values()];
+  const jobs = [...indexJobs(plan).values(), ...(plan?.completed ?? [])];
   const context = {
     isBlocked, isWaiting, late,
     unassignedIds: new Set(plan?.unassigned.map((j) => j.pkid)),
@@ -1204,18 +1230,18 @@ const lanes = computed(() => {
   const current = allLanes.value;
   const rows = mode.value === "orders" && baseLanes.value.length
     ? [...current, ...baseLanes.value.filter((base) => !current.some((lane) => lane.id === base.id))
-      .map((base) => ({ ...base, jobs: [], crew: phaseCount(0) }))]
+      .map((base) => ({ ...base, jobs: [], done: [], crew: phaseCount(0) }))]
     : current;
   return rows.map((lane) => ({
-    ...lane, state: laneStatus(lane), visibleJobs: filtering.value ? lane.jobs.filter(visibleJob) : lane.jobs,
+    ...lane, state: laneStatus(lane), visibleJobs: filtering.value ? lane.jobs.filter(visibleJob) : lane.jobs, visibleDone: filtering.value ? lane.done.filter(visibleJob) : lane.done,
   })).filter((lane) => filtering.value
-    ? lane.visibleJobs.length || ghostsOf(lane).length
-    : mode.value !== "orders" || lane.visibleJobs.some(inTimeline) || ghostsOf(lane).length);
+    ? lane.visibleJobs.length || lane.visibleDone.length || ghostsOf(lane).length
+    : mode.value !== "orders" || lane.visibleJobs.some(inTimeline) || lane.visibleDone.length || ghostsOf(lane).length);
 });
 const orderLegend = computed(() => {
   const orders = new Map<number, MonitorJob>();
   for (const lane of lanes.value) {
-    for (const job of lane.visibleJobs) {
+    for (const job of [...lane.visibleDone, ...lane.visibleJobs]) {
       if (inTimeline(job)) orders.set(job.orderId, job);
     }
   }
@@ -1241,7 +1267,7 @@ watch([query, filter, mode], async () => {
   if (!el) return;
   el.scrollTop = 0;
   if (!filtering.value) return scrollToFirstJob();
-  const starts = lanes.value.flatMap((lane) => lane.visibleJobs.map(barLeft));
+  const starts = lanes.value.flatMap((lane) => [...lane.visibleDone, ...lane.visibleJobs].map(barLeft));
   const inView = starts.filter((x) => x <= width.value);
   if (inView.length) el.scrollLeft = Math.max(0, Math.min(...inView) - 40);
   // Si todas las OT del filtro empiezan después de lo que se pinta, se va directamente a la fecha de la primera (hasta 30 días vista).
@@ -1439,6 +1465,9 @@ onBeforeUnmount(() => {
 .go-date { width: 9.5rem; }
 .go-date :deep(.go-date-input) { font-size: .85rem; }
 .beyond-link { border: 0; background: none; padding: 0 0 0 .35rem; color: #5c7a00; font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
+.bar.done { color: #3f4a5a; background: #eceff3; box-shadow: inset 0 0 0 1px #8f9bab; }
+.bar-check { margin-left: auto; padding-left: 5px; font-size: .85rem; }
+.dot.done { background: #a9b3c0; }
 .bar.reserved { border: 2px dashed #3f6bb0; }
 .bar.matched { outline: 2px solid #739504; outline-offset: 1px; }
 .bar.moved { box-shadow: 0 0 0 3px #f59e0b; }

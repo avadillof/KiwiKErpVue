@@ -29,15 +29,15 @@
           <dd>{{ job.operators?.length ? job.operators.join(", ") : "Sin asignar" }}</dd>
         </div>
         <div>
-          <dt>{{ job.status === "IN_PROGRESS" && job.startedAt ? "Inicio real" : "Inicio previsto" }}</dt>
+          <dt>{{ (job.status === "IN_PROGRESS" || job.status === "DONE") && job.startedAt ? "Inicio real" : "Inicio previsto" }}</dt>
           <dd>{{ fmt(barStart(job)) }}</dd>
         </div>
-        <div><dt>Fin previsto</dt><dd>{{ fmt(job.end) }}</dd></div>
+        <div><dt>{{ job.status === "DONE" ? "Fin real" : "Fin previsto" }}</dt><dd>{{ fmt(job.end) }}</dd></div>
         <div v-if="job.reservedDay">
           <dt>Desde el día reservado</dt><dd>{{ job.reservedDay.split("-").reverse().join("/") }}</dd>
         </div>
         <div class="full"><dt>Duración entre inicio y fin</dt><dd>{{ duration }}</dd></div>
-        <div><dt>Fin de la OF</dt><dd v-if="job.certificateHold">Sin previsión</dd><dd v-else :class="{ late }">{{ fmt(job.orderFinish) }}</dd></div>
+        <div v-if="job.status !== 'DONE'"><dt>Fin de la OF</dt><dd v-if="job.certificateHold">Sin previsión</dd><dd v-else :class="{ late }">{{ fmt(job.orderFinish) }}</dd></div>
         <div v-if="!job.certificateHold && (job.deliveryHold || job.deliveryCondition)" class="full"><dt>Entrega</dt><dd>{{ job.deliveryHold ?? `${fmt(job.deliveryFinish)}, condicionada a Calidad: ${job.deliveryCondition}.` }}</dd></div>
         <div v-if="job.certificateHold" class="full"><dt>Por qué no hay fecha</dt><dd>{{ job.certificateHold }}</dd></div>
         <div><dt>Objetivo</dt><dd>{{ job.targetDate?.split("-").reverse().join("/") ?? "—" }}</dd></div>

@@ -1,6 +1,6 @@
 import type { MonitorJob } from "./monitorTypes";
 
-export type SequencerFilter = "all" | "run" | "pause" | "ready" | "wait" | "blocked" | "late" | "unassigned";
+export type SequencerFilter = "all" | "run" | "pause" | "ready" | "wait" | "blocked" | "late" | "unassigned" | "done";
 
 interface FilterContext {
   isBlocked: (job: MonitorJob) => boolean;
@@ -12,6 +12,7 @@ interface FilterContext {
 
 function matchesState(job: MonitorJob, filter: SequencerFilter, context: FilterContext): boolean {
   if (filter === "all") return true;
+  if (filter === "done" || job.status === "DONE") return filter === "done" && job.status === "DONE";
   if (filter === "blocked") return context.isBlocked(job);
   const unassigned = context.unassignedIds.has(job.pkid);
   if (filter === "unassigned") return unassigned;
