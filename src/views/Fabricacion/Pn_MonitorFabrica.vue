@@ -598,8 +598,9 @@ const gapsOfPlan = (j: MonitorJob, windows: Lane["windows"]) => {
   if (j.segments?.length) {
     const exact: { abs: number; width: number }[] = [];
     // Iniciada ahora mismo y sin sitio hoy: entre el inicio y el primer tramo del plan no se trabaja.
+    // El plan coloca desde el minuto siguiente: esa diferencia de redondeo (hasta 2 min, como en el Back) no es una parada.
     const start = barStart(j), first = minutesToPx(t(j.segments[0][0]));
-    if (j.status === "IN_PROGRESS" && start && first - barLeft(j) >= 3) exact.push({ abs: barLeft(j), width: first - barLeft(j) });
+    if (j.status === "IN_PROGRESS" && start && t(j.segments[0][0]) - t(start) > 120_000 && first - barLeft(j) >= 3) exact.push({ abs: barLeft(j), width: first - barLeft(j) });
     for (let i = 1; i < j.segments.length; i++) {
       const a = minutesToPx(t(j.segments[i - 1][1]));
       const b = minutesToPx(t(j.segments[i][0]));
