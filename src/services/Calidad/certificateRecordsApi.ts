@@ -1,5 +1,6 @@
 /** Cliente de los certificados recibidos, lo que falta por pedir o validar, el material retenido y las incidencias. Las reglas son del Back. */
 import { call, send, type Scope, type Step } from "./certificatesApi";
+import type { OwnStatus } from "./ownCertificatesApi";
 
 export type NeedState = "PENDING" | "REQUESTED" | "RECEIVED" | "VALIDATED" | "REJECTED" | "CANCELLED";
 export type RecordStatus = "RECEIVED" | "VALIDATED" | "REJECTED" | "CANCELLED";
@@ -31,7 +32,7 @@ export type CertificateLink = { id: number; coverageId: number; quantity: number
 export type Candidate = { coverageId: number; batchNeedId: number; delivery: string; productCode: string; lotCode: string | null; serialCode: string | null; open: number; quantity: number; replaces: Replaceable | null; /** Hay parte pendiente y parte rechazada: lo elige la persona. */ choose: boolean };
 /** Qué se cubre: lo pendiente o, con «replacesLinkId», lo que amparaba un certificado rechazado. */
 export type Assignment = { batchNeedId: number; quantity: number; replacesLinkId?: number; reason?: string; conforming?: boolean };
-export type CertificateDetail = CertificateRecord & { links: CertificateLink[]; history: { action: string; detail: string | null; at: string; user: string }[]; candidates: Candidate[]; incidents: { id: number; code: string; status: "OPEN" | "CLOSED" }[]; sameFile?: string[] };
+export type CertificateDetail = CertificateRecord & { links: CertificateLink[]; history: { action: string; detail: string | null; at: string; user: string }[]; /** Certificados propios que lo usan como evidencia. Un Back anterior no lo envía. */ usedIn?: { id: number; code: string; number: number; status: OwnStatus; productCode: string; deliveredOn: string | null }[]; candidates: Candidate[]; incidents: { id: number; code: string; status: "OPEN" | "CLOSED" }[]; sameFile?: string[] };
 export type Incident = {
   id: number; version: number; code: string; kind: string; title: string; description: string | null; certificateId: number | null; status: "OPEN" | "CLOSED"; createdAt: string; createdBy: string; closedAt: string | null; closedBy: string | null; resolution: string | null; /** De una no conformidad de fabricación. */ orderId: number | null; unitId: number | null; lastState: string | null; decisions: { action: "RETEST" | "REWORK" | "CONCESSION" | "SCRAP" | "RELEASE"; reason: string; at: string; by: string; /** Producto sobre el que se decidió, en una incidencia de certificado. */ item?: string | null }[];
   items: { kind: "MATERIAL" | "ORDER" | "SERIAL" | "CUSTOMER" | "DELIVERY" | "OWN_CERT"; code: string; productCode: string | null; quantity: number | null; detail: string | null; id?: number; decision?: "RELEASE" | "CONCESSION" | "SCRAP" | null; /** Cantidad que sigue retenida en almacén por esta incidencia. */ held?: number | null }[];

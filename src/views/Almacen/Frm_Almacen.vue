@@ -390,6 +390,7 @@
             :showActions="true"
             :pageSize="25"
             :pageSizeOptions="[25, 50, 100]"
+            @data-loaded="onSerials"
             @load-error="loadError('los números de serie', $event)"
           >
             <template #headerActions>
@@ -468,6 +469,15 @@
             >
               <template #body="{ data }">{{ qty(data.reserved) }}</template>
             </Column>
+            <Column v-if="withCertificates" header="Certificado" style="width: 190px; min-width: 190px">
+              <template #body="{ data }">
+                <button v-if="data.certificates?.length" type="button" class="serial-cert" :aria-label="`Certificados de ${data.serialCode}`" @click.stop="serialCertificates?.toggle($event, data)">
+                  <Tag :value="SERIAL_CERTIFICATE[worst(data.certificates)!.status].label" :icon="SERIAL_CERTIFICATE[worst(data.certificates)!.status].icon" :severity="SERIAL_CERTIFICATE[worst(data.certificates)!.status].severity" />
+                  <small>{{ summary(data.certificates) }}</small>
+                </button>
+                <span v-else class="serial-nocert">No necesita</span>
+              </template>
+            </Column>
             <Column
               field="availabilityStatus"
               header="Situación"
@@ -488,6 +498,7 @@
             </Column>
           </GenericDataTable>
           <PopTrazaSerie ref="serialTrace" />
+          <PopCertificadosSerie ref="serialCertificates" @changed="serialTable?.refresh(true)" />
           <DlgEtiquetasSerie
             v-model:visible="serialLabelVisible"
             :serials="serialLabelCodes"
@@ -2080,6 +2091,8 @@ import { useToast } from "primevue/usetoast";
 import { useConfirm } from "primevue/useconfirm";
 import GenericDataTable from "@/components/shared/GenericDataTable.vue";
 import PopTrazaSerie from "./Pop_TrazaSerie.vue";
+import PopCertificadosSerie from "./Pop_CertificadosSerie.vue";
+import { SERIAL_CERTIFICATE, summary, worst, type SerialCertificate } from "@/services/Calidad/serialCertificates";
 import DlgEtiquetasSerie from "../Frm_Products/Frm_Etiquetas/Dlg_EtiquetasSerie.vue";
 import PnResumenAlmacen from "./Pn_ResumenAlmacen.vue";
 import { backendUrl } from "@/services/backendUrl";
@@ -2451,6 +2464,10 @@ const qty = (v: any) =>
   });
 // ---- Existencias: barra de disponibilidad y desglose en Popover ----
 const serialTrace = ref<InstanceType<typeof PopTrazaSerie>>();
+const serialCertificates = ref<InstanceType<typeof PopCertificadosSerie>>();
+/** La columna de certificados solo existe si la instalación los usa: el Back no los manda si no. */
+const withCertificates = ref(false);
+const onSerials = (rows: { certificates?: SerialCertificate[] | null }[]) => { if (rows?.some((row) => row.certificates)) withCertificates.value = true; };
 const stockPopover = ref<InstanceType<typeof Popover>>();
 const stockPopoverRow = ref<any>(null);
 function toggleStockPopover(event: Event, row: any) {
@@ -3957,6 +3974,10 @@ onMounted(async () => {
   color: #1d4f8c;
   background: #e3eefb;
 }
+.serial-cert { display: grid; justify-items: start; gap: 2px; max-width: 100%; padding: 0; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
+.serial-cert small { overflow: hidden; max-width: 170px; color: var(--p-text-muted-color); text-overflow: ellipsis; white-space: nowrap; }
+.serial-cert:hover small { text-decoration: underline; }
+.serial-nocert { color: var(--p-text-muted-color); }
 .serial-lab {
   display: grid;
 }

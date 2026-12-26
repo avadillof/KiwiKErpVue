@@ -1,5 +1,6 @@
 /** Actas de organismos externos: un solo documento que ampara varios ensayos y series. Qué ampara y si aprueba lo decide el Back. */
 import { latest, outside, pending, RESULT, type Measure, type OrderControl, type OrderControls, type ResultState, type Unit } from "./qualityControlsApi";
+import type { PathLog } from "./certificatePath";
 
 /** El acta que respalda un resultado. */
 export type ReportRef = { id: number; code: string; reference: string; body: string; name: string; contentType: string; receivedOn: string };
@@ -9,7 +10,7 @@ export type ReportLine = {
   resultId: number; testId: number; test: string; orderId: number; order: string; productCode: string; controlId: number; control: string; phase: string | null; unitId: number | null; serial: string | null; number: number | null; attempt: number;
   /** Es el último intento: si no, ya hay otro posterior. */ current: boolean; state: ResultState; missing: string[]; measuresMissing: boolean; measured: boolean; reviewedBy: string | null; reviewNote: string | null;
 };
-export type ReportDetail = ReportHeader & { lines: ReportLine[] };
+export type ReportDetail = ReportHeader & { lines: ReportLine[]; /** Un Back anterior no lo envía. */ history?: PathLog[] };
 export type Measures = Record<number, Measure>;
 type Listed = ({ position: number } & Partial<Measure>)[];
 /** Un ensayo con un mismo veredicto para unas unidades. */

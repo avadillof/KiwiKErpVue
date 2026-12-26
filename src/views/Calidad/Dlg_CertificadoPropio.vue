@@ -9,13 +9,13 @@
         <b v-else>{{ rev(r.number) }}</b>
         <Tag :value="look.label" :severity="look.severity" />
       </header>
-      <ol v-if="track.length" class="cp-track" aria-label="Recorrido"><li v-for="s in track" :key="s.label" :class="s.state" :aria-current="s.state === 'now' ? 'step' : undefined"><i :class="s.state === 'done' ? 'pi pi-check' : s.icon" aria-hidden="true"></i><span>{{ s.label }}</span></li></ol>
+      <ol v-if="track.length" class="cp-track" aria-label="Recorrido"><li v-for="s in track" :key="s.label" :class="s.state" :aria-current="s.state === 'now' ? 'step' : undefined"><i :class="s.state === 'done' ? 'pi pi-check' : s.icon" aria-hidden="true"></i><span>{{ s.label }}</span><small v-if="s.at">{{ day(s.at) }}</small></li></ol>
 
       <Message v-if="r.problems.length" severity="error" :closable="false" icon="pi pi-exclamation-triangle"><b>{{ r.status === "SIGNING" ? "No se puede emitir" : "Ha dejado de valer" }}: una evidencia ya no es válida.</b><ul><li v-for="p in r.problems" :key="p">{{ p }}</li></ul>{{ r.status === "SIGNING" ? "Resuélvelo y abre una revisión nueva." : "Lo que ampara y sigue en almacén queda retenido hasta emitir una revisión nueva." }}</Message>
       <Message v-if="r.closeReason" :severity="r.status === 'REPLACED' || r.status === 'CANCELLED' ? 'secondary' : 'warn'" :closable="false" icon="pi pi-info-circle"><b>{{ look.label }} por {{ r.closedBy }} el {{ day(r.closedAt) }}.</b> {{ r.closeReason }}</Message>
 
       <Tabs v-model:value="tab">
-        <TabList><Tab value="summary">Resumen</Tab><Tab value="units">Unidades <span class="cp-n">{{ r.lines.length }}</span></Tab><Tab value="document">Documento</Tab><Tab v-if="r.signers.length" value="signs">Firmas <span class="cp-n">{{ r.signed }}/{{ r.signatures }}</span></Tab><Tab v-if="r.evidence.length" value="evidence">Evidencias <span class="cp-n">{{ r.evidence.length }}</span></Tab><Tab value="history">Historial</Tab></TabList>
+        <TabList><Tab value="summary">Resumen</Tab><Tab value="units">Unidades <span class="cp-n">{{ r.lines.length }}</span></Tab><Tab value="document">Documento</Tab><Tab v-if="r.signers.length" value="signs">Firmas <span class="cp-n">{{ r.signed }}/{{ r.signatures }}</span></Tab><Tab v-if="r.evidence.length" value="evidence">Evidencias <span class="cp-n">{{ r.evidence.length }}</span></Tab><Tab value="history">Recorrido</Tab></TabList>
         <TabPanels>
           <TabPanel value="summary">
             <div class="cp-scroll">
@@ -67,7 +67,7 @@
             </GenericDataTable></div>
           </TabPanel>
           <TabPanel value="history">
-            <ul class="cp-log cp-scroll"><li v-for="(l, i) in data.log" :key="i"><time>{{ stamp(l.at) }}</time><div><b>{{ LOG_ACTION[l.action] ?? l.action }}</b><span>{{ l.detail }}</span></div><small class="muted">{{ l.user }}</small></li></ul>
+            <div class="cp-scroll"><Recorrido :log="data.log" /></div>
           </TabPanel>
         </TabPanels>
       </Tabs>
@@ -111,7 +111,7 @@ import { useToast } from "primevue/usetoast";
 import GenericDataTable from "@/components/shared/GenericDataTable.vue";
 import { amount } from "@/services/Calidad/certificateRecordsApi";
 import { certificateMessage, PARTY } from "@/services/Calidad/certificatesApi";
-import { AREA, EVIDENCE_KIND, LOG_ACTION, ownApi, ownFile, ownLook, type OwnChecks, type OwnDetail, type OwnPreview, type OwnSigner } from "@/services/Calidad/ownCertificatesApi";
+import { AREA, EVIDENCE_KIND, ownApi, ownFile, ownLook, type OwnChecks, type OwnDetail, type OwnPreview, type OwnSigner } from "@/services/Calidad/ownCertificatesApi";
 import { day, pdfBlob, rev, saveBlob } from "@/services/Fabricacion/technicalSheetsApi";
 import { PERM } from "@/services/Frm_Main/permissions";
 import { useSecurityStore } from "@/stores/securityStore";
@@ -120,6 +120,7 @@ import DlgEntrega from "./Dlg_EntregaCertificado.vue";
 import DlgFirma from "./Dlg_FirmaCertificado.vue";
 import DlgMotivo from "./Dlg_MotivoCertificado.vue";
 import DlgPreparar from "./Dlg_PrepararCertificado.vue";
+import Recorrido from "./Pn_RecorridoCertificado.vue";
 
 /** Expediente de un certificado propio: es el mismo se abra desde Calidad, la orden, la serie o el pedido. */
 const emit = defineEmits<{ changed: [] }>();
@@ -143,12 +144,13 @@ const nextSign = computed(() => r.value?.signers.find((s) => !s.registeredAt));
 const track = computed(() => {
   const c = r.value!, at = { DRAFT: 0, REVIEW: 1, SIGNING: nextSign.value ? 2 : 3, ISSUED: 4, DELIVERED: 5 }[c.status as string];
   if (at === undefined) return [];
-  return [["Borrador", "pi pi-pencil"], ["Validación", "pi pi-eye"], ["Firmas", "pi pi-pen-to-square"], ["Emisión", "pi pi-verified"], ["Entrega", "pi pi-inbox"]].map(([label, icon], i) => ({ label, icon, state: i < at ? "done" : i === at ? "now" : "next" }));
+  // Cuándo se dio cada paso ya hecho en esta revisión.
+  const signed = c.signers.map((x) => x.registeredAt).filter(Boolean).sort().pop(), when = [c.createdAt, c.validatedAt, signed, c.issuedAt, c.deliveries.at(-1)?.deliveredOn];
+  return [["Borrador", "pi pi-pencil"], ["Validación", "pi pi-eye"], ["Firmas", "pi pi-pen-to-square"], ["Emisión", "pi pi-verified"], ["Entrega", "pi pi-inbox"]].map(([label, icon], i) => ({ label, icon, state: i < at ? "done" : i === at ? "now" : "next", at: i < at ? when[i] : null }));
 });
 const facts = computed(() => { const c = r.value!; return ([["Cliente", c.customer], ["Pedido de cliente", c.salesOrder], ["Órdenes de fabricación", c.orders.map((o) => o.code).join(", ")], ["Fecha del certificado", c.date && day(c.date)], ["Plantilla", c.template ?? checks.value?.template], ["Preparado", c.preparedBy ?? c.createdBy], ["Validado", c.validatedBy && `${c.validatedBy}, ${day(c.validatedAt)}`], ["Emitido", c.issuedBy && `${c.issuedBy}, ${day(c.issuedAt)}`], ["Motivo de la revisión", c.number > 1 ? c.reason : null], ["Notas", c.notes]] as [string, string | null | undefined][]).filter((f): f is [string, string] => !!f[1]); });
 const lines = computed(() => r.value!.lines.map((l, i) => ({ ...l, id: i, name: l.serial ?? (l.lot ? `Lote ${l.lot}` : "Sin lote") })));
 const evidence = computed(() => r.value!.evidence.map((e, i) => ({ ...e, id: i, kindLabel: EVIDENCE_KIND[e.kind] })));
-const stamp = (iso: string) => new Date(iso).toLocaleString("es-ES", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
 // ------------------------------------------------------------------ qué falta y documento
 const checks = ref<OwnChecks>();
@@ -255,6 +257,7 @@ defineExpose({ show: load, start });
 .cp-track li { position: relative; display: grid; flex: 1 1 0; justify-items: center; gap: 0.3rem; color: var(--p-text-muted-color); font-size: 0.9rem; }
 .cp-track li + li::before { content: ""; position: absolute; top: 1rem; right: calc(50% + 1.3rem); left: calc(-50% + 1.3rem); height: 2px; background: var(--p-content-border-color); }
 .cp-track li.done + li::before { background: var(--p-primary-color); }
+.cp-track small { color: var(--p-text-muted-color); font-weight: 400; }
 .cp-track i { display: grid; width: 2rem; height: 2rem; place-items: center; border: 2px solid var(--p-content-border-color); border-radius: 50%; }
 .cp-track .done i { border-color: var(--p-primary-color); background: var(--p-primary-color); color: var(--p-primary-contrast-color); }
 .cp-track .now { color: var(--p-text-color); font-weight: 700; }
@@ -266,7 +269,7 @@ defineExpose({ show: load, start });
 .cp-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: 0.8rem 1.5rem; margin: 0; }
 .cp-facts dt { color: var(--p-text-muted-color); font-size: 0.85rem; }
 .cp-facts dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
-.cp-checks, .cp-list, .cp-log { display: grid; gap: 0.6rem; padding: 0; list-style: none; }
+.cp-checks, .cp-list { display: grid; gap: 0.6rem; padding: 0; list-style: none; }
 .cp-checks li { display: flex; gap: 0.6rem; }
 .cp-checks span { display: grid; }
 .cp-checks i { margin-top: 0.2rem; color: var(--p-blue-600); }
@@ -282,8 +285,5 @@ defineExpose({ show: load, start });
 .cp-order { display: grid; width: 1.8rem; height: 1.8rem; place-items: center; border: 2px solid var(--p-content-border-color); border-radius: 50%; }
 .cp-signs .done .cp-order { border-color: var(--p-primary-color); background: var(--p-primary-color); color: var(--p-primary-contrast-color); }
 .warn { color: var(--p-orange-700); }
-.cp-log li { display: grid; grid-template-columns: 9.5rem minmax(0, 1fr) auto; gap: 1rem; padding-bottom: 0.6rem; border-bottom: 1px solid var(--p-content-border-color); }
-.cp-log li > div { display: grid; overflow-wrap: anywhere; }
-.cp-log time { color: var(--p-text-muted-color); }
-@media (max-width: 640px) { .cp-track span { font-size: 0.75rem; } .cp-signs li { grid-template-columns: 2rem minmax(0, 1fr) 3rem; } .cp-signs li > :nth-child(3) { grid-column: 2; grid-row: 2; } .cp-log li { grid-template-columns: minmax(0, 1fr); gap: 0.1rem; } }
+@media (max-width: 640px) { .cp-track span { font-size: 0.75rem; } .cp-signs li { grid-template-columns: 2rem minmax(0, 1fr) 3rem; } .cp-signs li > :nth-child(3) { grid-column: 2; grid-row: 2; } }
 </style>

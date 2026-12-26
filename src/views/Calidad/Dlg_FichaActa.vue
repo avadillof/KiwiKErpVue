@@ -16,6 +16,7 @@
           <Column header="" style="width: 4rem"><template #body="{ data: l }"><Button icon="pi pi-ellipsis-v" text rounded :aria-label="`Opciones de ${l.control}, ${l.unit}`" @click="toggle($event, l as unknown as ReportLine)" /></template></Column>
         </GenericDataTable>
       </div>
+      <section v-if="data.history?.length"><h3>Recorrido</h3><Recorrido :log="data.history" /></section>
     </div>
     <Menu ref="menu" :model="items" popup />
     <DlgMotivo ref="ask" />
@@ -51,6 +52,7 @@ import { useSecurityStore } from "@/stores/securityStore";
 import DlgActa from "./Dlg_ActaInspeccion.vue";
 import DlgMediciones from "./Dlg_MedicionesActa.vue";
 import DlgMotivo from "./Dlg_MotivoCertificado.vue";
+import Recorrido from "./Pn_RecorridoCertificado.vue";
 
 /** Un acta, lo que ampara y su validación. Lo que no se marca al validar se queda como está. */
 const emit = defineEmits<{ changed: []; control: [orderId: number, controlId: number, unitId: number | null] }>();
@@ -105,6 +107,7 @@ defineExpose({ show });
 .fa-doc { max-width: 20rem; }
 .fa-doc :deep(.p-button-label) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fa-notes { margin: 0; }
+.fa h3 { margin: 0 0 0.7rem; font-size: 1rem; }
 .fa-table small { display: block; color: var(--p-text-muted-color); }
 .fa-table small.lack { color: var(--p-orange-700); font-weight: 600; }
 </style>

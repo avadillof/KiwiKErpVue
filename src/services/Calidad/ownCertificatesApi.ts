@@ -42,10 +42,6 @@ export const ownLook = (c: Pick<OwnCertificate, "status" | "signatures" | "signe
 export const NEED_STATUS: Record<OwnNeedStatus, Look> = {
   REJECTED: { label: "No vale", severity: "danger" }, TO_ISSUE: { label: "Sin preparar", severity: "warn" }, WAITING: { label: "En preparación", severity: "secondary" }, TO_SIGN: { label: "Pendiente de firma", severity: "info" }, APPROVED: { label: "Emitido", severity: "success" },
 };
-export const LOG_ACTION: Record<string, string> = {
-  CREATED: "Creado", CHANGED: "Cambiado", SUBMITTED: "Enviado a validación", REOPENED: "Devuelto a borrador", CANCELLED: "Descartado", VALIDATED: "Validado", REJECTED: "Rechazado", SIGNATURE_REFUSED: "Firma denegada", SIGNED: "Firma registrada", ISSUED: "Emitido",
-  DELIVERED: "Entregado", REVOKED: "Revocado", REPLACED: "Sustituido", REVISED: "Revisión nueva",
-};
 export const EVIDENCE_KIND: Record<OwnEvidence["kind"], string> = { MATERIAL: "Certificado de material", RESULT: "Ensayo o inspección", OWN: "Certificado propio de un componente" };
 export const AREA: Record<OwnChecks["checks"][number]["area"], string> = { UNITS: "Unidades", MATERIAL: "Materiales y certificados", TESTS: "Ensayos e inspecciones" };
 export const ownFile = (c: Pick<OwnCertificate, "code" | "number">) => `${c.code} Rev ${String(c.number).padStart(2, "0")}.pdf`;

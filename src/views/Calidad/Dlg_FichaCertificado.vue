@@ -51,7 +51,12 @@
         <ul class="cf-lines"><li v-for="l in links" :key="l.id" :class="{ off: !l.live || refused.has(l.coverageId) }"><div><b>{{ l.delivery }}</b> {{ l.productCode }}{{ l.serialCode ? ` serie ${l.serialCode}` : l.lotCode ? ` lote ${l.lotCode}` : "" }}<small v-if="!l.live">{{ l.undoneReason }} ({{ day(l.undoneAt) }}, {{ l.undoneBy }})</small><small v-else-if="refused.has(l.coverageId) && !l.replacedBy.length" class="bad">Rechazado: sigue retenido</small><small v-if="l.replacesId">Sustituye a {{ certificateName({ reference: l.replacesReference, id: l.replacesId }) }}: {{ l.replaceReason }}</small><small v-for="n in l.replacedBy" :key="n.id">{{ n.status === "RECEIVED" ? "Lo sustituirá, si se valida," : "Sustituido por" }} {{ certificateName(n) }}{{ l.serialCode ? "" : `: ${amount(n.quantity)}` }}{{ n.status === "REJECTED" ? " (también rechazado)" : "" }}</small></div><span class="cf-qty">{{ amount(l.quantity) }}</span><Button v-if="l.live && cert.status === 'RECEIVED' && canRegister" icon="pi pi-times" text rounded severity="secondary" :aria-label="`Quitar de ${l.delivery}`" v-tooltip.left="'Quitar'" @click="unlink(l)" /><span v-else></span></li></ul>
       </section>
 
-      <details class="cf-history"><summary>Historial</summary><ul><li v-for="(h, n) in cert.history" :key="n"><time>{{ stamp(h.at) }}</time><span><b>{{ ACTION[h.action] ?? h.action }}</b> {{ h.detail }}</span><small>{{ h.user }}</small></li></ul></details>
+      <section v-if="cert.usedIn?.length">
+        <h3>Certificados propios que se apoyan en él</h3>
+        <ul class="cf-lines"><li v-for="u in cert.usedIn" :key="`${u.id}-${u.number}`"><div><b>{{ u.code }}</b> {{ rev(u.number) }}<small>{{ u.productCode }}{{ u.deliveredOn ? `. Entregado el ${day(u.deliveredOn)}` : "" }}</small></div><Tag :value="OWN_STATUS[u.status].label" :severity="OWN_STATUS[u.status].severity" /><span></span></li></ul>
+      </section>
+
+      <section><h3>Recorrido</h3><Recorrido :log="cert.history" /></section>
     </div>
     <Menu ref="menu" :model="items" popup />
     <DlgMotivo ref="ask" />
@@ -81,10 +86,12 @@ import Message from "primevue/message";
 import Skeleton from "primevue/skeleton";
 import Tag from "primevue/tag";
 import { useToast } from "primevue/usetoast";
-import { day } from "@/services/Fabricacion/technicalSheetsApi";
+import { day, rev } from "@/services/Fabricacion/technicalSheetsApi";
+import { OWN_STATUS } from "@/services/Calidad/ownCertificatesApi";
 import { certificateMessage } from "@/services/Calidad/certificatesApi";
 import { amount, certificateName, recordLook, REJECT_KINDS, recordsApi, type Candidate, type CertificateDetail, type CertificateLink, type Coverage, type RejectKind } from "@/services/Calidad/certificateRecordsApi";
 import DlgMotivo from "./Dlg_MotivoCertificado.vue";
+import Recorrido from "./Pn_RecorridoCertificado.vue";
 
 /** Ficha de un certificado: qué ampara, a qué se ha aplicado, y validar, rechazar entero o por líneas, o revocar. */
 defineProps<{ canRegister: boolean; canValidate: boolean }>();
@@ -105,9 +112,7 @@ const chosen = computed(() => (cert.value?.candidates ?? []).filter((c) => picke
 const replacing = computed(() => chosen.value.filter((c) => c.replaces));
 const doubtful = computed(() => replacing.value.some((c) => !c.replaces!.classified));
 const ready = computed(() => chosen.value.length > 0 && chosen.value.every((c) => c.serialCode || amounts.value[keyOf(c)]) && (!replacing.value.length || !!why.value.trim()) && (!doubtful.value || conforming.value));
-const ACTION: Record<string, string> = { RECEIVED: "Registrado", CHANGED: "Corregido", LINKED: "Aplicado a", UNLINKED: "Quitado de una recepción", VALIDATED: "Validado", REJECTED: "Rechazado", REVOKED: "Revocado", CANCELLED: "Anulado", LINE_REJECTED: "Rechazada una parte", REPLACES: "Sustituye a", REPLACED: "Sustituido por" };
 const kindText = (k: RejectKind | null) => (k === "MATERIAL" ? "Falla el material. " : k === "DOCUMENT" ? "Falla el documento. " : "");
-const stamp = (iso: string) => new Date(iso).toLocaleString("es-ES", { dateStyle: "short", timeStyle: "short" });
 const look = computed(() => recordLook(cert.value!));
 const open = computed(() => cert.value?.status === "RECEIVED" || cert.value?.status === "VALIDATED");
 const refused = computed(() => new Set(cert.value?.coverage.filter((l) => l.rejectedAt).map((l) => l.id)));
@@ -217,9 +222,4 @@ defineExpose({ show, openDocument });
 .cf-lines li.pick { grid-template-columns: minmax(0, 1fr) 8rem 2.5rem; }
 .cf-lines li.pick :deep(.p-inputnumber), .cf-lines li.pick :deep(.p-inputnumber-input) { width: 100%; min-width: 0; }
 .cf-ok { display: flex; align-items: flex-start; gap: 0.6rem; }
-.cf-history summary { font-weight: 600; cursor: pointer; }
-.cf-history ul { display: grid; gap: 0.35rem; margin: 0.6rem 0 0; padding: 0; list-style: none; }
-.cf-history li { display: grid; grid-template-columns: 8.5rem minmax(0, 1fr) auto; gap: 0.75rem; }
-.cf-history time { color: var(--p-text-muted-color); font-variant-numeric: tabular-nums; }
-@media (max-width: 640px) { .cf-history li { grid-template-columns: minmax(0, 1fr) auto; } .cf-history time { grid-column: 1 / -1; } }
 </style>
