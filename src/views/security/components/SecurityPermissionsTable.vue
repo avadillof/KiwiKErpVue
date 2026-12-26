@@ -119,13 +119,16 @@ async function changePermissionState(permission: any) {
       permission.attributePk,
       permission.active,
     );
-  } catch {
+  } catch (error) {
     permission.active = oldValue;
     toast.add({
       severity: "error",
       summary: "No se pudo guardar",
-      detail: "No se pudo actualizar el permiso.",
-      life: 3000,
+      detail:
+        error instanceof Error
+          ? error.message
+          : "No se pudo actualizar el permiso.",
+      life: 5000,
     });
   }
 }

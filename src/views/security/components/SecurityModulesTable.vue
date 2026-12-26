@@ -115,13 +115,16 @@ async function changeModuleState(module: SecurityModule) {
   const oldValue = !module.active;
   try {
     await updateModuleUser(props.userPk, module.securityPk, module.active);
-  } catch {
+  } catch (error) {
     module.active = oldValue;
     toast.add({
       severity: "error",
       summary: "No se pudo guardar",
-      detail: "No se pudo actualizar el acceso al módulo.",
-      life: 3000,
+      detail:
+        error instanceof Error
+          ? error.message
+          : "No se pudo actualizar el acceso al módulo.",
+      life: 5000,
     });
   }
 }
