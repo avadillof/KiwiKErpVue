@@ -92,4 +92,5 @@ export const MRP_ISSUE_LABELS: Record<string, string> = {
   OTHER_UNIT: "Unidad de medida",
   LINE_UNIT: "Unidad de la línea",
   NO_ROUTE: "Sin ruta de fabricación",
+  LABORATORY: "En laboratorio",
 };
