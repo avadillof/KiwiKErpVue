@@ -334,7 +334,8 @@ const deleteUser = () => {
           {
             method: 'POST',
             headers: {
-              'Content-Type': 'application/json'
+              'Content-Type': 'application/json',
+              ...authStore.portalRequestConfig().headers
             },
             body: JSON.stringify({
               pkid: userSelected.value!.pkid
@@ -343,7 +344,7 @@ const deleteUser = () => {
         );
 
         if (!response.ok) {
-          throw new Error('Error al eliminar el usuario');
+          throw new Error((response.status === 403 && await response.text()) || 'No se pudo eliminar el usuario');
         }
 
         toast.add({
@@ -360,7 +361,7 @@ const deleteUser = () => {
         toast.add({
           severity: 'error',
           summary: 'Error',
-          detail: 'No se pudo eliminar el usuario',
+          detail: error instanceof Error ? error.message : 'No se pudo eliminar el usuario',
           life: companyStore.companyInfo.toastDuration ?? 3000
         });
       }

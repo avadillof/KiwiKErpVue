@@ -540,7 +540,11 @@ const save = async () => {
 
   // 4. Envío al servidor
   try {
-    await axios.post(backendUrl(`/WebSaveUser`), dataToSend);
+    await axios.post(
+      backendUrl(`/WebSaveUser`),
+      dataToSend,
+      authStore.portalRequestConfig(),
+    );
     // Zonas TPV (solo ficha existente de grupo TPV; no bloquea el guardado).
     if (
       formData.value.pkid > 0 &&
@@ -581,7 +585,11 @@ const save = async () => {
     }
   } catch (error: any) {
     const status = error.response?.status;
-    const errorMessage = error.response?.data || "Error desconocido";
+    const answer = error.response?.data;
+    const errorMessage =
+      (typeof answer === "string" ? answer : answer?.message) ||
+      (error.response ? "" : error.message) ||
+      "No se ha podido guardar el usuario. Vuelve a intentarlo.";
 
     // Si es un conflicto (409), mostramos el mensaje específico que viene del back
     if (status === 409) {
