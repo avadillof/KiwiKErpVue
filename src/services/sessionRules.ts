@@ -1,5 +1,5 @@
 /** Llamadas de antes de entrar o del Portal: tienen su propio acceso, y una sesión caducada no debe estorbarlas. */
-const WITHOUT_SESSION = /^\/(?:WebLoginUser|WebTpv\/quickLogin|WebResetPasswordRequest|WebGetCompanyBrand|WebAppVersion|WebRequestPortalLink|WebPortal[^/]*|WebPush(?:Config|Pairing\/.*)|api\/installation(?:\/.*)?)(?:\/|$)/;
+const WITHOUT_SESSION = /^\/(?:WebLoginUser|WebTpv\/quickLogin|WebResetPasswordRequest|WebPasswordRecovery(?:Confirm)?|WebGetCompanyBrand|WebAppVersion|WebRequestPortalLink|WebPortal[^/]*|WebPush(?:Config|Pairing\/.*)|api\/installation(?:\/.*)?)(?:\/|$)/;
 
 /** ¿Esta dirección es del Back de la instalación y lleva sesión? `back`: raíz del Back; `page`: dirección de la página. */
 export function needsSession(url: string, back: string, page: string): boolean {

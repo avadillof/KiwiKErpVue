@@ -136,9 +136,10 @@
         <FloatLabel variant="on" class="w-full">
           <Password
             id="user_pass"
-            maxlength="255"
+            maxlength="72"
             v-model="formData.password"
             class="w-full"
+            fluid
             toggleMask
             :feedback="false"
           />
@@ -147,19 +148,23 @@
           }}</label>
         </FloatLabel>
 
-        <FloatLabel
-          variant="on"
-          class="w-full"
-          v-if="Number(formData.groupKyId) === TPV_GROUP_ID"
-        >
-          <InputText
-            id="user_pin"
-            maxlength="5"
-            v-model="formData.pin"
-            class="w-full"
-          />
-          <label for="user_pin">PIN del TPV</label>
-        </FloatLabel>
+        <div v-if="Number(formData.groupKyId) === TPV_GROUP_ID" class="w-full">
+          <FloatLabel variant="on" class="w-full">
+            <InputText
+              id="user_pin"
+              maxlength="5"
+              v-model="formData.pin"
+              class="w-full"
+              autocomplete="off"
+              aria-describedby="user_pin_state"
+            />
+            <label for="user_pin">{{ hasPin ? "Cambiar el PIN del TPV" : "PIN del TPV" }}</label>
+          </FloatLabel>
+          <small v-if="hasPin || removePin" id="user_pin_state" class="flex align-items-center gap-2 mt-1 text-color-secondary">
+            {{ removePin ? "El PIN se quitará al guardar." : "Tiene un PIN guardado. Por seguridad no se muestra." }}
+            <Button :label="removePin ? 'Conservarlo' : 'Quitarlo'" link size="small" class="p-0" @click="togglePin" />
+          </small>
+        </div>
 
         <FloatLabel
           variant="on"
@@ -340,6 +345,19 @@ const formData = ref<UserFormData>({
 
 const activeStream = ref<MediaStream | null>(null);
 
+// El PIN guardado no llega a la pantalla: se deja como está, se cambia por otro o se quita.
+const hasPin = ref(false);
+const removePin = ref(false);
+function togglePin() {
+  removePin.value = !removePin.value;
+  hasPin.value = !removePin.value;
+  formData.value.pin = "";
+}
+const pinToSend = () => {
+  if (Number(formData.value.groupKyId) !== TPV_GROUP_ID) return "";
+  return formData.value.pin.trim() || (removePin.value ? "" : null);
+};
+
 // El PIN y el modo TPV solo existen para el grupo TPV: al salir del grupo se limpian.
 const tpvModeOptions = [
   { label: "Tienda", value: "SHOP" },
@@ -443,7 +461,7 @@ const open = async (id: number | null = null) => {
         phone: user.phone || "",
         password: "", // Por seguridad no traemos la pass
         active: user.active,
-        pin: user.pin || "",
+        pin: "",
         tpvMode: user.tpvMode || "SHOP",
         zoneIds: [],
         userDtDateUp:
@@ -454,9 +472,13 @@ const open = async (id: number | null = null) => {
         profilePhoto: user.profilePhoto || undefined,
       };
       emailError.value = "";
+      hasPin.value = user.hasPin === true;
+      removePin.value = false;
       if (id) await loadUserZones(id);
     } else {
       savedRegistrationDate.value = null;
+      hasPin.value = false;
+      removePin.value = false;
       // Reset para usuario nuevo
       formData.value = {
         pkid: 0,
@@ -531,6 +553,7 @@ const save = async () => {
   // LocalDateTime no lleva zona horaria; al editar se conserva el valor recibido.
   const dataToSend = {
     ...formData.value,
+    pin: pinToSend(),
     userDtDateUp:
       formData.value.pkid > 0
         ? savedRegistrationDate.value

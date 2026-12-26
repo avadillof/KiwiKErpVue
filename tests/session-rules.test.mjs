@@ -18,7 +18,7 @@ test('nunca sale a otra web, a otro puerto ni a archivos de la página', () => {
 });
 
 test('ni a la entrada, la instalación o el Portal', () => {
-  for (const path of ['WebLoginUser', 'WebTpv/quickLogin', 'WebGetCompanyBrand', 'WebAppVersion', 'WebPortalTasks?token=x', 'WebPortalInspections/list', 'WebRequestPortalLink', 'api/installation/status', 'WebPushPairing/ABC'])
+  for (const path of ['WebLoginUser', 'WebPasswordRecovery', 'WebPasswordRecoveryConfirm', 'WebTpv/quickLogin', 'WebGetCompanyBrand', 'WebAppVersion', 'WebPortalTasks?token=x', 'WebPortalInspections/list', 'WebRequestPortalLink', 'api/installation/status', 'WebPushPairing/ABC'])
     assert.equal(needsSession(`/api/${path}`, '/api/', page), false, path);
   assert.equal(needsSession('/api/WebLoginUserOther', '/api/', page), true);
 });
