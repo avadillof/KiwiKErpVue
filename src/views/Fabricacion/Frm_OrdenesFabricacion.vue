@@ -236,6 +236,7 @@
     <PopOrigenOF ref="originPop" />
     <DlgAnularOF v-model:visible="cancelVisible" :order="cancelOrder" @cancelled="onCancelled" />
     <DlgProblemasConfirmar v-model="problemsVisible" :info="problems" :checking="problemsChecking" @fixed="onProblemRouteFixed" @fixed-many="onProblemRoutesFixed" />
+    <DlgMotivoNoConfirmada v-model:visible="reasonVisible" :info="reason" @publish="openPublish(reasonOrderId!)" />
     <DlgPublicarRutas v-model:visible="publishVisible" :orderId="publishOrderId" @published="onRoutesPublished" />
     <DlgPlanificarRecursos v-model="resourceVisible" :orderId="resourceOrderId" />
     <DlgReservasNoCaben v-model="reservationsVisible" :info="reservations" @answer="answerReservations" />
@@ -269,6 +270,7 @@ import Tabs from "primevue/tabs";
 import Tag from "primevue/tag";
 import PopOrigenOF from "./Pop_OrigenOF.vue";
 import DlgAnularOF from "./Dlg_AnularOF.vue";
+import DlgMotivoNoConfirmada from "./Dlg_MotivoNoConfirmada.vue";
 import DlgProblemasConfirmar from "./Dlg_ProblemasConfirmar.vue";
 import DlgPublicarRutas from "./Dlg_PublicarRutas.vue";
 import type { OrderDraftRoutes } from "@/services/Fabricacion/routePublish";
@@ -625,7 +627,12 @@ const problemsVisible = ref(false);
 const problems = ref<ConfirmProblems | null>(null);
 const problemsChecking = ref(false);
 let problemsOrderId: number | null = null;
+// Cualquier otro motivo se queda en un diálogo hasta que se cierra, aunque haya además rutas por publicar.
+const reasonVisible = ref(false);
+const reason = ref<{ code: string; reason: string; drafts: number } | null>(null);
+const reasonOrderId = ref<number | null>(null);
 async function explainConfirmFailure(orderId: number, error: unknown) {
+  const found = { code: "", reason: ordMessage(error), drafts: 0 };
   try {
     const info = await ordGet<ConfirmProblems>(`/WebGetManufacturingOrderConfirmProblems/${orderId}`);
     if (info.groups?.length) {
@@ -634,17 +641,15 @@ async function explainConfirmFailure(orderId: number, error: unknown) {
       problemsVisible.value = true;
       return;
     }
-    // Sin fases que corregir, puede que lo que falte sea publicar alguna ruta: se enseñan todas las que siguen en borrador.
-    const drafts = await ordGet<OrderDraftRoutes>(`/WebGetManufacturingOrderDraftRoutes/${orderId}`);
-    if (drafts.routes.length) {
-      notify("error", "No se pudo confirmar; la orden sigue en borrador", ordMessage(error));
-      openPublish(orderId);
-      return;
-    }
+    found.code = info.orderCode;
+    // Sin fases que corregir, puede que lo que falte sea publicar alguna ruta: se ofrece revisarlas.
+    found.drafts = (await ordGet<OrderDraftRoutes>(`/WebGetManufacturingOrderDraftRoutes/${orderId}`)).routes.length;
   } catch {
     /* sin detalle: se muestra el mensaje del servidor */
   }
-  notify("error", "No se pudo confirmar; la orden sigue en borrador", ordMessage(error));
+  reason.value = found;
+  reasonOrderId.value = orderId;
+  reasonVisible.value = true;
 }
 
 const publishVisible = ref(false);
