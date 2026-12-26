@@ -1,6 +1,9 @@
 <template>
   <div>
+    <div class="tf-top">
     <p class="tf-legend" aria-hidden="true"><span><i class="tf-key"></i>De la revisión</span><span><i class="tf-key own"></i>Propio de esta pieza</span><span><i class="tf-key pending"></i>Sin definir</span></p>
+    <Button v-if="blanks.length && !loading" :label="`Poner a 0 los ${blanks.length} que faltan`" icon="pi pi-eraser" size="small" outlined severity="secondary" type="button" @click="askZero" />
+    </div>
     <DataTable :value="rows" :loading="loading" dataKey="operationId" scrollable class="tf-table" :rowClass="(row: Fase) => (row.enabled ? '' : 'tf-off')">
       <template #empty><div class="p-4 text-center text-color-secondary">La revisión seleccionada todavía no tiene fases.</div></template>
       <ColumnGroup type="header">
@@ -36,6 +39,7 @@ export type FaseTiempos = { operationId: number; sequence: number; phaseCode: st
 </script>
 
 <script setup lang="ts" generic="Fase extends FaseTiempos">
+import { computed } from "vue";
 import Button from "primevue/button";
 import Checkbox from "primevue/checkbox";
 import Column from "primevue/column";
@@ -44,6 +48,7 @@ import DataTable from "primevue/datatable";
 import InputNumber from "primevue/inputnumber";
 import Message from "primevue/message";
 import HeaderRow from "primevue/row";
+import { useConfirm } from "primevue/useconfirm";
 import { testsOf, type PhaseTest } from "@/services/Calidad/phaseTests";
 import PruebasFase from "../Calidad/Pn_PruebasFase.vue";
 
@@ -57,10 +62,26 @@ const COLUMNS: { key: Key; header: string; name: string; test?: boolean; first?:
 ];
 /** Propio, heredado o sin definir. El ensayo es opcional: vacío no es algo pendiente. */
 const state = (row: Fase, c: (typeof COLUMNS)[number]) => (row[c.key] !== null ? "own" : props.value(row, c.key) !== null || c.test || !row.enabled ? "" : "pending");
+
+/** Tiempos que suelen ser 0 y nadie ha escrito. El tiempo por unidad no entra: ahí un 0 casi siempre es un olvido. Tampoco la preparación si lleva un ensayo fijo dentro. */
+const ZEROS: { key: Key; one: string }[] = [{ key: "setupMinutes", one: "preparación" }, { key: "waitMinutes", one: "espera" }, { key: "subcontractMinutes", one: "subcontratación" }];
+const blanks = computed(() => props.rows.filter((row) => row.enabled).flatMap((row) => ZEROS.filter((z) => props.value(row, z.key) === null && !(z.key === "setupMinutes" && Number(props.value(row, "testFixedMinutes") ?? 0) > 0)).map((z) => ({ row, ...z }))));
+const confirm = useConfirm();
+function askZero() {
+  const parts = ZEROS.map((z) => ({ ...z, n: blanks.value.filter((b) => b.key === z.key).length })).filter((z) => z.n).map((z) => `${z.n} de ${z.one}`);
+  const unit = props.rows.filter((row) => row.enabled && props.value(row, "unitMinutes") === null).length;
+  confirm.require({
+    header: "Poner a 0 los tiempos sin definir", icon: "pi pi-eraser",
+    message: `Se pondrán a 0 minutos ${new Intl.ListFormat("es-ES").format(parts)}. Lo ya definido no cambia.${unit ? ` Por unidad ${unit === 1 ? "queda 1" : `quedan ${unit}`} sin definir.` : ""} Se guarda al pulsar Guardar.`,
+    acceptProps: { label: "Poner a 0", icon: "pi pi-check" }, rejectProps: { label: "Cancelar", severity: "secondary", text: true },
+    accept: () => blanks.value.forEach((b) => emit("change", b.row, b.key, 0)),
+  });
+}
 </script>
 
 <style scoped>
-.tf-legend { display: flex; flex-wrap: wrap; gap: 0.3rem 1.2rem; margin: 0 0 0.6rem; color: var(--p-text-muted-color); font-size: 0.85rem; }
+.tf-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; min-height: 2.2rem; margin-bottom: 0.6rem; }
+.tf-legend { display: flex; flex-wrap: wrap; gap: 0.3rem 1.2rem; margin: 0; color: var(--p-text-muted-color); font-size: 0.85rem; }
 .tf-legend span { display: inline-flex; align-items: center; gap: 0.4rem; }
 .tf-key { width: 1.5rem; height: 0.9rem; border: 1px solid var(--p-content-border-color); border-radius: 3px; background: var(--p-content-background); }
 .tf-key.own { border-color: var(--p-primary-color); background: var(--p-primary-50); }
