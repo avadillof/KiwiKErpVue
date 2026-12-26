@@ -1,3 +1,4 @@
+import { deviceHeaders } from '@/services/knownDevice';
 import { backendUrl } from '@/services/backendUrl';
 import { computed, ref, watch, type Ref } from 'vue';
 import { useToast } from 'primevue/usetoast';
@@ -14,6 +15,8 @@ export function useForgotPasswordController(isVisibleRef: Ref<boolean>) {
     const password = ref('');
     const repeated = ref('');
     const error = ref('');
+    /** Une el código con quien lo pidió. */
+    let ticket = '';
     const toast = useToast();
     const companyStore = useCompanyStore();
 
@@ -22,22 +25,23 @@ export function useForgotPasswordController(isVisibleRef: Ref<boolean>) {
 
     watch(isVisibleRef, () => {
         step.value = 'email';
+        ticket = '';
         code.value = password.value = repeated.value = error.value = '';
     });
 
-    async function send(path: string, body: Record<string, string>): Promise<boolean> {
+    async function send(path: string, body: Record<string, string>): Promise<Response | null> {
         loading.value = true;
         error.value = '';
         try {
-            const response = await fetch(backendUrl(path), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-            if (response.ok) return true;
-            error.value = response.status === 400 ? await response.text() : 'No se ha podido completar. Inténtalo de nuevo.';
+            const response = await fetch(backendUrl(path), { method: 'POST', headers: { 'Content-Type': 'application/json', ...deviceHeaders() }, body: JSON.stringify(body) });
+            if (response.ok) return response;
+            error.value = response.status === 400 || response.status === 429 ? await response.text() : 'No se ha podido completar. Inténtalo de nuevo.';
         } catch {
             error.value = 'No hay conexión con el servidor.';
         } finally {
             loading.value = false;
         }
-        return false;
+        return null;
     }
 
     async function requestCode() {
@@ -45,12 +49,15 @@ export function useForgotPasswordController(isVisibleRef: Ref<boolean>) {
             error.value = 'Escribe el correo de tu usuario.';
             return;
         }
-        if (await send('/WebPasswordRecovery', { email: username.value.trim() })) step.value = 'code';
+        const response = await send('/WebPasswordRecovery', { email: username.value.trim() });
+        if (!response) return;
+        ticket = (await response.json()).ticket;
+        step.value = 'code';
     }
 
     async function confirm() {
         if (!ready.value) return;
-        if (await send('/WebPasswordRecoveryConfirm', { email: username.value.trim(), code: code.value, password: password.value })) {
+        if (await send('/WebPasswordRecoveryConfirm', { ticket, email: username.value.trim(), code: code.value, password: password.value })) {
             toast.add({ severity: 'success', summary: 'Contraseña cambiada', detail: 'Ya puedes entrar con la nueva.', life: companyStore.companyInfo.toastDuration ?? 4000 });
             isVisibleRef.value = false;
         }

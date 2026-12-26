@@ -1,3 +1,4 @@
+import { DEVICE_HEADER, deviceHeaders, rememberDevice } from '@/services/knownDevice';
 import { backendUrl } from '@/services/backendUrl';
 import { FRONT_VERSION, getBackVersion } from '@/services/appVersion';
 import { onReconnected } from '../composables/Sv_MonitorConnectionBack.ts';
@@ -142,7 +143,8 @@ export function loginController() {
             const response = await fetch(backendUrl(`/WebLoginUser`), {
                 method: 'POST',
                 headers: {
-                    'Content-Type': 'application/json'
+                    'Content-Type': 'application/json',
+                    ...deviceHeaders()
                 },
                 body: JSON.stringify(loginPayload),
                 signal: controller.signal
@@ -152,6 +154,7 @@ export function loginController() {
 
             if (response.ok) {
                 const userDTO = await response.json();
+                rememberDevice(response.headers.get(DEVICE_HEADER));
                 const authStore = useAuthStore();
                 authStore.setUser(userDTO, response.headers.get('X-Portal-Session') || '', router.currentRoute.value.query.access === 'tpv' ? 'tpv' : 'erp');
                 try {
@@ -167,6 +170,9 @@ export function loginController() {
                     life: toastLife
                 });
                 router.push(router.currentRoute.value.query.access === 'tpv' ? '/tpv' : '/Frm_Main');
+            } else if (response.status === 429) {
+                errorMessage.value = await response.text();
+                toast.add({ severity: 'warn', summary: 'Espera un momento', detail: errorMessage.value, life: 6000 });
             } else if (response.status === 404) {
                 errorMessage.value = "Credenciales incorrectas.";
                 toast.add({ severity: 'error', summary: 'Error', detail: 'Usuario o contraseña inválidos.', life: toastLife });

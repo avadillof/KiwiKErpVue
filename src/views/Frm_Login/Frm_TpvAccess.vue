@@ -199,6 +199,7 @@ import { userPhoto } from '@/services/userPhoto';
 import { computed, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
 import axios from "axios";
+import { deviceHeaders, rememberDevice } from "@/services/knownDevice";
 import Button from "primevue/button";
 import Message from "primevue/message";
 import { useToast } from "primevue/usetoast";
@@ -280,8 +281,9 @@ async function submit() {
     const response = await axios.post(
       backendUrl("/WebTpv/quickLogin"),
       { userId: selected.value.id, pin: pin.value },
-      { timeout: 15000 },
+      { timeout: 15000, headers: deviceHeaders() },
     );
+    rememberDevice((response.headers as any)["x-kerp-device"]);
     authStore.setUser(
       response.data,
       (response.headers as any)["x-portal-session"] || "",
@@ -297,6 +299,8 @@ async function submit() {
     // El fallo de PIN sale en Toast (no en Message) para no mover el teclado.
     if (axios.isAxiosError(e) && e.response?.status === 404) {
       toast.add({ severity: "error", summary: "PIN incorrecto", life: 3000 });
+    } else if (axios.isAxiosError(e) && e.response?.status === 429) {
+      toast.add({ severity: "warn", summary: String(e.response.data), life: 6000 });
     } else {
       toast.add({
         severity: "error",

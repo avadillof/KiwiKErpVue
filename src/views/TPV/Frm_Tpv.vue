@@ -1466,6 +1466,7 @@ import {
 import { onBeforeRouteLeave, useRouter } from "vue-router";
 import { registerTpvIdleLogout } from "@/services/composables/Sv_IdleLogout";
 import axios from "axios";
+import { deviceHeaders, rememberDevice } from "@/services/knownDevice";
 import { printConfiguredReceipt } from "../../services/Printing/printerService";
 import TpvTableActions from "./TpvTableActions.vue";
 import TpvKitchen from "./TpvKitchen.vue";
@@ -2961,8 +2962,9 @@ async function opSubmit() {
     const response = await axios.post(
       backendUrl("/WebTpv/quickLogin"),
       { userId: opSelected.value.id, pin: opPin.value },
-      { timeout: 15000 },
+      { timeout: 15000, headers: deviceHeaders() },
     );
+    rememberDevice((response.headers as any)["x-kerp-device"]);
     auth.logout();
     auth.setUser(
       response.data,
@@ -2986,6 +2988,8 @@ async function opSubmit() {
   } catch (e) {
     if (axios.isAxiosError(e) && e.response?.status === 404) {
       toast.add({ severity: "error", summary: "PIN incorrecto", life: 3000 });
+    } else if (axios.isAxiosError(e) && e.response?.status === 429) {
+      toast.add({ severity: "warn", summary: String(e.response.data), life: 6000 });
     } else {
       opError.value = message(e);
     }
