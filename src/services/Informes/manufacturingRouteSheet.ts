@@ -666,17 +666,22 @@ const WAITS: Record<string, string> = { HOLD: "punto de parada", WITNESS: "punto
 /**
  * Pruebas de una fase, agrupadas: «6 inspecciones externas, punto de parada» y debajo sus nombres. Lo que es igual en todas va en el título; si no, con cada una.
  */
-export function testGroups(tests: SheetTest[]): { title: string; items: string[] }[] {
+export function testGroups(tests: SheetTest[]): { title: string; items: string[]; external: boolean }[] {
   return [false, true].flatMap((external) => {
     const group = tests.filter((test) => test.external === external);
     if (!group.length) return [];
     const details = group.map((test) => (external ? [WAITS[test.mode ?? ""], test.body].filter(Boolean).join(", ") : ""));
     const same = details.every((detail) => detail === details[0]);
     const count = external ? (group.length === 1 ? "Inspección externa" : `${group.length} inspecciones externas`) : group.length === 1 ? "Prueba en fábrica" : `${group.length} pruebas en fábrica`;
-    return [{ title: same && details[0] ? `${count}, ${details[0]}` : count, items: group.map((test, i) => (same || !details[i] ? test.name : `${test.name} (${details[i]})`)) }];
+    return [{ external, title: same && details[0] ? `${count}, ${details[0]}` : count, items: group.map((test, i) => (same || !details[i] ? test.name : `${test.name} (${details[i]})`)) }];
   });
 }
 const TEST_COLOR = "#25607f";
+/** «Prueba interna · 17,6 bar»: el valor, si el nombre acaba en uno, se lee aparte. Mismo criterio que Pn_PruebasFase.vue. */
+export function splitValue(name: string): { title: string; value: string } {
+  const match = /^(.+?) · (\d\S*(?: \S+){0,2})$/.exec(name);
+  return match ? { title: match[1], value: match[2] } : { title: name, value: "" };
+}
 
 function drawOrderRoutes(canvas: SheetCanvas, plan: RoutePlan, orders: RouteOrder[], options: SheetOptions): void {
   const width = canvas.width - 2 * M;
@@ -810,6 +815,54 @@ export function splitPhantoms(notes: string[]): { phantoms: string[]; rest: stri
   }
   return { phantoms: [...phantoms], rest };
 }
+/** Cuántas columnas iguales caben para que ningún elemento se parta. */
+function fitColumns(needed: number, width: number, max: number): number {
+  return Math.max(1, Math.min(max, Math.floor(width / needed)));
+}
+
+interface TestTable { title: string; external: boolean; rows: { lines: string[]; value: string }[][]; heights: number[]; columns: number; width: number; height: number }
+const TEST_SIZE = 8.4, TEST_LEADING = 10, TEST_HEAD = 14;
+/** Pruebas de una fase como tablas pequeñas: las que caben una al lado de otra, para no alargar la hoja. */
+function testTables(canvas: SheetCanvas, tests: SheetTest[], width: number): TestTable[] {
+  return testGroups(tests).map((group) => {
+    const items = group.items.map(splitValue);
+    const needed = Math.max(...items.map((item) => canvas.textWidth(sanitize(item.title), TEST_SIZE, false) + (item.value ? canvas.textWidth(sanitize(item.value), TEST_SIZE, true) + 12 : 0))) + 16;
+    const columns = Math.min(items.length, fitColumns(needed, width, 3));
+    const cell = width / columns;
+    const cells = items.map((item) => ({ value: item.value, lines: wrapText(canvas, item.title, cell - 16 - (item.value ? canvas.textWidth(sanitize(item.value), TEST_SIZE, true) + 12 : 0), TEST_SIZE, false) }));
+    // Se lee de arriba abajo, columna a columna.
+    const count = Math.ceil(cells.length / columns);
+    const rows = Array.from({ length: count }, (_, r) => Array.from({ length: columns }, (_, c) => cells[c * count + r]).filter(Boolean));
+    const heights = rows.map((row) => Math.max(...row.map((item) => item.lines.length)) * TEST_LEADING + 4);
+    return { title: group.title, external: group.external, rows, heights, columns, width, height: TEST_HEAD + heights.reduce((a, b) => a + b, 0) };
+  });
+}
+function drawTestTable(canvas: SheetCanvas, table: TestTable, x: number, y: number): void {
+  const tone = table.external ? { head: "#fbe3c4", stripe: "#fdf5ea", line: "#e1b26c", text: COLORS.warn } : { head: "#d5e8f4", stripe: "#f0f7fb", line: "#9bb9d0", text: TEST_COLOR };
+  canvas.rect(x, y, table.width, table.height, { fill: "#ffffff" });
+  canvas.rect(x, y, table.width, TEST_HEAD, { fill: tone.head });
+  canvas.text(fit(canvas, table.title, table.width - 16, TEST_SIZE, true), x + 8, y + 10, { size: TEST_SIZE, bold: true, color: tone.text });
+  const cell = table.width / table.columns;
+  let top = y + TEST_HEAD;
+  table.rows.forEach((row, r) => {
+    if (r % 2) canvas.rect(x, top, table.width, table.heights[r], { fill: tone.stripe });
+    row.forEach((item, c) => {
+      item.lines.forEach((text, i) => canvas.text(text, x + c * cell + 8, top + 9.6 + i * TEST_LEADING, { size: TEST_SIZE, color: COLORS.body }));
+      if (item.value) canvas.text(sanitize(item.value), x + (c + 1) * cell - 8, top + 9.6, { size: TEST_SIZE, bold: true, color: COLORS.ink, align: "right" });
+    });
+    top += table.heights[r];
+  });
+  for (let c = 1; c < table.columns; c++) canvas.line(x + c * cell, y + TEST_HEAD, x + c * cell, y + table.height, tone.line, 0.4);
+  canvas.rect(x, y, table.width, table.height, { stroke: tone.line, lineWidth: 0.7 });
+}
+
+/** Artículos en rejilla: cada código en su columna, con la cantidad pegada para que no se confunda con el siguiente. */
+interface ItemGrid { cells: { code: string; quantity: string }[]; columns: number }
+function itemGrid(canvas: SheetCanvas, items: { code: string; quantity: string }[], width: number, size: number): ItemGrid | null {
+  const needed = Math.max(...items.map((item) => canvas.textWidth(sanitize(item.code), size, false) + (item.quantity ? canvas.textWidth(`×${item.quantity}`, size, true) + 7 : 0))) + 14;
+  // Un código larguísimo no cabe en una columna: mejor el texto corrido, que lo parte.
+  return needed > width / 2 ? null : { cells: items, columns: fitColumns(needed, width, 8) };
+}
 /** Reparte artículos en líneas sin separar un código de su cantidad. */
 function wrapItems(canvas: SheetCanvas, items: string[], maxWidth: number, size: number): string[] {
   const out: string[] = [];
@@ -836,9 +889,11 @@ function drawCondensed(canvas: SheetCanvas, plan: RoutePlan, orders: RouteOrder[
   const bottom = canvas.height - 40;
   const size = 8.6;
   const leading = 10.4;
+  // La columna de material solo ocupa sitio si alguna fase lo pide.
+  const withMaterial = orders.some((order) => order.operations.some((operation) => operation.requiredMaterials?.length));
   const columns = [
-    { label: "N.º", share: 5 }, { label: "Fase", share: 11 }, { label: "Descripción", share: 32 },
-    { label: "Tras", share: 9 }, { label: "Tiempo", share: 9 }, { label: "Pruebas y material de la fase", share: 34 },
+    { label: "N.º", share: 5 }, { label: "Fase", share: 11 }, { label: "Descripción", share: withMaterial ? 36 : 62 },
+    { label: "Tras", share: 11 }, { label: "Tiempo", share: 11 }, ...(withMaterial ? [{ label: "Material de la fase", share: 26 }] : []),
   ];
   const total = columns.reduce((sum, column) => sum + column.share, 0);
   const widths = columns.map((column) => (width * column.share) / total);
@@ -879,21 +934,18 @@ function drawCondensed(canvas: SheetCanvas, plan: RoutePlan, orders: RouteOrder[
     const operations = [...order.operations].sort((a, b) => a.sequence - b.sequence);
     const rows = operations.map((operation) => {
       const wrap = (text: string, column: number, bold = false) => wrapText(canvas, text, widths[column] - 10, size, bold);
-      const cells: { lines: string[]; bold?: boolean; color?: string; indent?: number }[][] = [
+      const cells: { lines: string[]; bold?: boolean; color?: string }[][] = [
         [{ lines: [String(operation.sequence)], bold: true }],
         [{ lines: wrap(operation.phaseCode ?? "", 1, true), bold: true }],
         [{ lines: wrap(operation.description, 2) }],
         [{ lines: wrap(operation.predecessors.join(" + ") || "Inicio", 3) }],
         [{ lines: [operation.minutes > 0 ? `${fmtNumber(operation.minutes)} min` : "Sin definir"], color: operation.minutes > 0 ? undefined : COLORS.muted }],
-        [
-          ...testGroups(operation.tests ?? []).flatMap((group) => [
-            { lines: wrap(group.title, 5, true), bold: true, color: TEST_COLOR },
-            ...group.items.map((item) => ({ lines: wrapText(canvas, item, widths[5] - 18, size, false), indent: 8 })),
-          ]),
-          ...(operation.requiredMaterials?.length ? [{ lines: wrap(`Material: ${operation.requiredMaterials.join(", ")}`, 5), color: COLORS.warn }] : []),
-        ],
+        ...(withMaterial ? [operation.requiredMaterials?.length ? [{ lines: wrap(operation.requiredMaterials.join(", "), 5), color: COLORS.warn }] : []] : []),
       ];
-      return { cells, height: Math.max(...cells.map((cell) => cell.reduce((sum, part) => sum + part.lines.length, 0))) * leading + 5 };
+      const textHeight = Math.max(...cells.map((cell) => cell.reduce((sum, part) => sum + part.lines.length, 0))) * leading + 5;
+      // Las pruebas van debajo de la fase, a lo ancho.
+      const tests = testTables(canvas, operation.tests ?? [], width - (x(2) - M) - 6 - 8);
+      return { cells, tests, textHeight, height: textHeight + tests.reduce((sum, table) => sum + table.height + 5, 0) };
     });
     if (y + 33 + (rows[0]?.height ?? 16) > bottom) startPage();
     head(order, false);
@@ -906,36 +958,55 @@ function drawCondensed(canvas: SheetCanvas, plan: RoutePlan, orders: RouteOrder[
       canvas.rect(M, y, width, row.height - 1, { fill: r % 2 ? COLORS.rowB : COLORS.rowA });
       row.cells.forEach((cell, i) => {
         let line = 0;
-        for (const part of cell) for (const text of part.lines) canvas.text(text, x(i) + 6 + (part.indent ?? 0), y + 10 + line++ * leading, { size, bold: part.bold, color: part.color ?? COLORS.body });
+        for (const part of cell) for (const text of part.lines) canvas.text(text, x(i) + 6, y + 10 + line++ * leading, { size, bold: part.bold, color: part.color ?? COLORS.body });
       });
+      let top = y + row.textHeight - 1;
+      for (const table of row.tests) {
+        drawTestTable(canvas, table, x(2) + 6, top);
+        top += table.height + 5;
+      }
       y += row.height;
     });
     // Los materiales, agrupados por lo que hay que hacer con ellos.
-    const groups = new Map<string, { kind: string; order: number; items: string[] }>();
+    const groups = new Map<string, { kind: string; order: number; items: { code: string; quantity: string }[] }>();
     for (const step of plan.steps.filter((s) => s.after[0] === order.stepId && ["RESERVE", "PURCHASE", "OF_CHILD"].includes(s.kind))) {
       const item = supplyRow(step, orderByStep.get(step.id));
       const group = groups.get(item.action) ?? { kind: step.kind, order: item.order, items: [] };
-      group.items.push(`${item.code}${item.quantity ? ` ×${item.quantity}` : ""}`);
+      group.items.push({ code: item.code, quantity: item.quantity });
       groups.set(item.action, group);
     }
     const { phantoms, rest } = splitPhantoms([...plan.steps.filter((s) => s.after[0] === order.stepId && s.kind === "INFO").map((s) => `${s.title}. ${s.lines.join(" ")}`), ...order.notes]);
     // El rótulo, en su columna; lo demás se lee en vertical y no se mezcla.
-    const blocks: { label: string; lines: string[]; color: string }[] = [
-      ...[...groups.entries()].sort(([, a], [, b]) => a.order - b.order).map(([action, group]) => ({ label: `${action} (${group.items.length})`, lines: wrapItems(canvas, group.items, width - LABEL_WIDTH - 12, 8.4), color: kindStyle(group.kind).title })),
-      ...(phantoms.length ? [{ label: `Conjuntos fantasma (${phantoms.length})`, lines: [...wrapItems(canvas, phantoms, width - LABEL_WIDTH - 12, 8.4), "Van desplegados: no tienen stock ni orden propia."], color: COLORS.muted }] : []),
+    const room = width - LABEL_WIDTH - 12;
+    const listed = (items: { code: string; quantity: string }[]) => {
+      const grid = itemGrid(canvas, items, room, 8.4);
+      return grid ? { grid, lines: Array.from({ length: Math.ceil(items.length / grid.columns) }, () => "") } : { lines: wrapItems(canvas, items.map((item) => `${item.code}${item.quantity ? ` ×${item.quantity}` : ""}`), room, 8.4) };
+    };
+    const blocks: { label: string; lines: string[]; color: string; grid?: ItemGrid }[] = [
+      ...[...groups.entries()].sort(([, a], [, b]) => a.order - b.order).map(([action, group]) => ({ label: `${action} (${group.items.length})`, ...listed(group.items), color: kindStyle(group.kind).title })),
+      ...(phantoms.length ? [phantoms.map((code) => ({ code, quantity: "" }))].map(listed).map((list) => ({ ...list, label: `Conjuntos fantasma (${phantoms.length})`, lines: [...list.lines, "Van desplegados: no tienen stock ni orden propia."], color: COLORS.muted })) : []),
       ...rest.map((text) => ({ label: "Aviso", lines: wrapText(canvas, text, width - LABEL_WIDTH - 12, 8.4, false), color: text.includes("no se podrá confirmar") ? COLORS.warn : COLORS.body })),
     ];
-    y += blocks.length ? 3 : 0;
-    for (const block of blocks) {
+    y += blocks.length ? 4 : 0;
+    for (const [index, block] of blocks.entries()) {
       // Un grupo que cabe entero en una página no se parte.
       if (y + Math.min(block.lines.length * 10.4, bottom - 48) + 1 > bottom) startPage();
+      else if (index) canvas.line(M, y - 1.5, M + width, y - 1.5, "#d5dccb", 0.5);
       block.lines.forEach((text, i) => {
         if (y + 11 > bottom) startPage();
         if (!i) canvas.text(fit(canvas, block.label, LABEL_WIDTH - 6, 8.4, true), M + 6, y + 9, { size: 8.4, bold: true, color: block.color });
-        canvas.text(text, M + 6 + LABEL_WIDTH, y + 9, { size: 8.4, color: block.color === COLORS.warn && block.label === "Aviso" ? COLORS.warn : COLORS.body });
+        const grid = block.grid;
+        if (grid && i * grid.columns < grid.cells.length) {
+          const cell = room / grid.columns;
+          grid.cells.slice(i * grid.columns, (i + 1) * grid.columns).forEach((item, c) => {
+            const left = M + 6 + LABEL_WIDTH + c * cell;
+            canvas.text(sanitize(item.code), left, y + 9, { size: 8.4, color: COLORS.body });
+            if (item.quantity) canvas.text(`×${item.quantity}`, left + canvas.textWidth(sanitize(item.code), 8.4, false) + 4, y + 9, { size: 8.4, bold: true, color: COLORS.ink });
+          });
+        } else canvas.text(text, M + 6 + LABEL_WIDTH, y + 9, { size: 8.4, color: block.color === COLORS.warn && block.label === "Aviso" ? COLORS.warn : block.grid ? COLORS.muted : COLORS.body });
         y += 10.4;
       });
-      y += 3;
+      y += 4;
     }
     y += 11;
   }

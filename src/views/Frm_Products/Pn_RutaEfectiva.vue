@@ -199,7 +199,7 @@ onBeforeUnmount(() => observer?.disconnect());
 .route-links > path { fill: none; stroke: #718930; stroke-width: 1.65; stroke-linejoin: round; }
 .route-links > .route-link--active { stroke: #496400; stroke-width: 2.8; }
 .route-links > .route-link--dim { opacity: .24; }
-.route-stage { position: relative; display: grid; gap: .75rem; width: 15rem; }
+.route-stage { position: relative; display: grid; gap: .75rem; width: 17rem; }
 .route-stage h4 { margin: 0; color: #4a6124; font-size: .82rem; }
 .route-node { display: grid; gap: .35rem; padding: .65rem .75rem; text-align: left; font: inherit; color: #203047; background: #fff; border: 1px solid #c8d8a6; border-radius: .6rem; box-shadow: 0 1px 3px #26330e12; cursor: pointer; overflow-wrap: anywhere; }
 .route-node:hover, .route-node--selected { border-color: #708b20; background: #f4f9e5; }
