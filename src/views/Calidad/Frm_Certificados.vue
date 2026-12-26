@@ -17,7 +17,7 @@
 
     <section class="data-panel">
       <div class="ft-head">
-        <Tabs v-model:value="tab" scrollable><TabList><Tab v-for="t in TABS" :key="t.value" :value="t.value"><span class="ft-tab">{{ t.label }}<Badge v-if="t.value === 'products' && unset" :value="unset" severity="warn" v-tooltip.top="`${unset} sin configurar`" :aria-label="`${unset} sin configurar`" /></span></Tab></TabList></Tabs>
+        <Tabs v-model:value="tab" scrollable><TabList><Tab v-for="t in TABS" :key="t.value" :value="t.value"><span class="ft-tab">{{ t.label }}<Badge v-if="t.value === 'products' && unset" :value="unset" severity="warn" v-tooltip.top="`${unset} sin configurar`" :aria-label="`${unset} sin configurar`" /><Badge v-if="t.value === 'reports' && toReview" :value="toReview" severity="info" v-tooltip.top="`${toReview} por revisar`" :aria-label="`${toReview} por revisar`" /></span></Tab></TabList></Tabs>
         <span class="ft-actions"><Button icon="pi pi-refresh" text rounded severity="secondary" aria-label="Actualizar" v-tooltip.left="'Actualizar'" :loading="loading" @click="load" /></span>
       </div>
       <Message v-if="settings && !settings.retention && tab !== 'own' && tab !== 'controls' && tab !== 'inspections' && tab !== 'reports' && tab !== 'tests'" severity="warn" :closable="false" icon="pi pi-power-off" class="ft-soon"><span class="ft-switch"><span><b>El control de certificados está apagado.</b> Los pedidos no piden certificados y el material nuevo entra sin retener.<template v-if="settings.batches"> Lo que ya estaba retenido sigue así.</template></span><Button v-if="canEdit" label="Ir a la configuración" size="small" @click="configure" /></span></Message>
@@ -32,7 +32,7 @@
           <MaterialRetenido v-show="tab === 'held'" :receptions="receptions" :canRegister="canRegister" :canValidate="canValidate" @changed="load" @register="register" />
           <ControlesOrdenes v-show="tab === 'controls'" v-model:show="controlShow" :rows="board" @tests="showTests" @open="(order, control) => controls?.show(order, { controlId: control })" />
           <InspeccionesExternas v-show="tab === 'inspections'" v-model:show="inspectionShow" :rows="inspections" :canManage="canManage" @tests="showTests" @report="(r) => reporting?.open({ orderId: r.orderId, body: r.body, testedOn: r.performedOn })" @open="(order, control) => controls?.show(order, { controlId: control })" />
-          <ActasInspeccion v-show="tab === 'reports'" :rows="reports" :canManage="canManage" @open="(id) => act?.show(id)" @document="seeReport" @register="reporting?.open()" />
+          <ActasInspeccion v-show="tab === 'reports'" v-model:mode="reportMode" :rows="reports" :submissions="submissions" @review="(s) => revising?.show(s)" @reviewFile="seeSubmission" :canManage="canManage" @open="(id) => act?.show(id)" @document="seeReport" @register="reporting?.open()" />
           <EnsayosPorSerie v-show="tab === 'tests'" ref="tests" />
           <IncidenciasCalidad v-show="tab === 'incidents'" :incidents="incidents" :canValidate="canValidate" @changed="load" @open="show" @controls="(order) => controls?.show(order)" />
         </template>
@@ -43,6 +43,7 @@
     <DlgRegistrar ref="registering" @saved="registered" />
     <DlgControles ref="controls" @changed="load" />
     <DlgActa ref="reporting" @saved="reported" />
+    <DlgRevisar ref="revising" :canManage="canManage" @accepted="(r) => { reportMode = 'reports'; reported(r); }" @returned="(list) => { submissions = list; toast.add({ severity: 'success', summary: 'Acta devuelta', detail: 'El inspector lo verá en el Portal.', life: 4000 }); }" />
     <DlgFichaActa ref="act" @changed="load" @control="(order, control, unit) => controls?.show(order, { controlId: control, unitId: unit })" />
     <DlgFicha ref="ficha" :canRegister="canRegister" :canValidate="canValidate" @changed="load" />
   </main>
@@ -64,15 +65,16 @@ import { recordsApi, type CertificateDetail, type CertificateRecord, type HoldRe
 import { ownApi, type OwnCertificate, type OwnDetail, type OwnMissing, type OwnStatus } from "@/services/Calidad/ownCertificatesApi";
 import { MODULES, PERM } from "@/services/Frm_Main/permissions";
 import { useSecurityStore } from "@/stores/securityStore";
-import { qualityApi, type BoardRow, type InspectionRow, type TestOrder } from "@/services/Calidad/qualityControlsApi";
+import { qualityApi, type BoardRow, type InspectionRow, type PortalSubmission, type TestOrder } from "@/services/Calidad/qualityControlsApi";
 import type { ReportDetail, ReportRow } from "@/services/Calidad/inspectionReports";
-import { openReport } from "@/services/Calidad/openEvidence";
+import { openReport, openSubmission } from "@/services/Calidad/openEvidence";
 import ActasInspeccion from "./Pn_ActasInspeccion.vue";
 import CertificadosPropios from "./Pn_CertificadosPropios.vue";
 import DlgPropio from "./Dlg_CertificadoPropio.vue";
 import DlgPreparar from "./Dlg_PrepararCertificado.vue";
 import DlgActa from "./Dlg_ActaInspeccion.vue";
 import DlgFichaActa from "./Dlg_FichaActa.vue";
+import DlgRevisar from "./Dlg_RevisarEnvio.vue";
 import ArticulosCertificado from "./Pn_ArticulosCertificado.vue";
 import ControlesOrdenes from "./Pn_ControlesOrdenes.vue";
 import DlgControles from "./Dlg_ControlesOF.vue";
@@ -118,6 +120,12 @@ const controlShow = ref("OPEN");
 const inspections = ref<InspectionRow[]>([]);
 const inspectionShow = ref("OPEN");
 const reports = ref<ReportRow[]>([]);
+/** Actas que los inspectores envían desde el Portal. */
+const submissions = ref<PortalSubmission[]>([]);
+const reportMode = ref<"reports" | "inbox">("reports");
+const revising = ref<InstanceType<typeof DlgRevisar>>();
+const toReview = computed(() => submissions.value.filter((s) => s.status === "SENT").length);
+async function seeSubmission(id: number) { try { await openSubmission(id); } catch (e) { toast.add({ severity: "error", summary: "No se ha podido abrir", detail: certificateMessage(e), life: 6000 }); } }
 const ownRecords = ref<OwnCertificate[]>([]);
 const ownMissing = ref<OwnMissing[]>([]);
 const ownMode = ref<"records" | "missing">("records");
@@ -158,6 +166,8 @@ async function load() {
     receptions.value = h;
     incidents.value = i;
     loaded.value = true;
+    // Con un Back anterior no existe; sin permiso, no se ve.
+    submissions.value = canManage.value ? await qualityApi.submissions().catch(() => []) : [];
   } catch (e) {
     error.value = certificateMessage(e);
   } finally {
@@ -184,7 +194,11 @@ function registered(c: CertificateDetail) {
   void load();
   if (canValidate.value) show(c.id);
 }
-onMounted(load);
+onMounted(async () => {
+  if (TABS.some((t) => t.value === route.query.tab)) tab.value = String(route.query.tab);
+  await load();
+  if (tab.value === "reports" && toReview.value) reportMode.value = "inbox";
+});
 </script>
 
 <style scoped>

@@ -8,7 +8,7 @@
       <Tabs v-if="data.controls.length > 1" :value="String(control.id)" @update:value="(v) => pick(Number(v))"><TabList><Tab v-for="c in data.controls" :key="c.id" :value="String(c.id)">{{ c.name }}<small class="tab-phase">{{ c.phase ?? c.workOrder }}</small></Tab></TabList></Tabs>
       <header class="qo-head"><div><h3>{{ control.name }}</h3><small>{{ control.workOrder }}, {{ control.phase }}. {{ control.byQuality ? "Lo valida Calidad." : control.external ? "Basta con el acta del organismo." : "Basta con que cumpla." }}{{ control.method ? ` Método: ${control.method}.` : "" }}</small></div><span v-if="control.perUnit && units.length" class="qo-count"><b>{{ good }}</b> de {{ units.length }} {{ control.external ? "resueltas" : "conformes" }}</span></header>
       <Message v-if="control.instructions" severity="secondary" :closable="false" icon="pi pi-info-circle">{{ control.instructions }}</Message>
-      <Convocatorias v-if="control.external" :order="data" :control="control" :canManage="canManage" :canResolve="canResolve" :open="live" @step="(s, v) => step?.open(s, data!, control!, v, unitId)" @cancel="cancel" @store="store" @report="(v) => reporting?.open({ orderId: data!.orderId, body: v.body, inspector: v.doneInspector, testedOn: v.doneOn })" />
+      <Convocatorias v-if="control.external" :order="data" :control="control" :canManage="canManage" :canResolve="canResolve" :open="live" @step="(s, v) => step?.open(s, data!, control!, v, unitId)" @cancel="cancel" @store="store" @invite="invite" @report="(v) => reporting?.open({ orderId: data!.orderId, body: v.body, inspector: v.doneInspector, testedOn: v.doneOn })" />
       <Message v-if="notStarted" severity="warn" :closable="false" icon="pi pi-play">{{ control.external ? `El resultado se anota cuando se haya iniciado ${control.workOrder}.` : `Inicia ${control.workOrder} para anotar resultados.` }}{{ control.perUnit && !units.length ? " Al iniciarla se identifica cada unidad." : "" }}</Message>
 
       <div v-else class="qo-body" :class="{ whole: !control.perUnit }">
@@ -99,6 +99,7 @@ import Tab from "primevue/tab";
 import TabList from "primevue/tablist";
 import Tabs from "primevue/tabs";
 import Tag from "primevue/tag";
+import { useConfirm } from "primevue/useconfirm";
 import { useToast } from "primevue/usetoast";
 import { MAX_FILE } from "@/services/Calidad/certificateRecordsApi";
 import { decisions, isoDay, judged, latest, limits, outside, passes, pending, qualityApi, qualityMessage, RESULT, unitName, type Decision, type Measure, type OrderControls, type Result, type Unit, type Visit } from "@/services/Calidad/qualityControlsApi";
@@ -262,9 +263,16 @@ async function accept(r: Result) {
   try { put(await qualityApi.review(r.id, true, null), "Validado", true); } catch (e) { toast.add({ severity: "error", summary: "No se ha podido", detail: qualityMessage(e), life: 6000 }); } finally { busy.value = false; }
 }
 const ask = ref<InstanceType<typeof DlgMotivo>>();
+const confirm = useConfirm();
 const step = ref<InstanceType<typeof DlgAccion>>();
 const cancel = (v: Visit) => ask.value?.open({ title: "Anular la convocatoria", action: "Anular", danger: true, warning: `Se anula la de ${v.body}. La inspección sigue pendiente.`, run: async ({ reason }) => put(await qualityApi.visit(v, "cancel", { reason }), "Convocatoria anulada", false) });
 /** Salieron antes de que Almacén llevara la custodia: se trasladan ahora. */
+/** El correo sale solo cuando alguien lo pide. */
+function invite(v: Visit) {
+  confirm.require({ header: "Enviar acceso al Portal", message: `${v.contactName} recibirá un correo con un enlace personal, válido 24 horas, para ver sus inspecciones y enviar el acta.`, icon: "pi pi-envelope", rejectProps: { label: "Cancelar", severity: "secondary", text: true }, acceptProps: { label: "Enviar" }, accept: async () => {
+    try { const { email } = await qualityApi.invite(v.id); toast.add({ severity: "success", summary: "Acceso enviado", detail: email, life: 5000 }); } catch (e) { toast.add({ severity: "error", summary: "No se ha enviado", detail: qualityMessage(e), life: 7000 }); }
+  } });
+}
 async function store(v: Visit) {
   try { put(await qualityApi.visit(v, "store", {}), "Almacén ya las sitúa en laboratorio", false); } catch (e) { toast.add({ severity: "error", summary: "No se han podido trasladar", detail: qualityMessage(e), life: 7000 }); }
 }

@@ -10,12 +10,13 @@
         />
         <div class="p-div"></div>
         <div class="p-titleblock">
-          <div class="p-appname">KiwiKERP - Portal del Cliente</div>
+          <div class="p-appname">KiwiKERP - {{ onlyInspector ? "Portal de inspecciones" : "Portal del Cliente" }}</div>
           <div class="p-date">{{ fechaActual }}</div>
         </div>
       </div>
       <div class="p-topbar-right">
         <div
+          v-if="!onlyInspector"
           role="button"
           title="Buscar tareas (Ctrl + K)"
           class="p-search-pill"
@@ -36,6 +37,7 @@
           :token="session.token"
           @unread="unread = $event"
           @go-task="goTaskFromNotif"
+          @go-inspections="goInspections"
         />
         <div class="p-div-h"></div>
         <div class="p-logout" @click="emit('logout')">
@@ -88,6 +90,7 @@
         </div>
         <nav class="p-sidebar__nav">
           <button
+            v-if="!onlyInspector"
             type="button"
             class="p-sidebar__item"
             :class="{ 'p-sidebar__item--active': section === 'dashboard' }"
@@ -99,6 +102,25 @@
             ></span>
             <span v-if="!sidebarCollapsed" class="p-sidebar__item-label"
               >Panel de control</span
+            >
+            <i
+              v-if="!sidebarCollapsed"
+              class="p-sidebar__item-arrow pi pi-angle-right"
+            ></i>
+          </button>
+          <button
+            v-if="session.inspector"
+            type="button"
+            class="p-sidebar__item"
+            :class="{ 'p-sidebar__item--active': section === 'inspections' }"
+            :title="sidebarCollapsed ? 'Inspecciones' : ''"
+            @click="section = 'inspections'"
+          >
+            <span class="p-sidebar__item-icon p-icon-kiwi"
+              ><i class="pi pi-verified"></i
+            ></span>
+            <span v-if="!sidebarCollapsed" class="p-sidebar__item-label"
+              >Inspecciones</span
             >
             <i
               v-if="!sidebarCollapsed"
@@ -124,6 +146,7 @@
             ></i>
           </button>
           <button
+            v-if="!onlyInspector"
             type="button"
             class="p-sidebar__item"
             :class="{ 'p-sidebar__item--active': section === 'billing' }"
@@ -142,6 +165,7 @@
             ></i>
           </button>
           <button
+            v-if="!onlyInspector"
             type="button"
             class="p-sidebar__item"
             :class="{ 'p-sidebar__item--active': section === 'quotes' }"
@@ -160,6 +184,7 @@
             ></i>
           </button>
           <button
+            v-if="!onlyInspector"
             type="button"
             class="p-sidebar__item"
             :class="{ 'p-sidebar__item--active': section === 'tasks' }"
@@ -296,6 +321,14 @@
             :initial-version="initialQuoteVersion"
           />
         </section>
+        <section v-if="section === 'inspections'" class="tasks-section">
+          <Frm_Portal_Inspecciones
+            ref="inspectionsRef"
+            :token="session.token"
+            :contact-name="contactName"
+            @expired="emit('logout', 'expired')"
+          />
+        </section>
         <section v-if="section === 'profile'">
           <Frm_Portal_Profile
             :token="session.token"
@@ -318,7 +351,7 @@
             <div class="p-footer-sep"></div>
             <span class="p-footer-contact">{{ contactName }}</span>
           </div>
-          <span class="p-footer-slogan">Portal CRM del Cliente</span>
+          <span class="p-footer-slogan">{{ onlyInspector ? "Portal de inspecciones" : "Portal CRM del Cliente" }}</span>
         </div>
       </div>
       <div class="p-footer-right">
@@ -345,6 +378,7 @@ import Frm_Portal_Tasks from "./Frm_Portal_Tasks.vue";
 import Frm_Portal_Billing from "./Frm_Portal_Billing.vue";
 import Frm_Portal_Profile from "./Frm_Portal_Profile.vue";
 import Frm_Portal_Quotes from "./Frm_Portal_Quotes.vue";
+import Frm_Portal_Inspecciones from "./Frm_Portal_Inspecciones.vue";
 import PortalNotificationPanel from "./PortalNotificationPanel.vue";
 import {
   portalNotifications,
@@ -366,12 +400,19 @@ const emit = defineEmits<{
 const toast = useToast();
 const route = useRoute();
 
-type PortalSection = "dashboard" | "tasks" | "billing" | "quotes" | "profile";
+/** No es cliente: solo le hemos convocado a inspecciones. */
+const onlyInspector = computed(
+  () => !!props.session.inspector && props.session.client === false,
+);
+type PortalSection = "inspections" | "dashboard" | "tasks" | "billing" | "quotes" | "profile";
 const requestedSection = String(route.query.section || "");
 const section = ref<PortalSection>(
-  ["tasks", "billing", "quotes", "profile"].includes(requestedSection)
-    ? (requestedSection as PortalSection)
-    : "dashboard",
+  onlyInspector.value
+    ? "inspections"
+    : ["tasks", "billing", "quotes", "profile"].includes(requestedSection) ||
+        (requestedSection === "inspections" && props.session.inspector)
+      ? (requestedSection as PortalSection)
+      : "dashboard",
 );
 const initialQuoteVersion = Number(route.query.version) || null;
 const contactName = ref(props.session.contactName);
@@ -550,7 +591,7 @@ async function refreshUnread() {
       toast.add({
         severity: "info",
         summary: "Novedades recibidas",
-        detail: "Lista de tareas actualizada",
+        detail: list[0]?.title ?? "Tienes un aviso nuevo",
         life: 4000,
       });
     }
@@ -563,13 +604,21 @@ async function refreshUnread() {
   }
 }
 
+const inspectionsRef = ref<InstanceType<
+  typeof Frm_Portal_Inspecciones
+> | null>(null);
+function goInspections() {
+  if (section.value === "inspections") void inspectionsRef.value?.reload();
+  section.value = "inspections";
+}
+
 function goTaskFromNotif(taskPkid: number) {
   section.value = "tasks";
   nextTick(() => tasksRef.value?.openTaskByPkid(taskPkid));
 }
 
 function onGlobalKey(e: KeyboardEvent) {
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k" && !onlyInspector.value) {
     e.preventDefault();
     goSearch();
   }

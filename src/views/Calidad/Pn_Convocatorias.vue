@@ -3,7 +3,7 @@
     <div class="cv-mode"><i :class="ICON[control.mode!]" aria-hidden="true"></i><span><b>{{ named(MODE, control.mode) }}</b> {{ MODE.find((m) => m.value === control.mode)?.help }}<small>{{ named(PLACE, control.place) }}. Se inspecciona {{ scopeText(control).toLowerCase() }}.</small></span></div>
     <ul v-if="shown.length" class="cv-list">
       <li v-for="v in shown" :key="v.id" :class="{ past: v.status !== 'OPEN' && !away(v).length }">
-        <span class="cv-who"><b>{{ v.body }}</b><small>{{ about(v) }}</small><small v-if="v.specimenAt">Probeta: {{ v.specimen }}. Va a {{ v.destination }}, {{ stamp(v.specimenAt) }}.</small><small v-if="v.doneOn">Realizada el {{ day(v.doneOn) }}{{ v.doneInspector ? ` por ${v.doneInspector}` : "" }}.</small><small v-if="moved(v)">{{ moved(v) }}</small><small v-if="v.notes">{{ v.notes }}</small></span>
+        <span class="cv-who"><b>{{ v.body }}</b><small>{{ about(v) }}</small><small v-if="v.contactName">En el Portal: {{ v.contactName }}.</small><small v-if="v.specimenAt">Probeta: {{ v.specimen }}. Va a {{ v.destination }}, {{ stamp(v.specimenAt) }}.</small><small v-if="v.doneOn">Realizada el {{ day(v.doneOn) }}{{ v.doneInspector ? ` por ${v.doneInspector}` : "" }}.</small><small v-if="moved(v)">{{ moved(v) }}</small><small v-if="v.notes">{{ v.notes }}</small></span>
         <Message v-if="canManage && away(v).some((u) => u.unmoved)" severity="warn" :closable="false" class="cv-loose"><span>Almacén todavía sitúa {{ who(away(v).filter((u) => u.unmoved).map((u) => u.unitId)) }} en su ubicación. Ya no se puede usar, pero sigue contando allí.</span><Button label="Pasar a laboratorio" size="small" severity="warn" outlined @click="emit('store', v)" /></Message>
         <Tag :value="look(v).label" :severity="look(v).severity" />
         <span v-if="canManage && open" class="cv-do">
@@ -31,7 +31,7 @@ import type { Step } from "./Dlg_AccionInspeccion.vue";
 
 /** A quién se ha convocado para una inspección externa, para cuándo y qué toca hacer ahora. */
 const props = defineProps<{ order: OrderControls; control: OrderControl; canManage: boolean; canResolve: boolean; open: boolean }>();
-const emit = defineEmits<{ step: [step: Step, visit?: Visit]; cancel: [visit: Visit]; store: [visit: Visit]; report: [visit: Visit] }>();
+const emit = defineEmits<{ step: [step: Step, visit?: Visit]; cancel: [visit: Visit]; store: [visit: Visit]; report: [visit: Visit]; invite: [visit: Visit] }>();
 const go = (step: Step | "report", v: Visit) => (step === "report" ? emit("report", v) : emit("step", step, v));
 const ICON: Record<InspectionMode, string> = { HOLD: "pi pi-stop-circle", WITNESS: "pi pi-eye", DOCUMENT: "pi pi-file-check" };
 const started = computed(() => !["PENDING", "READY"].includes(props.control.status));
@@ -75,6 +75,7 @@ function toggle(event: Event, v: Visit) {
   const more = props.control.place === "LAB" && started.value && away(v).length > 0 && unsent(v);
   items.value = [
     { label: "Cambiar la fecha o los datos", icon: "pi pi-calendar", command: () => emit("step", "change", v) },
+    ...(v.status === "OPEN" && v.contactId ? [{ label: "Enviar acceso al Portal", icon: "pi pi-envelope", command: () => emit("invite", v) }] : []),
     ...(more ? [{ label: "Registrar otra salida", icon: "pi pi-truck", command: () => emit("step", "out", v) }] : []),
     ...(begun && now !== "done" ? [{ label: v.doneOn ? "Corregir cuándo se hizo" : "Marcar realizada", icon: "pi pi-flag", command: () => emit("step", "done", v) }] : []),
     ...(begun && now !== "report" ? [{ label: "Registrar acta", icon: "pi pi-file-check", command: () => emit("report", v) }] : []),

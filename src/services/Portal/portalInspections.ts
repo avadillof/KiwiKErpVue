@@ -1,0 +1,51 @@
+/** Apartado «Inspecciones» del Portal: lo que un inspector externo tiene pendiente y las actas que envía. Enviar no registra ni aprueba nada: lo revisa la empresa. */
+import { backendUrl } from "@/services/backendUrl";
+
+export type PortalUnit = { id: number; name: string; /** Vacío si el ensayo es de toda la orden. */ state: "PENDING" | "SENT" | "DONE" | null };
+export type PortalInspection = {
+  id: number; order: string; productCode: string; product: string; name: string; mode: string | null; place: string | null; scope: string; sampleSize: number | null; reference: string | null;
+  expected: string | null; doneOn: string | null; perUnit: boolean; method: string | null; state: "PENDING" | "SENT" | "DONE" | null; units: PortalUnit[];
+};
+export type SubmissionState = "SENT" | "ACCEPTED" | "RETURNED" | "WITHDRAWN";
+export type SubmissionLine = { name: string; order: string; productCode: string; conforming: boolean; units: string[] };
+export type Submission = {
+  id: number; version: number; reference: string; inspector: string | null; testedOn: string; notes: string | null; fileName: string; contentType: string; status: SubmissionState; sentAt: string; reviewedAt: string | null; reason: string | null;
+  /** Número con el que la empresa la registró. */ report: string | null; lines: SubmissionLine[];
+};
+export type PortalInspections = { inspections: PortalInspection[]; submissions: Submission[]; /** Lo abre un administrador: solo mira. */ readOnly?: boolean };
+export type SubmissionCover = { inspectionId: number; conforming: boolean; unitIds: number[] };
+export type SubmissionInput = { reference: string; testedOn: string; inspector: string | null; notes: string | null; covers: SubmissionCover[] };
+
+export const SUBMISSION: Record<SubmissionState, { label: string; severity: string }> = {
+  SENT: { label: "Por revisar", severity: "info" }, ACCEPTED: { label: "Aceptada", severity: "success" }, RETURNED: { label: "Devuelta", severity: "danger" }, WITHDRAWN: { label: "Retirada", severity: "secondary" },
+};
+export const PORTAL_PLACE: Record<string, string> = { FACTORY: "En fábrica", LAB: "En tu laboratorio", SPECIMEN: "Sobre probeta o muestra", PAPER: "Revisión documental" };
+/** Le queda algo por enviar. */
+export const isPending = (i: PortalInspection) => (i.perUnit ? i.units.some((u) => u.state === "PENDING") : i.state === "PENDING");
+/** Una casilla por unidad; con 0, toda la orden. */
+export const verdictKey = (inspection: number, unit: number) => `${inspection}:${unit}`;
+/** Una entrada por inspección y veredicto. Sin marcar, el acta no la ampara. */
+export function toCovers(list: PortalInspection[], verdicts: Record<string, boolean | null | undefined>, samples: Record<number, number[]>): SubmissionCover[] {
+  const out: SubmissionCover[] = [];
+  for (const i of list) for (const conforming of [true, false]) {
+    if (!i.perUnit) { if (verdicts[verdictKey(i.id, 0)] === conforming) out.push({ inspectionId: i.id, conforming, unitIds: i.sampleSize ? (samples[i.id] ?? []) : [] }); continue; }
+    const unitIds = i.units.filter((u) => u.state === "PENDING" && verdicts[verdictKey(i.id, u.id)] === conforming).map((u) => u.id);
+    if (unitIds.length) out.push({ inspectionId: i.id, conforming, unitIds });
+  }
+  return out;
+}
+
+export class PortalError extends Error { constructor(message: string, readonly status: number) { super(message); } }
+async function send(token: string, method: string, path = "", body?: FormData) {
+  let response: Response;
+  try { response = await fetch(backendUrl(`/WebPortalInspections${path}`), { method, headers: { "X-Contact-Token": token }, body }); } catch { throw new PortalError("No hay conexión con el Portal. Inténtalo de nuevo.", 0); }
+  if (response.ok) return response;
+  const text = await response.text().catch(() => "");
+  throw new PortalError(text && text.length < 400 && !/^\s*[<{]/.test(text) ? text : "No se ha podido completar. Inténtalo de nuevo.", response.status);
+}
+export const portalInspectionsApi = {
+  mine: async (token: string) => (await send(token, "GET")).json() as Promise<PortalInspections>,
+  submit: async (token: string, input: SubmissionInput, file: File) => { const form = new FormData(); form.append("data", JSON.stringify(input)); form.append("file", file); return (await send(token, "POST", "/submissions", form)).json() as Promise<PortalInspections>; },
+  withdraw: async (token: string, id: number) => (await send(token, "POST", `/submissions/${id}/withdraw`)).json() as Promise<PortalInspections>,
+  file: async (token: string, id: number) => (await send(token, "GET", `/submissions/${id}/file`)).blob(),
+};

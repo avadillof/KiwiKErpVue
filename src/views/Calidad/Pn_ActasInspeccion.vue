@@ -1,5 +1,19 @@
 <template>
   <div>
+    <div v-if="submissions.length" class="ai-mode"><SelectButton v-model="mode" :options="MODES" optionLabel="label" optionValue="value" :allowEmpty="false" aria-label="Qué actas ver" /></div>
+    <template v-if="mode === 'inbox' && submissions.length">
+      <div class="ai-shell">
+        <GenericDataTable :localRows="submissions" :showPaginator="true" :pageSize="25">
+          <Column field="reference" header="Acta" sortable style="min-width: 11rem"><template #body="{ data }"><button type="button" class="ai-link" @click="emit('review', data as unknown as PortalSubmission)">{{ data.reference }}</button><small class="muted">{{ data.report ?? "Sin registrar" }}</small></template></Column>
+          <Column field="body" header="Enviada por" sortable style="min-width: 13rem"><template #body="{ data }">{{ data.contact ?? data.inspector }}<small class="muted">{{ data.body }}</small></template></Column>
+          <Column field="sentAt" header="Enviada" sortable style="min-width: 9rem"><template #body="{ data }">{{ stamp(data.sentAt as string) }}</template></Column>
+          <Column field="lines" header="Recoge" style="min-width: 16rem"><template #body="{ data }">{{ tests(data as unknown as PortalSubmission) }}<small class="muted">{{ some([...new Set((data as unknown as PortalSubmission).lines.map((l) => l.order))]) }}</small></template></Column>
+          <Column field="status" header="Situación" sortable style="min-width: 10rem"><template #body="{ data }"><Tag :value="SUBMISSION[(data as unknown as PortalSubmission).status].label" :severity="SUBMISSION[(data as unknown as PortalSubmission).status].severity" /></template></Column>
+          <Column header="" style="width: 4rem"><template #body="{ data }"><Button icon="pi pi-ellipsis-v" text rounded :aria-label="`Opciones del acta ${data.reference}`" @click="toggleSent($event, data as unknown as PortalSubmission)" /></template></Column>
+        </GenericDataTable>
+      </div>
+    </template>
+    <template v-else>
     <div v-if="!rows.length" class="ai-empty"><i class="pi pi-file-check" aria-hidden="true"></i><b>Todavía no hay actas</b><p>Cuando un inspector o un laboratorio envíe la suya, regístrala una vez y marca los ensayos y las series que ampara.</p><Button v-if="canManage" label="Registrar acta" icon="pi pi-plus" @click="emit('register')" /></div>
     <template v-else>
       <div class="ai-filters"><IconField><InputIcon class="pi pi-search" /><InputText v-model="search" placeholder="Buscar por número, organismo, orden o serie" aria-label="Buscar" fluid /></IconField><Select v-model="show" :options="SHOW" optionLabel="label" optionValue="value" aria-label="Situación" /><Button v-if="canManage" label="Registrar acta" icon="pi pi-plus" class="ai-new" @click="emit('register')" /></div>
@@ -15,6 +29,7 @@
         </GenericDataTable>
       </div>
     </template>
+    </template>
     <Menu ref="menu" :model="items" popup />
   </div>
 </template>
@@ -29,14 +44,25 @@ import InputText from "primevue/inputtext";
 import Menu from "primevue/menu";
 import type { MenuItem } from "primevue/menuitem";
 import Select from "primevue/select";
+import SelectButton from "primevue/selectbutton";
 import Tag from "primevue/tag";
 import GenericDataTable from "@/components/shared/GenericDataTable.vue";
 import type { ReportRow } from "@/services/Calidad/inspectionReports";
+import type { PortalSubmission } from "@/services/Calidad/qualityControlsApi";
+import { SUBMISSION } from "@/services/Portal/portalInspections";
 import { day } from "@/services/Fabricacion/technicalSheetsApi";
 
 /** Actas recibidas de organismos externos, qué amparan y cuáles quedan por validar. */
-const props = defineProps<{ rows: ReportRow[]; canManage: boolean }>();
-const emit = defineEmits<{ open: [id: number]; document: [id: number]; register: [] }>();
+const props = defineProps<{ rows: ReportRow[]; canManage: boolean; submissions: PortalSubmission[] }>();
+const mode = defineModel<"reports" | "inbox">("mode", { default: "reports" });
+const emit = defineEmits<{ open: [id: number]; document: [id: number]; register: []; review: [submission: PortalSubmission]; reviewFile: [id: number] }>();
+const MODES = computed(() => { const n = props.submissions.filter((s) => s.status === "SENT").length; return [{ value: "reports", label: "Registradas" }, { value: "inbox", label: n ? `Enviadas desde el Portal (${n} por revisar)` : "Enviadas desde el Portal" }]; });
+const stamp = (iso: string) => new Date(iso).toLocaleString("es-ES", { dateStyle: "short", timeStyle: "short" });
+const tests = (s: PortalSubmission) => some([...new Set(s.lines.map((l) => l.name))]);
+function toggleSent(event: Event, s: PortalSubmission) {
+  items.value = [{ label: s.status === "SENT" && props.canManage ? "Revisar" : "Ver detalle", icon: "pi pi-search", command: () => emit("review", s) }, { label: "Ver el documento", icon: "pi pi-file", command: () => emit("reviewFile", s.id) }, ...(s.reportId ? [{ label: `Abrir ${s.report}`, icon: "pi pi-folder-open", command: () => emit("open", s.reportId!) }] : [])];
+  menu.value?.toggle(event);
+}
 const SHOW = [{ value: "ALL", label: "Todas" }, { value: "WAITING", label: "Por validar" }, { value: "FAILED", label: "Con algo no conforme" }];
 const show = ref("ALL");
 const search = ref("");
@@ -50,6 +76,7 @@ function toggle(event: Event, r: ReportRow) { items.value = [{ label: r.waiting 
 </script>
 
 <style scoped>
+.ai-mode { padding: 0 1rem 0.9rem; }
 .ai-filters { display: flex; flex-wrap: wrap; gap: 0.6rem; padding-bottom: 0.85rem; }
 .ai-filters > :first-child { flex: 0 1 28rem; }
 .ai-new { margin-left: auto; }

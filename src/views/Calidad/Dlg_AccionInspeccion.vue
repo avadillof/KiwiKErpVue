@@ -3,6 +3,7 @@
     <form v-if="control" id="ia-form" class="ia" novalidate @submit.prevent="save">
       <template v-if="kind === 'plan' || kind === 'change'">
         <div class="ia-row">
+          <div class="wide"><FloatLabel variant="on"><AutoComplete v-model="guest" inputId="ia-guest" :suggestions="guests" :optionLabel="(x) => (typeof x === 'string' ? x : x.name)" forceSelection completeOnFocus fluid :delay="300" :invalid="tried && typeof guest === 'string' && !!guest.trim()" @complete="search($event.query)" @optionSelect="pick($event.value)"><template #option="{ option }"><span class="ia-guest"><b>{{ option.name }}</b><small>{{ option.company }}, {{ option.email }}</small></span></template><template #empty>Ningún contacto con correo coincide.</template></AutoComplete><label for="ia-guest">Contacto del inspector</label></FloatLabel><small class="ia-hint">Si lo eliges, verá esta inspección en el Portal y podrá enviar su acta. No se le avisa hasta que le envíes el acceso.</small></div>
           <FloatLabel variant="on" class="wide"><InputText id="ia-body" v-model="form.body" maxlength="160" fluid autofocus :invalid="tried && !form.body.trim()" /><label for="ia-body">Organismo o laboratorio *</label></FloatLabel>
           <FloatLabel variant="on"><DatePicker v-model="form.expected" inputId="ia-date" dateFormat="dd/mm/yy" :minDate="today" showIcon showButtonBar fluid /><label for="ia-date">Respuesta prevista</label></FloatLabel>
           <FloatLabel variant="on"><InputText id="ia-ref" v-model="form.reference" maxlength="100" fluid /><label for="ia-ref">Pedido o referencia</label></FloatLabel>
@@ -41,6 +42,7 @@
 
 <script setup lang="ts">
 import { computed, ref } from "vue";
+import AutoComplete from "primevue/autocomplete";
 import Button from "primevue/button";
 import Checkbox from "primevue/checkbox";
 import DatePicker from "primevue/datepicker";
@@ -51,7 +53,7 @@ import Message from "primevue/message";
 import Textarea from "primevue/textarea";
 import ToggleSwitch from "primevue/toggleswitch";
 import { MAX_FILE } from "@/services/Calidad/certificateRecordsApi";
-import { isoDay, outside, pending, qualityApi, qualityMessage, unitName, type OrderControl, type OrderControls, type Unit, type Visit } from "@/services/Calidad/qualityControlsApi";
+import { type Inspector, isoDay, outside, pending, qualityApi, qualityMessage, unitName, type OrderControl, type OrderControls, type Unit, type Visit } from "@/services/Calidad/qualityControlsApi";
 
 /** Los pasos de una inspección externa: convocarla, sacar y recibir unidades, extraer la probeta o registrar una renuncia. */
 export type Step = "plan" | "change" | "out" | "back" | "specimen" | "waive" | "done";
@@ -70,6 +72,11 @@ const visit = ref<Visit>();
 const options = ref<Unit[]>([]);
 const chosen = ref<number[]>([]);
 const everything = ref(true);
+/** A quién se da acceso en el Portal; opcional. */
+const guest = ref<Inspector | string | null>(null);
+const guests = ref<Inspector[]>([]);
+async function search(query: string) { try { guests.value = await qualityApi.inspectors(query); } catch (e) { guests.value = []; error.value = qualityMessage(e); } }
+function pick(g: Inspector) { if (!form.value.body.trim()) form.value.body = g.company; }
 const files = ref<File[]>([]);
 const picker = ref<HTMLInputElement>();
 const today = new Date(new Date().setHours(0, 0, 0, 0));
@@ -94,6 +101,7 @@ function open(step: Step, order: OrderControls, c: OrderControl, v?: Visit, unit
   chosen.value = step === "waive" && unitId ? [unitId] : c.scope === "SOME" && step === "out" ? options.value.filter((u) => listed.includes(u.id)).map((u) => u.id) : options.value.map((u) => u.id);
   everything.value = true;
   form.value = { body: v?.body ?? c.body ?? "", reference: v?.reference ?? "", expected: v?.expected ? new Date(`${v.expected}T00:00:00`) : null, notes: step === "change" ? (v?.notes ?? "") : "", what: v?.specimen ?? "", where: v?.destination ?? v?.body ?? "", who: step === "done" ? (v?.doneInspector ?? "") : "", day: step === "done" ? new Date(v?.doneOn ? `${v.doneOn}T00:00:00` : Date.now()) : null };
+  guest.value = v?.contactId ? { id: v.contactId, name: v.contactName ?? "Contacto", email: "", company: "" } : null;
   siblings.value = step !== "done" ? [] : order.controls.filter((x) => x.external && ["FACTORY", "PAPER"].includes(x.place ?? "") && !["PENDING", "READY"].includes(x.status)).flatMap((x) => x.inspections.filter((y) => y.status === "OPEN" && !y.doneOn && y.id !== v?.id).map((y) => ({ control: x, visit: y })));
   together.value = siblings.value.filter((x) => x.visit.body === v?.body).map((x) => x.visit.id);
   files.value = [];
@@ -115,7 +123,7 @@ async function save() {
     error.value = needed.value && chosen.value.length !== needed.value ? `La muestra es de ${needed.value}: elige esas unidades.` : "Completa los campos marcados.";
     return;
   }
-  const input = { body: f.body.trim(), reference: f.reference.trim() || null, expected: f.expected ? isoDay(f.expected) : null, notes: f.notes.trim() || null };
+  const input = { contactId: guest.value && typeof guest.value !== "string" ? guest.value.id : null, body: f.body.trim(), reference: f.reference.trim() || null, expected: f.expected ? isoDay(f.expected) : null, notes: f.notes.trim() || null };
   saving.value = true;
   error.value = "";
   try {
@@ -135,6 +143,9 @@ defineExpose({ open });
 .ia { display: grid; gap: 1rem; padding-top: 0.4rem; }
 .ia-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
 .wide { grid-column: 1 / -1; }
+.ia-hint { display: block; margin-top: 0.35rem; color: var(--p-text-muted-color); }
+.ia-guest { display: grid; }
+.ia-guest small { color: var(--p-text-muted-color); }
 .ia-all { display: flex; align-items: center; gap: 0.6rem; }
 .ia-units { display: flex; flex-wrap: wrap; gap: 0.6rem 1.4rem; max-height: 14rem; margin: 0; padding: 0.8rem 1rem; overflow-y: auto; border: 1px solid var(--p-content-border-color); border-radius: 10px; }
 .ia-units legend { padding: 0 0.4rem; font-weight: 600; }

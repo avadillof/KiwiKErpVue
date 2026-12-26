@@ -4,6 +4,7 @@ import { HrApiError, hrMessage } from "@/services/RecursosHumanos/hrApi";
 import { useAuthStore } from "@/stores/authStore";
 import { qualityChanged } from "./qualityLive";
 import type { Cover, ReportDetail, ReportInput, ReportRef, ReportRow } from "./inspectionReports";
+import type { Submission } from "@/services/Portal/portalInspections";
 
 
 export type PointKind = "NUMBER" | "CHECK" | "TEXT";
@@ -19,7 +20,7 @@ export type RecordMode = "RESULT" | "MEASURES";
 export type Inspection = { external: boolean; /** Vacío: configurada antes de distinguirlo. */ recordMode: RecordMode | null; mode: InspectionMode | null; place: InspectionPlace | null; scope: InspectionScope | null; sampleSize: number | null; body: string | null };
 /** Una convocatoria. expected: día en que se espera la respuesta. */
 export type Visit = {
-  id: number; version: number; whole: boolean; body: string; reference: string | null; expected: string | null; notes: string | null; status: "OPEN" | "DONE" | "CANCELLED";
+  id: number; version: number; whole: boolean; body: string; /** El inspector en el Portal. Un Back anterior no lo envía. */ contactId?: number | null; contactName?: string | null; reference: string | null; expected: string | null; notes: string | null; status: "OPEN" | "DONE" | "CANCELLED";
   specimen: string | null; destination: string | null; specimenAt: string | null; specimenBy: string | null; createdAt: string; createdBy: string;
   /** El inspector ya la ha hecho y falta su acta. */ doneOn: string | null; doneInspector: string | null; doneAt: string | null; doneBy: string | null;
   units: { unitId: number; outAt: string | null; outBy: string | null; backAt: string | null; backBy: string | null; backNote: string | null; /** Salió sin que Almacén lo supiera: todavía la sitúa en su ubicación. */ unmoved: boolean; /** Ubicación de la que salió, si estaba en Almacén. */ origin: string | null }[];
@@ -157,7 +158,11 @@ export const rowName = (r: Pick<TestRow, "serial" | "number">) => r.serial ?? (r
 /** Lo que falta en una fila: por hacer, por validar o por resolver. */
 export const rowOpen = (r: TestRow) => r.done < r.total;
 
-export type VisitInput = { body: string; reference: string | null; expected: string | null; notes: string | null };
+/** Un contacto con correo, que puede entrar en el Portal. */
+export type Inspector = { id: number; name: string; email: string; company: string };
+/** Acta que un inspector ha enviado desde el Portal y está por revisar o ya revisada. */
+export type PortalSubmission = Submission & { contact: string | null; body: string; reviewedBy: string | null; reportId: number | null };
+export type VisitInput = { contactId?: number | null; body: string; reference: string | null; expected: string | null; notes: string | null };
 
 async function send(method: string, path: string, body?: unknown): Promise<Response> {
   const form = body instanceof FormData;
@@ -194,6 +199,12 @@ export const qualityApi = {
   visit: (v: Visit, action: "out" | "back" | "store" | "specimen" | "cancel", input: Record<string, unknown>) => call<OrderControls>("POST", `/inspections/${v.id}/${action}`, { version: v.version, ...input }),
   /** El inspector ha terminado; falta el acta. others: las demás convocatorias que hizo en la misma visita. */
   done: (v: Visit, input: { doneOn: string; inspector: string | null; expected: string | null; others: { id: number; version: number }[] }) => call<OrderControls>("POST", `/inspections/${v.id}/done`, { version: v.version, ...input }),
+  inspectors: (search: string) => call<Inspector[]>("GET", `/inspectors?search=${encodeURIComponent(search)}`),
+  invite: (id: number) => call<{ email: string }>("POST", `/inspections/${id}/invite`, {}),
+  submissions: () => call<PortalSubmission[]>("GET", "/submissions"),
+  submissionFile: async (id: number) => (await send("GET", `/submissions/${id}/file`)).blob(),
+  acceptSubmission: (s: PortalSubmission) => call<ReportDetail>("POST", `/submissions/${s.id}/accept`, { version: s.version }),
+  returnSubmission: (s: PortalSubmission, reason: string) => call<PortalSubmission[]>("POST", `/submissions/${s.id}/return`, { version: s.version, reason }),
   reports: () => call<ReportRow[]>("GET", "/reports"),
   report: (id: number) => call<ReportDetail>("GET", `/reports/${id}`),
   registerReport: (input: ReportInput, file: File) => { const form = new FormData(); form.append("data", JSON.stringify(input)); form.append("file", file); return call<ReportDetail>("POST", "/reports", form); },

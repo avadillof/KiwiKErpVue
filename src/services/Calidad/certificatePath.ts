@@ -10,7 +10,7 @@ const STEPS: Record<string, [label: string, icon: string, tone?: PathTone]> = {
   CANCELLED: ["Descartado", "pi pi-trash", "warn"], EVIDENCE_LOST: ["Una evidencia dejó de valer", "pi pi-exclamation-triangle", "bad"],
   RECEIVED: ["Recibido y registrado", "pi pi-download"], LINKED: ["Aplicado al material", "pi pi-link"], UNLINKED: ["Quitado de una recepción", "pi pi-minus-circle", "warn"], LINE_REJECTED: ["Rechazada una parte", "pi pi-times", "bad"],
   RETEST: ["Se repite el ensayo", "pi pi-refresh", "warn"], REWORK: ["Se reprocesa", "pi pi-wrench", "warn"], CONCESSION: ["Aceptado con concesión", "pi pi-check-circle", "warn"],
-  REGISTERED: ["Acta recibida y registrada", "pi pi-download"], COVERS: ["Ensayos amparados", "pi pi-list-check"],
+  FROM_PORTAL: ["Enviada desde el Portal", "pi pi-globe"], REGISTERED: ["Acta recibida y registrada", "pi pi-download"], COVERS: ["Ensayos amparados", "pi pi-list-check"],
 };
 const HOUR = 3_600_000;
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;

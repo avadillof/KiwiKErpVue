@@ -4,6 +4,8 @@ import { qualityApi } from "./qualityControlsApi";
 export const openEvidence = (id: number) => open(() => qualityApi.file(id));
 /** Abre el documento de un acta. */
 export const openReport = (id: number) => open(() => qualityApi.reportFile(id));
+/** Abre un acta enviada desde el Portal, antes de aceptarla. */
+export const openSubmission = (id: number) => open(() => qualityApi.submissionFile(id));
 async function open(load: () => Promise<Blob>) {
   const tab = window.open("", "_blank");
   try {

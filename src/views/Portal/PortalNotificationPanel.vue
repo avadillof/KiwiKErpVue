@@ -102,6 +102,11 @@
           label="Ir a la tarea"
           icon="pi pi-external-link"
           @click="goTo(selected)" />
+        <Button
+          v-else-if="selected?.type === 'inspection'"
+          label="Ir a Inspecciones"
+          icon="pi pi-verified"
+          @click="goInspections" />
       </div>
     </template>
   </Dialog>
@@ -120,6 +125,7 @@ import {
 
 const ICONS: Record<string, { icon: string; color: string; bg: string }> = {
   task: { icon: 'pi pi-clipboard', color: '#5b7d07', bg: '#eef5d7' },
+  inspection: { icon: 'pi pi-verified', color: '#5b7d07', bg: '#eef5d7' },
   other: { icon: 'pi pi-info-circle', color: '#475467', bg: '#eef0f3' }
 };
 
@@ -130,6 +136,7 @@ const props = defineProps<{
 const emit = defineEmits<{
     unread: [count: number];
     goTask: [taskPkid: number];
+    goInspections: [];
 }>();
 
 const visible = ref(false);
@@ -164,7 +171,13 @@ function formatDate(raw: string | null): string {
 }
 
 function typeLabel(type: string): string {
-  return type === 'task' ? 'Tarea' : 'Notificación';
+  return type === 'task' ? 'Tarea' : type === 'inspection' ? 'Inspección' : 'Notificación';
+}
+
+function goInspections() {
+  selected.value = null;
+  visible.value = false;
+  emit('goInspections');
 }
 
 function syncUnread() {
