@@ -146,7 +146,7 @@
             ></i>
           </button>
           <button
-            v-if="!onlyInspector"
+            v-if="!onlyInspector && !session.onlyTasks"
             type="button"
             class="p-sidebar__item"
             :class="{ 'p-sidebar__item--active': section === 'billing' }"
@@ -165,7 +165,7 @@
             ></i>
           </button>
           <button
-            v-if="!onlyInspector"
+            v-if="!onlyInspector && !session.onlyTasks"
             type="button"
             class="p-sidebar__item"
             :class="{ 'p-sidebar__item--active': section === 'quotes' }"
@@ -220,8 +220,8 @@
               <h1>Panel de control</h1>
               <p>
                 Hola {{ contactName }}, este es el espacio privado de
-                {{ session.entitieName }}. Consulta tus tareas, incidencias y
-                facturación.
+                {{ session.entitieName }}. Consulta tus
+                {{ session.onlyTasks ? "tareas e incidencias" : "tareas, incidencias y facturación" }}.
               </p>
             </div>
           </section>
@@ -255,6 +255,7 @@
                 <span>Nueva solicitud</span>
               </button>
               <button
+                v-if="!session.onlyTasks"
                 type="button"
                 class="recent-chip"
                 @click="section = 'billing'"
@@ -409,7 +410,7 @@ const requestedSection = String(route.query.section || "");
 const section = ref<PortalSection>(
   onlyInspector.value
     ? "inspections"
-    : ["tasks", "billing", "quotes", "profile"].includes(requestedSection) ||
+    : (props.session.onlyTasks ? ["tasks", "profile"] : ["tasks", "billing", "quotes", "profile"]).includes(requestedSection) ||
         (requestedSection === "inspections" && props.session.inspector)
       ? (requestedSection as PortalSection)
       : "dashboard",

@@ -48,6 +48,8 @@ export interface PortalSession {
   inspector?: boolean;
   /** Es cliente. Quien solo inspecciona no ve facturas, presupuestos ni tareas. */
   client?: boolean;
+  /** La instalación solo tiene abierta la sección de Tareas. */
+  onlyTasks?: boolean;
   token: string;
 }
 
