@@ -4,6 +4,7 @@
     <ul v-if="shown.length" class="cv-list">
       <li v-for="v in shown" :key="v.id" :class="{ past: v.status !== 'OPEN' && !away(v).length }">
         <span class="cv-who"><b>{{ v.body }}</b><small>{{ about(v) }}</small><small v-if="v.specimenAt">Probeta: {{ v.specimen }}. Va a {{ v.destination }}, {{ stamp(v.specimenAt) }}.</small><small v-if="moved(v)">{{ moved(v) }}</small><small v-if="v.notes">{{ v.notes }}</small></span>
+        <Message v-if="canManage && away(v).some((u) => u.unmoved)" severity="warn" :closable="false" class="cv-loose"><span>Almacén todavía sitúa {{ who(away(v).filter((u) => u.unmoved).map((u) => u.unitId)) }} en su ubicación. Ya no se puede usar, pero sigue contando allí.</span><Button label="Pasar a laboratorio" size="small" severity="warn" outlined @click="emit('store', v)" /></Message>
         <Tag :value="look(v).label" :severity="look(v).severity" />
         <span v-if="canManage && open" class="cv-do">
           <Button v-if="next(v)" :label="next(v)!.label" size="small" outlined @click="emit('step', next(v)!.step, v)" />
@@ -30,7 +31,7 @@ import type { Step } from "./Dlg_AccionInspeccion.vue";
 
 /** A quién se ha convocado para una inspección externa, para cuándo y qué toca hacer ahora. */
 const props = defineProps<{ order: OrderControls; control: OrderControl; canManage: boolean; canResolve: boolean; open: boolean }>();
-const emit = defineEmits<{ step: [step: Step, visit?: Visit]; cancel: [visit: Visit] }>();
+const emit = defineEmits<{ step: [step: Step, visit?: Visit]; cancel: [visit: Visit]; store: [visit: Visit] }>();
 const ICON: Record<InspectionMode, string> = { HOLD: "pi pi-stop-circle", WITNESS: "pi pi-eye", DOCUMENT: "pi pi-file-check" };
 const started = computed(() => !["PENDING", "READY"].includes(props.control.status));
 const shown = computed(() => props.control.inspections.filter((v) => v.status !== "CANCELLED"));
@@ -46,7 +47,8 @@ const who = (ids: number[]) => ids.map((id) => { const u = props.order.units.fin
 const about = (v: Visit) => [v.expected ? `Respuesta para el ${day(v.expected)}` : v.status === "OPEN" ? "Sin fecha prevista" : "", v.whole ? "" : who(v.units.map((u) => u.unitId)), v.reference ?? ""].filter(Boolean).join(". ");
 function moved(v: Visit) {
   const out = away(v), back = v.units.filter((u) => u.backAt);
-  return [out.length ? `Fuera desde el ${stamp(out[0].outAt!)}: ${who(out.map((u) => u.unitId))}.` : "", back.length ? `Han vuelto: ${back.map((u) => `${who([u.unitId])} (${stamp(u.backAt!)}${u.backNote ? `, ${u.backNote}` : ""})`).join("; ")}.` : ""].filter(Boolean).join(" ");
+  const from = [...new Set(out.map((u) => u.origin).filter(Boolean))].join(", ");
+  return [out.length ? `Fuera desde el ${stamp(out[0].outAt!)}: ${who(out.map((u) => u.unitId))}.${from ? ` ${out.length === 1 ? "Volverá" : "Volverán"} a ${from}.` : ""}` : "", back.length ? `Han vuelto: ${back.map((u) => `${who([u.unitId])} (${stamp(u.backAt!)}${u.backNote ? `, ${u.backNote}` : ""})`).join("; ")}.` : ""].filter(Boolean).join(" ");
 }
 function look(v: Visit) {
   if (away(v).length) return { label: "En el laboratorio", severity: "info" };
@@ -87,6 +89,9 @@ function toggle(event: Event, v: Visit) {
 .cv-list li + li { border-top: 1px solid var(--p-content-border-color); }
 .cv-list li.past .cv-who b { font-weight: 500; }
 .cv-who { flex: 1 1 16rem; min-width: 0; overflow-wrap: anywhere; }
+.cv-loose { order: 3; flex: 1 1 100%; }
+.cv-loose :deep(.p-message-text) { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 1rem; width: 100%; }
+.cv-loose :deep(.p-message-text) > span { flex: 1 1 18rem; }
 .cv-do { display: flex; align-items: center; gap: 0.3rem; }
 .cv-actions { display: flex; flex-wrap: wrap; gap: 0.6rem; }
 </style>

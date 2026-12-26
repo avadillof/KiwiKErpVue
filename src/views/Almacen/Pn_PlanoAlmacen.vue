@@ -41,7 +41,8 @@
         <div v-if="product" class="wp-detail">
           <Button label="Volver" icon="pi pi-arrow-left" text size="small" severity="secondary" @click="reset" />
           <div class="wp-title"><h3>{{ product.code }}</h3><p>{{ product.description }}</p></div>
-          <p class="wp-sub">{{ places.length === 1 ? "Está en 1 ubicación" : `Está en ${places.length} ubicaciones` }}, {{ num(sum(places, "physical")) }} en total</p>
+          <p v-if="away.length" class="wp-away"><i class="pi pi-truck" aria-hidden="true"></i><span><b>{{ num(sum(away, "physical")) }} en laboratorio</b>{{ away.map((s) => s.laboratoryName).filter(Boolean).join(", ") }}. No está en el almacén.</span></p>
+          <p v-if="places.length || !away.length" class="wp-sub">{{ places.length === 1 ? "Está en 1 ubicación" : `Está en ${places.length} ubicaciones` }}, {{ num(sum(places, "physical")) }} en total</p>
           <ul class="wp-list"><li v-for="s in places" :key="s.locationId"><button type="button" @click="openLocation(s.locationId)"><i class="pi pi-map-marker" aria-hidden="true"></i><span><b>{{ byId.get(s.locationId)?.code }}</b><small>{{ byId.get(s.locationId)?.name }}</small></span><em>{{ num(s.physical) }}</em></button></li></ul>
         </div>
 
@@ -60,10 +61,14 @@
               <h4 v-if="foundProducts.length">Artículos</h4>
               <ul class="wp-list"><li v-for="s in foundProducts" :key="s.productId"><button type="button" @click="openProduct(s)"><i class="pi pi-box" aria-hidden="true"></i><span><b>{{ s.code }}</b><small>{{ s.description }}</small></span></button></li></ul>
             </template>
+            <template v-if="foundOutside.length">
+              <h4>En laboratorio</h4>
+              <ul class="wp-list"><li v-for="s in foundOutside" :key="s.productId"><button type="button" @click="openProduct(s)"><i class="pi pi-truck" aria-hidden="true"></i><span><b>{{ s.code }}</b><small>{{ s.laboratoryName || s.description }}</small></span><em>{{ num(s.physical) }}</em></button></li></ul>
+            </template>
             <h4 v-if="foundPlaces.length">Ubicaciones</h4>
             <ul class="wp-list"><li v-for="l in foundPlaces" :key="l.id"><button type="button" @click="openLocation(l.id)"><i class="pi pi-map-marker" aria-hidden="true"></i><span><b>{{ l.code }}</b><small>{{ l.name }}</small></span><em v-if="held.get(l.id)" :title="count(l.id)">{{ held.get(l.id)!.length }}</em></button></li></ul>
             <p v-if="more" class="wp-sub">Hay más. Escribe para acotar.</p>
-            <p v-if="ready && query.trim() && !foundProducts.length && !foundPlaces.length" class="wp-sub">Nada con ese texto en este almacén.</p>
+            <p v-if="ready && query.trim() && !foundProducts.length && !foundPlaces.length && !foundOutside.length" class="wp-sub">Nada con ese texto en este almacén.</p>
           </div>
         </template>
       </aside>
@@ -143,6 +148,8 @@ const error = ref("");
 const unsupported = ref(false);
 const locations = shallowRef<MapLocation[]>([]);
 const stock = shallowRef<MapStock[]>([]);
+/** Lo que ha salido de este almacén a un laboratorio: se cuenta aparte y no se dibuja. */
+const outside = shallowRef<MapStock[]>([]);
 const drawn = shallowRef(new Set<number>());
 const zoneTypes = shallowRef<string[]>([]);
 
@@ -174,6 +181,8 @@ const foundProducts = computed(() => allProducts.value.slice(0, LIMIT));
 const foundPlaces = computed(() => allPlaces.value.slice(0, LIMIT));
 const more = computed(() => allProducts.value.length > LIMIT || allPlaces.value.length > LIMIT);
 const places = computed(() => stock.value.filter((s) => s.productId === product.value?.productId));
+const away = computed(() => outside.value.filter((s) => s.productId === product.value?.productId));
+const foundOutside = computed(() => outside.value.filter((s) => plain(`${s.code} ${s.description} ${s.laboratoryName ?? ""} laboratorio`).includes(wanted.value)).slice(0, LIMIT));
 const contents = computed(() => held.value.get(place.value?.id ?? -1) ?? []);
 
 function openProduct(s: MapStock) {
@@ -266,8 +275,11 @@ async function load() {
   try {
     const { data } = await axios.get(backendUrl("/WebGetWarehouseMap"), { ...auth.portalRequestConfig(), params: { warehouseId: id } });
     if (mine !== turn) return;
-    locations.value = data.locations;
-    stock.value = (data.stock as MapStock[]).map((s) => ({ ...s, physical: Number(s.physical), reserved: Number(s.reserved) }));
+    const labs = new Set((data.locations as MapLocation[]).filter((l) => l.laboratory).map((l) => l.id));
+    const all = (data.stock as MapStock[]).map((s) => ({ ...s, physical: Number(s.physical), reserved: Number(s.reserved) }));
+    locations.value = (data.locations as MapLocation[]).filter((l) => !l.laboratory);
+    stock.value = all.filter((s) => !labs.has(s.locationId));
+    outside.value = all.filter((s) => labs.has(s.locationId));
     product.value = null;
     place.value = null;
     hovered.value = null;
@@ -287,7 +299,7 @@ async function load() {
     if (mine === turn) loading.value = false;
   }
 }
-watch(warehouseId, () => { ready.value = false; locations.value = []; stock.value = []; query.value = ""; void load(); });
+watch(warehouseId, () => { ready.value = false; locations.value = []; stock.value = []; outside.value = []; query.value = ""; void load(); });
 watch(() => props.warehouses, (list) => { if (warehouseId.value == null) warehouseId.value = list[0]?.id ?? null; });
 
 const full = ref(false);
@@ -332,6 +344,9 @@ onBeforeUnmount(() => { turn++; document.removeEventListener("fullscreenchange",
 .wp-title h3 { margin: 0; font-size: 1.15rem; overflow-wrap: anywhere; }
 .wp-title p { flex-basis: 100%; margin: 0; color: var(--p-text-muted-color); }
 .wp-sub { margin: 0; color: var(--p-text-muted-color); font-size: 0.88rem; line-height: 1.4; }
+.wp-away { display: flex; gap: 0.6rem; width: 100%; margin: 0; padding: 0.6rem 0.75rem; border-radius: 8px; background: #e3eefb; color: #1d4f8c; font-size: 0.88rem; line-height: 1.45; }
+.wp-away b { display: block; }
+.wp-away i { margin-top: 0.2rem; }
 .wp-results h4 { margin: 0.4rem 0 0.3rem; font-size: 0.9rem; }
 .wp-list { width: 100%; margin: 0; padding: 0; list-style: none; }
 .wp-list button { display: grid; grid-template-columns: 1.1rem minmax(0, 1fr) auto; align-items: center; gap: 0.6rem; width: 100%; padding: 0.5rem; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }

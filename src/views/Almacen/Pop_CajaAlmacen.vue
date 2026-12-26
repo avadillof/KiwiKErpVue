@@ -18,7 +18,7 @@
             <ul v-else-if="reservations.length"><li v-for="r in reservations" :key="r.key"><b>{{ num(r.quantity) }}</b><span><strong>{{ r.title }}</strong><small v-if="r.customer">{{ r.customer }}</small></span></li></ul>
             <small v-else class="pc-note">{{ reservationsFailed ? "No se ha podido consultar a qué está reservado." : "Reserva sin pedido asociado." }}</small>
           </td></tr>
-          <tr v-if="Number(box.retainedTotal) > 0"><td><i class="pi pi-verified" aria-hidden="true"></i>Retenido por certificados</td><td :class="{ warn: retained > 0 }">{{ num(retained) }}</td><td>{{ num(box.retainedTotal) }}</td></tr>
+          <tr v-if="Number(box.retainedTotal) > 0"><td><i class="pi pi-verified" aria-hidden="true"></i>Retenido por Calidad</td><td :class="{ warn: retained > 0 }">{{ num(retained) }}</td><td>{{ num(box.retainedTotal) }}</td></tr>
           <tr v-if="retained > 0" class="pc-reservations"><td colspan="3"><small class="pc-note">{{ box.retainedReason }}</small></td></tr>
           <tr class="strong"><td><i class="pi pi-check-circle" aria-hidden="true"></i>Disponible</td><td :class="available <= 0 ? 'empty' : box.reserved > 0 || retained > 0 ? 'warn' : 'ok'">{{ num(available) }}</td><td>{{ summary ? num(Math.max(0, summary.available - Number(box.retainedTotal || 0))) : "—" }}</td></tr>
           <template v-if="summary?.serialTracking">

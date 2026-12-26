@@ -18,7 +18,7 @@ export type Inspection = { external: boolean; mode: InspectionMode | null; place
 export type Visit = {
   id: number; version: number; whole: boolean; body: string; reference: string | null; expected: string | null; notes: string | null; status: "OPEN" | "DONE" | "CANCELLED";
   specimen: string | null; destination: string | null; specimenAt: string | null; specimenBy: string | null; createdAt: string; createdBy: string;
-  units: { unitId: number; outAt: string | null; outBy: string | null; backAt: string | null; backBy: string | null; backNote: string | null }[];
+  units: { unitId: number; outAt: string | null; outBy: string | null; backAt: string | null; backBy: string | null; backNote: string | null; /** Salió sin que Almacén lo supiera: todavía la sitúa en su ubicación. */ unmoved: boolean; /** Ubicación de la que salió, si estaba en Almacén. */ origin: string | null }[];
 };
 export type Situation = "FAILED" | "WAITING" | "LATE" | "OUT" | "UNPLANNED" | "NODATE" | "PLANNED" | "DONE";
 export type InspectionRow = { id: number; orderId: number; order: string; orderStatus: string; productCode: string; product: string; name: string; mode: InspectionMode; place: InspectionPlace; scope: InspectionScope; sampleSize: number | null; body: string | null; workOrder: string; status: string; phase: string | null; situation: Situation; expected: string | null; why: string | null; todo: number; waiting: number; failed: number; passed: number; outside: number };
@@ -182,7 +182,7 @@ export const qualityApi = {
   inspections: () => call<InspectionRow[]>("GET", "/inspections"),
   plan: (input: VisitInput & { controlId: number; unitIds: number[] }) => call<OrderControls>("POST", "/inspections", input),
   changeVisit: (v: Visit, input: VisitInput) => call<OrderControls>("PUT", `/inspections/${v.id}`, { version: v.version, ...input }),
-  visit: (v: Visit, action: "out" | "back" | "specimen" | "cancel", input: Record<string, unknown>) => call<OrderControls>("POST", `/inspections/${v.id}/${action}`, { version: v.version, ...input }),
+  visit: (v: Visit, action: "out" | "back" | "store" | "specimen" | "cancel", input: Record<string, unknown>) => call<OrderControls>("POST", `/inspections/${v.id}/${action}`, { version: v.version, ...input }),
   waive: (input: { controlId: number; unitIds: number[]; reason: string; authorizedBy: string }, files: File[]) => { const form = new FormData(); form.append("data", JSON.stringify(input)); for (const f of files) form.append("files", f); return call<OrderControls>("POST", "/waivers", form); },
   file: async (id: number) => (await send("GET", `/files/${id}`)).blob(),
 };

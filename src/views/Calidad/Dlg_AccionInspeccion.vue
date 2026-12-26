@@ -9,6 +9,8 @@
         </div>
         <Message v-if="!form.expected" severity="warn" :closable="false" icon="pi pi-calendar-times">{{ control.mode === "DOCUMENT" ? "Sin fecha no se sabe cuándo se podrá expedir." : "Sin fecha, el plan mostrará «Sin previsión» en lo que espera esta inspección." }}</Message>
       </template>
+      <Message v-if="kind === 'out'" severity="info" :closable="false" icon="pi pi-truck">Mientras estén fuera no se podrán reservar, consumir ni entregar. Las que ya estaban en Almacén pasan a la ubicación de laboratorio.</Message>
+      <Message v-if="kind === 'back'" severity="info" :closable="false" icon="pi pi-home">Vuelven a la ubicación de la que salieron. Solo quedarán disponibles si cumplen los demás controles.</Message>
       <Message v-if="kind === 'waive'" severity="warn" :closable="false" icon="pi pi-exclamation-triangle">Se sigue sin la inspección. No dice que la unidad cumpla: queda como renuncia, con su documento.</Message>
       <template v-if="kind === 'specimen'">
         <FloatLabel variant="on"><InputText id="ia-what" v-model="form.what" maxlength="500" fluid autofocus :invalid="tried && !form.what.trim()" /><label for="ia-what">Qué se extrae: medida, colada, marca… *</label></FloatLabel>

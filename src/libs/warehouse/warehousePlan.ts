@@ -2,8 +2,8 @@
  * Plano del almacén a partir de sus ubicaciones. No hay medidas guardadas: el sitio de cada cosa sale de la jerarquía (zona, estantería, columna, nivel)
  * y de los códigos. Es un esquema ordenado, no un plano a escala. Unidades en metros; «z» crece hacia la puerta.
  */
-export type MapLocation = { id: number; parentId: number | null; code: string; name: string; type: string; active?: boolean };
-export type MapStock = { locationId: number; productId: number; code: string; description: string; physical: number; reserved: number; /** Lo que no se puede usar todavía por certificados: aquí, en total y por qué. */ retained?: number; retainedTotal?: number; retainedReason?: string };
+export type MapLocation = { id: number; parentId: number | null; code: string; name: string; type: string; active?: boolean; /** Lo que tiene está en un laboratorio, no en el almacén: no se dibuja. */ laboratory?: boolean };
+export type MapStock = { locationId: number; productId: number; code: string; description: string; physical: number; reserved: number; /** Lo que no se puede usar todavía por certificados: aquí, en total y por qué. */ retained?: number; retainedTotal?: number; retainedReason?: string; laboratoryName?: string | null };
 export type Slot = { x: number; y: number; z: number; w: number; h: number; d: number };
 /** Una ubicación con sitio propio. (x, z) es su centro; «y», su base. */
 export type PlanCell = { id: number; code: string; zoneId: number; rack: number | null; column: number; level: number; x: number; y: number; z: number; w: number; h: number; d: number; slots: Slot[] };

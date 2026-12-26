@@ -12,14 +12,20 @@
           </div>
           <div class="trace-head-actions">
             <Button icon="pi pi-print" text rounded size="small" severity="secondary" title="Imprimir etiqueta de esta serie" aria-label="Imprimir etiqueta de esta serie" @click="labelVisible = true" />
-            <Tag :value="statusLabel(trace.status)" severity="secondary" />
+            <Tag :value="statusLabel(trace.status)" :severity="trace.laboratory ? 'info' : 'secondary'" :icon="trace.laboratory ? 'pi pi-truck' : undefined" />
           </div>
         </header>
         <button v-if="history.length" type="button" class="trace-back" @click="back()"><i class="pi pi-arrow-left"></i> Volver a {{ history[history.length - 1].code }}</button>
 
         <section>
           <h4><i class="pi pi-map-marker"></i> Dónde está</h4>
-          <p v-if="!trace.stock.length" class="trace-none">Sin existencia: no está en ninguna ubicación (consumida o entregada).</p>
+          <div v-if="trace.laboratory" class="trace-lab">
+            <b>{{ trace.laboratory.laboratory }}</b>
+            <span>Fuera desde el {{ new Date(trace.laboratory.since).toLocaleString("es-ES", { dateStyle: "short", timeStyle: "short" }) }}, para «{{ trace.laboratory.control }}» de {{ trace.laboratory.order }}.</span>
+            <span v-if="trace.laboratory.origin">Volverá a {{ trace.laboratory.origin }}.</span>
+            <span v-else-if="trace.laboratory.unmoved">Almacén aún la sitúa en {{ trace.stock.map((s) => s.location).join(", ") }}, pero no se puede usar.</span>
+          </div>
+          <p v-else-if="!trace.stock.length" class="trace-none">Sin existencia: no está en ninguna ubicación (consumida o entregada).</p>
           <ul v-else class="trace-list">
             <li v-for="s in trace.stock" :key="s.warehouse + s.location"><b>{{ s.location }}</b> <span>{{ s.warehouse }}</span></li>
           </ul>
@@ -34,13 +40,13 @@
           <template v-if="trace.usedIn.length">
             <div class="trace-sub">Se usó en</div>
             <ul class="trace-list">
-              <li v-for="u in trace.usedIn" :key="u.id"><i class="pi pi-arrow-up"></i><a href="#" @click.prevent="go(u.id)">{{ u.code }}</a> <span>{{ u.productCode }} · OF {{ u.order }}</span></li>
+              <li v-for="u in trace.usedIn" :key="u.id"><i class="pi pi-arrow-up"></i><a href="#" @click.prevent="go(u.id)">{{ u.code }}</a> <span>{{ u.productCode }} · OF {{ u.order }}</span><em v-if="u.status === 'LABORATORY'">En laboratorio</em></li>
             </ul>
           </template>
           <template v-if="flat.length">
             <div class="trace-sub">Está hecha con</div>
             <ul class="trace-list">
-              <li v-for="c in flat" :key="c.id" :style="{ paddingLeft: c.level * 14 + 'px' }"><i class="pi pi-arrow-down"></i><a href="#" @click.prevent="go(c.id)">{{ c.code }}</a> <span>{{ c.productCode }} · OF {{ c.order }}</span></li>
+              <li v-for="c in flat" :key="c.id" :style="{ paddingLeft: c.level * 14 + 'px' }"><i class="pi pi-arrow-down"></i><a href="#" @click.prevent="go(c.id)">{{ c.code }}</a> <span>{{ c.productCode }} · OF {{ c.order }}</span><em v-if="c.status === 'LABORATORY'">En laboratorio</em></li>
             </ul>
           </template>
           <p v-if="!trace.usedIn.length && !flat.length && !trace.pendingOrder" class="trace-none">Sin componentes ni unidades madre registradas (compra, saldo inicial o anterior a la genealogía).</p>
@@ -53,6 +59,7 @@
             <li v-for="(e, i) in trace.events" :key="i">
               <span class="trace-when">{{ when(e.at) }}</span>
               <span class="trace-what"><b>{{ eventLabel(e.type) }}</b>
+                <template v-if="e.laboratory"> · {{ e.laboratory }}</template>
                 <template v-if="e.from || e.to"> · {{ e.from || "—" }} → {{ e.to || "—" }}</template>
                 <template v-if="e.referenceCode"> · {{ e.referenceCode }}</template></span>
             </li>
@@ -77,9 +84,10 @@ import { useAuthStore } from "@/stores/authStore";
 interface TraceNode { id: number; code: string; status: string; productCode: string; productName: string; order: string; components?: TraceNode[] }
 interface Trace {
   id: number; code: string; status: string; externalCode: string | null; productCode: string; productName: string; lotCode: string | null;
+  laboratory: { laboratory: string; since: string; order: string; control: string; origin: string | null; unmoved: boolean } | null;
   stock: { warehouse: string; location: string; type: string; quantity: number }[];
   reservations: { sourceType: string; sourceCode: string | null; createdAt: string; order: string | null }[];
-  events: { at: string; type: string; from: string | null; to: string | null; referenceType: string | null; referenceCode: string | null }[];
+  events: { at: string; type: string; from: string | null; to: string | null; referenceType: string | null; referenceCode: string | null; laboratory: string | null }[];
   components: TraceNode[]; usedIn: TraceNode[]; pendingOrder: string | null;
 }
 
@@ -94,7 +102,7 @@ const currentId = ref<number | null>(null);
 
 const STATUS: Record<string, string> = {
   AVAILABLE: "Disponible", RESERVED: "Reservada", GENERATED: "Generada", RECEIVING: "En recepción", IN_PRODUCTION: "En producción",
-  EXTERNAL: "Ubicación externa", BLOCKED: "Bloqueada", CONSUMED: "Consumida", UNVERIFIED: "Sin verificar",
+  EXTERNAL: "Ubicación externa", LABORATORY: "En laboratorio", BLOCKED: "Bloqueada", CONSUMED: "Consumida", UNVERIFIED: "Sin verificar",
 };
 const EVENTS: Record<string, string> = {
   GENERATED: "Generada", RECONCILED: "Regularizada", OPENING: "Saldo inicial", PURCHASE_RECEIPT: "Recepción de compra", PRODUCTION_OUTPUT: "Entrada de fabricación",
@@ -152,7 +160,7 @@ defineExpose({ toggle });
 </script>
 
 <style scoped>
-.trace-head-actions { display: flex; align-items: center; gap: 4px; }
+.trace-head-actions { display: flex; flex-shrink: 0; align-items: center; gap: 4px; white-space: nowrap; }
 .trace { min-width: 340px; max-width: 460px; max-height: 70vh; overflow: auto; }
 .trace-state { padding: 18px; color: #778192; display: flex; align-items: center; gap: 8px; }
 .trace-error { color: #b23131; }
@@ -169,6 +177,9 @@ defineExpose({ toggle });
 .trace-list li i { margin-right: 6px; color: #9cc10a; font-size: 0.75rem; }
 .trace-list a { color: #3c6e00; font-weight: 700; text-decoration: none; }
 .trace-list a:hover { text-decoration: underline; }
+.trace-lab { display: grid; gap: 2px; padding: 8px 10px; border-radius: 8px; background: #e3eefb; color: #1d4f8c; font-size: 0.82rem; line-height: 1.45; }
+.trace-lab b { font-size: 0.92rem; }
+.trace-list em { margin-left: 6px; color: #1d4f8c; font-size: 0.78rem; font-style: normal; font-weight: 700; }
 .trace-none { margin: 0; color: #8a93a2; font-size: 0.82rem; }
 .trace-warn { margin: 0 0 4px; padding: 6px 8px; border-radius: 8px; background: #fff7e8; color: #9a5b00; font-size: 0.8rem; }
 .trace-reserved { margin: 6px 0 0; padding: 6px 8px; border-radius: 8px; background: #fff7e8; color: #9a5b00; font-size: 0.82rem; }

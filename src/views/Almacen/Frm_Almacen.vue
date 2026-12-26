@@ -159,12 +159,20 @@
                   <span class="stock-meter-head">
                     <strong
                       class="stock-available"
-                      :class="stockLevelClass(data)"
-                      >{{ qty(usable(data)) }}</strong
+                      :class="data.laboratory ? '' : stockLevelClass(data)"
+                      >{{ qty(data.laboratory ? data.physical : usable(data)) }}</strong
                     >
                     <span class="stock-meter-text"
-                      >disponibles de {{ qty(data.physical) }}</span
+                      >{{ data.laboratory ? "fuera del almacén" : `disponibles de ${qty(data.physical)}` }}</span
                     >
+                    <Tag
+                      v-if="data.laboratory"
+                      class="stock-reserved-tag"
+                      severity="info"
+                      rounded
+                      icon="pi pi-truck"
+                      value="En laboratorio"
+                    />
                     <Tag
                       v-if="Number(data.reserved) > 0"
                       class="stock-reserved-tag"
@@ -213,6 +221,9 @@
                     >{{ qty(Math.max(0, Number(data.totalAvailable) - Number(data.retainedTotal || 0))) }} disp.
                     <template v-if="Number(data.totalReserved) > 0"
                       >· {{ qty(data.totalReserved) }} res.</template
+                    >
+                    <template v-if="Number(data.laboratoryTotal) > 0"
+                      >· {{ qty(data.laboratoryTotal) }} en lab.</template
                     ></small
                   >
                 </button>
@@ -258,6 +269,7 @@
                 </div>
                 <span class="code-pill">{{ stockPopoverRow.locationCode }}</span>
               </header>
+              <p v-if="stockPopoverRow.laboratory" class="stock-pop-lab"><i class="pi pi-truck" aria-hidden="true"></i><span><b>En laboratorio{{ stockPopoverRow.laboratoryName ? `: ${stockPopoverRow.laboratoryName}` : "" }}</b> No se puede reservar, consumir ni entregar hasta que Calidad registre su vuelta.</span></p>
               <p class="stock-pop-where">
                 {{ stockPopoverRow.warehouseName }}
                 <template v-if="stockPopoverRow.lotCode">
@@ -304,8 +316,13 @@
                       <div v-else class="res-loading">Reserva sin pedido asociado.</div>
                     </td>
                   </tr>
+                  <tr v-if="Number(stockPopoverRow.laboratoryTotal) > 0">
+                    <td><i class="pi pi-truck"></i> En laboratorio</td>
+                    <td>{{ qty(stockPopoverRow.laboratory ? stockPopoverRow.physical : 0) }}</td>
+                    <td>{{ popTotal(stockPopoverRow.laboratoryTotal) }}</td>
+                  </tr>
                   <tr v-if="Number(stockPopoverRow.retainedTotal) > 0">
-                    <td><i class="pi pi-verified"></i> Retenido por certificados</td>
+                    <td><i class="pi pi-verified"></i> Retenido por Calidad</td>
                     <td :class="{ 'is-warn': Number(stockPopoverRow.retained) > 0 }">
                       {{ qty(stockPopoverRow.retained || 0) }}
                     </td>
@@ -433,7 +450,7 @@
               header="Ubicación actual"
               style="min-width: 180px"
             >
-              <template #body="{ data }">{{ data.locations || "—" }}</template>
+              <template #body="{ data }"><span v-if="data.laboratory" class="serial-lab"><b>{{ data.laboratory.laboratory }}</b><small v-if="data.laboratory.origin">Salió de {{ data.laboratory.origin }}</small><small v-else-if="data.laboratory.unmoved">Almacén aún la sitúa en {{ data.locations || "su ubicación" }}</small></span><template v-else>{{ data.locations || "—" }}</template></template>
             </Column>
             <Column
               field="physical"
@@ -457,7 +474,7 @@
               style="width: 135px"
             >
               <template #body="{ data }">
-                <span v-if="data.retainedReason" v-tooltip.left="sentence(data.retainedReason)" class="serial-status blocked" tabindex="0">Retenida</span>
+                <span v-if="data.retainedReason && !data.laboratory" v-tooltip.left="sentence(data.retainedReason)" class="serial-status blocked" tabindex="0">Retenida</span>
                 <span
                   v-else
                   :class="[
@@ -1786,7 +1803,7 @@
           ><Select
             id="movementSource"
             v-model="movementForm.sourceLocationId"
-            :options="options.locations"
+            :options="movableLocations"
             optionLabel="label"
             optionValue="id"
             showClear
@@ -1802,7 +1819,7 @@
           ><Select
             id="movementDestination"
             v-model="movementForm.destinationLocationId"
-            :options="options.locations"
+            :options="movableLocations"
             optionLabel="label"
             optionValue="id"
             showClear
@@ -1977,7 +1994,7 @@
           ><Select
             id="reservationLocation"
             v-model="reservationForm.locationId"
-            :options="options.locations"
+            :options="movableLocations"
             optionLabel="label"
             optionValue="id"
             class="w-full"
@@ -2212,6 +2229,8 @@ const stats = reactive({
   productsWithStock: 0,
   activeReservations: 0,
 });
+/** De la ubicación de laboratorio solo mete y saca Calidad: no se ofrece para movimientos ni reservas. */
+const movableLocations = computed(() => options.locations.filter((l) => !l.laboratory));
 const options = reactive<{ warehouses: any[]; locations: any[] }>({
   warehouses: [],
   locations: [],
@@ -2549,6 +2568,7 @@ const serialStatusLabels: Record<string, string> = {
   RECEIVING: "En recepción",
   IN_PRODUCTION: "En producción",
   EXTERNAL: "En ubicación externa",
+  LABORATORY: "En laboratorio",
   BLOCKED: "Bloqueado",
   CONSUMED: "Consumido",
   UNVERIFIED: "Sin verificar",
@@ -3932,6 +3952,33 @@ onMounted(async () => {
 .serial-status.in_production {
   color: #155e75;
   background: #e0f2fe;
+}
+.serial-status.laboratory {
+  color: #1d4f8c;
+  background: #e3eefb;
+}
+.serial-lab {
+  display: grid;
+}
+.serial-lab small {
+  color: var(--p-text-muted-color);
+}
+.stock-pop-lab {
+  display: flex;
+  gap: 0.6rem;
+  margin: 0.6rem 0;
+  padding: 0.6rem 0.75rem;
+  border-radius: 8px;
+  color: #1d4f8c;
+  background: #e3eefb;
+  font-size: 0.86rem;
+  line-height: 1.45;
+}
+.stock-pop-lab b {
+  display: block;
+}
+.stock-pop-lab i {
+  margin-top: 0.15rem;
 }
 .serial-status.external {
   color: #5b5568;

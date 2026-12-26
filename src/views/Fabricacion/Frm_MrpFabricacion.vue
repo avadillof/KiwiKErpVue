@@ -87,6 +87,7 @@
               <div class="mrp-chips">
                 <span class="mrp-chip"><i class="pi pi-box"></i> Stock libre <b>{{ formatQuantity(Math.max(0, data.freeStock ?? data.stock)) }}</b></span>
                 <span v-if="Number(data.conditioned) > 0" class="mrp-chip"><i class="pi pi-verified"></i> Pendiente de certificado <b>{{ formatQuantity(data.conditioned) }}</b></span>
+                <span v-if="Number(data.laboratory) > 0" class="mrp-chip"><i class="pi pi-truck"></i> En laboratorio, no se puede usar <b>{{ formatQuantity(data.laboratory) }}</b></span>
                 <span class="mrp-chip"><i class="pi pi-cog"></i> OF abiertas <b>{{ formatQuantity(data.openOrders) }}</b></span>
                 <span class="mrp-chip"><i class="pi pi-inbox"></i> Solicitudes <b>{{ formatQuantity(data.requests) }}</b></span>
                 <span class="mrp-chip total"><i class="pi pi-calculator"></i> Demanda {{ formatQuantity(data.demand) }} − cubierto {{ formatQuantity(data.covered) }} = <b>{{ formatQuantity(data.demand - data.covered) }} sin cubrir</b></span>
