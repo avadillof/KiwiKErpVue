@@ -578,22 +578,16 @@ const inTimeline = (job: MonitorJob) => {
 /** Tramos de la barra fuera de turno (sin nadie trabajando): la OT se para y continúa en la siguiente jornada. Posición relativa a la barra. */
 const gapsOf = (j: MonitorJob, lane: Lane) => {
   const windows = mode.value === "orders" && j.machineId !== null ? machineWindows.value.get(j.machineId) ?? [] : lane.windows;
-  const own = gapsOfPlan(j, windows);
-  // Una OT iniciada fuera de turno (p. ej. un sábado) no trabaja entre ahora y el siguiente turno: ese tramo también es hueco, aunque el plan lo dé seguido.
-  if (j.status !== "IN_PROGRESS" || !windows.length || !data.value) return own;
-  const merged = [...own, ...gapsFromWindows(j, windows)].sort((a, b) => a.abs - b.abs);
-  const out: { abs: number; width: number }[] = [];
-  for (const g of merged) {
-    const last = out[out.length - 1];
-    if (last && g.abs <= last.abs + last.width) last.width = Math.max(last.width, g.abs + g.width - last.abs);
-    else out.push({ abs: g.abs, width: g.width });
-  }
-  return out;
+  // Manda el plan: si una OT se inicia fuera de turno, ese rato cuenta como trabajado (24/12/2026) y se dibuja seguido.
+  return gapsOfPlan(j, windows);
 };
 const gapsOfPlan = (j: MonitorJob, windows: Lane["windows"]) => {
   // Lo normal: los tramos exactos que calcula el plan; los huecos son lo que hay entre uno y el siguiente.
   if (j.segments?.length) {
     const exact: { abs: number; width: number }[] = [];
+    // Iniciada ahora mismo y sin sitio hoy: entre el inicio y el primer tramo del plan no se trabaja.
+    const start = barStart(j), first = minutesToPx(t(j.segments[0][0]));
+    if (j.status === "IN_PROGRESS" && start && first - barLeft(j) >= 3) exact.push({ abs: barLeft(j), width: first - barLeft(j) });
     for (let i = 1; i < j.segments.length; i++) {
       const a = minutesToPx(t(j.segments[i - 1][1]));
       const b = minutesToPx(t(j.segments[i][0]));
@@ -699,8 +693,10 @@ const barStyleIn = (j: MonitorJob, l: Lane) => {
     const full = barWidth(j);
     const stops: string[] = [];
     let cursor = 0;
+    // Recién iniciada y con lo demás en otro turno, lo trabajado aún mide cero: se deja un tramo mínimo a la vista desde que se pulsa «Iniciar».
+    const least = j.status === "IN_PROGRESS" ? 14 : 0;
     for (const g of gaps) {
-      const a = Math.min(full, Math.max(0, g.abs - base));
+      const a = Math.min(full, Math.max(least, g.abs - base));
       const b = Math.min(full, Math.max(0, g.abs + g.width - base));
       if (b <= cursor) continue;
       stops.push(`#000 ${cursor}px ${a}px`, `transparent ${a}px ${b}px`);
