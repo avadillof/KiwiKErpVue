@@ -1916,6 +1916,8 @@ const tableMenuItems = computed(() => [
 const rowMenuItems = computed(() => {
   const process = selectedProcess.value;
   if (!process) return [];
+  // Con una revisión publicada, activarlo, desactivarlo o borrarlo es de quien publica. El Back lo comprueba igual.
+  const publishedOnly = !canPublish.value && !!process.currentStatus && process.currentStatus !== "DRAFT";
   return [
     {
       label: canEdit.value ? "Editar proceso" : "Ver proceso",
@@ -1944,13 +1946,14 @@ const rowMenuItems = computed(() => {
       visible: canEdit.value,
       label: process.active ? "Desactivar proceso" : "Activar proceso",
       icon: process.active ? "pi pi-eye-slash" : "pi pi-eye",
+      disabled: publishedOnly,
       command: () => toggleProcess(process),
     },
     {
       visible: canEdit.value,
       label: "Eliminar proceso",
       icon: "pi pi-trash",
-      disabled: deletingProcessId.value === process.pkid,
+      disabled: publishedOnly || deletingProcessId.value === process.pkid,
       command: () => confirmDeleteProcess(process),
     },
   ];
