@@ -2239,6 +2239,17 @@ const loadStats = async () => {
       };
       if (isDraft(detail.value.state) && !detail.value.dueDateOverride)
         recalculateDueDate();
+    } catch (e: any) {
+      detailVisible.value = false;
+      toast.add({
+        severity: "error",
+        summary: "No se pudo abrir la factura",
+        detail:
+          typeof e.response?.data === "string" && e.response.data
+            ? e.response.data
+            : "Inténtalo de nuevo.",
+        life: 5000,
+      });
     } finally {
       detailLoading.value = false;
     }

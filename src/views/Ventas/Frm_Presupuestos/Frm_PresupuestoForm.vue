@@ -6,7 +6,9 @@
     :header="
       quote.pkid
         ? `${documentLabel} ${quote.code}`
-        : `Nuevo ${documentLabel.toLowerCase()}`
+        : openingExisting
+          ? documentLabel
+          : `Nuevo ${documentLabel.toLowerCase()}`
     "
     :style="{ width: '95vw', maxWidth: '95vw', height: '95dvh' }"
     class="kiwik-dialog"
@@ -21,7 +23,9 @@
         :title="
           quote.pkid
             ? `${documentLabel} ${quote.code}`
-            : 'Nuevo pedido de venta'
+            : openingExisting
+              ? documentLabel
+              : 'Nuevo pedido de venta'
         "
         :state="
           quote.state === 'Para Aprobar / To Approved Sale'
@@ -1014,6 +1018,8 @@ const saveEndpoint = computed(() =>
 const visible = ref(false);
 const saving = ref(false);
 const loadingQuote = ref(false);
+// Se está abriendo uno que ya existe: si no carga, se cierra; nunca se queda como si fuera nuevo.
+const openingExisting = ref(false);
 const toast = useToast();
 const companyStore = useCompanyStore();
 const authStore = useAuthStore();
@@ -1432,8 +1438,28 @@ const loadCatalogs = async () => {
   followUpUsers.value = data.followUpUsers ?? [];
   return data;
 };
+const openFailed = (error?: any) => {
+  const name = documentLabel.value.toLowerCase();
+  toast.add({
+    severity: "error",
+    summary: openingExisting.value || !error ? `No se pudo abrir el ${name}` : `No se pudo preparar el ${name}`,
+    detail:
+      error?.response?.status === 403
+        ? "No tienes permiso para consultar alguno de sus datos. Pide a un administrador que revise tus permisos."
+        : typeof error?.response?.data === "string" && error.response.data
+          ? error.response.data
+          : "Inténtalo de nuevo.",
+    life: 6000,
+  });
+};
+/** `null` crea uno nuevo; cualquier otro valor tiene que ser un documento existente. */
 const open = async (pkid: number | null) => {
+  if (pkid !== null && !(Number(pkid) > 0)) {
+    openFailed();
+    return;
+  }
   pricing.cancel();
+  openingExisting.value = pkid !== null;
   quote.value = createQuote();
   createDate.value = new Date();
   validityDate.value = null;
@@ -1446,6 +1472,7 @@ const open = async (pkid: number | null) => {
       const { data } = await axios.get(
         backendUrl(`/${detailEndpoint.value}/${pkid}`),
       );
+      if (!data?.pkid) throw new Error("Respuesta sin documento.");
       quote.value = {
         ...createQuote(),
         ...data,
@@ -1489,12 +1516,8 @@ const open = async (pkid: number | null) => {
     }
   } catch (error) {
     console.error(error);
-    toast.add({
-      severity: "error",
-      summary: "Error",
-      detail: `No se pudo cargar el ${documentLabel.value.toLowerCase()} o sus datos auxiliares.`,
-      life: companyStore.companyInfo.toastDuration ?? 3000,
-    });
+    visible.value = false;
+    openFailed(error);
   } finally {
     loadingQuote.value = false;
   }

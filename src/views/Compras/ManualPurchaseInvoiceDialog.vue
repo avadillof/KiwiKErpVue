@@ -77,7 +77,7 @@ const reset = () => { selectedSupplier.value=null; sourcePdf.value=null; attachS
 const parseInvoiceDate = (value:string) => { const parts=String(value||'').split('-').map(Number); return parts.length===3&&parts.every(Number.isFinite)?new Date(parts[0],parts[1]-1,parts[2]):new Date(); };
 const open = async (initial?:any, pdf?:File) => {
   reset(); visible.value=true;
-  try { const { data } = await axios.get(backendUrl('/WebLoadSalesQuoteCatalog')); form.salesTarifaId = data.defaultTarifaId ?? null; } catch { form.salesTarifaId = null; }
+  try { const { data } = await axios.get(backendUrl('/WebLoadSalesQuoteCatalog')); form.salesTarifaId = data.defaultTarifaId ?? null; } catch { form.salesTarifaId = null; toast.add({ severity: 'error', summary: 'No se pudo cargar la tarifa', detail: 'Cierra y vuelve a abrir. Si se repite, pide a un administrador que revise tus permisos.', life: 6000 }); }
   if(!initial)return;
   sourcePdf.value=pdf||null;
   attachSourcePdf.value=Boolean(sourcePdf.value);

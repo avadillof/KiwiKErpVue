@@ -649,7 +649,7 @@ const selectProduct = (line: any, selection: { product: any; info: SupplierInfo 
 const clearProduct = (line: any) => Object.assign(line, newLine());
 
 const loadDefaultTarifa = async () => {
-  try { form.value.salesTarifaId = (await axios.get(backendUrl('/WebLoadSalesQuoteCatalog'))).data?.defaultTarifaId ?? null; } catch { form.value.salesTarifaId = null; }
+  try { form.value.salesTarifaId = (await axios.get(backendUrl('/WebLoadSalesQuoteCatalog'))).data?.defaultTarifaId ?? null; } catch { form.value.salesTarifaId = null; toast.add({ severity: 'error', summary: 'No se pudo cargar la tarifa', detail: 'Cierra y vuelve a abrir. Si se repite, pide a un administrador que revise tus permisos.', life: 6000 }); }
 };
 const openNew = async () => {
   form.value = emptyForm(); attempted.value = false; selectedSupplier.value = null; dialogLoading.value = false; dialogVisible.value = true;
