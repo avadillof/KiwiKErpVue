@@ -100,6 +100,8 @@ export interface TaskTimeDTO {
   hours: number;
   memo: string;
   invoicedHours?: number;
+  /** Quién lo anotó, si no fue su dueño. */
+  registeredByName?: string | null;
 }
 
 export interface TaskCommentDTO {

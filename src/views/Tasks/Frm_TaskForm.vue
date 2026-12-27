@@ -68,13 +68,14 @@
 
                     <div class="col-12 md:col-6">
                         <FloatLabel variant="on" class="w-full">
-                            <Select id="task-creator" v-model="form.creatorPkid" :options="userOptions"
+                            <Select id="task-creator" v-model="form.creatorPkid" :options="userOptions" :disabled="!leads"
                                 optionLabel="label" optionValue="value" class="w-full" filter
                                 emptyMessage="Sin usuarios" />
                             <label for="task-creator">
-                                Responsable (quien la crea) *
+                                Responsable *
                             </label>
                         </FloatLabel>
+                        <small v-if="!leads" class="mail-hint">{{ form.pkid ? 'Solo lo cambia el responsable, o quien ve todas las tareas.' : 'Las tareas que creas quedan a tu cargo.' }}</small>
                         <InlineMessage v-if="errors.creator" severity="error">
                             {{ errors.creator }}
                         </InlineMessage>
@@ -301,12 +302,14 @@
                         <Column field="workDate" header="Fecha" style="width:130px">
                             <template #body="{ data }">{{ formatDate(data.workDate) }}</template>
                         </Column>
-                        <Column field="userName" header="Usuario" />
+                        <Column field="userName" header="Usuario">
+                            <template #body="{ data }">{{ data.userName }}<small v-if="data.registeredByName" class="block text-color-secondary">Anotado por {{ data.registeredByName }}</small></template>
+                        </Column>
                         <Column field="hours" header="Horas" style="width:90px" />
                         <Column field="memo" header="Comentario" />
                         <Column style="width:60px">
                             <template #body="{ data }">
-                                <Button icon="pi pi-trash" text rounded severity="danger" title="Borrar parte"
+                                <Button v-if="leads || data.userPkid === myPkid" icon="pi pi-trash" text rounded severity="danger" title="Borrar parte"
                                     @click="removeTime(data)" />
                             </template>
                         </Column>
@@ -343,10 +346,10 @@
                         </div>
                         <div class="time-add-user">
                             <FloatLabel variant="on" class="w-full">
-                                <Select id="time-user" v-model="newTimeUser" :options="userOptions"
+                                <Select id="time-user" v-model="newTimeUser" :options="userOptions" :disabled="!leads"
                                     optionLabel="label" optionValue="value" class="w-full" filter />
                                 <label for="time-user">
-                                    Quien imputa
+                                    De quién son las horas
                                 </label>
                             </FloatLabel>
                         </div>
@@ -694,6 +697,10 @@ const progressValue = computed({
     }
 });
 
+/** Responsable tal como está guardado: el Back decide con él, no con lo que haya ahora en el desplegable. */
+const savedCreator = ref<number | null>(null);
+/** Puede actuar por otros en esta tarea: poner responsable y anotar o borrar horas ajenas. */
+const leads = computed(() => securityStore.hasPermission(PERM.TASK_VIEW_ALL) || (!!form.value.pkid && savedCreator.value === myPkid.value));
 const canAddTime = computed(() =>
     !!form.value.pkid && newTimeHours.value != null && newTimeHours.value > 0
     && form.value.state === 'EN_CURSO'
@@ -743,6 +750,9 @@ async function open(pkid: number | null = null, presetState?: string) {
         try {
             const data = await getTask(pkid, myRequester());
         form.value = { ...emptyTask(), ...data };
+        savedCreator.value = data.creatorPkid ?? null;
+        // Una tarea sin responsable la toma quien la guarda.
+        if (form.value.creatorPkid == null && !leads.value) form.value.creatorPkid = myPkid.value;
         assigneeType.value = form.value.userPkid ? 'USER' : 'CONTACT';
         dueDate.value = parseInputDate((data as any).dueDate);
         startDate.value = parseInputDate((data as any).startDate);
@@ -762,6 +772,7 @@ async function open(pkid: number | null = null, presetState?: string) {
         }
     } else {
         form.value = emptyTask();
+        savedCreator.value = null;
         if (authStore.user?.pkid) {
             form.value.creatorPkid = authStore.user.pkid;
             form.value.userPkid = authStore.user.pkid;
