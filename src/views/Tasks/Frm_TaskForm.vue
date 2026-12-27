@@ -8,8 +8,11 @@
         }">
 
         <div class="task-dialog-scroll">
+            <Message v-if="form.pkid && !canEdit" severity="info" :closable="false" icon="pi pi-eye" class="mb-3">
+                Puedes consultar esta tarea, pero no cambiarla.
+            </Message>
 
-            <Panel>
+            <Panel :inert="!canEdit">
                 <template #header>
                     <div class="flex align-items-center gap-2">
                         <div class="flex align-items-center justify-content-center bg-primary-100 border-circle"
@@ -68,14 +71,14 @@
 
                     <div class="col-12 md:col-6">
                         <FloatLabel variant="on" class="w-full">
-                            <Select id="task-creator" v-model="form.creatorPkid" :options="userOptions" :disabled="!leads"
+                            <Select id="task-creator" v-model="form.creatorPkid" :options="userOptions" :disabled="!canSetCreator"
                                 optionLabel="label" optionValue="value" class="w-full" filter
                                 emptyMessage="Sin usuarios" />
                             <label for="task-creator">
                                 Responsable *
                             </label>
                         </FloatLabel>
-                        <small v-if="!leads" class="mail-hint">{{ form.pkid ? 'Solo lo cambia el responsable, o quien ve todas las tareas.' : 'Las tareas que creas quedan a tu cargo.' }}</small>
+                        <small v-if="canEdit && !canSetCreator" class="mail-hint">{{ form.pkid ? 'Solo el responsable, o quien puede reasignar, cambia quién la lleva y quién la hace.' : 'Las tareas que creas quedan a tu cargo.' }}</small>
                         <InlineMessage v-if="errors.creator" severity="error">
                             {{ errors.creator }}
                         </InlineMessage>
@@ -84,7 +87,7 @@
                     <div class="col-12">
                         <label class="assign-label">Asignar la ejecución a: *</label>
                         <SelectButton v-model="assigneeType" :options="assigneeOptions" optionLabel="label"
-                            optionValue="value" />
+                            optionValue="value" :disabled="!canReassign" />
                         <InlineMessage v-if="errors.assignee" severity="error">
                             {{ errors.assignee }}
                         </InlineMessage>
@@ -92,14 +95,14 @@
 
                     <div v-if="assigneeType === 'USER'" class="col-12 md:col-6">
                         <FloatLabel variant="on" class="w-full">
-                            <Select id="task-user" v-model="form.userPkid" :options="userOptions"
+                            <Select id="task-user" v-model="form.userPkid" :options="userOptions" :disabled="!canReassign"
                                 optionLabel="label" optionValue="value" class="w-full" filter
                                 emptyMessage="Sin usuarios" />
                             <label for="task-user">
                                 Usuario interno que la realiza *
                             </label>
                         </FloatLabel>
-                        <div class="assign-self">
+                        <div v-if="canReassign" class="assign-self">
                             <Button label="Asignarme a mí" icon="pi pi-user" text size="small"
                                 @click="assignToMe" />
                         </div>
@@ -125,7 +128,7 @@
                         <FloatLabel variant="on" class="w-full">
                             <Select id="task-contact" v-model="form.contactPkid" :options="contactOptions"
                                 optionLabel="label" optionValue="value" class="w-full" filter showClear
-                                :disabled="!form.entitiePkid" />
+                                :disabled="!form.entitiePkid || !canReassign" />
                             <label for="task-contact">
                                 Contacto que lo Solicita / Realiza *
                             </label>
@@ -237,7 +240,7 @@
                         <ProgressBar :value="checklistPercent" :showValue="false" />
                     </div>
                     <p v-else class="checklist-empty">Divide la tarea en pasos concretos para que nadie olvide una parte del trabajo.</p>
-                    <div class="checklist-items">
+                    <div class="checklist-items" :inert="!canEdit">
                         <div v-for="item in checklist" :key="item.pkid ?? item.text" class="checklist-item"
                             :class="{ done: item.done }">
                             <Checkbox v-model="item.done" binary :inputId="`check-${item.pkid}`"
@@ -250,7 +253,7 @@
                                 title="Eliminar paso" :disabled="checklistBusy" @click="removeChecklistItem(item)" />
                         </div>
                     </div>
-                    <div class="checklist-add">
+                    <div v-if="canEdit" class="checklist-add">
                         <InputText ref="checklistInputRef" v-model="newChecklistText" maxlength="240"
                             placeholder="Añadir un paso…" :disabled="checklistBusy"
                             @keydown.enter.prevent="addChecklistItem" />
@@ -309,7 +312,7 @@
                         <Column field="memo" header="Comentario" />
                         <Column style="width:60px">
                             <template #body="{ data }">
-                                <Button v-if="leads || data.userPkid === myPkid" icon="pi pi-trash" text rounded severity="danger" title="Borrar parte"
+                                <Button v-if="canTouch(data.userPkid)" icon="pi pi-trash" text rounded severity="danger" title="Borrar parte"
                                     @click="removeTime(data)" />
                             </template>
                         </Column>
@@ -318,7 +321,7 @@
                         </template>
                     </DataTable>
 
-                    <div v-if="form.pkid && form.state === 'EN_CURSO'" class="time-timer">
+                    <div v-if="form.pkid && form.state === 'EN_CURSO' && canHours" class="time-timer">
                         <i class="pi pi-stopwatch"></i>
                         <template v-if="isTimerRunning(form.pkid)">
                             <span class="timer-elapsed">{{ formatElapsed(timerElapsed(form.pkid)) }}</span>
@@ -334,7 +337,7 @@
                             <small v-if="runningCount" class="timer-other">+{{ runningCount }} en otras tareas</small>
                         </template>
                     </div>
-                    <div v-if="form.state === 'EN_CURSO'" class="time-add">
+                    <div v-if="form.state === 'EN_CURSO' && canHours" class="time-add">
                         <div class="time-add-date">
                             <FloatLabel variant="on" class="w-full">
                                 <DatePicker id="time-date" v-model="newTimeDate" class="w-full" showIcon
@@ -346,7 +349,7 @@
                         </div>
                         <div class="time-add-user">
                             <FloatLabel variant="on" class="w-full">
-                                <Select id="time-user" v-model="newTimeUser" :options="userOptions" :disabled="!leads"
+                                <Select id="time-user" v-model="newTimeUser" :options="userOptions" :disabled="!hoursOfOthers"
                                     optionLabel="label" optionValue="value" class="w-full" filter />
                                 <label for="time-user">
                                     De quién son las horas
@@ -399,7 +402,7 @@
                 <div v-if="form.pkid" class="chat">
                     <div ref="threadRef" class="thread" aria-live="polite">
                         <p v-if="!comments.length" class="thread-empty">
-                            Sin comentarios. Escribe el primero abajo.
+                            {{ canEdit ? 'Sin comentarios. Escribe el primero abajo.' : 'Sin comentarios.' }}
                         </p>
                         <article v-for="(c, i) in comments" :key="c.pkid ?? `n${i}`" class="bubble"
                             :class="c.userPkid === myPkid ? 'bubble-user' : 'bubble-other'">
@@ -408,7 +411,7 @@
                             <span class="bubble-time">{{ fmtCommentTime(c.createdAt) }}</span>
                         </article>
                     </div>
-                    <div class="chat-input">
+                    <div v-if="canEdit" class="chat-input">
                         <Textarea v-model="newComment" rows="2" maxlength="2000" autoResize class="w-full"
                             placeholder="Escribe un comentario… (Enter para enviar)"
                             @keydown.enter.exact.prevent="sendComment" />
@@ -468,7 +471,7 @@
                         <Tag :value="l.invoiceCode || `#${l.invoiceId}`" severity="success" rounded />
                         <span>{{ l.hoursBilled }} h</span>
                         <small class="text-muted">{{ l.invoiceState || '' }}</small>
-                        <Button icon="pi pi-unlink" text rounded severity="danger" size="small"
+                        <Button v-if="securityStore.hasPermission(PERM.TASK_BILL)" icon="pi pi-unlink" text rounded severity="danger" size="small"
                             title="Desvincular (solo si la factura sigue en borrador)"
                             @click="askUnlink(l.pkid)" />
                     </div>
@@ -489,9 +492,9 @@
         <div class="kiwik-separator"></div>
 
         <template #footer>
-            <Button v-if="form.pkid && securityStore.hasPermission(PERM.TASK_EDIT)" label="Enviar por correo"
+            <Button v-if="form.pkid && canEdit" label="Enviar por correo"
                 icon="pi pi-envelope" severity="secondary" outlined @click="openEmailDialog" />
-            <Button v-if="securityStore.hasPermission(PERM.TASK_EDIT)" label="Guardar" icon="pi pi-check" :loading="saving" @click="save" />
+            <Button v-if="canEdit" label="Guardar" icon="pi pi-check" :loading="saving" @click="save" />
         </template>
 
 
@@ -597,7 +600,8 @@ import Textarea from 'primevue/textarea';
 import { useCompanyStore } from '@/stores/companyStore';
 import { useAuthStore } from '@/stores/authStore';
 import { useSecurityStore } from '@/stores/securityStore';
-import { PERM } from '@/services/Frm_Main/permissions';;
+import { PERM } from '@/services/Frm_Main/permissions';
+import { canAddHours, canEditTask, canReassignTask, canSetResponsible, canTouchHours, type TaskOwners } from '@/services/Tasks/taskPermissions';
 import { useFormValidator } from '@/libs/HelperView';
 import { clearTimer, formatElapsed, isTimerRunning, runningCount, startTimer, stopTimer, timerElapsed } from '@/services/Tasks/taskTimer';
 import {
@@ -697,10 +701,15 @@ const progressValue = computed({
     }
 });
 
-/** Responsable tal como está guardado: el Back decide con él, no con lo que haya ahora en el desplegable. */
-const savedCreator = ref<number | null>(null);
-/** Puede actuar por otros en esta tarea: poner responsable y anotar o borrar horas ajenas. */
-const leads = computed(() => securityStore.hasPermission(PERM.TASK_VIEW_ALL) || (!!form.value.pkid && savedCreator.value === myPkid.value));
+/** Quién la lleva y la hace tal como está guardado: el Back decide con eso, no con lo que haya ahora en los desplegables. */
+const saved = ref<TaskOwners>({ pkid: null, creatorPkid: null, userPkid: null });
+const can = (code: string) => securityStore.hasPermission(code);
+const canEdit = computed(() => canEditTask(saved.value, myPkid.value, can));
+const canReassign = computed(() => canReassignTask(saved.value, myPkid.value, can));
+const canSetCreator = computed(() => canSetResponsible(saved.value, myPkid.value, can));
+const canHours = computed(() => canAddHours(saved.value, myPkid.value, can));
+const hoursOfOthers = computed(() => can(PERM.TASK_HOURS_OTHERS));
+const canTouch = (worker: number | null) => canTouchHours(saved.value, worker, myPkid.value, can);
 const canAddTime = computed(() =>
     !!form.value.pkid && newTimeHours.value != null && newTimeHours.value > 0
     && form.value.state === 'EN_CURSO'
@@ -750,9 +759,9 @@ async function open(pkid: number | null = null, presetState?: string) {
         try {
             const data = await getTask(pkid, myRequester());
         form.value = { ...emptyTask(), ...data };
-        savedCreator.value = data.creatorPkid ?? null;
+        saved.value = { pkid, creatorPkid: data.creatorPkid ?? null, userPkid: data.userPkid ?? null };
         // Una tarea sin responsable la toma quien la guarda.
-        if (form.value.creatorPkid == null && !leads.value) form.value.creatorPkid = myPkid.value;
+        if (form.value.creatorPkid == null && canEdit.value && !canSetCreator.value) form.value.creatorPkid = myPkid.value;
         assigneeType.value = form.value.userPkid ? 'USER' : 'CONTACT';
         dueDate.value = parseInputDate((data as any).dueDate);
         startDate.value = parseInputDate((data as any).startDate);
@@ -772,7 +781,7 @@ async function open(pkid: number | null = null, presetState?: string) {
         }
     } else {
         form.value = emptyTask();
-        savedCreator.value = null;
+        saved.value = { pkid: null, creatorPkid: authStore.user?.pkid ?? null, userPkid: null };
         if (authStore.user?.pkid) {
             form.value.creatorPkid = authStore.user.pkid;
             form.value.userPkid = authStore.user.pkid;
@@ -915,7 +924,7 @@ function onEntitieInput(value: number | null) {
 }
 
 function myRequester(): number | null {
-    if (authStore.user?.admin === true) return null;
+    if (securityStore.hasPermission(PERM.TASK_VIEW_ALL)) return null;
     return authStore.user?.pkid ?? null;
 }
 
@@ -1146,15 +1155,15 @@ async function save() {
         form.value.extraContactPkids = (form.value.extraContactPkids ?? []).filter((id) => id !== form.value.contactPkid);
     }
     try {
-        const saved = await saveTask(form.value);
-        form.value = { ...form.value, ...saved };
-        entitieLabel.value = saved.entitieName ?? entitieLabel.value;
+        const stored = await saveTask(form.value);
+        form.value = { ...form.value, ...stored };
+        entitieLabel.value = stored.entitieName ?? entitieLabel.value;
         toast.add({
             severity: 'success',
             summary: 'Tarea guardada correctamente',
             life: companyStore.companyInfo.toastDuration ?? 3000
         });
-        emit('saved', saved);
+        emit('saved', stored);
         visible.value = false;
     } catch (error: any) {
         toast.add({

@@ -62,7 +62,7 @@
                             :loading="exporting" @click="exportExcel" />
                         <Button icon="pi pi-refresh" text rounded title="Refrescar" :loading="loading"
                             @click="() => load()" />
-                        <Button label="Avisar vencidas" icon="pi pi-send" severity="secondary" outlined
+                        <Button v-if="can(PERM.TASK_EDIT)" label="Avisar vencidas" icon="pi pi-send" severity="secondary" outlined
                             size="small" title="Avisar vencidas a sus responsables" :loading="notifying"
                             @click="askNotifyOverdue" />
                         <Button v-if="securityStore.hasPermission(PERM.TASK_BILLING_PENDING)" label="Pendientes de facturar" icon="pi pi-wallet" severity="secondary" outlined
@@ -234,7 +234,7 @@
                         <template #body="{ data }"><span v-if="Number(data.attachmentCount || 0)" class="attachment-cell"><i class="pi pi-paperclip"></i>{{ data.attachmentCount }}</span><span v-else>—</span></template>
                     </Column>
                     <Column header="Acciones" frozen alignFrozen="right" style="width: 130px">
-                        <template #body="{ data }"><div class="table-actions"><Button icon="pi pi-pencil" text rounded size="small" title="Abrir tarea" @click="openEdit(data)" /><Button v-if="securityStore.hasPermission(PERM.TASK_EDIT) && data.entitiePkid" icon="pi pi-envelope" text rounded size="small" title="Enviar por correo a los contactos de la empresa" @click="openTaskEmail(data)" /><Button v-if="securityStore.hasPermission(PERM.TASK_DELETE)" icon="pi pi-trash" text rounded size="small" severity="danger" title="Descartar" :disabled="data.state === 'DESCARTADA'" @click="askDiscard(data)" /></div></template>
+                        <template #body="{ data }"><div class="table-actions"><Button :icon="canEdit(data) ? 'pi pi-pencil' : 'pi pi-eye'" text rounded size="small" title="Abrir tarea" @click="openEdit(data)" /><Button v-if="canEdit(data) && data.entitiePkid" icon="pi pi-envelope" text rounded size="small" title="Enviar por correo a los contactos de la empresa" @click="openTaskEmail(data)" /><Button v-if="canEdit(data) && canDeleteTask(data, currentUserPkid, can)" icon="pi pi-trash" text rounded size="small" severity="danger" title="Descartar" :disabled="data.state === 'DESCARTADA'" @click="askDiscard(data)" /></div></template>
                     </Column>
                 </DataTable>
             </section>
@@ -251,14 +251,14 @@
                             :title="`${columnHours(col.value)} h imputadas`">
                             <i class="pi pi-clock"></i>{{ columnHours(col.value) }}h
                         </span>
-                        <Button icon="pi pi-plus" text rounded size="small" title="Nueva en esta columna"
+                        <Button v-if="can(PERM.TASK_EDIT)" icon="pi pi-plus" text rounded size="small" title="Nueva en esta columna"
                             @click="openNew(col.value)" />
                     </header>
 
                     <div class="kanban-cards">
                         <article v-for="(task, idx) in tasksByState(col.value)" :key="task.pkid ?? task.code" class="kanban-card"
                             :class="[{ overdue: task.overdue, dragging: dragPkid === task.pkid, unassigned: isUnassigned(task), timing: isTimerRunning(task.pkid), 'drop-before': isDropHint(col.value, idx, false), 'drop-after': isDropHint(col.value, idx, true) }, 'prio-' + (task.priority || 'MEDIA')]"
-                            :draggable="!isLockedState(task)" @dragstart="onDragStart(task)" @dragend="onDragEnd"
+                            :draggable="!isLockedState(task) && canEdit(task)" @dragstart="onDragStart(task)" @dragend="onDragEnd"
                             @dragover.prevent="onCardOver($event, col.value, idx)" @drop.stop="onCardDrop(col.value, idx)"
                             @click="openEdit(task)">
                             <div class="kanban-card-top">
@@ -311,19 +311,19 @@
                                     @click.stop="stopRunningTimer(task)" />
                             </div>
                             <footer class="kanban-card-footer">
-                                <Button v-if="task.state === 'EN_CURSO' && !isTimerRunning(task.pkid)"
+                                <Button v-if="task.state === 'EN_CURSO' && !isTimerRunning(task.pkid) && canEdit(task)"
                                     icon="pi pi-play" text rounded size="small" severity="success"
                                     title="Iniciar cronómetro" @click.stop="beginTimer(task)" />
-                                <Button v-if="task.state !== 'FINALIZADA'" icon="pi pi-check" text rounded
+                                <Button v-if="task.state !== 'FINALIZADA' && canEdit(task)" icon="pi pi-check" text rounded
                                     size="small" severity="success" title="Marcar como hecho"
                                     @click.stop="quickComplete(task)" />
-                                <Button icon="pi pi-pencil" text rounded size="small" title="Editar"
+                                <Button :icon="canEdit(task) ? 'pi pi-pencil' : 'pi pi-eye'" text rounded size="small" :title="canEdit(task) ? 'Editar' : 'Consultar'"
                                     @click.stop="openEdit(task)" />
-                                <Button v-if="securityStore.hasPermission(PERM.TASK_EDIT) && task.entitiePkid"
+                                <Button v-if="canEdit(task) && task.entitiePkid"
                                     icon="pi pi-envelope" text rounded size="small"
                                     title="Enviar por correo a los contactos de la empresa"
                                     @click.stop="openTaskEmail(task)" />
-                                <Button icon="pi pi-trash" text rounded size="small" severity="danger"
+                                <Button v-if="canEdit(task)" icon="pi pi-trash" text rounded size="small" severity="danger"
                                     title="Descartar" @click.stop="askDiscard(task)" />
                             </footer>
                         </article>
@@ -341,6 +341,7 @@
 </template>
 
 <script setup lang="ts">
+import { canDeleteTask, canEditTask } from '@/services/Tasks/taskPermissions';
 import { userPhoto } from '@/services/userPhoto';
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
@@ -441,8 +442,9 @@ const stateOptions = computed(() => TASK_STATES.map((s) => ({ label: s.label, va
 const allStatesSelected = computed(() => filterState.value.length === ALL_STATES.length);
 const priorityOptions = computed(() => TASK_PRIORITIES.map((p) => ({ label: p.label, value: p.value })));
 const currentUserPkid = computed(() => authStore.user?.pkid ?? null);
-const isAdmin = computed(() => authStore.user?.admin === true);
-const requesterPkid = computed(() => (isAdmin.value ? null : currentUserPkid.value));
+const can = (code: string) => securityStore.hasPermission(code);
+const requesterPkid = computed(() => (can(PERM.TASK_VIEW_ALL) ? null : currentUserPkid.value));
+const canEdit = (task: TaskDTO) => canEditTask(task, currentUserPkid.value, can);
 const hasFilters = computed(() =>
     !!query.value || !allStatesSelected.value || filterUser.value != null || filterEntitie.value != null
     || !!filterPriority.value || mineOnly.value || overdueOnly.value || archiveMode.value

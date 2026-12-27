@@ -103,7 +103,7 @@ const invoiceDialog = ref<InstanceType<typeof ManualInvoiceDialog> | null>(null)
 let billingTask: TaskDTO | null = null;
 let billingHours = 0;
 
-const requester = computed(() => (authStore.user?.admin === true ? null : (authStore.user?.pkid ?? null)));
+const requester = computed(() => (securityStore.hasPermission(PERM.TASK_VIEW_ALL) ? null : (authStore.user?.pkid ?? null)));
 const totalHours = computed(() => pending.value.reduce((acc, t) => acc + pendingOf(t), 0));
 
 function billedOf(t: TaskDTO): number {

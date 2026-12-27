@@ -53,8 +53,8 @@ async function change(path: string, body: Record<string, unknown>) {
     throw new Error(data?.message || 'No se ha podido guardar el cambio. Vuelve a intentarlo.')
 }
 
-export const updatePermissionUser = (userPk: number, attributePk: number, active: boolean) =>
-    change('/WebUpdateSecurityPermission', { userPk, attributePk, active })
+export const updatePermissionUser = (userPk: number, attributePk: number, active: boolean, reason?: string) =>
+    change('/WebUpdateSecurityPermission', { userPk, attributePk, active, reason })
 
 export const updateModuleUser = (userPk: number, securityPk: number, active: boolean) =>
     change('/WebUpdateSecurityModuleUser', { userPk, securityPk, active })

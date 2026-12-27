@@ -41,6 +41,7 @@
             <div>
               <strong>{{ data.description }}</strong
               ><small>{{ data.code }}</small>
+              <span v-if="data.documented" class="permission-reason">{{ decision(data) }}</span>
             </div>
           </div>
         </template>
@@ -69,6 +70,24 @@
         </div></template
       >
     </DataTable>
+
+    <Dialog v-model:visible="reasonVisible" modal class="kiwik-dialog" header="Conceder permiso" :style="{ width: 'min(520px, 96vw)' }" :draggable="false" :closable="!savingReason" @hide="onReasonHide">
+      <form id="permissionReason" class="flex flex-column gap-3" @submit.prevent="grant">
+        <p class="m-0 line-height-3">Vas a conceder <b>«{{ asked?.description }}»</b>. Afecta a tareas u horas de otras personas, así que se guarda por qué y quién lo decide.</p>
+        <div class="flex flex-column gap-2">
+          <label for="permReason">Motivo *</label>
+          <Textarea id="permReason" v-model="reason" rows="3" maxlength="500" autoResize fluid autofocus aria-describedby="permReasonHelp" />
+          <small id="permReasonHelp" class="text-color-secondary">Al menos 10 letras. Por ejemplo: coordina las tareas de taller.</small>
+        </div>
+        <Message v-if="reasonError" severity="error" :closable="false">{{ reasonError }}</Message>
+      </form>
+      <template #footer>
+        <div class="dialog-footer"><div class="kiwik-separator"></div><div>
+          <Button label="Cancelar" severity="secondary" text :disabled="savingReason" @click="reasonVisible = false" />
+          <Button type="submit" form="permissionReason" label="Conceder" icon="pi pi-check" :loading="savingReason" :disabled="reason.trim().length < 10" />
+        </div></div>
+      </template>
+    </Dialog>
   </div>
 </template>
 
@@ -79,6 +98,10 @@ import {
   updatePermissionUser,
 } from "@/services/Frm_Security/SecurityService";
 import { useToast } from "primevue/usetoast";
+import Button from "primevue/button";
+import Dialog from "primevue/dialog";
+import Message from "primevue/message";
+import Textarea from "primevue/textarea";
 
 const props = defineProps<{
   section: any;
@@ -111,7 +134,48 @@ async function loadPermissions(section: any) {
   }
 }
 
+/** Permiso que espera su motivo. */
+const asked = ref<any>(null);
+const reasonVisible = ref(false);
+const reason = ref("");
+const reasonError = ref("");
+const savingReason = ref(false);
+
+function decision(p: any) {
+  if (!p.decidedBy) return p.active ? "Concedido, sin motivo guardado" : "Denegado mientras nadie lo conceda";
+  const [day, time] = String(p.decidedAt ?? "").split("T");
+  const why = p.reason && p.reason !== "Retirado" ? `: ${p.reason}` : "";
+  return `${p.active ? "Concedido" : "Retirado"} por ${p.decidedBy} el ${day.split("-").reverse().join("/")} ${time ?? ""}${why}`;
+}
+function onReasonHide() {
+  // Cerrar sin conceder lo deja como estaba.
+  if (asked.value) asked.value.active = false;
+  asked.value = null;
+}
+async function grant() {
+  if (!asked.value || reason.value.trim().length < 10) return;
+  savingReason.value = true;
+  reasonError.value = "";
+  try {
+    await updatePermissionUser(props.userPk, asked.value.attributePk, true, reason.value.trim());
+    asked.value = null;
+    reasonVisible.value = false;
+    await loadPermissions(props.section);
+  } catch (error) {
+    reasonError.value = error instanceof Error ? error.message : "No se pudo conceder el permiso.";
+  } finally {
+    savingReason.value = false;
+  }
+}
+
 async function changePermissionState(permission: any) {
+  if (permission.documented && permission.active) {
+    asked.value = permission;
+    reason.value = "";
+    reasonError.value = "";
+    reasonVisible.value = true;
+    return;
+  }
   const oldValue = !permission.active;
   try {
     await updatePermissionUser(
@@ -119,6 +183,7 @@ async function changePermissionState(permission: any) {
       permission.attributePk,
       permission.active,
     );
+    if (permission.documented) await loadPermissions(props.section);
   } catch (error) {
     permission.active = oldValue;
     toast.add({
@@ -260,6 +325,12 @@ watch(
   color: #98a2b0;
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
   font-size: 0.7rem;
+}
+.permission-reason {
+  margin-top: 4px;
+  color: var(--p-text-muted-color);
+  font-size: 0.76rem;
+  line-height: 1.4;
 }
 .state-cell {
   display: flex;
