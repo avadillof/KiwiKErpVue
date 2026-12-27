@@ -34,11 +34,14 @@
                 <Column field="orderCode" header="Pedido" style="min-width: 110px"><template #body="{ data: line }"><span class="delivery-order">{{ line.orderCode }}</span></template></Column>
                 <Column header="Artículo" style="min-width: 250px"><template #body="{ data: line }"><div class="delivery-article-wrap"><span class="delivery-article-icon"><i class="pi pi-box"></i></span><div class="delivery-article"><strong>{{ line.productCode }}</strong><small>{{ line.description }}</small></div></div></template></Column>
                 <Column v-if="hasFulfilment" header="Fabricación" style="min-width: 140px"><template #body="{ data: line }">
-                    <div v-if="line.fulfilment" class="fulfilment-cell" :title="fulfilmentTitle(line.fulfilment)">
-                        <Tag v-if="Number(line.fulfilment.ready) > 0" severity="success" rounded :value="`Listo ${fmt(line.fulfilment.ready)}`" />
-                        <Tag v-if="Number(line.fulfilment.curing) > 0" severity="warn" rounded icon="pi pi-hourglass" :value="`${byCertificate(line.fulfilment.curingLabel) ? 'Retenido por certificados' : 'Pendiente de curado'} ${fmt(line.fulfilment.curing)}`" />
-                        <Tag v-if="Number(line.fulfilment.inProduction) > 0" severity="info" rounded :value="`En fabricación ${fmt(line.fulfilment.inProduction)}`" />
-                    </div>
+                    <template v-for="made in [deliveryFabrication(line)]" :key="line.lineId">
+                        <div v-if="made" class="fulfilment-cell">
+                            <Tag v-if="made.ready > 0" severity="success" rounded :value="`Listo ${fmt(made.ready)}`" />
+                            <Tag v-if="made.waiting > 0" severity="warn" rounded icon="pi pi-hourglass" :value="`${made.waitingLabel} ${fmt(made.waiting)}`" />
+                            <Tag v-if="made.inProduction > 0" severity="info" rounded :value="`En fabricación ${fmt(made.inProduction)}`" />
+                            <small v-for="order in made.orders" :key="order" class="fulfilment-order">{{ order }}</small>
+                        </div>
+                    </template>
                 </template></Column>
                 <Column v-if="hasCoverage" header="Origen de lo que se entrega" style="min-width: 200px"><template #body="{ data: line }">
                     <div v-if="line.coverage" class="fulfilment-cell" :title="coverageTitle(line.coverage)">
@@ -68,6 +71,7 @@
 
 <script setup lang="ts">
 import { backendUrl } from '@/services/backendUrl';
+import { deliveryFabrication } from '@/services/Ventas/deliveryFabrication';
 import { computed, ref, watch } from 'vue'; import axios from 'axios';
 import Button from 'primevue/button'; import Column from 'primevue/column'; import DataTable from 'primevue/datatable'; import Dialog from 'primevue/dialog'; import InputNumber from 'primevue/inputnumber'; import Message from 'primevue/message'; import Skeleton from 'primevue/skeleton'; import Tag from 'primevue/tag';
 import { useToast } from 'primevue/usetoast'; import { useAuthStore } from '@/stores/authStore';
@@ -85,8 +89,6 @@ const retainedLines = computed(() => lines.value.filter(line => Number(line.cove
 const unitsToDeliver = computed(() => lines.value.reduce((total, line) => total + (Number(line.quantityToDeliver) > 0 ? Number(line.quantityToDeliver) : 0), 0));
 const rowClass = (line: any) => (Number(line.quantityToDeliver) > 0 ? 'delivery-row-on' : '');
 const fmt = (value: number | string) => Number(value).toLocaleString('es-ES', { maximumFractionDigits: 3 });
-const byCertificate = (label?: string) => !!label?.startsWith('Retenido');
-const fulfilmentTitle = (f: any) => (f.orders ?? []).map((o: any) => `${o.code} (${o.status})`).join(', ');
 const availableCompatibleOrders = computed(() => compatibleOrders.value.filter(order => !selectedOrderIds.value.includes(order.pkid)));
 const selectedLines = computed(() => lines.value.filter(line => Number(line.quantityToDeliver) > 0)); const hasQuantities = computed(() => selectedLines.value.length > 0);
 const exceedsPending = (line: any) => Number(line.quantityToDeliver) > Number(line.pendingQuantity) + 0.0001;
@@ -151,6 +153,7 @@ watch(() => props.orderId, value => { if (value && visible.value) open(value); }
 .quantity-error { display:block; margin-top:.25rem; color:var(--p-red-600,#dc2626); font-size:.72rem; font-weight:600; text-align: right; }
 .dialog-footer { width: 100%; }.dialog-footer-separator { width: 100%; min-height: 1px; margin: 0 0 .75rem; }.dialog-footer-actions { display: flex; justify-content: flex-end; gap: .5rem; }
 .fulfilment-cell { display:flex; flex-wrap:wrap; gap:.25rem; }
+.fulfilment-order { flex-basis: 100%; color: var(--p-text-muted-color); }
 .curing-note { flex-basis: 100%; color: #764300; }
 .curing-text { color: #764300; }
 @media (max-width: 760px) { .delivery-summary { flex-wrap: wrap; gap: .75rem; } .delivery-summary-main { flex-basis: 60%; } }
