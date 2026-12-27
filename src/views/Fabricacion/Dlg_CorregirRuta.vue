@@ -31,6 +31,7 @@
 
       <p v-if="draft" class="cr-note">★ marca los centros que el catálogo de fases admite para cada fase. Los centros se guardan en este mismo borrador, que sigue sin publicar. No cambia nada más.</p>
       <p v-else class="cr-note">★ marca los centros que el catálogo de fases admite para cada fase. Se creará la revisión {{ nextHint }} con los mismos tiempos, dependencias y datos que la actual, solo con los centros elegidos, y se publicará como vigente. La actual quedará obsoleta y los {{ preview.productCount }} artículo(s) de arriba pasarán a la nueva con sus tiempos propios. Las OF ya confirmadas no cambian: se actualizan después con «Actualizar a la revisión vigente».</p>
+      <div v-if="preview.canFix && !allowed" class="cr-warn"><i class="pi pi-lock"></i><span>{{ draft ? "No tienes permiso para modificar rutas." : "No tienes permiso para publicar rutas, y corregir esta publica una revisión nueva." }}</span></div>
       <div v-if="saveError" class="cr-error"><i class="pi pi-exclamation-triangle"></i><span>{{ saveError }}</span></div>
     </template>
 
@@ -39,7 +40,7 @@
         <div class="kiwik-separator"></div>
         <div>
           <Button label="Cancelar" severity="secondary" text @click="visible = false" />
-          <Button :label="draft ? 'Guardar en el borrador' : 'Crear revisión y publicar'" icon="pi pi-check" :loading="saving" :disabled="!preview || !preview.canFix" @click="apply" />
+          <Button :label="draft ? 'Guardar en el borrador' : 'Crear revisión y publicar'" icon="pi pi-check" :loading="saving" :disabled="!allowed || !preview || !preview.canFix" @click="apply" />
         </div>
       </div>
     </template>
@@ -48,6 +49,8 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
+import { useSecurityStore } from "@/stores/securityStore";
+import { PERM } from "@/services/Frm_Main/permissions";
 import Button from "primevue/button";
 import Column from "primevue/column";
 import DataTable from "primevue/datatable";
@@ -70,6 +73,8 @@ const touched = ref(false);
 const preview = ref<RouteFixPreview | null>(null);
 const chosen = ref<Record<number, number | null>>({});
 const draft = computed(() => preview.value?.status === "DRAFT");
+/** Corregir un borrador es editarlo; corregir una ruta vigente publica otra revisión. */
+const allowed = computed(() => useSecurityStore().hasPermission(draft.value ? PERM.MANUFACTURING_PHASES : PERM.MANUFACTURING_PUBLISH));
 
 /** Centros para una fase: primero los que el catálogo de fases admite para ella (marcados), luego el resto; sin máquinas, deshabilitados. */
 function optionsFor(op: RouteFixOperation) {

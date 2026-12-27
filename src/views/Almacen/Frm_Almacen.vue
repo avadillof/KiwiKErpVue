@@ -518,6 +518,7 @@
             </template>
             <template #end>
               <Button
+                v-if="allowedMovementTypes.length"
                 label="Nuevo movimiento"
                 icon="pi pi-plus"
                 size="small"
@@ -621,6 +622,14 @@
                 data.referenceCode || "—"
               }}</template></Column
             >
+            <Column
+              field="userName"
+              header="Registrado por"
+              style="width: 150px"
+              ><template #body="{ data }">{{
+                data.userName || "—"
+              }}</template></Column
+            >
           </GenericDataTable>
         </TabPanel>
 
@@ -637,6 +646,7 @@
             </template>
             <template #end>
               <Button
+                v-if="canReserve"
                 label="Nueva reserva"
                 icon="pi pi-plus"
                 size="small"
@@ -768,7 +778,7 @@
             <Column header="Acciones" style="width: 85px">
               <template #body="{ data }">
                 <Button
-                  v-if="data.status === 'ACTIVE'"
+                  v-if="canReserve && data.status === 'ACTIVE'"
                   icon="pi pi-ellipsis-v"
                   text
                   rounded
@@ -817,6 +827,7 @@
                   </template>
                   <template #end>
                     <Button
+                      v-if="canMaster"
                       label="Nuevo almacén"
                       icon="pi pi-plus"
                       size="small"
@@ -905,6 +916,7 @@
                   <Column header="Acciones" style="width: 85px">
                     <template #body="{ data }">
                       <Button
+                        v-if="canMaster"
                         icon="pi pi-ellipsis-v"
                         text
                         rounded
@@ -928,6 +940,7 @@
                   </template>
                   <template #end>
                     <Button
+                      v-if="canMaster"
                       label="Nueva ubicación"
                       icon="pi pi-plus"
                       size="small"
@@ -1014,6 +1027,7 @@
                   <Column header="Acciones" style="width: 85px">
                     <template #body="{ data }">
                       <Button
+                        v-if="canMaster"
                         icon="pi pi-ellipsis-v"
                         text
                         rounded
@@ -1035,6 +1049,7 @@
                     </p>
                   </div>
                   <Button
+                    v-if="canMaster"
                     label="Guardar numeración"
                     icon="pi pi-save"
                     :loading="saving"
@@ -1458,6 +1473,7 @@
         <Column style="width: 56px"
           ><template #body="{ data }"
             ><Button
+              v-if="canReserve"
               icon="pi pi-ellipsis-v"
               text
               rounded
@@ -1794,7 +1810,7 @@
           ><Select
             id="movementType"
             v-model="movementForm.type"
-            :options="movementTypes"
+            :options="allowedMovementTypes"
             optionLabel="label"
             optionValue="value"
             class="w-full"
@@ -2133,6 +2149,14 @@ const router = useRouter(),
 const canReconcile = computed(() =>
   security.hasPermission(PERM.WAREHOUSE_RECONCILE),
 );
+const canReserve = computed(() => security.hasPermission(PERM.WAREHOUSE_RESERVATIONS));
+const canMaster = computed(() => security.hasPermission(PERM.WAREHOUSE_MASTER));
+/** Los movimientos que puede registrar: el permiso general y, dentro, el de cada clase. */
+const allowedMovementTypes = computed(() =>
+  security.hasPermission(PERM.WAREHOUSE_MOVEMENTS)
+    ? movementTypes.filter((t) => security.hasPermission(movementPermission(t.value)))
+    : [],
+);
 const activeTab = ref("stock"),
   activeMasterTab = ref("warehouses"),
   mapOpened = ref(false),
@@ -2282,6 +2306,14 @@ const movementTypes = [
   { value: "ADJUSTMENT_IN", label: "Ajuste positivo" },
   { value: "ADJUSTMENT_OUT", label: "Ajuste negativo" },
 ];
+const movementPermission = (type: string) =>
+  ["OPENING", "ADJUSTMENT_IN", "ADJUSTMENT_OUT"].includes(type)
+    ? PERM.WAREHOUSE_INVENTORY
+    : type === "TRANSFER"
+      ? PERM.WAREHOUSE_TRANSFERS
+      : ["PURCHASE_RECEIPT", "PRODUCTION_OUTPUT", "RETURN"].includes(type)
+        ? PERM.WAREHOUSE_ENTRIES
+        : PERM.WAREHOUSE_ISSUES;
 const sourceMovementTypes = [
   "TRANSFER",
   "ISSUE",
@@ -2981,7 +3013,7 @@ function openLocation(data?: any) {
 }
 function openMovement() {
   Object.assign(movementForm, {
-    type: "OPENING",
+    type: allowedMovementTypes.value[0]?.value ?? "",
     product: null,
     sourceLocationId: null,
     destinationLocationId: null,

@@ -44,6 +44,7 @@
 
         <StepPanel value="2">
           <Message v-if="saveError" severity="error" :closable="false" class="mb-2">{{ saveError }}</Message>
+          <Message v-if="ready.length && !allowed" severity="info" :closable="false" icon="pi pi-lock" class="mb-2">No tienes permiso para {{ publishes ? "publicar rutas, y corregir las vigentes publica una revisión nueva" : "modificar rutas" }}.</Message>
           <Message v-if="ready.length" severity="warn" :closable="false" icon="pi pi-info-circle">
             Se {{ ready.length === 1 ? "corregirá" : "corregirán" }} <b>{{ ready.length }} {{ ready.length === 1 ? "proceso" : "procesos" }}</b> con el centro elegido.
             <template v-if="readyActive"> En {{ readyActive === 1 ? "el que está vigente" : `los ${readyActive} vigentes` }} se publica una revisión nueva y la actual queda obsoleta.</template>{{ " " }}
@@ -79,7 +80,7 @@
           <Button v-if="step === '1'" label="Revisar" icon="pi pi-arrow-right" iconPos="right" :disabled="!ready.length" @click="step = '2'" />
           <template v-else>
             <Button label="Volver" icon="pi pi-arrow-left" severity="secondary" outlined :disabled="saving" @click="step = '1'" />
-            <Button :label="ready.length === 1 ? 'Corregir 1 proceso' : `Corregir ${ready.length} procesos`" icon="pi pi-check" :loading="saving" :disabled="!ready.length" @click="apply" />
+            <Button :label="ready.length === 1 ? 'Corregir 1 proceso' : `Corregir ${ready.length} procesos`" icon="pi pi-check" :loading="saving" :disabled="!ready.length || !allowed" @click="apply" />
           </template>
         </div>
       </div>
@@ -89,6 +90,8 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
+import { useSecurityStore } from "@/stores/securityStore";
+import { PERM } from "@/services/Frm_Main/permissions";
 import Button from "primevue/button";
 import Column from "primevue/column";
 import DataTable from "primevue/datatable";
@@ -136,6 +139,10 @@ const shownRows = computed(() => {
 });
 const plans = computed(() => (preview.value ? routePlans(preview.value, chosen.value) : []));
 const ready = computed(() => plans.value.filter((r) => r.ready));
+const security = useSecurityStore();
+/** Corregir un borrador es editarlo; corregir una ruta vigente publica otra revisión. */
+const publishes = computed(() => ready.value.some((r) => r.status !== "DRAFT"));
+const allowed = computed(() => (!publishes.value || security.hasPermission(PERM.MANUFACTURING_PUBLISH)) && (ready.value.every((r) => r.status !== "DRAFT") || security.hasPermission(PERM.MANUFACTURING_PHASES)));
 const readyDraft = computed(() => ready.value.filter((r) => r.status === "DRAFT").length);
 const readyActive = computed(() => ready.value.length - readyDraft.value);
 const blocked = computed(() => plans.value.filter((r) => !r.canFix));

@@ -42,6 +42,7 @@
           </div>
         </template>
       </DataTable>
+      <Message v-if="!canPublish" severity="info" :closable="false" icon="pi pi-lock" class="mt-3">Puedes revisarlas, pero no tienes permiso para publicar rutas.</Message>
       <Message v-if="repeated" severity="error" :closable="false" class="mt-3">{{ repeated }} tiene dos borradores marcados y solo puede quedar uno vigente. Desmarca uno.</Message>
     </template>
 
@@ -51,7 +52,7 @@
         <div>
           <span v-if="rows.length" class="pr-count" aria-live="polite">{{ chosen.length }} de {{ rows.length }} marcadas<template v-if="withWarnings">, {{ withWarnings }} con avisos</template></span>
           <Button :label="rows.length ? 'Cancelar' : 'Cerrar'" severity="secondary" text :disabled="saving" @click="visible = false" />
-          <Button v-if="rows.length" :label="chosen.length === 1 ? 'Publicar 1 ruta' : `Publicar ${chosen.length} rutas`" icon="pi pi-check" :loading="saving" :disabled="!chosen.length || !!repeated" @click="publish" />
+          <Button v-if="rows.length" :label="chosen.length === 1 ? 'Publicar 1 ruta' : `Publicar ${chosen.length} rutas`" icon="pi pi-check" :loading="saving" :disabled="!canPublish || !chosen.length || !!repeated" @click="publish" />
         </div>
       </div>
     </template>
@@ -60,6 +61,8 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
+import { useSecurityStore } from "@/stores/securityStore";
+import { PERM } from "@/services/Frm_Main/permissions";
 import Button from "primevue/button";
 import Column from "primevue/column";
 import DataTable from "primevue/datatable";
@@ -83,6 +86,7 @@ const order = ref<OrderDraftRoutes | null>(null);
 const rows = ref<DraftRow[]>([]);
 const selection = ref<DraftRow[]>([]);
 const expanded = ref<Record<string, boolean>>({});
+const canPublish = computed(() => useSecurityStore().hasPermission(PERM.MANUFACTURING_PUBLISH));
 const chosen = computed(() => selection.value.filter((r) => !r.blocked));
 const withWarnings = computed(() => chosen.value.filter((r) => r.warnings.length).length);
 const repeated = computed(() => repeatedProcess(chosen.value));

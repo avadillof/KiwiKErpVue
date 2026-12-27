@@ -64,6 +64,7 @@ export const PERM = {
   // ---------- SALES · cat 1000 General Ventas ----------
   SALES_OPTIONS: 'SALES_GEN_0001', // acceso general ventas
   SALES_NAV_QUOTES: 'SALES_GEN_0002',
+  SALES_AI: 'SALES_GEN_0018',
   SALES_NAV_DELIVERY: 'SALES_GEN_0003',
   SALES_NAV_ORDERS: 'SALES_GEN_0004',
   SALES_NAV_INVOICES: 'SALES_GEN_0005',
@@ -140,6 +141,8 @@ export const PERM = {
   PURCHASE_NAV_CREDIT: 'PURCHASE_GEN_0005',
   PURCHASE_DIARY: 'PURCHASE_GEN_0006', // diario de compras (informes)
   PURCHASE_SETTINGS: 'PURCHASE_GEN_0007', // ajustes de compras (series)
+  PURCHASE_AI: 'PURCHASE_GEN_0008', // leer PDF y buscar alternativas con IA
+  PURCHASE_AI_APPLY: 'PURCHASE_GEN_0009',
 
   // ---------- PURCHASES · cat 2001 Pedidos de compra (fase 2) ----------
   PURCHASE_ORDER_EDIT: 'PURCHASE_GEN_PO0007',
@@ -193,6 +196,8 @@ export const PERM = {
   TECHNICAL_SHEETS_VIEW: 'MANUFACTURING_GEN_0009',
   TECHNICAL_SHEETS_EDIT: 'MANUFACTURING_GEN_0010',
   TECHNICAL_SHEETS_PUBLISH: 'MANUFACTURING_GEN_0011',
+  MANUFACTURING_PUBLISH: 'MANUFACTURING_GEN_0012', // publicar o retirar rutas y listas de materiales
+  MANUFACTURING_AI: 'MANUFACTURING_GEN_0013',
 
   // ---------- WAREHOUSE · cat 7000 ----------
   WAREHOUSE_ACCESS: 'WAREHOUSE_GEN_0001',
@@ -201,6 +206,11 @@ export const PERM = {
   WAREHOUSE_MOVEMENTS: 'WAREHOUSE_GEN_0004',
   WAREHOUSE_RESERVATIONS: 'WAREHOUSE_GEN_0005',
   WAREHOUSE_RECONCILE: 'WAREHOUSE_GEN_0006',
+  // Dentro de WAREHOUSE_MOVEMENTS, que hace falta siempre
+  WAREHOUSE_ENTRIES: 'WAREHOUSE_GEN_0007',
+  WAREHOUSE_ISSUES: 'WAREHOUSE_GEN_0008',
+  WAREHOUSE_TRANSFERS: 'WAREHOUSE_GEN_0009',
+  WAREHOUSE_INVENTORY: 'WAREHOUSE_GEN_0010',
 
   // ---------- HUMAN RESOURCES · cat 8000 ----------
   HR_ACCESS: 'HR_GEN_0001',
@@ -229,6 +239,11 @@ export const PERM = {
   TPV_CLOSE_CASH: 'TPV_GEN_0001', // cerrar caja (termina la apertura)
   TPV_REFUND: 'TPV_GEN_0002', // devolver tickets (total o parcial)
 } as const;
+
+/**
+ * Permisos que el Back solo exige con la puerta en ENFORCE. Él mismo dice cuáles no exige todavía; con un Back anterior, que no lo dice, ninguno.
+ */
+export const STAGED_PERMISSIONS: string[] = [PERM.WAREHOUSE_ENTRIES, PERM.WAREHOUSE_ISSUES, PERM.WAREHOUSE_TRANSFERS, PERM.WAREHOUSE_INVENTORY, PERM.MANUFACTURING_PUBLISH, PERM.MANUFACTURING_AI, PERM.SALES_AI, PERM.PURCHASE_AI, PERM.PURCHASE_AI_APPLY];
 
 export type PermissionCode = (typeof PERM)[keyof typeof PERM];
 

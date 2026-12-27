@@ -202,7 +202,7 @@
               <div class="offer-actions">
                 <Button v-if="securityStore.hasPermission(PERM.ENTI_GEN_DOCS)" label="Proveedor" icon="pi pi-building" size="small" text @click="createSupplier(data)" />
                 <Button v-if="securityStore.hasPermission(PERM.PROD_DOCS)" label="Producto" icon="pi pi-box" size="small" text @click="createProduct(comparison, data)" />
-                <Button label="Vincular" icon="pi pi-link" size="small" outlined @click="openLinkAlternative(comparison, data)" />
+                <Button v-if="securityStore.hasPermission(PERM.PURCHASE_AI_APPLY)" label="Vincular" icon="pi pi-link" size="small" outlined @click="openLinkAlternative(comparison, data)" />
               </div>
             </template>
           </Column>

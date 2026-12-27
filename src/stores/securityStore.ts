@@ -1,6 +1,7 @@
 import axios from 'axios';
 import { defineStore } from 'pinia';
 import { backendUrl } from '@/services/backendUrl';
+import { STAGED_PERMISSIONS } from '@/services/Frm_Main/permissions';
 
 const defaultApplicationModules = () => ({
   SALES: true,
@@ -28,6 +29,7 @@ export const useSecurityStore = defineStore('security', {
     modules: [] as any[],
     categories: [] as any[],
     attributes: [] as any[],
+    notEnforced: STAGED_PERMISSIONS as string[],
     applicationModules: defaultApplicationModules() as Record<string, boolean>,
     applicationModuleOrder: defaultApplicationModuleOrder() as string[],
     applicationModulesLoaded: false,
@@ -40,6 +42,7 @@ export const useSecurityStore = defineStore('security', {
       this.modules = [];
       this.categories = [];
       this.attributes = [];
+      this.notEnforced = STAGED_PERMISSIONS;
       this.applicationModules = defaultApplicationModules();
       this.applicationModuleOrder = defaultApplicationModuleOrder();
       this.applicationModulesLoaded = false;
@@ -57,6 +60,7 @@ export const useSecurityStore = defineStore('security', {
       this.modules = response.data.modules;
       this.categories = response.data.categories;
       this.attributes = response.data.attributes;
+      this.notEnforced = response.data.notEnforced ?? STAGED_PERMISSIONS;
 
       try {
         const moduleResponse = await axios.get(backendUrl('/WebApplicationModules'));
@@ -115,7 +119,7 @@ export const useSecurityStore = defineStore('security', {
     },
 
     hasPermission(code: string): boolean {
-      if (this.admin) return true;
+      if (this.admin || this.notEnforced.includes(code)) return true;
 
       // Compatibilidad con los códigos antiguos que permanecen en algunas bases.
       const aliases: string[] = [code];

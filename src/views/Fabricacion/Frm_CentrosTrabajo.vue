@@ -37,6 +37,7 @@
         </template>
         <template #end>
           <Button
+            v-if="canEdit"
             class="new-document"
             label="Nuevo centro"
             icon="pi pi-plus"
@@ -149,6 +150,7 @@
             ><template #body="{ data }"
               ><div class="row-actions">
                 <Button
+                  v-if="canEdit"
                   icon="pi pi-ellipsis-v"
                   text
                   rounded
@@ -262,6 +264,8 @@
 
 <script setup lang="ts">
 import { computed, reactive, ref } from "vue";
+import { useSecurityStore } from "@/stores/securityStore";
+import { PERM } from "@/services/Frm_Main/permissions";
 import { useRouter } from "vue-router";
 import axios from "axios";
 import Button from "primevue/button";
@@ -437,6 +441,7 @@ const tableMenuItems = computed(() => [
     command: () => table.value?.exportToExcel?.(),
   },
 ]);
+const canEdit = computed(() => useSecurityStore().hasPermission(PERM.MANUFACTURING_WORK_CENTERS));
 const rowMenuItems = computed(() => {
   const center = selectedCenter.value;
   if (!center) return [];

@@ -59,7 +59,7 @@
               @click="openDueReminder"
             /><Button
               v-if="
-                aiImportEnabled &&
+                aiImportEnabled && securityStore.hasPermission(PERM.PURCHASE_AI) &&
                 securityStore.hasPermission(PERM.PURCHASE_INV_EDIT)
               "
               label="Importar PDF con IA"

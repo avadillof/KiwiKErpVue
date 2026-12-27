@@ -34,6 +34,7 @@
         </template>
         <template #end>
           <Button
+            v-if="canEdit"
             class="new-document"
             label="Nuevo proceso"
             icon="pi pi-plus"
@@ -208,6 +209,7 @@
                 :disabled="!form.pkid"
                 @change="selectStoredRevision"
               /><Button
+                v-if="canEdit"
                 label="Nueva revisión"
                 icon="pi pi-plus"
                 outlined
@@ -228,6 +230,7 @@
                 id="revisionStatus"
                 v-model="revision.status"
                 :options="revisionStatuses"
+                :optionDisabled="(option: { value: string }) => option.value !== 'DRAFT' && option.value !== revision.status && !canPublish"
                 optionLabel="label"
                 optionValue="value"
                 :disabled="!editable"
@@ -723,6 +726,8 @@ import {
   ref,
   watch,
 } from "vue";
+import { useSecurityStore } from "@/stores/securityStore";
+import { PERM } from "@/services/Frm_Main/permissions";
 import { useRoute, useRouter } from "vue-router";
 import axios from "axios";
 import Button from "primevue/button";
@@ -844,7 +849,10 @@ const revisionStatuses = [
   { label: "Vigente", value: "ACTIVE" },
   { label: "Obsoleta", value: "OBSOLETE" },
 ];
-const editable = computed(() => !revisionReadOnly.value);
+const security = useSecurityStore();
+const canEdit = computed(() => security.hasPermission(PERM.MANUFACTURING_PHASES));
+const canPublish = computed(() => security.hasPermission(PERM.MANUFACTURING_PUBLISH));
+const editable = computed(() => canEdit.value && !revisionReadOnly.value);
 function blankRevision(code = "01"): Revision {
   return {
     pkid: null,
@@ -1910,7 +1918,7 @@ const rowMenuItems = computed(() => {
   if (!process) return [];
   return [
     {
-      label: "Editar proceso",
+      label: canEdit.value ? "Editar proceso" : "Ver proceso",
       icon: "pi pi-pencil",
       command: () => openEdit(process),
     },
@@ -1920,6 +1928,7 @@ const rowMenuItems = computed(() => {
       command: () => productsDialog.value?.open(process),
     },
     {
+      visible: canEdit.value,
       label: "División en lotes",
       icon: "pi pi-clone",
       command: () => splitDialog.value?.open(process),
@@ -1932,11 +1941,13 @@ const rowMenuItems = computed(() => {
       },
     },
     {
+      visible: canEdit.value,
       label: process.active ? "Desactivar proceso" : "Activar proceso",
       icon: process.active ? "pi pi-eye-slash" : "pi pi-eye",
       command: () => toggleProcess(process),
     },
     {
+      visible: canEdit.value,
       label: "Eliminar proceso",
       icon: "pi pi-trash",
       disabled: deletingProcessId.value === process.pkid,

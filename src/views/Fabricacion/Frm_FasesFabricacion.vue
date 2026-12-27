@@ -49,6 +49,7 @@
         </template>
         <template #end>
           <Button
+            v-if="canEdit"
             class="new-document"
             label="Nueva fase"
             icon="pi pi-plus"
@@ -82,6 +83,7 @@
               @change="refreshPhases(false)"
             />
             <Button
+              v-if="canEdit"
               label="Categorías"
               icon="pi pi-tags"
               outlined
@@ -181,6 +183,7 @@
             <template #body="{ data }">
               <div class="row-actions">
                 <Button
+                  v-if="canEdit"
                   icon="pi pi-ellipsis-v"
                   text
                   rounded
@@ -511,6 +514,8 @@
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from "vue";
+import { useSecurityStore } from "@/stores/securityStore";
+import { PERM } from "@/services/Frm_Main/permissions";
 import { useRouter } from "vue-router";
 import axios from "axios";
 import Button from "primevue/button";
@@ -831,6 +836,7 @@ const rowMenuItems = computed(() => {
   ];
 });
 
+const canEdit = computed(() => useSecurityStore().hasPermission(PERM.MANUFACTURING_PHASES));
 const openCategoryMaintenance = async () => {
   categoryMaintenanceVisible.value = true;
   await loadCategories();

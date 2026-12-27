@@ -686,6 +686,7 @@
                       optionValue="revisionId"
                       filter
                       showClear
+                      :disabled="!canEditRoute"
                       class="w-full"
                     >
                       <template #value="{ value, placeholder }">
@@ -741,6 +742,7 @@
                       severity="secondary"
                     />
                   </div>
+                  <fieldset class="bom-lines-fieldset" :disabled="!canEditRoute">
                   <TiemposFases
                     :rows="manufacturingTimeRows"
                     :loading="manufacturingTimesLoading"
@@ -763,6 +765,7 @@
                       </div>
                     </template>
                   </TiemposFases>
+                  </fieldset>
                   <EffectiveRoutePreview
                     :levels="manufacturingEffectiveLevels"
                     :omitted-count="manufacturingOmittedCount"
@@ -840,13 +843,14 @@
                               @change="selectBomRevision"
                             />
                             <Button
+                              v-if="canEditRoute"
                               label="Nueva revisión"
                               icon="pi pi-plus"
                               outlined
                               @click="newBomRevision"
                             />
                             <Button
-                              v-if="bomForm.pkid"
+                              v-if="bomForm.pkid && canEditBom"
                               icon="pi pi-trash"
                               severity="danger"
                               text
@@ -877,11 +881,13 @@
                       </div>
                     </div>
 
+                    <Message v-if="!canEditBom" severity="info" :closable="false" icon="pi pi-lock" class="my-3">{{ canEditRoute ? "Esta revisión ya está publicada y no tienes permiso para publicar. Para cambiarla, crea una revisión nueva en borrador." : "Solo consulta: no tienes permiso para modificar listas de materiales." }}</Message>
                     <div class="bom-header-grid">
                       <FloatLabel variant="on">
                         <InputText
                           id="bomRevision"
                           v-model="bomForm.revision"
+                          :disabled="!canEditBom"
                           maxlength="30"
                           class="w-full"
                         />
@@ -892,6 +898,8 @@
                           id="bomStatus"
                           v-model="bomForm.status"
                           :options="bomStatuses"
+                          :optionDisabled="(option: { value: string }) => option.value !== 'DRAFT' && option.value !== bomForm.status && !canPublishBom"
+                          :disabled="!canEditBom"
                           optionLabel="label"
                           optionValue="value"
                           class="w-full"
@@ -902,6 +910,7 @@
                         <DatePicker
                           inputId="bomValidFrom"
                           v-model="bomForm.validFrom"
+                          :disabled="!canEditBom"
                           dateFormat="dd/mm/yy"
                           showIcon
                           class="w-full"
@@ -912,6 +921,7 @@
                         <DatePicker
                           inputId="bomValidTo"
                           v-model="bomForm.validTo"
+                          :disabled="!canEditBom"
                           dateFormat="dd/mm/yy"
                           showIcon
                           class="w-full"
@@ -922,6 +932,7 @@
                         <InputText
                           id="bomDescription"
                           v-model="bomForm.description"
+                          :disabled="!canEditBom"
                           maxlength="255"
                           class="w-full"
                         />
@@ -947,6 +958,7 @@
                         </span>
                       </div>
                       <Button
+                        v-if="canEditBom"
                         label="Añadir componente"
                         icon="pi pi-plus"
                         size="small"
@@ -977,6 +989,8 @@
                       Sigue visible para que la corrijas; no se podrá guardar ni
                       publicar hasta entonces (sí retirarla como obsoleta).</Message
                     >
+                    <!-- Sin permiso para cambiarla, los campos de cada línea quedan solo para leer. -->
+                    <fieldset class="bom-lines-fieldset" :disabled="!canEditBom">
                     <DataTable
                       :value="bomForm.lines"
                       dataKey="rowKey"
@@ -1059,6 +1073,7 @@
                             @click="removeBomLine(index)" /></template
                       ></Column>
                     </DataTable>
+                    </fieldset>
                   </div>
 
                   <Pn_ArbolMateriales
@@ -1071,6 +1086,7 @@
 
                   <div class="bom-actions">
                     <Button
+                      v-if="canEditBom"
                       label="Guardar lista de materiales"
                       icon="pi pi-check"
                       @click="saveBom()"
@@ -1439,7 +1455,7 @@
         <div>
           <Button label="Cancelar" severity="secondary" text @click="visible = false" />
           <Button
-            v-if="securityStore.hasPermission(PERM.PROD_DOCS)"
+            v-if="securityStore.hasPermission(PERM.PROD_EDIT) || securityStore.hasPermission(PERM.PROD_MASTER_EDIT)"
             label="Guardar"
             icon="pi pi-check"
             @click="save"
@@ -3497,6 +3513,16 @@ const selectBomRevision = () => {
   }
 };
 
+const canEditRoute = computed(
+  () => securityStore.hasPermission(PERM.MANUFACTURING_ACCESS) && securityStore.hasPermission(PERM.MANUFACTURING_BOM),
+);
+const canPublishBom = computed(() => securityStore.hasPermission(PERM.MANUFACTURING_PUBLISH));
+/** Un borrador lo cambia quien edita listas; una revisión que ya se publicó, solo quien puede publicar. */
+const canEditBom = computed(
+  () =>
+    canEditRoute.value &&
+    (canPublishBom.value || (productBoms.value.find((bom) => bom.pkid === bomForm.value.pkid)?.status ?? "DRAFT") === "DRAFT"),
+);
 const newBomRevision = () => {
   const next = String(productBoms.value.length + 1).padStart(2, "0");
   selectedBomId.value = null;
@@ -4464,6 +4490,7 @@ const bomActionItems = computed(() => [
     command: openRouteSheet,
   },
   {
+    visible: canEditRoute.value,
     label: "Copiar formación",
     icon: "pi pi-copy",
     disabled: !bomForm.value.pkid,
@@ -4709,7 +4736,8 @@ const save = async () => {
 
     const selectedRevisionId = product.value.manufacturingProcessRevisionId;
     const hasManufacturingTimesToSave = Boolean(
-      savedProductId &&
+      canEditRoute.value &&
+        savedProductId &&
         selectedRevisionId &&
         manufacturingTimesRevisionId.value === selectedRevisionId,
     );
@@ -4734,7 +4762,7 @@ const save = async () => {
     }
 
     const hasBomToSave = Boolean(
-      savedProductId && (bomForm.value.pkid || bomForm.value.lines.length > 0),
+      canEditBom.value && savedProductId && (bomForm.value.pkid || bomForm.value.lines.length > 0),
     );
     if (hasBomToSave && !(await saveBom(false))) {
       if (manufacturingTabsAvailable.value) goTo("2", "materiales");
@@ -4743,7 +4771,8 @@ const save = async () => {
 
     const savedBomId = selectedBomId.value;
     const hasMaterialOperationsToSave = Boolean(
-      savedProductId &&
+      canEditRoute.value &&
+        savedProductId &&
         selectedRevisionId &&
         savedBomId,
     );
@@ -5823,6 +5852,12 @@ const handleImageSelected = (event: Event) => {
 </script>
 
 <style scoped>
+.bom-lines-fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
 /* El contenido de los diálogos corporativos no desplaza por sí mismo (global.css): lo hace este bloque. */
 .pf-scroll {
   flex: 1 1 auto;
