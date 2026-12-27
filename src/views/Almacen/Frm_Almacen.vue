@@ -2115,6 +2115,7 @@ import PnResumenAlmacen from "./Pn_ResumenAlmacen.vue";
 import { backendUrl } from "@/services/backendUrl";
 import { useAuthStore } from "@/stores/authStore";
 import { useSecurityStore } from "@/stores/securityStore";
+import { MOVEMENT_TYPES, manualMovementTypes } from "@/services/Almacen/manualMovements";
 import { PERM } from "@/services/Frm_Main/permissions";
 import { checkMovementQuantity, ruleOfProduct } from "@/services/Almacen/movementQuantity";
 
@@ -2153,9 +2154,7 @@ const canReserve = computed(() => security.hasPermission(PERM.WAREHOUSE_RESERVAT
 const canMaster = computed(() => security.hasPermission(PERM.WAREHOUSE_MASTER));
 /** Los movimientos que puede registrar: el permiso general y, dentro, el de cada clase. */
 const allowedMovementTypes = computed(() =>
-  security.hasPermission(PERM.WAREHOUSE_MOVEMENTS)
-    ? movementTypes.filter((t) => security.hasPermission(movementPermission(t.value)))
-    : [],
+  manualMovementTypes((code) => security.hasPermission(code)),
 );
 const activeTab = ref("stock"),
   activeMasterTab = ref("warehouses"),
@@ -2294,41 +2293,8 @@ const locationTypes = [
   { value: "QUARANTINE", label: "Cuarentena / bloqueado" },
   { value: "EXTERNAL", label: "Ubicación externa" },
 ];
-const movementTypes = [
-  { value: "OPENING", label: "Existencia inicial" },
-  { value: "PURCHASE_RECEIPT", label: "Recepción de compra" },
-  { value: "PRODUCTION_OUTPUT", label: "Entrada de fabricación" },
-  { value: "RETURN", label: "Devolución recibida" },
-  { value: "TRANSFER", label: "Transferencia" },
-  { value: "ISSUE", label: "Salida manual" },
-  { value: "PRODUCTION_CONSUMPTION", label: "Consumo de fabricación" },
-  { value: "SALES_DELIVERY", label: "Salida de venta" },
-  { value: "ADJUSTMENT_IN", label: "Ajuste positivo" },
-  { value: "ADJUSTMENT_OUT", label: "Ajuste negativo" },
-];
-const movementPermission = (type: string) =>
-  ["OPENING", "ADJUSTMENT_IN", "ADJUSTMENT_OUT"].includes(type)
-    ? PERM.WAREHOUSE_INVENTORY
-    : type === "TRANSFER"
-      ? PERM.WAREHOUSE_TRANSFERS
-      : ["PURCHASE_RECEIPT", "PRODUCTION_OUTPUT", "RETURN"].includes(type)
-        ? PERM.WAREHOUSE_ENTRIES
-        : PERM.WAREHOUSE_ISSUES;
-const sourceMovementTypes = [
-  "TRANSFER",
-  "ISSUE",
-  "PRODUCTION_CONSUMPTION",
-  "SALES_DELIVERY",
-  "ADJUSTMENT_OUT",
-];
-const destinationMovementTypes = [
-  "OPENING",
-  "PURCHASE_RECEIPT",
-  "PRODUCTION_OUTPUT",
-  "RETURN",
-  "TRANSFER",
-  "ADJUSTMENT_IN",
-];
+const sourceMovementTypes = ["TRANSFER", "ISSUE", "ADJUSTMENT_OUT"];
+const destinationMovementTypes = ["OPENING", "RETURN", "TRANSFER", "ADJUSTMENT_IN"];
 const serialEntryModes = [
   { value: "AUTO", label: "Generar automáticamente" },
   { value: "MANUAL", label: "Introducir o escanear las series" },
@@ -2601,7 +2567,7 @@ function stockPercent(row: any) {
 const stockLevelClass = (row: any) =>
   usable(row) <= 0 ? "is-empty" : Number(row.reserved) > 0 || Number(row.retained) > 0 ? "is-partial" : "is-ok";
 const movementLabel = (v: string) =>
-  movementTypes.find((x) => x.value === v)?.label || v;
+  MOVEMENT_TYPES.find((x) => x.value === v)?.label || v;
 const locationTypeLabel = (v: string) =>
   locationTypes.find((x) => x.value === v)?.label || v;
 const serialStatusLabels: Record<string, string> = {
