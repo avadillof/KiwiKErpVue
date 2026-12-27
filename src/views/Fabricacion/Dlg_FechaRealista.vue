@@ -69,6 +69,8 @@
         <Message v-else-if="result.lots?.skipped.length" severity="secondary" :closable="false" class="mb-3">Va sin dividir: {{ result.lots.skipped.join(" ") }}</Message>
       </section>
 
+      <PnEntregasParciales v-if="result.partial && result.targetDate" :partial="result.partial" :targetDate="result.targetDate" />
+
       <section v-if="inspections.length" class="fr-quality">
         <h3 class="fr-section"><i class="pi pi-verified" aria-hidden="true"></i> Inspecciones externas</h3>
         <p>La orden todavía no existe, así que no hay convocatoria. Pon cuándo esperas cada respuesta para calcular la entrega. Solo vale para esta consulta, no se guarda.</p>
@@ -81,7 +83,7 @@
 
       <section v-if="result.materials.lines.length" class="fr-materials">
         <h3 class="fr-section"><i class="pi pi-box" aria-hidden="true"></i> Componentes que faltan <Tag :value="String(result.materials.lines.length)" severity="warn" /></h3>
-        <p>Van detrás de lo que ya necesitan las órdenes confirmadas. {{ result.materials.status === "UNKNOWN" ? "Mientras uno no tenga fecha, no hay entrega que comprometer." : "La entrega viable cuenta desde el día siguiente a la última llegada." }}</p>
+        <p>Van detrás de lo que ya necesitan las órdenes confirmadas. {{ result.materials.status === "UNKNOWN" ? "Mientras uno no tenga fecha, no hay fecha para la cantidad entera." : "La entrega viable cuenta desde el día siguiente a la última llegada." }}</p>
         <ul>
           <li v-for="m in result.materials.lines" :key="m.code">
             <span><b>{{ m.code }}</b><small>{{ m.description }}</small></span>
@@ -178,6 +180,7 @@ import type { PromiseOrder, PromisePhase, PromiseResult } from "@/services/Fabri
 import type { RouteFixResult } from "@/services/Fabricacion/promiseApi";
 import DlgCorregirRuta from "./Dlg_CorregirRuta.vue";
 import PnCompararLotes from "./Pn_CompararLotes.vue";
+import PnEntregasParciales from "./Pn_EntregasParciales.vue";
 
 const props = defineProps<{ modelValue: boolean }>();
 const emit = defineEmits<{ (e: "update:modelValue", value: boolean): void }>();

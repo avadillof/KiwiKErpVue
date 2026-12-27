@@ -71,6 +71,39 @@ export type PromiseResult = {
   viable: { finish: string; marginDays: number; recommendedDate: string; meetsTarget: boolean | null; meetsMargin: boolean | null } | null;
   /** Solo si se pide «Optimizar por lotes». */
   lots?: PromiseLots;
+  /** Cuántas unidades llegan a la fecha pedida, con su margen, y qué pasa con el resto. Solo si se indica esa fecha. */
+  partial?: PromisePartial;
+};
+
+/** COMPLETE: llegan todas. PARTIAL: llega una parte. UNSURE: ninguna que se pueda asegurar. */
+export type PartialStatus = "COMPLETE" | "PARTIAL" | "UNSURE";
+export type PartialReason = { type: "TPI" | "COMPONENT" | "CERTIFICATE" | "CAPACITY" | "OPERATORS" | "WAIT" | "TEST" | "SPLIT" | "OTHERS"; text: string };
+export type PartialLine = {
+  line: number;
+  productCode: string;
+  asked: number | string;
+  /** Terminado, libre y que se puede expedir ya. */
+  stock: number | string;
+  make: number | string;
+  deliverable: number | string;
+  pending: number | string;
+  /** Próxima entrega de lo pendiente, con margen; null si no se sabe. */
+  next: string | null;
+  undated: number | string;
+  /** Proceso que no se divide: lo que llegaría si se pidiera solo eso. */
+  alone: number | string | null;
+  status: PartialStatus;
+  reasons: PartialReason[];
+};
+export type PartialDelivery = { line: number; productCode: string; source: "STOCK" | "MAKE"; date: string | null; finish: string | null; quantity: number | string; cumulative: number | string; onTime: boolean; orders: (number | string)[]; conditions: string[] };
+export type PromisePartial = { status: PartialStatus; lines: PartialLine[]; deliveries: PartialDelivery[]; exact: boolean; affected: string[] };
+export const PARTIAL_STATUS: Record<PartialStatus, { label: string; severity: string }> = {
+  COMPLETE: { label: "Entrega completa", severity: "success" },
+  PARTIAL: { label: "Entrega parcial", severity: "warn" },
+  UNSURE: { label: "No se puede asegurar", severity: "danger" },
+};
+export const PARTIAL_REASON: Record<PartialReason["type"], string> = {
+  TPI: "Inspección", COMPONENT: "Componente", CERTIFICATE: "Certificado", CAPACITY: "Capacidad", OPERATORS: "Operarios", WAIT: "Espera", TEST: "Ensayos", SPLIT: "Lotes", OTHERS: "Otras órdenes",
 };
 
 export type PromiseMaterials = {
