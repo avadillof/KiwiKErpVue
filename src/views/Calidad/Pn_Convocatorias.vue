@@ -19,6 +19,7 @@
 </template>
 
 <script setup lang="ts">
+import { plantShort as stamp } from "@/libs/plantTime";
 import { computed, ref } from "vue";
 import Button from "primevue/button";
 import Menu from "primevue/menu";
@@ -43,7 +44,6 @@ const covered = (id: number) => props.control.inspections.some((v) => v.status =
 const canPlan = computed(() => props.canManage && left.value.some((id) => !covered(id)));
 const canWaive = computed(() => props.canResolve && props.control.mode === "WITNESS" && started.value && missing.value);
 const away = (v: Visit) => v.units.filter((u) => u.outAt && !u.backAt);
-const stamp = (iso: string) => new Date(iso).toLocaleString("es-ES", { dateStyle: "short", timeStyle: "short" });
 const who = (ids: number[]) => ids.map((id) => { const u = props.order.units.find((x) => x.id === id); return u ? unitName(u) : ""; }).filter(Boolean).join(", ");
 const about = (v: Visit) => [v.expected ? `${v.doneOn ? "Acta" : "Respuesta"} para el ${day(v.expected)}` : v.status === "OPEN" ? (v.doneOn ? "Acta sin fecha prevista" : "Sin fecha prevista") : "", v.whole ? "" : who(v.units.map((u) => u.unitId)), v.reference ?? ""].filter(Boolean).join(". ");
 function moved(v: Visit) {

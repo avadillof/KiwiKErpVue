@@ -1,4 +1,5 @@
 /** Cliente de fichas técnicas. Las reglas (estados, permisos, qué se puede publicar) son del Back. */
+import { plantDate } from "@/libs/plantTime";
 import { inject, type InjectionKey } from "vue";
 import { backendUrl } from "@/services/backendUrl";
 import { useAuthStore } from "@/stores/authStore";
@@ -81,7 +82,7 @@ export const STATUS: Record<SheetStatus, { label: string; severity: string }> = 
   DRAFT: { label: "Borrador", severity: "warn" }, CURRENT: { label: "Vigente", severity: "success" }, OBSOLETE: { label: "Obsoleta", severity: "secondary" },
 };
 export const rev = (n: number) => `Rev. ${String(n).padStart(2, "0")}`;
-export const day = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("es-ES", { day: "2-digit", month: "2-digit", year: "numeric" }) : "—");
+export const day = (iso: string | null) => plantDate(iso);
 export function saveBlob(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob), a = document.createElement("a");
   a.href = url;

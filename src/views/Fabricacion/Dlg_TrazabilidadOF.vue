@@ -180,6 +180,7 @@
 </template>
 
 <script setup lang="ts">
+import { plantDateTime as when } from "@/libs/plantTime";
 import { viaText } from "@/services/Fabricacion/bomBranches";
 import { computed, ref, watch } from "vue";
 import Button from "primevue/button";
@@ -244,11 +245,6 @@ const phaseRows = computed(() => (trace.value?.operations ?? []).map(op => ({ ..
 const phaseOf = (sequence: number) => {
   const op = trace.value?.operations?.find(o => o.sequence === sequence);
   return op?.phase ?? op?.phaseCode ?? `Fase ${sequence}`;
-};
-const when = (value: string | null | undefined) => {
-  if (!value || value === "null") return "—";
-  const d = new Date(value.replace(" ", "T"));
-  return Number.isNaN(d.getTime()) ? value : d.toLocaleString("es-ES", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 };
 
 async function load(id: number) {

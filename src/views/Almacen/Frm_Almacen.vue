@@ -2053,6 +2053,7 @@
 </template>
 
 <script setup lang="ts">
+import { plantShort as dateTime } from "@/libs/plantTime";
 import {
   computed,
   defineAsyncComponent,
@@ -2567,13 +2568,6 @@ function stockPercent(row: any) {
 }
 const stockLevelClass = (row: any) =>
   usable(row) <= 0 ? "is-empty" : Number(row.reserved) > 0 || Number(row.retained) > 0 ? "is-partial" : "is-ok";
-const dateTime = (v: any) =>
-  v
-    ? new Intl.DateTimeFormat("es-ES", {
-        dateStyle: "short",
-        timeStyle: "short",
-      }).format(new Date(String(v).replace(" ", "T")))
-    : "—";
 const movementLabel = (v: string) =>
   movementTypes.find((x) => x.value === v)?.label || v;
 const locationTypeLabel = (v: string) =>

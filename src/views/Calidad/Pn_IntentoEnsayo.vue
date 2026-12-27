@@ -19,6 +19,7 @@
 </template>
 
 <script setup lang="ts">
+import { plantShort as stamp } from "@/libs/plantTime";
 import { computed } from "vue";
 import Tag from "primevue/tag";
 import { useToast } from "primevue/usetoast";
@@ -32,7 +33,6 @@ const emit = defineEmits<{ see: [fileId: number] }>();
 const toast = useToast();
 async function act() { try { await openReport(props.result.report!.id); } catch (e) { toast.add({ severity: "error", summary: "No se ha podido abrir", detail: qualityMessage(e), life: 6000 }); } }
 const point = (position: number) => props.control.points.find((p) => p.position === position);
-const stamp = (iso: string) => new Date(iso).toLocaleString("es-ES", { dateStyle: "short", timeStyle: "short" });
 /** Las demás unidades del mismo ensayo. */
 const together = computed(() => (props.result.testId == null ? [] : props.units.filter((u) => u.id !== props.result.unitId && props.control.results.some((r) => r.testId === props.result.testId && r.unitId === u.id))));
 const facts = computed(() => {

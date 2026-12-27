@@ -35,6 +35,7 @@
 </template>
 
 <script setup lang="ts">
+import { plantShort as stamp } from "@/libs/plantTime";
 import { computed, ref } from "vue";
 import Button from "primevue/button";
 import Column from "primevue/column";
@@ -57,7 +58,6 @@ const props = defineProps<{ rows: ReportRow[]; canManage: boolean; submissions: 
 const mode = defineModel<"reports" | "inbox">("mode", { default: "reports" });
 const emit = defineEmits<{ open: [id: number]; document: [id: number]; register: []; review: [submission: PortalSubmission]; reviewFile: [id: number] }>();
 const MODES = computed(() => { const n = props.submissions.filter((s) => s.status === "SENT").length; return [{ value: "reports", label: "Registradas" }, { value: "inbox", label: n ? `Enviadas desde el Portal (${n} por revisar)` : "Enviadas desde el Portal" }]; });
-const stamp = (iso: string) => new Date(iso).toLocaleString("es-ES", { dateStyle: "short", timeStyle: "short" });
 const tests = (s: PortalSubmission) => some([...new Set(s.lines.map((l) => l.name))]);
 function toggleSent(event: Event, s: PortalSubmission) {
   items.value = [{ label: s.status === "SENT" && props.canManage ? "Revisar" : "Ver detalle", icon: "pi pi-search", command: () => emit("review", s) }, { label: "Ver el documento", icon: "pi pi-file", command: () => emit("reviewFile", s.id) }, ...(s.reportId ? [{ label: `Abrir ${s.report}`, icon: "pi pi-folder-open", command: () => emit("open", s.reportId!) }] : [])];

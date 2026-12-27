@@ -14,6 +14,7 @@
 </template>
 
 <script setup lang="ts">
+import { plantDate as date, plantHour as hour } from "@/libs/plantTime";
 import { computed } from "vue";
 import Tag from "primevue/tag";
 import Timeline from "primevue/timeline";
@@ -22,8 +23,6 @@ import { certificatePath, type PathLog } from "@/services/Calidad/certificatePat
 /** Por dónde ha pasado un certificado o un acta: qué, cuándo y quién, del primer paso al último. */
 const props = defineProps<{ log: PathLog[] }>();
 const steps = computed(() => certificatePath(props.log));
-const date = (iso: string) => new Date(iso).toLocaleDateString("es-ES", { day: "2-digit", month: "2-digit", year: "numeric" });
-const hour = (iso: string) => new Date(iso).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
 </script>
 
 <style scoped>

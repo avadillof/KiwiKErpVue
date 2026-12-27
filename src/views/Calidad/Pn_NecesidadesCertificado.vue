@@ -25,6 +25,7 @@
 </template>
 
 <script setup lang="ts">
+import { plantDate } from "@/libs/plantTime";
 import { computed, ref } from "vue";
 import Button from "primevue/button";
 import Column from "primevue/column";
@@ -62,7 +63,7 @@ function split(id: number) {
   return parts.filter(([n]) => n > 0).map(([n, text]) => `${amount(n)} ${text}`).join(", ");
 }
 const look = (n: any) => NEED[n.state as NeedState];
-const hint = (n: Need) => n.state === "CANCELLED" ? n.cancelReason ?? "" : n.requestedAt ? `Pedido el ${new Date(n.requestedAt).toLocaleDateString("es-ES")} por ${n.requestedBy}${n.requestNotes ? `: ${n.requestNotes}` : ""}` : "";
+const hint = (n: Need) => n.state === "CANCELLED" ? n.cancelReason ?? "" : n.requestedAt ? `Pedido el ${plantDate(n.requestedAt)} por ${n.requestedBy}${n.requestNotes ? `: ${n.requestNotes}` : ""}` : "";
 const ask = ref<InstanceType<typeof DlgMotivo>>();
 function request(list: Need[]) {
   const ids = list.filter((n) => n.state !== "CANCELLED").map((n) => n.id);

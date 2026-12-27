@@ -1,3 +1,4 @@
+import { plantDate, plantHour } from "@/libs/plantTime";
 import { backendUrl } from "@/services/backendUrl";
 import { formatQuantity, ordGet } from "@/services/Fabricacion/ordersApi";
 import { buildReportPdf, type ReportColumn, type ReportCompany, type ReportRow } from "./reportEngine";
@@ -75,13 +76,7 @@ export function verdictText(data: Pick<TraceReportData, "verdict" | "differences
   return `Revisar: ${data.differences} ${data.differences === 1 ? "componente difiere" : "componentes difieren"} de lo previsto.`;
 }
 
-const stamp = (value: string | null | undefined): string => {
-  if (!value || value === "null") return "—";
-  const d = new Date(value.replace(" ", "T"));
-  if (Number.isNaN(d.getTime())) return value;
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`;
-};
+const stamp = (value: string | null | undefined): string => (value && value !== "null" ? `${plantDate(value)} ${plantHour(value)}` : "—");
 
 export async function fetchTraceReport(orderId: number): Promise<TraceReportData> {
   return ordGet<TraceReportData>(`/WebGetManufacturingTraceReport/${orderId}`);

@@ -23,6 +23,7 @@
 </template>
 
 <script setup lang="ts">
+import { plantShort as stamp } from "@/libs/plantTime";
 import { computed, ref } from "vue";
 import Button from "primevue/button";
 import Dialog from "primevue/dialog";
@@ -47,7 +48,6 @@ const tried = ref(false);
 const error = ref("");
 const busy = ref<"" | "accept" | "return">("");
 const open = computed(() => props.canManage && s.value?.status === "SENT");
-const stamp = (iso: string) => new Date(iso).toLocaleString("es-ES", { dateStyle: "short", timeStyle: "short" });
 function show(x: PortalSubmission) { s.value = x; returning.value = false; reason.value = ""; tried.value = false; error.value = ""; visible.value = true; }
 async function see() { try { await openSubmission(s.value!.id); } catch (e) { error.value = qualityMessage(e); } }
 async function accept() {

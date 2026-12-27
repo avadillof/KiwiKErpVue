@@ -21,7 +21,7 @@
           <h4><i class="pi pi-map-marker"></i> Dónde está</h4>
           <div v-if="trace.laboratory" class="trace-lab">
             <b>{{ trace.laboratory.laboratory }}</b>
-            <span>Fuera desde el {{ new Date(trace.laboratory.since).toLocaleString("es-ES", { dateStyle: "short", timeStyle: "short" }) }}, para «{{ trace.laboratory.control }}» de {{ trace.laboratory.order }}.</span>
+            <span>Fuera desde el {{ plantShort(trace.laboratory.since) }}, para «{{ trace.laboratory.control }}» de {{ trace.laboratory.order }}.</span>
             <span v-if="trace.laboratory.origin">Volverá a {{ trace.laboratory.origin }}.</span>
             <span v-else-if="trace.laboratory.unmoved">Almacén aún la sitúa en {{ trace.stock.map((s) => s.location).join(", ") }}, pero no se puede usar.</span>
           </div>
@@ -72,6 +72,7 @@
 </template>
 
 <script setup lang="ts">
+import { plantShort } from "@/libs/plantTime";
 import { computed, ref } from "vue";
 import axios from "axios";
 import Popover from "primevue/popover";
