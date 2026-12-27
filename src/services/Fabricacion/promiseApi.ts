@@ -94,6 +94,21 @@ export type PartialLine = {
   alone: number | string | null;
   status: PartialStatus;
   reasons: PartialReason[];
+  /** Ya fabricado y sin poder salir. No cuenta como entregable ni baja lo que el plan fabrica. */
+  retained?: PartialRetained[];
+  /** De lo que falta, cuánto cubriría lo retenido si se liberase. */
+  ifReleased?: number | string;
+};
+export type PartialRetained = {
+  type: "INSPECTION" | "LABORATORY" | "CERTIFICATE" | "INCIDENT" | "SCRAP" | "WAIT" | "STORED";
+  quantity: number | string;
+  /** De otro pedido u otra orden. */
+  reserved: boolean;
+  reasons: string[];
+  /** Cuándo dejaría de estar retenido; null si no se sabe. */
+  date: string | null;
+  /** La fecha depende de lo que resuelva Calidad; si no, es una espera que acaba sola. */
+  conditional: boolean;
 };
 export type PartialDelivery = { line: number; productCode: string; source: "STOCK" | "MAKE"; date: string | null; finish: string | null; quantity: number | string; cumulative: number | string; onTime: boolean; orders: (number | string)[]; conditions: string[] };
 export type PromisePartial = { status: PartialStatus; lines: PartialLine[]; deliveries: PartialDelivery[]; exact: boolean; affected: string[] };
@@ -102,6 +117,22 @@ export const PARTIAL_STATUS: Record<PartialStatus, { label: string; severity: st
   PARTIAL: { label: "Entrega parcial", severity: "warn" },
   UNSURE: { label: "No se puede asegurar", severity: "danger" },
 };
+export const RETAINED_TYPE: Record<PartialRetained["type"], string> = {
+  INSPECTION: "Inspección", LABORATORY: "Laboratorio", CERTIFICATE: "Certificado", INCIDENT: "Incidencia", SCRAP: "Desechado", WAIT: "Espera", STORED: "Calidad",
+};
+const units = (n: number | string) => Number(n).toLocaleString("es-ES", { maximumFractionDigits: 6 });
+/** De dónde sale lo pedido: en stock, hecho pero retenido y por fabricar. Suma lo solicitado. */
+export function partialOrigin(l: Pick<PartialLine, "stock" | "make" | "ifReleased" | "retained">) {
+  const stock = Number(l.stock), held = Number(l.ifReleased ?? 0), make = Math.round((Number(l.make) - held) * 1e6) / 1e6;
+  if (!stock && !held && !l.retained?.length) return "Todas por fabricar";
+  return [stock > 0 && `${units(stock)} en stock`, held > 0 && `${units(held)} ya ${held === 1 ? "fabricada, retenida" : "fabricadas, retenidas"}`, make > 0 && `${units(make)} por fabricar`].filter(Boolean).join("; ");
+}
+/** Cuándo dejaría de estar retenido, y bajo qué condición. */
+export function retainedDate(r: PartialRetained): { text: string; note: string | null } {
+  if (r.type === "SCRAP") return { text: "No se liberará", note: null };
+  if (!r.date) return { text: "Sin fecha", note: null };
+  return r.conditional ? { text: `Podría salir el ${promiseDate(r.date, true)}`, note: "Si Calidad lo aprueba" } : { text: `Disponible el ${promiseDate(r.date, true)}`, note: null };
+}
 export const PARTIAL_REASON: Record<PartialReason["type"], string> = {
   TPI: "Inspección", COMPONENT: "Componente", CERTIFICATE: "Certificado", CAPACITY: "Capacidad", OPERATORS: "Operarios", WAIT: "Espera", TEST: "Ensayos", SPLIT: "Lotes", OTHERS: "Otras órdenes",
 };

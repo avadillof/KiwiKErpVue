@@ -20,6 +20,18 @@
       <Column header="Resultado"><template #body="{ data }"><Tag :value="PARTIAL_STATUS[data.status as PartialStatus].label" :severity="PARTIAL_STATUS[data.status as PartialStatus].severity" /></template></Column>
     </DataTable>
 
+    <div v-if="retained.length" class="ep-held">
+      <h4>Ya fabricado, pero retenido</h4>
+      <ul>
+        <li v-for="(r, i) in retained" :key="i">
+          <Tag :value="RETAINED_TYPE[r.type]" :severity="r.type === 'SCRAP' ? 'danger' : 'warn'" />
+          <span><b>{{ formatQuantity(r.quantity) }} {{ Number(r.quantity) === 1 ? "unidad" : "unidades" }}<template v-if="!single"> de {{ r.productCode }}</template>.</b> <span v-for="t in r.reasons" :key="t">{{ t }}. </span><small v-if="r.reserved" class="ep-sub">Reservado para otro pedido u orden.</small></span>
+          <span class="ep-when"><b :class="{ 'is-unknown': !r.date }">{{ retainedDate(r).text }}</b><small v-if="retainedDate(r).note" class="ep-sub">{{ retainedDate(r).note }}</small></span>
+        </li>
+      </ul>
+      <p v-for="l in releasable" :key="l.line"><template v-if="!single">{{ l.productCode }}: </template>mientras siga retenido no se cuenta para entregar, y el plan prevé fabricar {{ formatQuantity(l.make) }}. Si se libera, {{ rest(l) }}.</p>
+    </div>
+
     <div v-if="limits.length" class="ep-limits">
       <h4>Por qué no más</h4>
       <ul><li v-for="(r, i) in limits" :key="i"><Tag :value="PARTIAL_REASON[r.type]" severity="secondary" /><span><b v-if="!single">{{ r.productCode }}: </b>{{ r.text }}</span></li></ul>
@@ -54,13 +66,16 @@ import Column from "primevue/column";
 import DataTable from "primevue/datatable";
 import Tag from "primevue/tag";
 import { formatQuantity } from "@/services/Fabricacion/ordersApi";
-import { PARTIAL_REASON, PARTIAL_STATUS, promiseDate, type PartialLine, type PartialStatus, type PromisePartial } from "@/services/Fabricacion/promiseApi";
+import { PARTIAL_REASON, PARTIAL_STATUS, RETAINED_TYPE, partialOrigin as origin, promiseDate, retainedDate, type PartialLine, type PartialStatus, type PromisePartial } from "@/services/Fabricacion/promiseApi";
 
 const props = defineProps<{ partial: PromisePartial; targetDate: string }>();
 const single = computed(() => (props.partial.lines.length === 1 ? props.partial.lines[0]! : null));
 const withStock = computed(() => props.partial.lines.some((l) => Number(l.stock) > 0));
 const limits = computed(() => props.partial.lines.flatMap((l) => l.reasons.map((r) => ({ ...r, productCode: l.productCode }))));
-const origin = (l: PartialLine) => (Number(l.stock) > 0 ? `${formatQuantity(l.stock)} en stock, ${formatQuantity(l.make)} por fabricar` : "Todas por fabricar");
+/** Lo retenido es del artículo: si sale en dos líneas, se cuenta una vez. */
+const retained = computed(() => props.partial.lines.filter((l, i, all) => all.findIndex((x) => x.productCode === l.productCode) === i).flatMap((l) => (l.retained ?? []).map((r) => ({ ...r, productCode: l.productCode }))));
+const releasable = computed(() => props.partial.lines.filter((l) => Number(l.ifReleased) > 0));
+const rest = (l: PartialLine) => { const left = Number(l.make) - Number(l.ifReleased); return left > 0 ? `bastaría con fabricar ${formatQuantity(left)}` : "no haría falta fabricar ninguna"; };
 </script>
 
 <style scoped>
@@ -75,12 +90,16 @@ const origin = (l: PartialLine) => (Number(l.stock) > 0 ? `${formatQuantity(l.st
 .ep-sum .is-main dd { color: var(--p-green-700); }
 .ep-sum small, .ep-sub { display: block; font-size: .8rem; line-height: 1.4; color: var(--p-text-muted-color); }
 .ep .is-unknown { color: #825308; }
-.ep-limits ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .35rem; }
-.ep-limits li { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); align-items: start; gap: .7rem; font-size: .88rem; line-height: 1.5; }
-.ep-limits li :deep(.p-tag) { justify-self: start; }
+.ep-limits ul, .ep-held ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .35rem; }
+.ep-held li { grid-template-columns: 7.5rem minmax(0, 1fr) 14rem; }
+.ep-held p { margin: .5rem 0 0; font-size: .85rem; line-height: 1.5; }
+.ep-held p::first-letter { text-transform: uppercase; }
+.ep-limits li { grid-template-columns: 7.5rem minmax(0, 1fr); }
+.ep-limits li, .ep-held li { display: grid; align-items: start; gap: .7rem; font-size: .88rem; line-height: 1.5; }
+.ep-limits li :deep(.p-tag), .ep-held li :deep(.p-tag) { justify-self: start; }
 .ep-cond { display: block; line-height: 1.45; }
 .ep :deep(.ep-num) { text-align: right; font-variant-numeric: tabular-nums; }
 .ep :deep(.ep-num .p-datatable-column-header-content) { justify-content: flex-end; }
 .ep-foot { margin: .7rem 0 0; font-size: .83rem; line-height: 1.45; color: var(--p-text-muted-color); }
-@media (max-width: 760px) { .ep-limits li { grid-template-columns: 1fr; gap: .15rem; } }
+@media (max-width: 760px) { .ep-limits li, .ep-held li { grid-template-columns: 1fr; gap: .15rem; } }
 </style>
