@@ -15,8 +15,8 @@
 
         <div class="brand-footer">
           <a class="brand-maker" href="https://www.freelandsite.es" target="_blank" rel="noopener noreferrer">
-            <span>Desarrollado por</span>
-            <img src="../../assets/logos/corporate-light.png" alt="FreeLandSite" width="492" height="224" />
+            <span class="brand-maker-text">Desarrollado por FreeLandSite <b>www.freelandsite.es</b></span>
+            <img src="../../assets/logos/corporate-light.png" alt="" width="492" height="224" />
           </a>
         </div>
       </aside>
@@ -71,8 +71,8 @@
         </div>
 
         <a class="brand-maker brand-maker--compact" href="https://www.freelandsite.es" target="_blank" rel="noopener noreferrer">
-          <span>Desarrollado por</span>
-          <img src="../../assets/logos/corporate.png" alt="FreeLandSite" width="512" height="249" />
+          <span class="brand-maker-text">Desarrollado por FreeLandSite <b>www.freelandsite.es</b></span>
+          <img src="../../assets/logos/corporate.png" alt="" width="512" height="249" />
         </a>
 
         <footer class="access-footer">

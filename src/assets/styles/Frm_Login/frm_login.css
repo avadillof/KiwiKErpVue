@@ -27,7 +27,9 @@
 .brand-maker { display:inline-flex; align-items:center; gap:14px; border-radius:12px; color:rgba(255,255,255,.92); font-size:.82rem; text-decoration:none; }
 /* Sobre el verde va la versión con el nombre en claro (corporate-light); sobre blanco, la original. */
 .brand-maker img { width:auto; height:62px; }
-.brand-maker:hover span { text-decoration:underline; }
+.brand-maker-text { line-height:1.5; }
+.brand-maker-text b { display:block; font-weight:700; text-decoration:underline; text-underline-offset:3px; }
+.brand-maker:hover b { text-decoration-thickness:2px; }
 .brand-maker:focus-visible { outline:2px solid currentColor; outline-offset:4px; }
 /* En pantallas estrechas el pie verde no se ve: quién lo desarrolla pasa al final, ya sobre blanco. */
 .brand-maker--compact { display:none; justify-content:center; align-self:center; margin-bottom:20px; color:#5b6472; }
