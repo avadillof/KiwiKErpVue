@@ -40,18 +40,29 @@
       <section ref="resultStart" class="fr-result" tabindex="-1" aria-label="Resultado de la simulación">
         <div v-if="result.qualityHold" class="fr-kpis"><div class="fr-kpi is-conditional"><span>Entrega</span><b>Sin previsión de entrega</b><small>{{ result.problem }}</small></div></div>
         <div v-else-if="result.problem" class="fr-error"><i class="pi pi-exclamation-triangle" aria-hidden="true"></i><span>{{ result.problem }}</span></div>
-        <PnCompararLotes v-else-if="result.lots?.split" :lots="result.lots" :targetDate="result.targetDate" :materials="materialWarnings.length > 0" :conditions="result.conditions" />
+        <PnCompararLotes v-else-if="result.lots?.split" :lots="result.lots" :targetDate="result.targetDate" :materials="result.materials.status" :conditions="result.conditions" />
         <div v-else class="fr-kpis">
-          <div class="fr-kpi"><span>Primer fin según el taller</span><b>{{ promiseDate(result.earliestFinish, true) }}</b></div>
-          <div class="fr-kpi is-main" :class="{ 'is-conditional': materialWarnings.length || result.conditions?.length }">
-            <span>{{ materialWarnings.length ? "Fecha orientativa con margen" : result.conditions?.length ? "Fecha condicionada a Calidad" : "Fecha recomendada" }}</span>
-            <b>{{ promiseDate(result.recommendedDate) }}</b>
-            <small>+{{ result.marginDays }} día(s) de margen ({{ result.marginPercent }} %)</small>
+          <div class="fr-kpi">
+            <span>Fecha teórica de taller</span><b>{{ promiseDate(result.earliestFinish, true) }}</b>
+            <small>{{ result.materials.status === "READY" ? "Con los componentes disponibles" : "Como si no faltara ningún componente" }}</small>
+          </div>
+          <div class="fr-kpi is-main" :class="{ 'is-conditional': !result.viable || result.materials.status !== 'READY' || result.conditions?.length }">
+            <span>Fecha de entrega viable</span>
+            <template v-if="result.viable">
+              <b>{{ promiseDate(result.viable.recommendedDate) }}</b>
+              <small v-if="result.materials.arrival">Si el material llega el {{ promiseDate(result.materials.arrival) }}. {{ marginText(result.viable.marginDays) }}</small>
+              <small v-else>{{ marginText(result.viable.marginDays) }}{{ result.conditions?.length ? ". Condicionada a Calidad" : "" }}</small>
+            </template>
+            <template v-else>
+              <b>Sin fecha</b>
+              <small>{{ result.materials.status === "UNKNOWN" ? "No se sabe cuándo llegan todos los componentes que faltan." : "El taller no puede colocarla después de que llegue el material." }}</small>
+            </template>
           </div>
           <div v-if="result.targetDate" class="fr-kpi" :class="verdict.tone">
             <span>Fecha pedida {{ promiseDate(result.targetDate) }}</span>
             <b>{{ verdict.text }}</b>
-            <small v-if="result.meetsTarget && result.meetsMargin === false">El taller acaba a tiempo, pero la fecha recomendada se pasa.</small>
+            <small v-if="result.meetsTarget && !result.viable">El taller acabaría a tiempo, pero depende de los componentes.</small>
+            <small v-else-if="result.viable?.meetsTarget && result.viable.meetsMargin === false">El taller acaba a tiempo, pero la fecha viable se pasa.</small>
           </div>
         </div>
         <Message v-if="result.lots && !result.lots.split" severity="info" :closable="false" icon="pi pi-clone" class="mb-3"><b>{{ result.lots.status === "NOT_POSSIBLE" ? "No se puede dividir en lotes." : "No conviene dividir en lotes." }}</b> {{ result.lots.reason }} {{ result.lots.skipped.join(" ") }}<template v-if="result.lots.status === 'NOT_POSSIBLE'"> Se configura en Procesos de fabricación, en el menú de cada proceso.</template></Message>
@@ -68,11 +79,18 @@
         <ul v-if="result.conditions?.length"><li v-for="c in result.conditions" :key="c">{{ c }}</li></ul>
       </section>
 
-      <details v-if="materialWarnings.length" class="fr-materials">
-        <summary><i class="pi pi-box" aria-hidden="true"></i> Faltantes de materiales <Tag :value="String(materialWarnings.length)" severity="warn" /></summary>
-        <p>La simulación de taller no incluye la llegada de estos componentes. Comprueba su disponibilidad antes de comprometer la fecha.</p>
-        <ul><li v-for="warning in materialWarnings" :key="warning">{{ warning }}</li></ul>
-      </details>
+      <section v-if="result.materials.lines.length" class="fr-materials">
+        <h3 class="fr-section"><i class="pi pi-box" aria-hidden="true"></i> Componentes que faltan <Tag :value="String(result.materials.lines.length)" severity="warn" /></h3>
+        <p>Van detrás de lo que ya necesitan las órdenes confirmadas. {{ result.materials.status === "UNKNOWN" ? "Mientras uno no tenga fecha, no hay entrega que comprometer." : "La entrega viable cuenta desde el día siguiente a la última llegada." }}</p>
+        <ul>
+          <li v-for="m in result.materials.lines" :key="m.code">
+            <span><b>{{ m.code }}</b><small>{{ m.description }}</small></span>
+            <span>Faltan {{ formatQuantity(m.missing) }} de {{ formatQuantity(m.needed) }}</span>
+            <span v-if="m.expectedDate"><b>Llega el {{ promiseDate(m.expectedDate) }}</b><small>{{ m.source }}</small></span>
+            <span v-else><b class="fr-unknown">Sin fecha</b><small>{{ m.reason }}</small></span>
+          </li>
+        </ul>
+      </section>
 
       <div v-if="routeProblemLines.length" class="fr-stale">
         <div class="fr-section"><i class="pi pi-sitemap"></i> Ruta con fases sin centro utilizable</div>
@@ -104,7 +122,7 @@
       </template>
 
       <template v-if="phaseRows.length">
-        <h3 class="fr-section">{{ result.lots?.split ? "Fases sin dividir" : "Fases previstas" }} <Tag :value="String(phaseRows.length)" severity="secondary" /></h3>
+        <h3 class="fr-section">{{ result.materials.status !== "READY" ? "Fases según la fecha teórica" : result.lots?.split ? "Fases sin dividir" : "Fases previstas" }} <Tag :value="String(phaseRows.length)" severity="secondary" /></h3>
         <DataTable :value="phaseRows" size="small" stripedRows :paginator="phaseRows.length > 10" :rows="10" :rowsPerPageOptions="[10, 25, 50]">
           <Column v-if="result.lines.length > 1" field="productCode" header="Artículo" />
           <Column field="operation" header="Operación" />
@@ -187,11 +205,15 @@ const result = ref<PromiseResult | null>(null);
 const resultStart = ref<HTMLElement>();
 const allWarnings = computed(() => [...new Set(result.value?.warnings ?? [])]);
 const isMaterialWarning = (warning: string) => warning.startsWith("Faltan componentes:");
-const materialWarnings = computed(() => allWarnings.value.filter(isMaterialWarning)
-  .map((warning) => warning.replace(/^Faltan componentes: /, "").replace(/\. La fecha no incluye su llegada\.$/, "")));
 const otherWarnings = computed(() => allWarnings.value.filter((warning) => !isMaterialWarning(warning)));
 const affected = computed(() => result.value?.lots?.split?.affected ?? result.value?.affected ?? []);
-const verdict = computed(() => promiseVerdict(result.value!, materialWarnings.value.length > 0));
+const verdict = computed(() => {
+  const r = result.value!;
+  // Con entrega viable se juzga esa. Sin ella, la teórica solo sirve para saber si ni siquiera el taller llega.
+  if (!r.viable && r.materials.status !== "UNKNOWN") return { text: "No llegamos", tone: "is-bad" };
+  return promiseVerdict({ meetsTarget: r.viable?.meetsTarget ?? r.meetsTarget, meetsMargin: r.viable?.meetsMargin, conditions: r.conditions }, r.materials.status);
+});
+const marginText = (days: number) => (!days ? "Sin margen" : days === 1 ? "Con 1 día de margen" : `Con ${days} días de margen`);
 const inspections = computed(() => promiseInspections(result.value?.lines ?? []));
 const MODE_TEXT = { HOLD: "La fabricación para hasta tener el resultado.", WITNESS: "El inspector tiene que estar presente.", DOCUMENT: "Se puede fabricar, pero no expedir sin el certificado." };
 /** Respuestas supuestas, por control. */
@@ -317,12 +339,13 @@ async function calculate() {
 :global(.kiwik-dialog.fr-dialog > .p-dialog-footer) { flex-shrink: 0; }
 .fr-result { scroll-margin-block: 12px; }
 .fr-result:focus { outline: none; }
-.fr-materials { margin: .55rem 0 1rem; border: 1px solid #efcc89; border-radius: 8px; background: #fff8eb; color: #684908; }
-.fr-materials summary { padding: .65rem .8rem; cursor: pointer; font-weight: 650; }
-.fr-materials summary > i { margin-inline: .25rem .4rem; }
-.fr-materials p { margin: 0 .85rem .5rem; font-size: .83rem; }
-.fr-materials ul { margin: 0; padding: 0 1rem .75rem 2rem; }
-.fr-materials li { padding: .18rem 0; }
+.fr-materials { margin: .55rem 0 1rem; padding: .1rem .9rem .5rem; border: 1px solid #efcc89; border-radius: 10px; background: #fffaf0; }
+.fr-materials h3 i { color: #825308; }
+.fr-materials p { margin: 0 0 .3rem; font-size: .85rem; line-height: 1.45; color: var(--p-text-muted-color); }
+.fr-materials ul { list-style: none; margin: 0; padding: 0; }
+.fr-materials li { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, .7fr) minmax(0, 1.5fr); gap: .9rem; padding: .5rem 0; border-top: 1px solid #f0dcb4; font-size: .9rem; }
+.fr-materials small { display: block; color: var(--p-text-muted-color); line-height: 1.4; }
+.fr-unknown { color: #825308; }
 .fr-quality { margin: .6rem 0 1rem; padding: .1rem .9rem .7rem; border: 1px solid #ddd3f5; border-radius: 10px; background: #faf8ff; }
 .fr-quality h3 i { color: #6941b8; }
 .fr-quality p { margin: 0 0 .3rem; color: var(--p-text-muted-color); font-size: .85rem; line-height: 1.45; }
@@ -360,5 +383,5 @@ async function calculate() {
 .fr-kpi.is-ok b { color: var(--p-green-600, #16a34a); }
 .fr-kpi.is-bad b { color: var(--p-red-600, #dc2626); }
 .fr-section { font-size: .93rem; font-weight: 600; margin: 1rem 0 0.4rem; }
-@media (max-width: 760px) { .fr-form { grid-template-columns: repeat(2, minmax(0, 1fr)); } .fr-go { grid-column: 1 / -1; grid-row: auto; } .fr-line { grid-template-columns: minmax(0, 1fr) 120px auto; } }
+@media (max-width: 760px) { .fr-materials li { grid-template-columns: 1fr; gap: .15rem; } .fr-form { grid-template-columns: repeat(2, minmax(0, 1fr)); } .fr-go { grid-column: 1 / -1; grid-row: auto; } .fr-line { grid-template-columns: minmax(0, 1fr) 120px auto; } }
 </style>

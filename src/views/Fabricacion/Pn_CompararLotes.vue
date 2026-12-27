@@ -3,10 +3,10 @@
     <div class="cl-pair">
       <article v-for="s in shown" :key="s.key" class="cl-card" :class="{ 'is-split': s.key === 'split' }">
         <header><h3>{{ s.title }}</h3><Tag v-if="s.tag" :value="s.tag" :severity="lots.status === 'BETTER' ? 'success' : 'info'" /></header>
-        <div class="cl-end"><span>Fin en el taller</span><b>{{ s.data.finish ? promiseDate(s.data.finish, true) : "Sin fecha" }}</b></div>
+        <div class="cl-end"><span>{{ materials === "UNKNOWN" ? "Fecha teórica de taller" : "Fin en el taller" }}</span><b>{{ s.data.finish ? promiseDate(s.data.finish, true) : "Sin fecha" }}</b></div>
         <dl>
           <template v-if="s.data.finish">
-            <dt>Fecha recomendada</dt><dd><b>{{ promiseDate(s.data.recommendedDate) }}</b> <small>{{ marginText(s.data.marginDays) }}</small></dd>
+            <dt>{{ materials === "UNKNOWN" ? "Taller con margen" : "Entrega viable" }}</dt><dd><b>{{ promiseDate(s.data.recommendedDate) }}</b> <small>{{ marginText(s.data.marginDays) }}</small></dd>
           </template>
           <template v-if="targetDate && s.data.finish">
             <dt>Pedida para el {{ promiseDate(targetDate) }}</dt><dd :class="verdict(s.data).tone">{{ verdict(s.data).text }}</dd>
@@ -48,9 +48,9 @@ import { computed } from "vue";
 import Message from "primevue/message";
 import Tag from "primevue/tag";
 import { formatQuantity } from "@/services/Fabricacion/ordersApi";
-import { promiseDate, promiseMinutes, promiseVerdict, type PromiseLots, type PromiseScenario } from "@/services/Fabricacion/promiseApi";
+import { promiseDate, promiseMinutes, promiseVerdict, type PromiseLots, type PromiseMaterials, type PromiseScenario } from "@/services/Fabricacion/promiseApi";
 
-const props = defineProps<{ lots: PromiseLots; targetDate: string | null; materials: boolean; conditions?: string[] }>();
+const props = defineProps<{ lots: PromiseLots; targetDate: string | null; materials: PromiseMaterials["status"]; conditions?: string[] }>();
 const several = computed(() => new Set(props.lots.split!.lots.map((l) => l.line)).size > 1);
 const shown = computed(() => {
   const split = props.lots.split!;

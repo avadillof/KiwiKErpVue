@@ -66,8 +66,18 @@ export type PromiseResult = {
   lines: PromiseLine[];
   warnings: string[];
   affected: PromiseAffected[];
+  materials: PromiseMaterials;
+  /** Entrega contando con cuándo llega el material; null si no se sabe. earliestFinish y recommendedDate son las teóricas del taller. */
+  viable: { finish: string; marginDays: number; recommendedDate: string; meetsTarget: boolean | null; meetsMargin: boolean | null } | null;
   /** Solo si se pide «Optimizar por lotes». */
   lots?: PromiseLots;
+};
+
+export type PromiseMaterials = {
+  /** READY: está todo. EXPECTED: falta algo con llegada fiable. UNKNOWN: de algo no se sabe cuándo llega. */
+  status: "READY" | "EXPECTED" | "UNKNOWN";
+  arrival: string | null;
+  lines: { code: string; description: string | null; needed: number | string; available: number | string; missing: number | string; expectedDate: string | null; source: string | null; reason: string | null }[];
 };
 
 /** Un escenario, entero o por lotes. finish es el fin en el taller; recommendedDate, con margen. */
@@ -110,13 +120,16 @@ export function promiseMinutes(minutes: number) {
 
 /** Las inspecciones de todas las líneas, una vez cada una. */
 export const promiseInspections = (lines: PromiseLine[]) => [...new Map(lines.flatMap((l) => (l.inspections ?? []).map((i) => [i.controlId, { ...i, productCode: l.productCode }] as const))).values()];
-/** Qué se dice de la fecha pedida. Nunca «Llegamos» si faltan materiales o si depende de Calidad. */
-export function promiseVerdict(r: Pick<PromiseResult, "meetsTarget" | "meetsMargin" | "conditions">, materials: boolean) {
+/**
+ * Qué se dice de la fecha pedida. Se mira la entrega viable, no la teórica del taller: sin saber cuándo llegan los componentes no se afirma que lleguemos.
+ */
+export function promiseVerdict(r: Pick<PromiseResult, "meetsTarget" | "meetsMargin" | "conditions">, materials: PromiseMaterials["status"] = "READY") {
   if (!r.meetsTarget) return { text: "No llegamos", tone: "is-bad" };
-  if (materials) return { text: "Pendiente de materiales", tone: "is-conditional" };
+  if (materials === "UNKNOWN") return { text: "No se puede asegurar", tone: "is-conditional" };
   if (r.conditions?.length) return { text: "Solo si Calidad aprueba a tiempo", tone: "is-conditional" };
   // El taller acaba a tiempo, pero la fecha recomendada se pasa de la pedida: no es un «Llegamos» que se pueda prometer.
-  return r.meetsMargin === false ? { text: "Llegamos, pero sin margen", tone: "is-conditional" } : { text: "Llegamos", tone: "is-ok" };
+  if (r.meetsMargin === false) return { text: "Llegamos, pero sin margen", tone: "is-conditional" };
+  return materials === "EXPECTED" ? { text: "Llegamos si el material llega a tiempo", tone: "is-conditional" } : { text: "Llegamos", tone: "is-ok" };
 }
 
 /** "2026-12-10" o "2026-12-10T08:30" → "10/12/2026" (con hora si la trae). */

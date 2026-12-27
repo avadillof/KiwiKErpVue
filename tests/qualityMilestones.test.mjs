@@ -29,11 +29,14 @@ test("los rótulos que se pisan van en líneas distintas y al borde se dibujan h
   assert.deepEqual(items.map((i) => [i.level, i.left]), [[0, false], [1, false], [0, false], [0, true]]);
 });
 test("nunca «Llegamos» si la fecha depende de Calidad o de materiales", () => {
-  assert.equal(promiseVerdict({ meetsTarget: true }, false).text, "Llegamos");
-  assert.equal(promiseVerdict({ meetsTarget: true, meetsMargin: true }, false).text, "Llegamos");
-  assert.equal(promiseVerdict({ meetsTarget: true, meetsMargin: false }, false).tone, "is-conditional");
-  assert.equal(promiseVerdict({ meetsTarget: true, conditions: ["TPI"] }, false).tone, "is-conditional");
-  assert.equal(promiseVerdict({ meetsTarget: true, conditions: [] }, true).text, "Pendiente de materiales");
-  assert.equal(promiseVerdict({ meetsTarget: false, conditions: ["TPI"] }, false).text, "No llegamos");
+  assert.equal(promiseVerdict({ meetsTarget: true }).text, "Llegamos");
+  assert.equal(promiseVerdict({ meetsTarget: true, meetsMargin: true }).text, "Llegamos");
+  assert.equal(promiseVerdict({ meetsTarget: true, meetsMargin: false }).tone, "is-conditional");
+  assert.equal(promiseVerdict({ meetsTarget: true, conditions: ["TPI"] }).tone, "is-conditional");
+  assert.equal(promiseVerdict({ meetsTarget: true, conditions: [] }, "UNKNOWN").text, "No se puede asegurar");
+  assert.equal(promiseVerdict({ meetsTarget: true, meetsMargin: true }, "UNKNOWN").tone, "is-conditional");
+  assert.equal(promiseVerdict({ meetsTarget: false }, "UNKNOWN").text, "No llegamos");
+  assert.equal(promiseVerdict({ meetsTarget: true, meetsMargin: true }, "EXPECTED").text, "Llegamos si el material llega a tiempo");
+  assert.equal(promiseVerdict({ meetsTarget: false, conditions: ["TPI"] }).text, "No llegamos");
   assert.equal(promiseInspections([{ productCode: "A", inspections: [{ controlId: 1 }] }, { productCode: "A", inspections: [{ controlId: 1 }] }]).length, 1);
 });
