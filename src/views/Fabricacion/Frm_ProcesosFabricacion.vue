@@ -135,6 +135,7 @@
       </GenericDataTable>
       <Menu ref="rowMenu" :model="rowMenuItems" popup />
       <Dlg_ProductosProceso ref="productsDialog" />
+      <Dlg_DivisionLotes ref="splitDialog" />
       <AttachmentsDialog
         v-model:visible="showProcessDocuments"
         moduleFolder="ATTACHEMENTS_MANUFACTURINGPROCESSES_DOCUMENTS"
@@ -742,6 +743,7 @@ import { useConfirm } from "primevue/useconfirm";
 import { useToast } from "primevue/usetoast";
 import GenericDataTable from "@/components/shared/GenericDataTable.vue";
 import Dlg_ProductosProceso from "./Dlg_ProductosProceso.vue";
+import Dlg_DivisionLotes from "./Dlg_DivisionLotes.vue";
 import AttachmentsDialog from "@/components/attachments/AttachmentsDialog.vue";
 import { backendUrl } from "@/services/backendUrl";
 import {
@@ -807,6 +809,7 @@ const processTable = ref<any>(),
   deletingProcessId = ref<number | null>(null),
   selectedRevisionId = ref<number | null>(null);
 const productsDialog = ref<any>(null);
+const splitDialog = ref<any>(null);
 const showProcessDocuments = ref(false);
 const tableMenu = ref(),
   rowMenu = ref(),
@@ -1915,6 +1918,11 @@ const rowMenuItems = computed(() => {
       label: "Productos asignados",
       icon: "pi pi-box",
       command: () => productsDialog.value?.open(process),
+    },
+    {
+      label: "División en lotes",
+      icon: "pi pi-clone",
+      command: () => splitDialog.value?.open(process),
     },
     {
       label: "Documentos",

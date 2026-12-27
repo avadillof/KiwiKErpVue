@@ -28,6 +28,7 @@
         <InputNumber id="frMargin" v-model="margin" :min="0" :max="200" suffix=" %" class="w-full" />
         <label for="frMargin">Margen de seguridad</label>
       </FloatLabel>
+      <div class="fr-lots"><ToggleSwitch v-model="byLots" inputId="frLots" /><label for="frLots">Optimizar por lotes <small>Busca si repartir la cantidad en varias órdenes la acaba antes.</small></label></div>
       <div class="fr-go"><Button type="submit" label="Calcular" icon="pi pi-calculator" :loading="loading" :disabled="!canCalculate" /></div>
     </form>
 
@@ -39,6 +40,7 @@
       <section ref="resultStart" class="fr-result" tabindex="-1" aria-label="Resultado de la simulación">
         <div v-if="result.qualityHold" class="fr-kpis"><div class="fr-kpi is-conditional"><span>Entrega</span><b>Sin previsión de entrega</b><small>{{ result.problem }}</small></div></div>
         <div v-else-if="result.problem" class="fr-error"><i class="pi pi-exclamation-triangle" aria-hidden="true"></i><span>{{ result.problem }}</span></div>
+        <PnCompararLotes v-else-if="result.lots?.split" :lots="result.lots" :targetDate="result.targetDate" :materials="materialWarnings.length > 0" :conditions="result.conditions" />
         <div v-else class="fr-kpis">
           <div class="fr-kpi"><span>Primer fin según el taller</span><b>{{ promiseDate(result.earliestFinish, true) }}</b></div>
           <div class="fr-kpi is-main" :class="{ 'is-conditional': materialWarnings.length || result.conditions?.length }">
@@ -49,8 +51,11 @@
           <div v-if="result.targetDate" class="fr-kpi" :class="verdict.tone">
             <span>Fecha pedida {{ promiseDate(result.targetDate) }}</span>
             <b>{{ verdict.text }}</b>
+            <small v-if="result.meetsTarget && result.meetsMargin === false">El taller acaba a tiempo, pero la fecha recomendada se pasa.</small>
           </div>
         </div>
+        <Message v-if="result.lots && !result.lots.split" severity="info" :closable="false" icon="pi pi-clone" class="mb-3"><b>{{ result.lots.status === "NOT_POSSIBLE" ? "No se puede dividir en lotes." : "No conviene dividir en lotes." }}</b> {{ result.lots.reason }} {{ result.lots.skipped.join(" ") }}<template v-if="result.lots.status === 'NOT_POSSIBLE'"> Se configura en Procesos de fabricación, en el menú de cada proceso.</template></Message>
+        <Message v-else-if="result.lots?.skipped.length" severity="secondary" :closable="false" class="mb-3">Va sin dividir: {{ result.lots.skipped.join(" ") }}</Message>
       </section>
 
       <section v-if="inspections.length" class="fr-quality">
@@ -99,11 +104,11 @@
       </template>
 
       <template v-if="phaseRows.length">
-        <h3 class="fr-section">Fases previstas <Tag :value="String(phaseRows.length)" severity="secondary" /></h3>
+        <h3 class="fr-section">{{ result.lots?.split ? "Fases sin dividir" : "Fases previstas" }} <Tag :value="String(phaseRows.length)" severity="secondary" /></h3>
         <DataTable :value="phaseRows" size="small" stripedRows :paginator="phaseRows.length > 10" :rows="10" :rowsPerPageOptions="[10, 25, 50]">
           <Column v-if="result.lines.length > 1" field="productCode" header="Artículo" />
           <Column field="operation" header="Operación" />
-          <Column field="resource" header="Recurso" />
+          <Column header="Recurso"><template #body="{ data }">{{ data.resource }}<small v-if="data.operators?.length" class="fr-sub block">{{ data.operators.filter(Boolean).join(", ") }}</small></template></Column>
           <Column header="Inicio"><template #body="{ data }">{{ promiseDate(data.start, true) }}</template></Column>
           <Column header="Fin"><template #body="{ data }">{{ promiseDate(data.end, true) }}</template></Column>
           <Column header="Trabajo"><template #body="{ data }">{{ data.workMinutes ?? 0 }} min</template></Column>
@@ -111,9 +116,9 @@
         </DataTable>
       </template>
 
-      <template v-if="result.affected.length">
-        <div class="fr-section">Órdenes que se retrasarían por meter ésta</div>
-        <DataTable :value="result.affected" size="small" stripedRows>
+      <template v-if="affected.length">
+        <div class="fr-section">{{ result.lots?.split ? "Órdenes que se retrasarían por meter estos lotes" : "Órdenes que se retrasarían por meter ésta" }}</div>
+        <DataTable :value="affected" size="small" stripedRows>
           <Column field="orderCode" header="Orden" />
           <Column field="productCode" header="Artículo" />
           <Column header="Objetivo"><template #body="{ data }">{{ promiseDate(data.targetDate) }}</template></Column>
@@ -143,8 +148,10 @@ import DatePicker from "primevue/datepicker";
 import Dialog from "primevue/dialog";
 import FloatLabel from "primevue/floatlabel";
 import InputNumber from "primevue/inputnumber";
+import Message from "primevue/message";
 import Select from "primevue/select";
 import Tag from "primevue/tag";
+import ToggleSwitch from "primevue/toggleswitch";
 import { PRIORITY_OPTIONS, formatQuantity, fromIsoDate, ordGet, ordMessage, ordPost, toIsoDate } from "@/services/Fabricacion/ordersApi";
 import { useConfirm } from "primevue/useconfirm";
 import { useToast } from "primevue/usetoast";
@@ -152,6 +159,7 @@ import { promiseDate, promiseInspections, promiseVerdict } from "@/services/Fabr
 import type { PromiseOrder, PromisePhase, PromiseResult } from "@/services/Fabricacion/promiseApi";
 import type { RouteFixResult } from "@/services/Fabricacion/promiseApi";
 import DlgCorregirRuta from "./Dlg_CorregirRuta.vue";
+import PnCompararLotes from "./Pn_CompararLotes.vue";
 
 const props = defineProps<{ modelValue: boolean }>();
 const emit = defineEmits<{ (e: "update:modelValue", value: boolean): void }>();
@@ -167,6 +175,7 @@ const addLine = () => { if (lines.value.length < MAX_LINES) lines.value.push(new
 const removeLine = (index: number) => { if (lines.value.length > 1) lines.value.splice(index, 1); };
 const priority = ref(3);
 const margin = ref<number | null>(20);
+const byLots = ref(false);
 const targetIso = ref<string | null>(null);
 const targetDate = computed<Date | null>({ get: () => fromIsoDate(targetIso.value), set: (v) => (targetIso.value = toIsoDate(v)) });
 
@@ -181,6 +190,7 @@ const isMaterialWarning = (warning: string) => warning.startsWith("Faltan compon
 const materialWarnings = computed(() => allWarnings.value.filter(isMaterialWarning)
   .map((warning) => warning.replace(/^Faltan componentes: /, "").replace(/\. La fecha no incluye su llegada\.$/, "")));
 const otherWarnings = computed(() => allWarnings.value.filter((warning) => !isMaterialWarning(warning)));
+const affected = computed(() => result.value?.lots?.split?.affected ?? result.value?.affected ?? []);
 const verdict = computed(() => promiseVerdict(result.value!, materialWarnings.value.length > 0));
 const inspections = computed(() => promiseInspections(result.value?.lines ?? []));
 const MODE_TEXT = { HOLD: "La fabricación para hasta tener el resultado.", WITNESS: "El inspector tiene que estar presente.", DOCUMENT: "Se puede fabricar, pero no expedir sin el certificado." };
@@ -278,6 +288,7 @@ async function calculate() {
     if (targetIso.value) params.targetDate = targetIso.value;
     const expected = Object.entries(answers.value).map(([id, day]) => `${id}:${day}`).join(";");
     if (expected) params.inspections = expected;
+    if (byLots.value) params.lots = 1;
     result.value = await ordGet<PromiseResult>("/WebGetManufacturingPromise", params);
   } catch (e) {
     error.value = ordMessage(e);
@@ -327,7 +338,11 @@ async function calculate() {
 .fr-lines { display: flex; flex-direction: column; gap: 0.9rem; margin: 0.5rem 0 1rem; }
 .fr-line { display: grid; grid-template-columns: minmax(0, 1fr) 170px auto; gap: 0.75rem; align-items: center; }
 .fr-form { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) auto; gap: 1.1rem 0.75rem; align-items: start; margin: 0 0 1rem; }
-.fr-go { align-self: start; }
+.fr-go { align-self: start; grid-column: 4; grid-row: 1; }
+.fr-lots { grid-column: 1 / -1; display: flex; align-items: center; gap: .7rem; }
+.fr-lots > :first-child { flex-shrink: 0; }
+.fr-lots label { font-weight: 550; }
+.fr-lots small { margin-left: .4rem; font-weight: 400; color: var(--p-text-muted-color); }
 .fr-sub { color: var(--p-text-muted-color); }
 .fr-form :deep(.p-inputnumber), .fr-form :deep(.p-datepicker), .fr-form :deep(.p-select), .fr-line :deep(.p-inputnumber), .fr-line :deep(.p-select) { width: 100%; }
 .fr-line :deep(.p-inputnumber-input) { width: 100%; min-width: 0; }
@@ -345,5 +360,5 @@ async function calculate() {
 .fr-kpi.is-ok b { color: var(--p-green-600, #16a34a); }
 .fr-kpi.is-bad b { color: var(--p-red-600, #dc2626); }
 .fr-section { font-size: .93rem; font-weight: 600; margin: 1rem 0 0.4rem; }
-@media (max-width: 760px) { .fr-form { grid-template-columns: repeat(2, minmax(0, 1fr)); } .fr-go { grid-column: 1 / -1; } .fr-line { grid-template-columns: minmax(0, 1fr) 120px auto; } }
+@media (max-width: 760px) { .fr-form { grid-template-columns: repeat(2, minmax(0, 1fr)); } .fr-go { grid-column: 1 / -1; grid-row: auto; } .fr-line { grid-template-columns: minmax(0, 1fr) 120px auto; } }
 </style>

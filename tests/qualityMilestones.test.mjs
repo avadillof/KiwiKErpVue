@@ -30,6 +30,8 @@ test("los rótulos que se pisan van en líneas distintas y al borde se dibujan h
 });
 test("nunca «Llegamos» si la fecha depende de Calidad o de materiales", () => {
   assert.equal(promiseVerdict({ meetsTarget: true }, false).text, "Llegamos");
+  assert.equal(promiseVerdict({ meetsTarget: true, meetsMargin: true }, false).text, "Llegamos");
+  assert.equal(promiseVerdict({ meetsTarget: true, meetsMargin: false }, false).tone, "is-conditional");
   assert.equal(promiseVerdict({ meetsTarget: true, conditions: ["TPI"] }, false).tone, "is-conditional");
   assert.equal(promiseVerdict({ meetsTarget: true, conditions: [] }, true).text, "Pendiente de materiales");
   assert.equal(promiseVerdict({ meetsTarget: false, conditions: ["TPI"] }, false).text, "No llegamos");
