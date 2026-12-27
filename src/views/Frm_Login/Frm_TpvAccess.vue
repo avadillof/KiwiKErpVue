@@ -4,10 +4,7 @@
       <aside class="brand-panel">
         <div class="brand-glow brand-glow--top"></div>
         <div class="brand-glow brand-glow--bottom"></div>
-        <div class="brand-logos">
-          <img src="../../assets/logos/kiwikerp.png" alt="KiwiKERP" class="brand-logo" width="1400" height="312" />
-          <img src="../../assets/logos/corporate.png" alt="FreeLandSite" class="brand-logo brand-logo--maker" width="512" height="249" />
-        </div>
+        <img src="../../assets/logos/kiwikerp.png" alt="KiwiKERP" class="brand-logo" width="1400" height="312" />
 
         <div class="brand-copy">
           <span class="brand-eyebrow">Terminal punto de venta</span>
@@ -16,15 +13,10 @@
         </div>
 
         <div class="brand-footer">
-          <span
-            >Desarrollado por
-            <a
-              href="https://www.freelandsite.es"
-              target="_blank"
-              rel="noopener noreferrer"
-              >FreeLandSite.es</a
-            ></span
-          >
+          <a class="brand-maker" href="https://www.freelandsite.es" target="_blank" rel="noopener noreferrer">
+            <span>Desarrollado por</span>
+            <img src="../../assets/logos/corporate.png" alt="FreeLandSite" width="512" height="249" />
+          </a>
         </div>
       </aside>
 
@@ -179,6 +171,11 @@
             @click="goAdminLogin"
           />
         </div>
+
+        <a class="brand-maker brand-maker--compact" href="https://www.freelandsite.es" target="_blank" rel="noopener noreferrer">
+          <span>Desarrollado por</span>
+          <img src="../../assets/logos/corporate.png" alt="FreeLandSite" width="512" height="249" />
+        </a>
 
         <footer class="access-footer">
           <span>KiwiKERP</span><span class="footer-dot"></span
