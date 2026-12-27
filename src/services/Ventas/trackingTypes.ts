@@ -21,6 +21,8 @@ export interface TrackingOf {
   phases: TrackingPhase[]
   phaseSummary: { done: number; inProgress: number; paused: number; blocked: number; pending: number }
   plannedFinish: string | null; forecast: string; forecastNote?: string
+  /** Cuándo se terminó de verdad; solo en una OF terminada. */
+  finishedAt?: string | null
 }
 
 export interface TrackingSerial {
@@ -34,6 +36,17 @@ export interface TrackingSerial {
   deliveredAt?: string | null
 }
 
+/** Cuentas de una línea con las existencias de ahora. available + retained + curing + inProduction + toLaunch = lo pendiente; el resto informa y no se suma. */
+export interface TrackingBalance {
+  /** Fabricado para la línea. Es historia: no baja al entregar ni al anular. */
+  made: number
+  available: number; retained: number; curing: number; inProduction: number; toLaunch: number
+  reserved: number; reservedByOthers: number
+  retainedReason: string | null; curingLabel: string | null
+  /** Lo que el MRP propone fabricar para la línea; null si no entra en su cálculo. */
+  mrpMissing: number | null
+}
+
 export interface TrackingDelivery { code: string; date: string | null; quantity: number }
 
 export interface TrackingLine {
@@ -45,6 +58,7 @@ export interface TrackingLine {
   committedDate: string | null; committedSource: 'LINE' | 'ORDER' | null
   states: { state: TrackingState; quantity: number }[]
   curing?: TrackingCuring
+  balance?: TrackingBalance
   draftDeliveries: string[]
   draftDeliveryRows?: TrackingDelivery[]
   service?: { registered: boolean; performedQuantity: number; performedAt: string | null; note: string | null }

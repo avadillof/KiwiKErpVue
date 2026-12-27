@@ -9,8 +9,9 @@
       </div>
       <dl class="el-of-stats">
         <div><dt>Asignadas a esta línea</dt><dd>{{ qty(of.assignedQuantity) }}</dd></div>
-        <div><dt>Terminadas</dt><dd>{{ qty(of.finishedQuantity ?? of.producedForLine) }} de {{ qty(of.assignedQuantity) }}</dd></div>
-        <div><dt>Fin previsto</dt><dd>{{ of.plannedFinish ? stamp(of.plannedFinish) : "Sin previsión" }}</dd></div>
+        <div><dt>Fabricadas</dt><dd>{{ qty(of.producedForLine) }} de {{ qty(of.assignedQuantity) }}<small v-if="of.finishedQuantity != null && of.orderQuantity !== of.assignedQuantity"> (en toda la OF, {{ qty(of.finishedQuantity) }} de {{ qty(of.orderQuantity) }})</small></dd></div>
+        <div v-if="finished"><dt>Fin real</dt><dd>{{ of.finishedAt ? stamp(of.finishedAt) : "Sin fecha registrada" }}</dd></div>
+        <div v-else><dt>Fin previsto</dt><dd>{{ of.plannedFinish ? stamp(of.plannedFinish) : "Sin previsión" }}</dd></div>
       </dl>
     </header>
 
@@ -57,6 +58,7 @@ import { ORDER_STATUS_LABELS } from "@/services/Fabricacion/ordersApi";
 const props = defineProps<{ of: TrackingOf; canOpen?: boolean }>();
 const emit = defineEmits<{ open: [orderId: number] }>();
 
+const finished = computed(() => props.of.status === "FINISHED");
 // Los motivos de bloqueo se muestran una sola vez por OF (el Back los repite en cada fase).
 const summary = computed(() => summarizeBlockers(props.of.phases.map((p) => p.reasons ?? [])));
 const hasBlockers = computed(() => summary.value.notReleased || summary.value.missing.length > 0 || summary.value.waitsFor.length > 0 || summary.value.other.length > 0);
@@ -76,6 +78,7 @@ function phaseDate(p: TrackingPhase) {
 .el-of-stats { display: flex; gap: 1.4rem; margin: 0; flex-wrap: wrap; }
 .el-of-stats dt { font-size: .7rem; color: #7a8594; }
 .el-of-stats dd { margin: .1rem 0 0; font-weight: 700; color: #1f2937; font-size: .9rem; }
+.el-of-stats small { font-weight: 400; color: #5b6677; }
 .el-blockers { padding: .8rem .95rem; border: 1px solid #f6d3d3; border-radius: 10px; background: #fef5f5; display: flex; flex-direction: column; gap: .6rem; }
 .el-blockers-title { display: flex; align-items: center; gap: .55rem; flex-wrap: wrap; color: #991b1b; }
 .el-blockers-title span { color: #7f3b3b; font-size: .86rem; }

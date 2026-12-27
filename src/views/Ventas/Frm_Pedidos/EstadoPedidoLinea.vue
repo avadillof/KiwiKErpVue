@@ -8,13 +8,20 @@
       <dl class="el-figures">
         <div><dt>Pedidas</dt><dd>{{ qty(figures.ordered) }}</dd></div>
         <div><dt>Entregadas</dt><dd>{{ qty(figures.delivered) }}</dd></div>
-        <div class="ready"><dt>Entregables ya</dt><dd>{{ qty(figures.ready) }}</dd></div>
+        <div class="ready"><dt>Disponibles ahora</dt><dd>{{ qty(figures.available) }}</dd></div>
+        <div v-if="figures.retained > 0" class="wait"><dt>Retenidas</dt><dd>{{ qty(figures.retained) }}</dd></div>
+        <div v-if="figures.curing > 0" class="wait"><dt>En espera</dt><dd>{{ qty(figures.curing) }}</dd></div>
         <div class="prod"><dt>En fabricación</dt><dd>{{ qty(figures.production) }}</dd></div>
         <div v-if="figures.waiting > 0" class="wait"><dt>Pendientes</dt><dd>{{ qty(figures.waiting) }}</dd></div>
       </dl>
     </header>
 
     <p v-if="line.service" class="el-service"><i class="pi pi-wrench" aria-hidden="true"></i> {{ lineStatus(line) }}</p>
+
+    <div v-if="!line.service && (stock || notes.length)" class="el-why">
+      <p v-if="stock" class="el-hint"><i class="pi pi-box" aria-hidden="true"></i> {{ stock }}</p>
+      <p v-for="n in notes" :key="n.text" class="el-hint"><i :class="n.icon" aria-hidden="true"></i> {{ n.text }}</p>
+    </div>
 
     <div v-if="line.deliveries?.length || draftRows.length" class="el-notes">
       <small>Albaranes de la línea</small>
@@ -33,14 +40,30 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import type { TrackingLine, TrackingOf } from "@/services/Ventas/trackingTypes";
-import { day, lineStatus, qty } from "@/services/Ventas/trackingPresentation";
+import { day, lineStatus, mrpText, qty, type LineFigures } from "@/services/Ventas/trackingPresentation";
 import TrackingOfCard from "./TrackingOfCard.vue";
 
-const props = defineProps<{ line: TrackingLine; figures: { ordered: number; delivered: number; ready: number; production: number; waiting: number } }>();
+const props = defineProps<{ line: TrackingLine; figures: LineFigures }>();
 
 // Albaranes en borrador: ya preparados pero sin confirmar. Con datos antiguos del Back solo se conocen los códigos.
 const draftRows = computed(() => props.line.draftDeliveryRows?.length ? props.line.draftDeliveryRows : (props.line.draftDeliveries ?? []).map((code) => ({ code, date: null, quantity: 0 })));
 const orders = computed<TrackingOf[]>(() => props.line.manufacturing?.orders ?? []);
+const stock = computed(() => {
+  const f = props.figures;
+  return [
+    f.made > 0 && `Fabricadas para esta línea: ${qty(f.made)}`,
+    f.reserved > 0 && `reservadas para ella: ${qty(f.reserved)}`,
+    f.reservedByOthers > 0 && `reservadas para otros: ${qty(f.reservedByOthers)}, no se pueden entregar aquí`,
+  ].filter((x): x is string => !!x).join("; ").replace(/^r/, "R").replace(/(.)$/, "$1.");
+});
+const notes = computed(() => {
+  const b = props.line.balance, sentence = (t: string) => t.charAt(0).toUpperCase() + t.slice(1) + (/[.]$/.test(t) ? "" : ".");
+  return [
+    b?.retainedReason && { icon: "pi pi-lock", text: "Retenidas: " + sentence(b.retainedReason) },
+    b?.curingLabel && { icon: "pi pi-hourglass", text: sentence(b.curingLabel) },
+    mrpText(b) && { icon: "pi pi-chart-line", text: mrpText(b) },
+  ].filter((x): x is { icon: string; text: string } => !!x);
+});
 const requestedNotLaunched = computed(() => Number(props.line.manufacturing?.requestedNotLaunched ?? 0));
 </script>
 
@@ -57,6 +80,7 @@ const requestedNotLaunched = computed(() => Number(props.line.manufacturing?.req
 .el-figures .prod { border-color: #cfe0fa; background: #f3f8fe; } .el-figures .prod dd { color: #2563eb; }
 .el-figures .wait { border-color: #f4dfb8; background: #fffaf0; } .el-figures .wait dd { color: #b45309; }
 .el-service, .el-hint { margin: 0; display: flex; align-items: center; gap: .5rem; color: #5b6677; font-size: .88rem; }
+.el-why { display: flex; flex-direction: column; gap: .35rem; }
 .el-hint i { color: #d97706; }
 .el-notes { display: flex; flex-direction: column; gap: .35rem; }
 .el-notes > small { color: #7a8594; font-size: .74rem; font-weight: 700; }

@@ -34,10 +34,11 @@
         <!-- Cifras -->
         <section class="ep-kpis" aria-label="Cifras del pedido">
           <div class="ep-kpi"><span class="ep-kpi-icon base"><i class="pi pi-shopping-bag"></i></span><div><b>{{ qty(figures.ordered) }}</b><small>Pedidas</small></div></div>
-          <div class="ep-kpi"><span class="ep-kpi-icon done"><i class="pi pi-check-circle"></i></span><div><b>{{ qty(figures.delivered) }}</b><small>Ya entregadas</small></div></div>
-          <div class="ep-kpi ready"><span class="ep-kpi-icon ready"><i class="pi pi-box"></i></span><div><b>{{ qty(figures.deliverableNow) }}</b><small>Se pueden entregar ya</small></div></div>
-          <div v-if="figures.curing > 0" class="ep-kpi"><span class="ep-kpi-icon wait"><i class="pi pi-hourglass"></i></span><div><b>{{ qty(figures.curing) }}</b><small>{{ waitText }}</small></div></div>
-          <div class="ep-kpi"><span class="ep-kpi-icon prod"><i class="pi pi-cog"></i></span><div><b>{{ qty(figures.inProduction) }}</b><small>En fabricación</small></div></div>
+          <div class="ep-kpi"><span class="ep-kpi-icon done"><i class="pi pi-check-circle"></i></span><div><b>{{ qty(figures.delivered) }}</b><small>Entregadas</small></div></div>
+          <div class="ep-kpi ready"><span class="ep-kpi-icon ready"><i class="pi pi-box"></i></span><div><b>{{ qty(figures.available) }}</b><small>Disponibles ahora</small></div></div>
+          <div class="ep-kpi"><span class="ep-kpi-icon held"><i class="pi pi-lock"></i></span><div><b>{{ qty(figures.retained) }}</b><small>Retenidas</small></div></div>
+          <div v-if="figures.curing > 0" class="ep-kpi"><span class="ep-kpi-icon wait"><i class="pi pi-hourglass"></i></span><div><b>{{ qty(figures.curing) }}</b><small>En espera tras fabricarse</small></div></div>
+          <div class="ep-kpi"><span class="ep-kpi-icon prod"><i class="pi pi-cog"></i></span><div><b>{{ qty(figures.production) }}</b><small>En fabricación</small></div></div>
           <div class="ep-kpi"><span class="ep-kpi-icon wait"><i class="pi pi-clock"></i></span><div><b>{{ qty(figures.waiting) }}</b><small>Pendientes de lanzar o material</small></div></div>
         </section>
 
@@ -49,6 +50,7 @@
           <ul class="ep-legend">
             <li v-for="s in segments" :key="s.key"><i :class="s.key"></i>{{ s.label }} <b>{{ qty(s.value) }}</b></li>
           </ul>
+          <p class="ep-info"><span>Fabricadas para este pedido <b>{{ qty(figures.made) }}</b></span><span>Reservadas para él <b>{{ qty(figures.reserved) }}</b></span><small>Informativo, no se suma a las cifras de arriba. Lo fabricado no baja al entregarlo.</small></p>
         </section>
 
         <!-- Detalle por línea: fabricación, fases y series -->
@@ -79,9 +81,8 @@ import Message from "primevue/message";
 import Skeleton from "primevue/skeleton";
 import Tag from "primevue/tag";
 import { backendUrl } from "@/services/backendUrl";
-import { heldByCertificate } from "@/services/Ventas/trackingPresentation";
 import { riskLabel, type TrackingOrder, type TrackingResult } from "@/services/Ventas/trackingTypes";
-import { customerSummary, day, qty } from "@/services/Ventas/trackingPresentation";
+import { addFigures, customerSummary, day, lineFigures, orderSegments, qty } from "@/services/Ventas/trackingPresentation";
 import EstadoPedidoLinea from "./EstadoPedidoLinea.vue";
 
 /**
@@ -93,7 +94,6 @@ const loading = ref(false);
 const error = ref("");
 const order = ref<TrackingOrder | null>(null);
 const planNote = ref<string | null>(null);
-const coverageByLine = ref<Record<number, number>>({});
 const copyStatus = ref("");
 let current: { orderId: number; entityId: number } | null = null;
 
@@ -107,26 +107,17 @@ async function reload() {
   order.value = null;
   error.value = "";
   copyStatus.value = "";
-  coverageByLine.value = {};
   if (!current) {
     error.value = "No se puede consultar el estado: el pedido no tiene cliente asignado.";
     return;
   }
   loading.value = true;
   try {
-    const [tracking, delivery] = await Promise.all([
-      axios.get<TrackingResult>(backendUrl("/WebGetSalesOrderTracking"), { params: { entityId: current.entityId } }),
-      // Lo que se puede entregar ya lo calcula «Preparar albarán»; si el pedido ya no admite albarán, se usa solo lo reservado del seguimiento.
-      axios.get(backendUrl(`/WebGetSalesOrderDeliveryLines/${current.orderId}`)).catch(() => null),
-    ]);
+    // Con un solo pedido el Back añade las existencias de ahora, con la misma cuenta que «Preparar albarán».
+    const tracking = await axios.get<TrackingResult>(backendUrl("/WebGetSalesOrderTracking"), { params: { entityId: current.entityId, orderId: current.orderId } });
     order.value = tracking.data.orders.find((o) => o.orderId === current!.orderId) ?? null;
     planNote.value = tracking.data.planAvailable ? null : tracking.data.planNote;
     if (!order.value) error.value = "No se ha encontrado el pedido en el seguimiento.";
-    const map: Record<number, number> = {};
-    for (const l of (delivery?.data?.lines ?? []) as any[]) {
-      if (l.coverage) map[Number(l.lineId)] = Number(l.coverage.fromReserved || 0) + Number(l.coverage.fromFreeStock || 0);
-    }
-    coverageByLine.value = map;
   } catch {
     error.value = "No se pudo consultar el estado del pedido. Pulsa Actualizar para reintentar.";
   } finally {
@@ -134,66 +125,20 @@ async function reload() {
   }
 }
 
-const stateQty = (line: TrackingOrder["lines"][number], state: string) => line.states.filter((s) => s.state === state).reduce((n, s) => n + Number(s.quantity || 0), 0);
-
-/** Reparto de una línea: entregado, entregable ya (stock libre y reservado, como en «Preparar albarán»), en fabricación y pendiente. */
-function lineFigures(line: TrackingOrder["lines"][number]) {
-  const f = { ordered: 0, delivered: 0, ready: 0, curing: 0, production: 0, waiting: 0 };
-  if (line.service) return f;
-  f.ordered = Number(line.ordered || 0);
-  f.delivered = Number(line.delivered || 0);
-  const pending = Number(line.pending || 0);
-  // Sin dato de «Preparar albarán» (pedido que ya no admite albarán) se usa lo listo del seguimiento.
-  const covered = coverageByLine.value[line.lineId];
-  f.ready = Math.min(pending, covered != null ? covered : stateQty(line, "READY"));
-  f.curing = Math.min(Math.max(0, pending - f.ready), stateQty(line, "CURING"));
-  f.production = Math.min(Math.max(0, pending - f.ready - f.curing), stateQty(line, "IN_PRODUCTION"));
-  f.waiting = Math.max(0, f.ordered - f.delivered - f.ready - f.curing - f.production);
-  return f;
-}
-
-const figures = computed(() => {
-  const total = { ordered: 0, delivered: 0, deliverableNow: 0, curing: 0, inProduction: 0, waiting: 0 };
-  for (const line of order.value?.lines ?? []) {
-    const f = lineFigures(line);
-    total.ordered += f.ordered;
-    total.delivered += f.delivered;
-    total.deliverableNow += f.ready;
-    total.curing += f.curing;
-    total.inProduction += f.production;
-    total.waiting += f.waiting;
-  }
-  return total;
-});
-
-/** Lo que está hecho o en Almacén y aún no puede salir: por su espera, por falta de certificado o por las dos cosas. */
-const waitText = computed(() => {
-  const lines = (order.value?.lines ?? []).filter((l) => stateQty(l, "CURING") > 0), held = lines.filter((l) => heldByCertificate(l.curing)).length;
-  return !held ? "Fabricadas, pendientes de curado" : held === lines.length ? "Retenidas por certificados" : "En espera o retenidas";
-});
-const segments = computed(() => {
-  const f = figures.value;
-  const total = f.ordered || 1;
-  return [
-    { key: "done", label: "Entregadas", value: f.delivered },
-    { key: "ready", label: "Entregables ya", value: f.deliverableNow },
-    { key: "curing", label: waitText, value: f.curing },
-    { key: "prod", label: "En fabricación", value: f.inProduction },
-    { key: "wait", label: "Pendientes", value: f.waiting },
-  ].filter((s) => s.value > 0).map((s) => ({ ...s, percent: (s.value / total) * 100 }));
-});
+const figures = computed(() => addFigures((order.value?.lines ?? []).map(lineFigures)));
+const segments = computed(() => orderSegments(figures.value));
 const barLabel = computed(() => segments.value.map((s) => `${s.label} ${qty(s.value)}`).join(", "));
 
 const allDone = computed(() => !!order.value && figures.value.ordered > 0 && figures.value.delivered >= figures.value.ordered - 0.0001);
 // Lo que el cliente quiere saber manda sobre el riesgo: si hay algo para recoger se ve en verde y el riesgo sale debajo como aviso.
-const heroClass = computed(() => (allDone.value ? "done" : figures.value.deliverableNow > 0 ? "ready" : order.value?.atRisk ? "risk" : "wait"));
-const heroIcon = computed(() => (allDone.value ? "pi pi-check-circle" : figures.value.deliverableNow > 0 ? "pi pi-box" : order.value?.atRisk ? "pi pi-exclamation-triangle" : "pi pi-clock"));
+const heroClass = computed(() => (allDone.value ? "done" : figures.value.available > 0 ? "ready" : order.value?.atRisk ? "risk" : "wait"));
+const heroIcon = computed(() => (allDone.value ? "pi pi-check-circle" : figures.value.available > 0 ? "pi pi-box" : order.value?.atRisk ? "pi pi-exclamation-triangle" : "pi pi-clock"));
 const headline = computed(() => {
   const f = figures.value;
   if (!order.value) return "";
   if (allDone.value) return "Pedido entregado por completo.";
-  if (f.deliverableNow > 0) return `Se pueden recoger ya ${qty(f.deliverableNow)} de ${qty(f.ordered - f.delivered)} unidades pendientes.`;
-  if (f.inProduction > 0) return "Todavía no hay unidades listas para recoger.";
+  if (f.available > 0) return `Se pueden recoger ya ${qty(f.available)} de ${qty(f.ordered - f.delivered)} unidades pendientes.`;
+  if (f.production > 0) return "Todavía no hay unidades listas para recoger.";
   return "Todavía no hay nada listo para entregar.";
 });
 const subline = computed(() => {
@@ -202,9 +147,10 @@ const subline = computed(() => {
   if (!o || allDone.value) return f.delivered > 0 ? `Entregadas ${qty(f.delivered)} de ${qty(f.ordered)}.` : "";
   const parts: string[] = [];
   if (f.delivered > 0) parts.push(`Ya se han entregado ${qty(f.delivered)}`);
-  if (f.inProduction > 0) parts.push(`${qty(f.inProduction)} en fabricación`);
-  if (f.curing > 0) parts.push(`${qty(f.curing)} ${waitText.value.toLowerCase()}`);
-  if (f.waiting > 0) parts.push(`${qty(f.waiting)} pendientes de lanzar o de material`);
+  if (f.production > 0) parts.push(`${qty(f.production)} en fabricación`);
+  if (f.retained > 0) parts.push(`${qty(f.retained)} ${f.retained === 1 ? "retenida" : "retenidas"}`);
+  if (f.curing > 0) parts.push(`${qty(f.curing)} en espera tras fabricarse`);
+  if (f.waiting > 0) parts.push(`${qty(f.waiting)} ${f.waiting === 1 ? "pendiente" : "pendientes"} de lanzar o de material`);
   const when = o.forecastFinish ? `Fin de fabricación previsto el ${day(o.forecastFinish)}.` : o.forecastMissing ? "El fin de fabricación aún no está confirmado." : "";
   return [parts.length ? parts.join(" · ") + "." : "", when].filter(Boolean).join(" ");
 });
@@ -244,7 +190,7 @@ defineExpose({ open });
 .ep-hero-dates strong.warn { color: #b45309; }
 .ep-risks { display: flex; flex-wrap: wrap; gap: .4rem; }
 .ep-note { margin: 0; }
-.ep-kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .7rem; }
+.ep-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: .7rem; }
 .ep-kpi { display: flex; align-items: center; gap: .7rem; padding: .75rem .9rem; border: 1px solid #e5e9ef; border-radius: 12px; background: #fff; }
 .ep-kpi.ready { border-color: #bfe3c9; background: #f4fbf6; }
 .ep-kpi b { display: block; font-size: 1.35rem; line-height: 1.1; color: #1f2937; font-variant-numeric: tabular-nums; }
@@ -254,6 +200,7 @@ defineExpose({ open });
 .ep-kpi-icon.done { background: #e6f4ea; color: #15803d; }
 .ep-kpi-icon.ready { background: #dcf3e3; color: #16a34a; }
 .ep-kpi-icon.prod { background: #e3edfd; color: #2563eb; }
+.ep-kpi-icon.held { background: #fbe9e7; color: #b42318; }
 .ep-kpi-icon.wait { background: #fdf0dc; color: #d97706; }
 .ep-bar-wrap { display: flex; flex-direction: column; gap: .5rem; }
 .ep-bar { display: flex; height: .9rem; overflow: hidden; border-radius: 999px; background: #eef1f4; }
@@ -261,11 +208,14 @@ defineExpose({ open });
 .ep-bar .done, .ep-legend .done { background: #15803d; }
 .ep-bar .ready, .ep-legend .ready { background: #4ade80; }
 .ep-bar .prod, .ep-legend .prod { background: #3b82f6; }
+.ep-bar .held, .ep-legend .held { background: #b42318; }
 .ep-bar .curing, .ep-legend .curing { background: #b45309; }
 .ep-bar .wait, .ep-legend .wait { background: #f59e0b; }
 .ep-legend { display: flex; flex-wrap: wrap; gap: .4rem 1.1rem; margin: 0; padding: 0; list-style: none; font-size: .82rem; color: #4a5568; }
 .ep-legend li { display: inline-flex; align-items: center; gap: .4rem; }
 .ep-legend i { display: inline-block; width: .7rem; height: .7rem; border-radius: 50%; }
+.ep-info { display: flex; flex-wrap: wrap; align-items: baseline; gap: .3rem 1.1rem; margin: 0; font-size: .82rem; color: #4a5568; }
+.ep-info small { color: #6b7686; }
 .ep-title { display: flex; align-items: center; gap: .5rem; margin: .4rem 0 0; font-size: 1rem; color: #3f5208; }
 .ep-title i { color: #7d9e0b; }
 .ep-footer { display: flex; align-items: center; justify-content: flex-end; gap: .5rem; flex-wrap: wrap; }

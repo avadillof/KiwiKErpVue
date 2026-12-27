@@ -1,4 +1,4 @@
-import type { TrackingLine, TrackingOf, TrackingOrder, TrackingPhase, TrackingState } from "./trackingTypes";
+import type { TrackingBalance, TrackingLine, TrackingOf, TrackingOrder, TrackingPhase, TrackingState } from "./trackingTypes";
 
 /** Lo reservado que un certificado sin validar no deja entregar viaja como una espera sin fecha: se distingue por su texto. */
 export const heldByCertificate = (c?: { label?: string | null } | null) => !!c?.label?.startsWith("Retenido");
@@ -124,6 +124,57 @@ export function productionHeadline(line: TrackingLine) {
   return first ? "Pendiente de " + first.operation : "";
 }
 
+export interface LineFigures { ordered: number; delivered: number; available: number; retained: number; curing: number; production: number; waiting: number; made: number; reserved: number; reservedByOthers: number }
+
+/** Reparto de una línea: lo entregado y las cinco partes de lo pendiente suman lo pedido. Fabricadas y reservadas informan, no se suman. */
+export function lineFigures(line: TrackingLine): LineFigures {
+  const f: LineFigures = { ordered: 0, delivered: 0, available: 0, retained: 0, curing: 0, production: 0, waiting: 0, made: 0, reserved: 0, reservedByOthers: 0 };
+  if (line.service) return f;
+  f.ordered = Number(line.ordered || 0);
+  f.delivered = Number(line.delivered || 0);
+  const b = line.balance;
+  if (b) return { ...f, available: b.available, retained: b.retained, curing: b.curing, production: b.inProduction, waiting: b.toLaunch, made: b.made, reserved: b.reserved, reservedByOthers: b.reservedByOthers };
+  const state = (name: TrackingState) => line.states.filter((s) => s.state === name).reduce((n, s) => n + Number(s.quantity || 0), 0);
+  const stopped = state("CURING"), held = heldByCertificate(line.curing);
+  f.available = state("READY");
+  f.retained = held ? stopped : 0;
+  f.curing = held ? 0 : stopped;
+  f.production = state("IN_PRODUCTION");
+  f.waiting = Math.max(0, Number(line.pending || 0) - f.available - stopped - f.production);
+  f.made = (line.manufacturing?.orders ?? []).reduce((n, of) => n + Number(of.producedForLine || 0), 0);
+  f.reserved = f.available + stopped;
+  return f;
+}
+
+export function addFigures(all: LineFigures[]): LineFigures {
+  const total: LineFigures = { ordered: 0, delivered: 0, available: 0, retained: 0, curing: 0, production: 0, waiting: 0, made: 0, reserved: 0, reservedByOthers: 0 };
+  for (const f of all) for (const key of Object.keys(total) as (keyof LineFigures)[]) total[key] += f[key];
+  return total;
+}
+
+/** Trozos de la barra de reparto, solo los que tienen algo. */
+export function orderSegments(f: LineFigures) {
+  return [
+    { key: "done", label: "Entregadas", value: f.delivered },
+    { key: "ready", label: "Disponibles ahora", value: f.available },
+    { key: "held", label: "Retenidas", value: f.retained },
+    { key: "curing", label: "En espera tras fabricarse", value: f.curing },
+    { key: "prod", label: "En fabricación", value: f.production },
+    { key: "wait", label: "Pendientes de lanzar o material", value: f.waiting },
+  ].filter((s) => s.value > 0).map((s) => ({ ...s, percent: (s.value / (f.ordered || 1)) * 100 }));
+}
+
+/** Por qué lo que propone el MRP puede no ser lo que falta por lanzar. Lo previsto cubre la necesidad, pero no se puede entregar. */
+export function mrpText(b?: TrackingBalance): string {
+  if (!b || b.mrpMissing == null || (!b.toLaunch && !b.mrpMissing)) return "";
+  const missing = Number(b.mrpMissing), waiting = Number(b.toLaunch), rest = waiting - missing;
+  const later = "con otras órdenes, solicitudes o material condicionado. Todavía no se pueden entregar.";
+  if (!missing) return `El MRP no propone fabricar más: lo que falta está previsto ${later}`;
+  if (rest > 0) return `El MRP propone fabricar ${qty(missing)}. ${rest === 1 ? "La otra está prevista" : `Las otras ${qty(rest)} están previstas`} ${later}`;
+  if (rest < 0) return `El MRP propone fabricar ${qty(missing)}: reparte las existencias y órdenes de este artículo por fecha, y otros pedidos van antes.`;
+  return `El MRP propone fabricar ${qty(missing)}.`;
+}
+
 const descriptions: Record<TrackingState, string> = {
   READY: "listas para entregar",
   CURING: "fabricadas, pendientes de curado",
@@ -148,6 +199,17 @@ export function lineStatus(line: TrackingLine) {
       .join(" · ");
   }
   if (!line.pending) return line.delivered > 0 ? "Entrega completa" : "Sin unidades pendientes";
+  if (line.balance) {
+    const b = line.balance;
+    const parts: [number, string, string][] = [
+      [b.available, "disponible ahora", "disponibles ahora"],
+      [b.retained, "fabricada, retenida", "fabricadas, retenidas"],
+      [b.curing, "fabricada, en espera", "fabricadas, en espera"],
+      [b.inProduction, "en fabricación", "en fabricación"],
+      [b.toLaunch, "pendiente de lanzar o de material", "pendientes de lanzar o de material"],
+    ];
+    return parts.filter(([n]) => n > 0).map(([n, one, many]) => qty(n) + " " + (n === 1 ? one : many)).join(" · ");
+  }
   return line.states
     .map((s) => {
       const label =
@@ -345,7 +407,9 @@ export function buildTimeline(order: TrackingOrder, line: TrackingLine): Timelin
             state: "done",
             icon: "pi pi-flag",
             title: "Fabricación terminada · " + of.code,
-            details: of.finishedQuantity != null ? [qty(of.finishedQuantity) + " terminadas"] : [],
+            details: of.finishedQuantity != null ? [qty(of.finishedQuantity) + (of.finishedQuantity === 1 ? " fabricada" : " fabricadas")] : [],
+            date: of.finishedAt ?? null,
+            dateKind: of.finishedAt ? "real" : null,
             group: of.code,
           }),
         );
