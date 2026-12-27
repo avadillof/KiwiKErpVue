@@ -4,13 +4,13 @@
     <div class="p-topbar">
       <div class="p-topbar-left">
         <img
-          src="../../assets/logos/LogTras.png"
-          alt="KiwiKERP Logo"
+          src="../../assets/logos/kiwikerp.png"
+          alt="KiwiKERP"
           class="p-logo"
         />
         <div class="p-div"></div>
         <div class="p-titleblock">
-          <div class="p-appname">KiwiKERP - {{ onlyInspector ? "Portal de inspecciones" : "Portal del Cliente" }}</div>
+          <div class="p-appname">{{ onlyInspector ? "Portal de inspecciones" : "Portal del Cliente" }}</div>
           <div class="p-date">{{ fechaActual }}</div>
         </div>
       </div>
@@ -357,11 +357,11 @@
       </div>
       <div class="p-footer-right">
         <img
-          src="../../assets/logos/LogTras.png"
-          alt="Logo"
+          src="../../assets/logos/kiwikerp.png"
+          alt="KiwiKERP"
           class="p-footer-logo"
         />
-        <span>KiwiKERP <span class="p-footer-version">Portal</span></span>
+        <span class="p-footer-version">Portal</span>
         <div class="p-footer-dot"></div>
         <span>&copy; {{ currentYear }}</span>
       </div>
@@ -1210,9 +1210,8 @@ onUnmounted(() => {
   font-weight: 500;
 }
 .p-footer-logo {
-  height: 18px;
+  height: 22px;
   width: auto;
-  opacity: 0.85;
 }
 .p-footer-version {
   color: #9cc10a;

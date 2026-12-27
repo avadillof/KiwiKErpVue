@@ -1,15 +1,10 @@
 <template>
   <main class="login-page">
     <section class="login-shell">
-      <img
-        src="../../assets/logos/corporate.png"
-        alt="FreeLandSite"
-        class="corporate-divider-logo"
-      />
-
       <aside class="brand-panel">
         <div class="brand-glow brand-glow--top"></div>
         <div class="brand-glow brand-glow--bottom"></div>
+        <img src="../../assets/logos/kiwikerp.png" alt="KiwiKERP" class="brand-logo" width="1400" height="312" />
 
         <div class="brand-copy">
           <span class="brand-eyebrow">Terminal punto de venta</span>

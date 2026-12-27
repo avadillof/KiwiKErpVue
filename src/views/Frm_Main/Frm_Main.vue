@@ -8,14 +8,14 @@
 
       <div style="display: flex; align-items: center; gap: 20px;">
         <div style="display: flex; align-items: center;">
-          <img src="../../assets/logos/LogTras.png" alt="KiwiKERP Logo"
-            style="height: 35px; width: auto; object-fit: contain;" />
+          <img src="../../assets/logos/kiwikerp.png" alt="KiwiKERP" width="1400" height="312"
+            style="height: 34px; width: auto; object-fit: contain;" />
         </div>
         <div style="width: 1px; height: 30px; background-color: #e5e7eb;"></div>
         <div style="display: flex; min-width: 0; flex-direction: column;">
           <div
             style="font-size: 0.85rem; color: #9cc10a; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;">
-            KiwiKERP - Sistema Integrado</div>
+            Sistema Integrado</div>
           <div style="font-size: 0.9rem; color: #6b7280; font-weight: 500; margin-top: 2px;">{{ fechaActual }}</div>
         </div>
       </div>
@@ -154,8 +154,8 @@
         <div v-if="companyStore.companyInfo.documentRoot"
           style="width: 1px; height: 22px; flex: 0 0 auto; background-color: #e1e4e8;"></div>
         <div style="display: flex; align-items: center; gap: 8px;">
-          <img src="../../assets/logos/LogTras.png" alt="Logo" style="height: 18px; width: auto; opacity: 0.85;" />
-          <span v-if="versionLabel" :title="`Imagen Front ${erpInfo.frontVersion} · Imagen Back ${erpInfo.backVersion}`">{{ erpInfo.nombre }} <span style="color: #9cc10a; font-weight: 700;">{{ versionLabel }}</span></span>
+          <img src="../../assets/logos/kiwikerp.png" alt="KiwiKERP" width="1400" height="312" style="height: 22px; width: auto;" />
+          <span v-if="versionLabel" :title="`Imagen Front ${erpInfo.frontVersion} · Imagen Back ${erpInfo.backVersion}`"><span style="color: #648506; font-weight: 700;">{{ versionLabel }}</span></span>
         </div>
         <div style="width: 4px; height: 4px; background-color: #d1d5db; border-radius: 50%;"></div>
         <span>&copy; {{ erpInfo.copyright }}</span>
