@@ -31,7 +31,7 @@
             <div class="brand-footer">
               <a class="brand-maker" href="https://www.freelandsite.es" target="_blank" rel="noopener noreferrer">
                 <span>Desarrollado por</span>
-                <img src="../../assets/logos/corporate.png" alt="FreeLandSite" width="512" height="249" />
+                <img src="../../assets/logos/corporate-light.png" alt="FreeLandSite" width="492" height="224" />
               </a>
             </div>
 

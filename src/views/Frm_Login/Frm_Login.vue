@@ -10,13 +10,13 @@
         <div class="brand-copy">
           <span class="brand-eyebrow">Sistema integrado de gestión</span>
           <h1>Tu empresa,<br />mejor conectada.</h1>
-          <p>Gestiona clientes, artículos y todo el ciclo comercial desde un único espacio de trabajo.</p>
+          <p><strong>Vende, compra, fabrica y entrega.</strong> Con el almacén, la calidad, la planificación y la facturación en un solo sitio.</p>
         </div>
 
         <div class="brand-footer">
           <a class="brand-maker" href="https://www.freelandsite.es" target="_blank" rel="noopener noreferrer">
             <span>Desarrollado por</span>
-            <img src="../../assets/logos/corporate.png" alt="FreeLandSite" width="512" height="249" />
+            <img src="../../assets/logos/corporate-light.png" alt="FreeLandSite" width="492" height="224" />
           </a>
         </div>
       </aside>

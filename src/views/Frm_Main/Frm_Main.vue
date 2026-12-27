@@ -8,14 +8,16 @@
 
       <div style="display: flex; align-items: center; gap: 20px;">
         <div style="display: flex; align-items: center;">
-          <img src="../../assets/logos/kiwikerp.png" alt="KiwiKERP" width="1400" height="312"
+          <img v-if="companyLogo" :key="companyLogo" :src="companyLogo" :alt="companyStore.companyInfo.nameCompany || 'Logotipo de la empresa'"
+            style="height: 42px; width: auto; max-width: 180px; object-fit: contain;" @error="failedLogo = companyLogo" />
+          <img v-else src="../../assets/logos/kiwikerp.png" alt="KiwiKERP" width="1400" height="312"
             style="height: 34px; width: auto; object-fit: contain;" />
         </div>
         <div style="width: 1px; height: 30px; background-color: #e5e7eb;"></div>
         <div style="display: flex; min-width: 0; flex-direction: column;">
           <div
             style="font-size: 0.85rem; color: #9cc10a; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;">
-            Sistema Integrado</div>
+            {{ companyLogo ? 'KiwiKERP - Sistema Integrado' : 'Sistema Integrado' }}</div>
           <div style="font-size: 0.9rem; color: #6b7280; font-weight: 500; margin-top: 2px;">{{ fechaActual }}</div>
         </div>
       </div>
@@ -154,7 +156,7 @@
         <div v-if="companyStore.companyInfo.documentRoot"
           style="width: 1px; height: 22px; flex: 0 0 auto; background-color: #e1e4e8;"></div>
         <div style="display: flex; align-items: center; gap: 8px;">
-          <img src="../../assets/logos/kiwikerp.png" alt="KiwiKERP" width="1400" height="312" style="height: 22px; width: auto;" />
+          <img src="../../assets/logos/corporate.png" alt="FreeLandSite" width="512" height="249" style="height: 36px; width: auto;" />
           <span v-if="versionLabel" :title="`Imagen Front ${erpInfo.frontVersion} · Imagen Back ${erpInfo.backVersion}`"><span style="color: #648506; font-weight: 700;">{{ versionLabel }}</span></span>
         </div>
         <div style="width: 4px; height: 4px; background-color: #d1d5db; border-radius: 50%;"></div>
@@ -201,6 +203,7 @@ import Dialog from 'primevue/dialog';
 import Button from 'primevue/button';
 import Frm_Main from '../../services/Frm_Main/Frm_Main';
 import { useAuthStore } from '../../stores/authStore';
+import { useCompanyStore } from '../../stores/companyStore';
 import { useRouter, useRoute } from 'vue-router';
 import { getInstallationState, type InstallationState } from '../../services/Installation/installationService';
 import { visibleAppModules } from '../../services/Frm_Main/modules';
@@ -245,6 +248,15 @@ export default defineComponent({
     });
     // Autoayuda no va en el lateral: se accede desde el botón "Ayuda" de la barra superior.
     const sidebarModules = computed(() => visibleAppModules().filter((m) => m.id !== 'autoayuda'));
+    // En la cabecera va el logotipo de la empresa, el mismo de la entrada. Si no tiene o no carga, el de KiwiKERP.
+    const company = useCompanyStore();
+    const openedAt = Date.now();
+    const failedLogo = ref('');
+    const companyLogo = computed(() => {
+      const url = company.companyInfo.urlLogo;
+      const fresh = url ? `${url}${url.includes('?') ? '&' : '?'}t=${openedAt}` : '';
+      return fresh === failedLogo.value ? '' : fresh;
+    });
     // Etiqueta de versiones Docker: solo las conocidas (en local son 'dev'/'—' y se oculta).
     const versionLabel = computed(() => {
       const info = (setupResult as any)?.erpInfo?.value;
@@ -324,6 +336,8 @@ return {
       sidebarCollapsed,
       sidebarModules,
       versionLabel,
+      companyLogo,
+      failedLogo,
       isModuleActive,
       navTo,
       goHelp
