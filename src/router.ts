@@ -322,6 +322,12 @@ const routes = [
         component: () => import('./views/security/Frm_Certificates/Frm_Certificates.vue')
       },
       {
+        path: '/security/IntegrationKeys',
+        name: 'IntegrationKeys',
+        meta: { admin: true },
+        component: () => import('./views/security/Frm_IntegrationKeys/Frm_IntegrationKeys.vue')
+      },
+      {
         path: '/Frm_Products/Frm_FamiliasProductos',
         name: 'FamiliasProductos',
         meta: { perm: PERM.PROD_FAMILIES_NAV },
@@ -400,6 +406,14 @@ router.beforeEach(async (to, from) => {
   // Fail-closed: una ruta con permiso exigido NUNCA se abre sin seguridad
   // cargada. El Dashboard no exige permiso y queda como destino de rebote.
   const securityStore = useSecurityStore();
+  // La sesión abierta con PIN solo sirve para el TPV: el Back rechaza el resto.
+  const till = authStore.isAuthenticated && authStore.loginAccess === 'tpv' && authStore.user?.groupKyId === TPV_GROUP_ID;
+  if (till && requiereAutenticacion && to.name !== 'TPV') {
+    if (from.name === 'TPV') return false;
+    authStore.logout();
+    return { name: 'Login', query: { access: 'tpv' } };
+  }
+  if (to.matched.some((record) => record.meta.admin) && authStore.user?.admin !== true) return { name: 'Dashboard' };
   if (to.name === 'TPV' && authStore.isAuthenticated && from.name !== 'TPV') {
     const fromErp = from.matched.some(record => record.name === 'MainPanel');
     // El TPV solo se abre desde el acceso del portal: PIN de operario o

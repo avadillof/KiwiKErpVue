@@ -310,6 +310,12 @@
                 <span class="master-action">Gestionar <i class="pi pi-arrow-right"></i></span>
               </button>
 
+              <button v-if="aiAuth.user?.admin" type="button" class="master-card master-card--certificate" @click="router.push({name:'IntegrationKeys'})">
+                <span class="master-icon"><i class="pi pi-key"></i></span>
+                <span class="master-copy"><strong>Claves de programas</strong><small>Una clave limitada, con caducidad, para cada programa o equipo externo.</small></span>
+                <span class="master-action">Gestionar <i class="pi pi-arrow-right"></i></span>
+              </button>
+
               <button v-if="can(PERM.PROD_FAMILIES_NAV)" type="button" class="master-card master-card--family" @click="openFamiliasProductos">
                 <span class="master-icon"><i class="pi pi-bookmark"></i></span>
                 <span class="master-copy"><strong>Familias de productos</strong><small>Clasificación común para organizar el catálogo de productos y servicios.</small></span>
