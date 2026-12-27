@@ -4,7 +4,10 @@
       <aside class="brand-panel">
         <div class="brand-glow brand-glow--top"></div>
         <div class="brand-glow brand-glow--bottom"></div>
-        <img src="../../assets/logos/kiwikerp.png" alt="KiwiKERP" class="brand-logo" width="1400" height="312" />
+        <div class="brand-logos">
+          <img src="../../assets/logos/kiwikerp.png" alt="KiwiKERP" class="brand-logo" width="1400" height="312" />
+          <img src="../../assets/logos/corporate.png" alt="FreeLandSite" class="brand-logo brand-logo--maker" width="512" height="249" />
+        </div>
 
         <div class="brand-copy">
           <span class="brand-eyebrow">Terminal punto de venta</span>
