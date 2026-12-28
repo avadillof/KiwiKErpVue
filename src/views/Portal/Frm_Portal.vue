@@ -123,6 +123,15 @@
 
                 </p>
 
+                <Button
+                    label="Salir"
+                    icon="pi pi-sign-out"
+                    severity="secondary"
+                    text
+                    size="small"
+                    @click="leaveAdmin"
+                />
+
             </div>
 
             <div v-else class="access-content">
@@ -162,6 +171,19 @@
 
                 </header>
 
+                <div v-if="checking" class="access-intro" role="status">
+                    <p><i class="pi pi-spin pi-spinner" /> Comprobando tu acceso…</p>
+                </div>
+
+                <!-- El enlace vale una vez: se gasta al pulsar, no al abrir el correo. -->
+                <div v-else-if="pending" class="access-intro">
+                    <h3>Tu enlace está listo</h3>
+                    <p>Pulsa para entrar. El enlace sirve una sola vez; después seguirás dentro hasta que salgas o pasen 24 horas.</p>
+                    <Button label="Entrar en el Portal" icon="pi pi-sign-in" iconPos="right" autofocus
+                        :loading="entering" class="login-submit" @click="enter" />
+                </div>
+
+                <template v-else>
                 <div class="access-intro">
 
                     <h3>
@@ -216,6 +238,8 @@
 
                 </form>
 
+                </template>
+
                 <Message
                     v-if="loginMsg"
                     :severity="loginOk ? 'success' : 'error'"
@@ -225,15 +249,14 @@
                     {{ loginMsg }}
                 </Message>
 
-                <Button v-if="retryToken" label="Reintentar acceso" icon="pi pi-refresh"
-                    :loading="checkingSession" :disabled="checkingSession" class="login-submit"
-                    @click="init(retryToken)" />
+                <Button v-if="retry && !checking" label="Reintentar acceso" icon="pi pi-refresh"
+                    class="login-submit" @click="start" />
 
                 <p class="access-help">
 
                     <i class="pi pi-lock"></i>
 
-                    Tu enlace es personal y caduca en 24 horas.
+                    Tu enlace es personal, sirve una sola vez y caduca en 30 minutos.
 
                 </p>
 
@@ -264,8 +287,9 @@
 
 <script setup lang="ts">
 import { fetchCompanyBrand } from '@/services/companyBrand';
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import { useToast } from 'primevue/usetoast';
 import Button from 'primevue/button';
 import IconField from 'primevue/iconfield';
 import InputIcon from 'primevue/inputicon';
@@ -273,15 +297,17 @@ import InputText from 'primevue/inputtext';
 import Message from 'primevue/message';
 import Frm_Main from './Frm_Main.vue';
 import { backendUrl } from '@/services/backendUrl';
+import { portalExpired, portalMessage } from '@/services/Portal/portalClient';
 import {
+    checkPortalLink,
+    forgetOldPortalAccess,
+    oldPortalAccess,
+    openPortalLink,
     portalAdminSession,
-    portalAdminToken,
     portalImpersonate,
+    portalLogout,
     portalSession,
-    portalToken,
     requestPortalLink,
-    setPortalAdminToken,
-    setPortalToken,
     type PortalAdminContact,
     type PortalAdminSession,
     type PortalSession
@@ -289,6 +315,7 @@ import {
 
 const route = useRoute();
 const router = useRouter();
+const toast = useToast();
 
 const session = ref<PortalSession | null>(null);
 const company = ref({ name: '', cif: '', logo: '' });
@@ -297,15 +324,20 @@ const email = ref('');
 const sending = ref(false);
 const loginMsg = ref('');
 const loginOk = ref(false);
-const retryToken = ref<string | null>(null);
-const checkingSession = ref(false);
+/** Se está mirando si hay sesión o si vale el enlace. */
+const checking = ref(true);
+const entering = ref(false);
+/** No se pudo hablar con el servidor: el enlace o la sesión pueden seguir valiendo. */
+const retry = ref(false);
+/** El enlace del correo, solo en memoria. «pending»: comprobado y a la espera de que pulse Entrar. */
+let link = '';
+const pending = ref(false);
 
 const adminSession = ref<PortalAdminSession | null>(null);
 const adminQuery = ref('');
 const adminLoading = ref(false);
 const adminError = ref('');
 const impersonating = ref<number | null>(null);
-const adminToken = ref<string | null>(portalAdminToken());
 
 const adminFilteredClients = computed(() => {
     const clients = adminSession.value?.clients ?? [];
@@ -324,44 +356,55 @@ const adminFilteredClients = computed(() => {
         .filter((client) => client.contacts.length > 0);
 });
 
-async function loadAdmin(token: string) {
+/** Abre el selector de clientes si hay sesión de administrador. */
+async function loadAdmin(): Promise<boolean> {
     adminLoading.value = true;
     adminError.value = '';
     try {
-        adminSession.value = await portalAdminSession(token);
-        adminToken.value = token;
-        setPortalAdminToken(token);
+        adminSession.value = await portalAdminSession();
+        return true;
     } catch (e: any) {
+        // 401: no hay sesión de administrador. 403: aquí el Portal solo tiene abiertas las tareas.
+        if (e?.response?.status !== 401 && e?.response?.status !== 403) throw e;
         adminSession.value = null;
-        adminToken.value = null;
-        setPortalAdminToken(null);
-        if (e?.response?.status === 410) {
-            loginOk.value = false;
-            loginMsg.value = 'Enlace de administrador no válido o caducado. Solicita uno nuevo.';
-        } else {
-            adminError.value = 'No se pudo cargar el acceso de administrador.';
-        }
+        return false;
     } finally {
         adminLoading.value = false;
     }
 }
 
 async function openClientPortal(contact: PortalAdminContact) {
-    if (!adminToken.value || impersonating.value !== null) return;
+    if (impersonating.value !== null) return;
     impersonating.value = contact.id;
     adminError.value = '';
     try {
-        const token = await portalImpersonate(adminToken.value, contact.id);
-        setPortalToken(token);
-        await init(token);
-        if (session.value) {
-            await router.replace({ name: 'Portal', query: { token } });
+        await portalImpersonate(contact.id);
+        session.value = await portalSession();
+    } catch (e: any) {
+        if (e?.response?.status === 401) {
+            adminSession.value = null;
+            fail('Tu acceso de administrador ha terminado. Pide un enlace nuevo.');
+        } else {
+            adminError.value = portalMessage(e, 'No se pudo abrir el portal del cliente.');
         }
-    } catch {
-        adminError.value = 'No se pudo abrir el portal del cliente.';
     } finally {
         impersonating.value = null;
     }
+}
+
+async function leaveAdmin() {
+    try {
+        await portalLogout(true);
+        adminSession.value = null;
+        loginMsg.value = '';
+    } catch {
+        adminError.value = 'No se pudo cerrar la sesión. Comprueba la conexión.';
+    }
+}
+
+function fail(message: string) {
+    loginOk.value = false;
+    loginMsg.value = message;
 }
 
 async function sendLink() {
@@ -370,79 +413,158 @@ async function sendLink() {
     try {
         await requestPortalLink(email.value.trim());
         loginOk.value = true;
-        loginMsg.value = 'Si el correo existe, recibirás un enlace válido 24 horas.';
+        loginMsg.value = 'Si el correo existe, recibirás un enlace para entrar. Sirve una vez, durante 30 minutos.';
     } catch (e: any) {
-        loginOk.value = false;
-        loginMsg.value = e?.response?.status === 403 ? 'El Portal no está disponible en este momento.' : 'No se pudo solicitar el enlace.';
+        fail(portalMessage(e, 'No se pudo solicitar el enlace.'));
     } finally {
         sending.value = false;
     }
 }
 
-async function init(token: string) {
-    if (checkingSession.value) return;
-    checkingSession.value = true;
+/** Saca el enlace de la dirección en cuanto se lee, para que no quede en el historial ni en una captura. Conserva a qué apartado iba. */
+async function takeLink() {
+    const hash = new URLSearchParams(route.hash.replace(/^#/, ''));
+    const old = route.query.token ?? route.query.adminToken;
+    const found = hash.get('acceso') || (typeof old === 'string' ? old : '');
+    if (!found) return;
+    link = found;
+    const query: Record<string, string> = {};
+    for (const key of ['section', 'version']) {
+        const value = hash.get(key) ?? route.query[key];
+        if (typeof value === 'string' && value) query[key] = value;
+    }
+    await router.replace({ name: 'Portal', query });
+}
+
+/** Entra con la sesión que ya haya en este navegador. */
+async function resume(): Promise<boolean> {
+    try {
+        session.value = await portalSession();
+        return true;
+    } catch (e: any) {
+        if (e?.response?.status !== 401) throw e;
+        return loadAdmin();
+    }
+}
+
+async function start() {
+    checking.value = true;
+    retry.value = false;
+    pending.value = false;
     loginMsg.value = '';
     try {
-        session.value = await portalSession(token);
-        setPortalToken(token);
-        retryToken.value = null;
+        if (link) {
+            try {
+                const access = await checkPortalLink(link);
+                if (!access.open) {
+                    pending.value = true;
+                    return;
+                }
+                link = '';
+                if (access.admin ? await loadAdmin() : await resume()) return;
+            } catch (e: any) {
+                if (e?.response?.status !== 410) throw e;
+                link = '';
+                // Enlace gastado, pero puede que la sesión siga abierta aquí.
+                if (!(await resume())) fail(portalMessage(e, 'Este enlace ya se ha usado o ha caducado. Pide uno nuevo.'));
+                return;
+            }
+        }
+        if (await resume()) return;
+        // Quien ya estaba dentro antes del cambio pasa a la sesión nueva sin pedir otro enlace.
+        for (const old of oldPortalAccess()) {
+            try {
+                await openPortalLink(old);
+            } catch (e: any) {
+                if (e?.response?.status !== 410) throw e;
+            }
+        }
+        if (oldPortalAccess().length) {
+            forgetOldPortalAccess();
+            await resume();
+        }
     } catch (e: any) {
-        session.value = null;
-        loginOk.value = false;
-        // Solo la respuesta explícita del portal invalida el enlace; una caída conserva el acceso.
-        if (e?.response?.status === 410 && e?.response?.data?.code === 'INVALID_TOKEN') {
-            setPortalToken(null);
-            retryToken.value = null;
-            loginMsg.value = 'Enlace no válido o caducado. Solicita uno nuevo.';
-            void router.replace({ name: 'Portal' });
-        } else if (e?.response?.status === 403) {
-            loginMsg.value = 'El Portal no está disponible en este momento.';
+        if (e?.response?.status === 403) {
+            fail(portalMessage(e, 'El Portal no está disponible en este momento.'));
         } else {
-            setPortalToken(token);
-            retryToken.value = token;
-            loginMsg.value = 'No se pudo conectar con el portal. Conservamos tu enlace; reintenta cuando el servidor esté disponible.';
+            retry.value = true;
+            fail('No se pudo conectar con el Portal. Tu acceso se conserva; reintenta en un momento.');
         }
     } finally {
-        checkingSession.value = false;
+        checking.value = false;
+    }
+}
+
+async function enter() {
+    if (!link || entering.value) return;
+    entering.value = true;
+    loginMsg.value = '';
+    try {
+        const access = await openPortalLink(link);
+        link = '';
+        forgetOldPortalAccess();
+        if (access.admin) await loadAdmin();
+        else session.value = await portalSession();
+        pending.value = false;
+    } catch (e: any) {
+        if (e?.response?.status === 410) {
+            link = '';
+            pending.value = false;
+            fail(portalMessage(e, 'Este enlace ya se ha usado o ha caducado. Pide uno nuevo.'));
+        } else if (!link) {
+            // El enlace ya se cambió por la sesión: basta con volver a leerla.
+            pending.value = false;
+            retry.value = true;
+            fail('No se pudo conectar con el Portal. Reintenta en un momento.');
+        } else {
+            fail(portalMessage(e, 'No se pudo conectar con el Portal. Inténtalo de nuevo.'));
+        }
+    } finally {
+        entering.value = false;
     }
 }
 
 async function logout(reason?: string) {
-    // Salida solo local: el token del servidor sigue válido hasta su caducidad
-    // para que el mismo enlace del correo se pueda reutilizar.
+    const admin = !!session.value?.admin;
+    if (reason !== 'expired') {
+        try {
+            await portalLogout();
+        } catch {
+            toast.add({ severity: 'error', summary: 'No se pudo cerrar la sesión', detail: 'Comprueba la conexión e inténtalo de nuevo.', life: 5000 });
+            return;
+        }
+    }
     session.value = null;
-    retryToken.value = null;
-    setPortalToken(null);
-    if (adminToken.value) {
-        // El administrador vuelve al selector de clientes, no al login.
-        if (!adminSession.value) void loadAdmin(adminToken.value);
-        loginMsg.value = '';
-        loginOk.value = false;
-        await router.replace({ name: 'Portal' });
-        return;
-    }
-    if (reason === 'expired') {
-        loginOk.value = false;
-        loginMsg.value = 'Tu sesión ha caducado. Solicita un nuevo enlace.';
-    }
-    router.replace({ name: 'Portal' });
+    loginMsg.value = '';
+    await router.replace({ name: 'Portal' });
+    // El administrador vuelve al selector de clientes, no al acceso.
+    if (admin && (await loadAdmin().catch(() => false))) return;
+    if (reason === 'expired') fail('Tu sesión ha terminado. Pide un enlace nuevo.');
 }
 
-onMounted(() => {
+// El servidor lo dice en cualquier petición: sesión caducada o acceso retirado.
+watch(portalExpired, () => {
+    if (session.value) void logout('expired');
+});
+watch(() => route.hash, async (hash) => {
+    if (!hash.includes('acceso=')) return;
+    await takeLink();
+    session.value = null;
+    adminSession.value = null;
+    void start();
+});
+
+/** Nada del Portal sale en la dirección de procedencia que el navegador da a otras webs. */
+const referrer = document.createElement('meta');
+referrer.name = 'referrer';
+referrer.content = 'no-referrer';
+document.head.appendChild(referrer);
+onUnmounted(() => referrer.remove());
+
+onMounted(async () => {
+    await takeLink();
     void loadCompany();
-    const adminQueryToken = route.query.adminToken;
-    if (typeof adminQueryToken === 'string' && adminQueryToken) {
-        void loadAdmin(adminQueryToken);
-        return;
-    }
-    const q = route.query.token;
-    const token = typeof q === 'string' && q ? q : portalToken();
-    if (token) {
-        void init(token);
-        return;
-    }
-    if (adminToken.value) void loadAdmin(adminToken.value);
+    void start();
 });
 
 async function loadCompany() {

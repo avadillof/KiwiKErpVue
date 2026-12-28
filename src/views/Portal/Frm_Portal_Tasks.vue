@@ -311,9 +311,9 @@ import {
     portalTask,
     portalTaskDocuments,
     portalUploadTaskDocuments,
+    portalUsers,
     type PortalDoc
 } from '@/services/Tasks/portalService';
-import { getUsers } from '@/services/Tasks/taskService';
 import Frm_TaskGantt from '@/views/Tasks/Frm_TaskGantt.vue';
 import { exportPortalTasksToExcel } from '@/services/Tasks/portalTaskExport';
 import {
@@ -330,7 +330,6 @@ import {
 } from '@/services/Tasks/taskService';
 
 const props = defineProps<{
-    token: string;
     contactPkid: number;
     tasks: TaskDTO[];
     loading: boolean;
@@ -386,7 +385,7 @@ function onAssigneeTypeChange() {
 async function loadContacts() {
     loadingContacts.value = true;
     try {
-        const list = await portalEntitieContacts(props.token);
+        const list = await portalEntitieContacts();
         contactOptions.value = list.map((c) => ({ label: c.name || `Contacto ${c.pkid}`, value: Number(c.pkid) }));
     } catch {
         contactOptions.value = [];
@@ -425,7 +424,7 @@ async function changeState() {
     if (stateDraft.value === selected.value.state) return;
     changingState.value = true;
     try {
-        const saved = await portalChangeTaskState(props.token, selected.value.pkid, stateDraft.value);
+        const saved = await portalChangeTaskState(selected.value.pkid, stateDraft.value);
         selected.value = saved;
         stateDraft.value = saved.state;
         toast.add({ severity: 'success', summary: `Tarea movida a ${columnLabel(saved.state)}`, life: 3000 });
@@ -557,7 +556,7 @@ async function moveTaskTo(task: TaskDTO, state: TaskState) {
     if (task.pkid == null || movingState.value) return;
     movingState.value = true;
     try {
-        const saved = await portalChangeTaskState(props.token, task.pkid, state);
+        const saved = await portalChangeTaskState(task.pkid, state);
         task.state = saved.state;
         task.progress = saved.progress;
         if (selected.value?.pkid === task.pkid) {
@@ -605,11 +604,8 @@ function fmtTime(v: any): string {
 
 async function loadUsers() {
     try {
-        const users = await getUsers();
-        userOptions.value = users.map((u: any) => ({
-            label: u.userDsName || u.name || u.userDsCode || `Usuario ${u.pkid ?? u.userKyId}`,
-            value: Number(u.pkid ?? u.userKyId ?? u.id)
-        })).filter((o) => !isNaN(o.value));
+        const users = await portalUsers();
+        userOptions.value = users.map((u) => ({ label: u.name || `Usuario ${u.pkid}`, value: Number(u.pkid) }));
     } catch {
         userOptions.value = [];
     }
@@ -618,8 +614,8 @@ async function loadUsers() {
 async function openTask(t: TaskDTO) {
     if (!t.pkid) return;
     try {
-        selected.value = await portalTask(props.token, t.pkid);
-        comments.value = await portalComments(props.token, t.pkid);
+        selected.value = await portalTask(t.pkid);
+        comments.value = await portalComments(t.pkid);
         newComment.value = '';
         stateDraft.value = selected.value.state;
         showDetail.value = true;
@@ -628,8 +624,10 @@ async function openTask(t: TaskDTO) {
             const el = threadRef.value;
             if (el) el.scrollTop = el.scrollHeight;
         });
-    } catch {
-        toast.add({ severity: 'error', summary: 'Error', detail: 'No se pudo abrir la tarea', life: 3000 });
+    } catch (e: any) {
+        const gone = e?.response?.status === 404;
+        toast.add({ severity: gone ? 'warn' : 'error', summary: gone ? 'Tarea no disponible' : 'Error', detail: gone ? 'Esta tarea ya no está disponible para ti.' : 'No se pudo abrir la tarea', life: 4000 });
+        if (gone) emit('reload');
     }
 }
 
@@ -645,7 +643,7 @@ async function loadDocs() {
     if (!selected.value?.pkid) return;
     docsLoading.value = true;
     try {
-        docs.value = await portalTaskDocuments(props.token, selected.value.pkid);
+        docs.value = await portalTaskDocuments(selected.value.pkid);
     } catch {
         docs.value = [];
     } finally {
@@ -659,7 +657,7 @@ async function onFilesPicked(e: Event) {
     if (!selected.value?.pkid || !files.length || uploading.value) return;
     uploading.value = true;
     try {
-        docs.value = await portalUploadTaskDocuments(props.token, selected.value.pkid, files);
+        docs.value = await portalUploadTaskDocuments(selected.value.pkid, files);
         if (selected.value) selected.value.attachmentCount = docs.value.length;
         toast.add({ severity: 'success', summary: 'Documentos anexados', life: 3000 });
         emit('reload');
@@ -675,7 +673,7 @@ async function downloadDoc(d: PortalDoc) {
     if (!selected.value?.pkid || downloading.value) return;
     downloading.value = d.name;
     try {
-        await portalDownloadTaskDocument(props.token, selected.value.pkid, d.name);
+        await portalDownloadTaskDocument(selected.value.pkid, d.name);
     } catch {
         toast.add({ severity: 'error', summary: 'Error', detail: 'No se pudo descargar el documento', life: 3000 });
     } finally {
@@ -699,7 +697,7 @@ async function deleteDoc(d: PortalDoc) {
     if (!selected.value?.pkid || deleting.value) return;
     deleting.value = d.name;
     try {
-        await portalDeleteTaskDocument(props.token, selected.value.pkid, d.name);
+        await portalDeleteTaskDocument(selected.value.pkid, d.name);
         docs.value = docs.value.filter((x) => x.name !== d.name);
         if (selected.value) selected.value.attachmentCount = docs.value.length;
         emit('reload');
@@ -715,7 +713,7 @@ async function sendComment() {
     if (!selected.value?.pkid || !text || sendingComment.value) return;
     sendingComment.value = true;
     try {
-        const saved = await portalSendComment(props.token, selected.value.pkid, text);
+        const saved = await portalSendComment(selected.value.pkid, text);
         comments.value = [...comments.value, saved];
         newComment.value = '';
         nextTick(() => {
@@ -735,7 +733,6 @@ async function createTask() {
     creating.value = true;
     try {
         await portalCreateTask({
-            token: props.token,
             name: newName.value.trim(),
             type: newType.value,
             description: newDesc.value,
@@ -774,9 +771,9 @@ async function refreshOpenDetail() {
     if (!showDetail.value || !selected.value?.pkid) return;
     try {
         const pkid = selected.value.pkid;
-        selected.value = await portalTask(props.token, pkid);
+        selected.value = await portalTask(pkid);
         stateDraft.value = selected.value.state;
-        comments.value = await portalComments(props.token, pkid);
+        comments.value = await portalComments(pkid);
     } catch {
         /* mantiene lo visible */
     }

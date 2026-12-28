@@ -34,7 +34,6 @@
         </div>
         <PortalNotificationPanel
           ref="notifRef"
-          :token="session.token"
           @unread="unread = $event"
           @go-task="goTaskFromNotif"
           @go-inspections="goInspections"
@@ -303,7 +302,6 @@
         <section v-if="section === 'tasks'" class="tasks-section">
           <Frm_Portal_Tasks
             ref="tasksRef"
-            :token="session.token"
             :contact-pkid="session.contactPkid"
             :tasks="tasks"
             :loading="loading"
@@ -312,27 +310,23 @@
         </section>
         <section v-if="section === 'billing'" class="tasks-section">
           <Frm_Portal_Billing
-            :token="session.token"
             @correction-created="openCreatedCorrection"
           />
         </section>
         <section v-if="section === 'quotes'" class="tasks-section">
           <Frm_Portal_Quotes
-            :token="session.token"
             :initial-version="initialQuoteVersion"
           />
         </section>
         <section v-if="section === 'inspections'" class="tasks-section">
           <Frm_Portal_Inspecciones
             ref="inspectionsRef"
-            :token="session.token"
             :contact-name="contactName"
             @expired="emit('logout', 'expired')"
           />
         </section>
         <section v-if="section === 'profile'">
           <Frm_Portal_Profile
-            :token="session.token"
             :contact-name="contactName"
             :photo-url="profilePhotoUrl"
             @saved="contactName = $event"
@@ -520,7 +514,7 @@ const actionCards = computed(() => [
 async function loadTasks(quiet = false) {
   if (!quiet) loading.value = true;
   try {
-    tasks.value = await portalTasks(props.session.token);
+    tasks.value = await portalTasks();
   } catch (e: any) {
     if (e?.response?.status === 401) {
       emit("logout", "expired");
@@ -560,7 +554,7 @@ function goOverdue() {
 
 async function loadProfilePhoto() {
   try {
-    const next = await portalProfilePhoto(props.session.token);
+    const next = await portalProfilePhoto();
     if (profilePhotoUrl.value)
       window.URL.revokeObjectURL(profilePhotoUrl.value);
     profilePhotoUrl.value = next;
@@ -578,7 +572,7 @@ let notifInit = false;
 async function refreshUnread() {
   if (document.hidden) return;
   try {
-    const list = await portalNotifications(props.session.token);
+    const list = await portalNotifications();
     unread.value = list.filter((n) => !n.read).length;
     const maxId = list.reduce(
       (m, n) => Math.max(m, Number(n.notificationKyId ?? 0)),

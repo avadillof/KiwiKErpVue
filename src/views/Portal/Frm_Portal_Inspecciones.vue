@@ -31,7 +31,7 @@
         </ul>
       </template>
     </section>
-    <DlgEnviar ref="sending" :token="token" :inspector="contactName" @sent="sent" @expired="emit('expired')" />
+    <DlgEnviar ref="sending" :inspector="contactName" @sent="sent" @expired="emit('expired')" />
   </main>
 </template>
 
@@ -49,7 +49,7 @@ import { isPending, PORTAL_PLACE, PortalError, portalInspectionsApi, SUBMISSION,
 import DlgEnviar from "./Dlg_EnviarActa.vue";
 
 /** Lo que un inspector externo tiene pendiente y las actas que ha enviado. Solo ve lo suyo. */
-const props = defineProps<{ token: string; contactName: string }>();
+const props = defineProps<{ contactName: string }>();
 const emit = defineEmits<{ expired: [] }>();
 const toast = useToast();
 const confirm = useConfirm();
@@ -83,17 +83,17 @@ function apply(state: PortalInspections) { data.value = { ...state, readOnly: st
 async function load() {
   loading.value = true;
   error.value = "";
-  try { apply(await portalInspectionsApi.mine(props.token)); } catch (e) { if (e instanceof PortalError && e.status === 401) emit("expired"); else error.value = e instanceof Error ? e.message : "No se han podido cargar."; } finally { loading.value = false; }
+  try { apply(await portalInspectionsApi.mine()); } catch (e) { if (e instanceof PortalError && e.status === 401) emit("expired"); else error.value = e instanceof Error ? e.message : "No se han podido cargar."; } finally { loading.value = false; }
 }
 function sent(state: PortalInspections) { chosen.value = []; apply(state); view.value = "sent"; toast.add({ severity: "success", summary: "Acta enviada", detail: "Te avisaremos aquí cuando la revisemos.", life: 5000 }); }
 async function see(s: Submission) {
   const tab = window.open("", "_blank");
-  try { const url = URL.createObjectURL(await portalInspectionsApi.file(props.token, s.id)); if (tab) tab.location.href = url; else window.open(url, "_blank"); setTimeout(() => URL.revokeObjectURL(url), 60000); } catch (e) { tab?.close(); failed(e, "No se ha podido abrir"); }
+  try { const url = URL.createObjectURL(await portalInspectionsApi.file(s.id)); if (tab) tab.location.href = url; else window.open(url, "_blank"); setTimeout(() => URL.revokeObjectURL(url), 60000); } catch (e) { tab?.close(); failed(e, "No se ha podido abrir"); }
 }
 function withdraw(s: Submission) {
   confirm.require({ header: "Retirar el acta", message: `La empresa dejará de ver el acta ${s.reference}. Podrás enviarla otra vez.`, icon: "pi pi-undo", rejectProps: { label: "Cancelar", severity: "secondary", text: true }, acceptProps: { label: "Retirar", severity: "danger" }, accept: async () => {
     busy.value = s.id;
-    try { apply(await portalInspectionsApi.withdraw(props.token, s.id)); toast.add({ severity: "success", summary: "Acta retirada", life: 3000 }); } catch (e) { failed(e, "No se ha podido retirar"); void load(); } finally { busy.value = 0; }
+    try { apply(await portalInspectionsApi.withdraw(s.id)); toast.add({ severity: "success", summary: "Acta retirada", life: 3000 }); } catch (e) { failed(e, "No se ha podido retirar"); void load(); } finally { busy.value = 0; }
   } });
 }
 onMounted(load);

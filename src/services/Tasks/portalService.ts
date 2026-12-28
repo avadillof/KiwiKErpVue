@@ -1,42 +1,44 @@
-import axios from "axios";
 import { backendUrl } from "@/services/backendUrl";
+import { portalHttp } from "@/services/Portal/portalClient";
 import type { TaskCommentDTO, TaskDTO, TaskType } from "./taskService";
 
-const TOKEN_KEY = "kiwik.portal.token";
-const ADMIN_TOKEN_KEY = "kiwik.portal.adminToken";
+/** Donde se guardaba el acceso antes de que la sesión pasara a una cookie. Solo se lee, para cambiarlo una vez por la sesión nueva. */
+const OLD_KEYS = ["kiwik.portal.token", "kiwik.portal.adminToken"];
 
-export function portalToken(): string | null {
+export function oldPortalAccess(): string[] {
   try {
-    return localStorage.getItem(TOKEN_KEY);
+    return [localStorage.getItem(OLD_KEYS[0]), sessionStorage.getItem(OLD_KEYS[1])].filter((t): t is string => !!t);
   } catch {
-    return null;
+    return [];
   }
 }
 
-export function setPortalToken(token: string | null) {
+export function forgetOldPortalAccess() {
   try {
-    if (token) localStorage.setItem(TOKEN_KEY, token);
-    else localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(OLD_KEYS[0]);
+    sessionStorage.removeItem(OLD_KEYS[1]);
   } catch {
     /* sin almacenamiento */
   }
 }
 
-export function portalAdminToken(): string | null {
-  try {
-    return sessionStorage.getItem(ADMIN_TOKEN_KEY);
-  } catch {
-    return null;
-  }
+export interface PortalAccess {
+  /** Ya hay una sesión abierta aquí para ese enlace. */
+  open: boolean;
+  /** Es de un administrador, para elegir cliente. */
+  admin: boolean;
 }
 
-export function setPortalAdminToken(token: string | null) {
-  try {
-    if (token) sessionStorage.setItem(ADMIN_TOKEN_KEY, token);
-    else sessionStorage.removeItem(ADMIN_TOKEN_KEY);
-  } catch {
-    /* sin almacenamiento */
-  }
+/** Mira si un enlace vale, sin gastarlo. */
+export async function checkPortalLink(token: string): Promise<PortalAccess> {
+  const { data } = await portalHttp.post(backendUrl("/WebPortalAccess"), { token, check: true });
+  return data as PortalAccess;
+}
+
+/** Cambia el enlace por la sesión. Solo funciona una vez. */
+export async function openPortalLink(token: string): Promise<PortalAccess> {
+  const { data } = await portalHttp.post(backendUrl("/WebPortalAccess"), { token });
+  return data as PortalAccess;
 }
 
 export interface PortalSession {
@@ -50,7 +52,8 @@ export interface PortalSession {
   client?: boolean;
   /** La instalación solo tiene abierta la sección de Tareas. */
   onlyTasks?: boolean;
-  token: string;
+  /** Lo ha abierto un administrador de la empresa en lugar del contacto. */
+  admin?: boolean;
 }
 
 export interface PortalProfile {
@@ -62,41 +65,32 @@ export interface PortalProfile {
   photoAvailable: boolean;
 }
 
-export async function portalProfile(token: string): Promise<PortalProfile> {
-  const { data } = await axios.get(backendUrl("/WebPortalProfile"), {
-    params: { token },
-  });
+export async function portalProfile(): Promise<PortalProfile> {
+  const { data } = await portalHttp.get(backendUrl("/WebPortalProfile"));
   return data as PortalProfile;
 }
 
 export async function savePortalProfile(
-  token: string,
   profile: Omit<PortalProfile, "photoAvailable">,
 ): Promise<PortalProfile> {
-  const { data } = await axios.post(backendUrl("/WebPortalProfile"), profile, {
-    params: { token },
-  });
+  const { data } = await portalHttp.post(backendUrl("/WebPortalProfile"), profile);
   return data as PortalProfile;
 }
 
 export async function savePortalProfilePhoto(
-  token: string,
   file: File,
 ): Promise<void> {
   const form = new FormData();
   form.append("file", file);
-  await axios.post(backendUrl("/WebPortalProfilePhoto"), form, {
-    params: { token },
+  await portalHttp.post(backendUrl("/WebPortalProfilePhoto"), form, {
     headers: { "Content-Type": "multipart/form-data" },
   });
 }
 
-export async function portalProfilePhoto(
-  token: string,
-): Promise<string | null> {
+export async function portalProfilePhoto(): Promise<string | null> {
   try {
-    const { data } = await axios.get(backendUrl("/WebPortalProfilePhoto"), {
-      params: { token, t: Date.now() },
+    const { data } = await portalHttp.get(backendUrl("/WebPortalProfilePhoto"), {
+      params: { t: Date.now() },
       responseType: "blob",
     });
     return window.URL.createObjectURL(data);
@@ -108,13 +102,11 @@ export async function portalProfilePhoto(
 
 export async function requestPortalLink(email: string): Promise<void> {
   const portalBase = window.location.origin;
-  await axios.post(backendUrl("/WebRequestPortalLink"), { email, portalBase });
+  await portalHttp.post(backendUrl("/WebRequestPortalLink"), { email, portalBase });
 }
 
-export async function portalSession(token: string): Promise<PortalSession> {
-  const { data } = await axios.get(backendUrl("/WebPortalSession"), {
-    params: { token },
-  });
+export async function portalSession(): Promise<PortalSession> {
+  const { data } = await portalHttp.get(backendUrl("/WebPortalSession"));
   return data as PortalSession;
 }
 
@@ -137,43 +129,27 @@ export interface PortalAdminSession {
 }
 
 export async function portalAdminSession(
-  token: string,
   query = "",
 ): Promise<PortalAdminSession> {
-  const { data } = await axios.get(backendUrl("/WebPortalAdminSession"), {
-    params: { token, query },
+  const { data } = await portalHttp.get(backendUrl("/WebPortalAdminSession"), {
+    params: { query },
   });
   return data as PortalAdminSession;
 }
 
-/** Abre el portal del contacto elegido y devuelve el token de esa sesión. */
-export async function portalImpersonate(
-  token: string,
-  contactPkid: number,
-): Promise<string> {
-  const { data } = await axios.post(backendUrl("/WebPortalImpersonate"), {
-    token,
-    contactPkid,
-  });
-  const sessionToken = String(data?.token ?? "");
-  if (!sessionToken) throw new Error("El servidor no devolvió el acceso al cliente.");
-  return sessionToken;
+/** Abre el portal del contacto elegido. */
+export async function portalImpersonate(contactPkid: number): Promise<void> {
+  await portalHttp.post(backendUrl("/WebPortalImpersonate"), { contactPkid });
 }
 
-export async function portalLogout(token: string): Promise<void> {
-  try {
-    await axios.post(backendUrl("/WebPortalLogout"), { token });
-  } catch {
-    /* cierra igual en local */
-  }
-  setPortalToken(null);
+/** Cierra la sesión en el servidor: deja de valer también si alguien la hubiera copiado. */
+export async function portalLogout(admin = false): Promise<void> {
+  await portalHttp.post(backendUrl("/WebPortalLogout"), { admin });
 }
 
-async function portalTasks(token: string): Promise<TaskDTO[]> {
+async function portalTasks(): Promise<TaskDTO[]> {
   try {
-    const { data } = await axios.get(backendUrl("/WebPortalTasks"), {
-      params: { token },
-    });
+    const { data } = await portalHttp.get(backendUrl("/WebPortalTasks"));
     return (Array.isArray(data) ? data : []) as TaskDTO[];
   } catch (e: any) {
     if (e?.response?.status === 404 || e?.response?.status === 204) return [];
@@ -184,22 +160,20 @@ async function portalTasks(token: string): Promise<TaskDTO[]> {
 export { portalTasks };
 
 export async function portalTask(
-  token: string,
   pkid: number,
 ): Promise<TaskDTO> {
-  const { data } = await axios.get(backendUrl("/WebPortalTask"), {
-    params: { token, pkid },
+  const { data } = await portalHttp.get(backendUrl("/WebPortalTask"), {
+    params: { pkid },
   });
   return data as TaskDTO;
 }
 
 export async function portalComments(
-  token: string,
   taskPkid: number,
 ): Promise<TaskCommentDTO[]> {
   try {
-    const { data } = await axios.get(backendUrl("/WebPortalTaskComments"), {
-      params: { token, taskPkid },
+    const { data } = await portalHttp.get(backendUrl("/WebPortalTaskComments"), {
+      params: { taskPkid },
     });
     return (Array.isArray(data) ? data : []) as TaskCommentDTO[];
   } catch (e: any) {
@@ -209,12 +183,10 @@ export async function portalComments(
 }
 
 export async function portalSendComment(
-  token: string,
   taskPkid: number,
   text: string,
 ): Promise<TaskCommentDTO> {
-  const { data } = await axios.post(backendUrl("/WebPortalTaskComment"), {
-    token,
+  const { data } = await portalHttp.post(backendUrl("/WebPortalTaskComment"), {
     taskPkid,
     text,
   });
@@ -222,14 +194,13 @@ export async function portalSendComment(
 }
 
 export async function portalCreateTask(input: {
-  token: string;
   name: string;
   type: TaskType;
   description?: string;
   userPkid?: number | null;
   contactPkid?: number | null;
 }): Promise<TaskDTO> {
-  const { data } = await axios.post(backendUrl("/WebPortalCreateTask"), input);
+  const { data } = await portalHttp.post(backendUrl("/WebPortalCreateTask"), input);
   return data as TaskDTO;
 }
 
@@ -238,13 +209,15 @@ export interface PortalContact {
   name: string;
 }
 
-export async function portalEntitieContacts(
-  token: string,
-): Promise<PortalContact[]> {
+/** A quién de la empresa se puede asignar una tarea. */
+export async function portalUsers(): Promise<PortalContact[]> {
+  const { data } = await portalHttp.get(backendUrl("/WebPortalUsers"));
+  return (Array.isArray(data) ? data : []) as PortalContact[];
+}
+
+export async function portalEntitieContacts(): Promise<PortalContact[]> {
   try {
-    const { data } = await axios.get(backendUrl("/WebPortalEntitieContacts"), {
-      params: { token },
-    });
+    const { data } = await portalHttp.get(backendUrl("/WebPortalEntitieContacts"));
     return (Array.isArray(data) ? data : []) as PortalContact[];
   } catch (e: any) {
     if (e?.response?.status === 404 || e?.response?.status === 204) return [];
@@ -259,12 +232,11 @@ export interface PortalDoc {
 }
 
 export async function portalTaskDocuments(
-  token: string,
   taskPkid: number,
 ): Promise<PortalDoc[]> {
   try {
-    const { data } = await axios.get(backendUrl("/WebPortalTaskDocuments"), {
-      params: { token, taskPkid },
+    const { data } = await portalHttp.get(backendUrl("/WebPortalTaskDocuments"), {
+      params: { taskPkid },
     });
     return (Array.isArray(data) ? data : []) as PortalDoc[];
   } catch (e: any) {
@@ -274,15 +246,13 @@ export async function portalTaskDocuments(
 }
 
 export async function portalUploadTaskDocuments(
-  token: string,
   taskPkid: number,
   files: File[],
 ): Promise<PortalDoc[]> {
   const form = new FormData();
-  form.append("token", token);
   form.append("taskPkid", String(taskPkid));
   files.forEach((f) => form.append("files", f));
-  const { data } = await axios.post(
+  const { data } = await portalHttp.post(
     backendUrl("/WebPortalTaskDocument"),
     form,
     {
@@ -293,14 +263,13 @@ export async function portalUploadTaskDocuments(
 }
 
 export async function portalDownloadTaskDocument(
-  token: string,
   taskPkid: number,
   fileName: string,
 ): Promise<void> {
-  const { data } = await axios.get(
+  const { data } = await portalHttp.get(
     backendUrl("/WebPortalTaskDocumentDownload"),
     {
-      params: { token, taskPkid, fileName },
+      params: { taskPkid, fileName },
       responseType: "blob",
     },
   );
@@ -315,12 +284,11 @@ export async function portalDownloadTaskDocument(
 }
 
 export async function portalDeleteTaskDocument(
-  token: string,
   taskPkid: number,
   fileName: string,
 ): Promise<void> {
-  await axios.delete(backendUrl("/WebPortalTaskDocument"), {
-    params: { token, taskPkid, fileName },
+  await portalHttp.delete(backendUrl("/WebPortalTaskDocument"), {
+    params: { taskPkid, fileName },
   });
 }
 
@@ -337,13 +305,9 @@ export interface PortalNotification {
   key: string;
 }
 
-export async function portalNotifications(
-  token: string,
-): Promise<PortalNotification[]> {
+export async function portalNotifications(): Promise<PortalNotification[]> {
   try {
-    const { data } = await axios.get(backendUrl("/WebPortalNotifications"), {
-      params: { token },
-    });
+    const { data } = await portalHttp.get(backendUrl("/WebPortalNotifications"));
     return (Array.isArray(data) ? data : []) as PortalNotification[];
   } catch (e: any) {
     if (e?.response?.status === 404 || e?.response?.status === 204) return [];
@@ -351,14 +315,10 @@ export async function portalNotifications(
   }
 }
 
-export async function portalNotificationsUnread(
-  token: string,
-): Promise<number> {
+export async function portalNotificationsUnread(): Promise<number> {
   try {
-    const { data } = await axios.get(
-      backendUrl("/WebPortalNotificationsUnread"),
-      { params: { token } },
-    );
+    const { data } = await portalHttp.get(
+      backendUrl("/WebPortalNotificationsUnread"));
     return Number(data?.unread ?? 0);
   } catch {
     return 0;
@@ -366,22 +326,18 @@ export async function portalNotificationsUnread(
 }
 
 export async function portalNotificationsRead(
-  token: string,
   ids?: number[],
 ): Promise<void> {
-  await axios.post(backendUrl("/WebPortalNotificationsRead"), {
-    token,
+  await portalHttp.post(backendUrl("/WebPortalNotificationsRead"), {
     ids: ids ?? null,
   });
 }
 
 export async function portalChangeTaskState(
-  token: string,
   taskPkid: number,
   state: string,
 ): Promise<TaskDTO> {
-  const { data } = await axios.post(backendUrl("/WebPortalTaskState"), {
-    token,
+  const { data } = await portalHttp.post(backendUrl("/WebPortalTaskState"), {
     taskPkid,
     state,
   });

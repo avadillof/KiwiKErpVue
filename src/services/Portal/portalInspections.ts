@@ -1,5 +1,6 @@
 /** Apartado «Inspecciones» del Portal: lo que un inspector externo tiene pendiente y las actas que envía. Enviar no registra ni aprueba nada: lo revisa la empresa. */
 import { backendUrl } from "@/services/backendUrl";
+import { portalExpired, portalHeaders } from "@/services/Portal/portalClient";
 
 export type PortalUnit = { id: number; name: string; /** Vacío si el ensayo es de toda la orden. */ state: "PENDING" | "SENT" | "DONE" | null };
 export type PortalInspection = {
@@ -36,16 +37,17 @@ export function toCovers(list: PortalInspection[], verdicts: Record<string, bool
 }
 
 export class PortalError extends Error { constructor(message: string, readonly status: number) { super(message); } }
-async function send(token: string, method: string, path = "", body?: FormData) {
+async function send(method: string, path = "", body?: FormData) {
   let response: Response;
-  try { response = await fetch(backendUrl(`/WebPortalInspections${path}`), { method, headers: { "X-Contact-Token": token }, body }); } catch { throw new PortalError("No hay conexión con el Portal. Inténtalo de nuevo.", 0); }
+  try { response = await fetch(backendUrl(`/WebPortalInspections${path}`), { method, headers: portalHeaders(), body }); } catch { throw new PortalError("No hay conexión con el Portal. Inténtalo de nuevo.", 0); }
   if (response.ok) return response;
+  if (response.status === 401) portalExpired.value++;
   const text = await response.text().catch(() => "");
   throw new PortalError(text && text.length < 400 && !/^\s*[<{]/.test(text) ? text : "No se ha podido completar. Inténtalo de nuevo.", response.status);
 }
 export const portalInspectionsApi = {
-  mine: async (token: string) => (await send(token, "GET")).json() as Promise<PortalInspections>,
-  submit: async (token: string, input: SubmissionInput, file: File) => { const form = new FormData(); form.append("data", JSON.stringify(input)); form.append("file", file); return (await send(token, "POST", "/submissions", form)).json() as Promise<PortalInspections>; },
-  withdraw: async (token: string, id: number) => (await send(token, "POST", `/submissions/${id}/withdraw`)).json() as Promise<PortalInspections>,
-  file: async (token: string, id: number) => (await send(token, "GET", `/submissions/${id}/file`)).blob(),
+  mine: async () => (await send("GET")).json() as Promise<PortalInspections>,
+  submit: async (input: SubmissionInput, file: File) => { const form = new FormData(); form.append("data", JSON.stringify(input)); form.append("file", file); return (await send("POST", "/submissions", form)).json() as Promise<PortalInspections>; },
+  withdraw: async (id: number) => (await send("POST", `/submissions/${id}/withdraw`)).json() as Promise<PortalInspections>,
+  file: async (id: number) => (await send("GET", `/submissions/${id}/file`)).blob(),
 };

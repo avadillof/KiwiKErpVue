@@ -1,5 +1,6 @@
 import axios from "axios";
 import { backendUrl } from "@/services/backendUrl";
+import { portalHttp } from "@/services/Portal/portalClient";
 import { useAuthStore } from "@/stores/authStore";
 
 export interface PushDevice {
@@ -23,8 +24,8 @@ export interface PushPairing {
 }
 
 const internalConfig = () => useAuthStore().portalRequestConfig();
-const paths = (token?: string) =>
-  token
+const paths = (portal = false) =>
+  portal
     ? {
         settings: "/WebPortalPushSettings",
         subscription: "/WebPortalPushSubscription",
@@ -35,47 +36,40 @@ const paths = (token?: string) =>
         subscription: "/WebPushSubscription",
         test: "/WebPushTest",
       };
-const config = (token?: string) =>
-  token ? { params: { token } } : internalConfig();
+/** El Portal va con su propia sesión; el ERP, con la suya. */
+const http = (portal: boolean) => (portal ? portalHttp : axios);
+const config = (portal: boolean) => (portal ? undefined : internalConfig());
 
-export async function loadPushSettings(token?: string): Promise<PushSettings> {
-  const { data } = await axios.get(
-    backendUrl(paths(token).settings),
-    config(token),
+export async function loadPushSettings(portal = false): Promise<PushSettings> {
+  const { data } = await http(portal).get(
+    backendUrl(paths(portal).settings),
+    config(portal),
   );
   return data;
 }
 export async function savePushSettings(
   value: Pick<PushSettings, "doNotDisturb" | "dndFrom" | "dndTo">,
-  token?: string,
+  portal = false,
 ): Promise<PushSettings> {
-  const url = backendUrl(paths(token).settings);
-  const { data } = token
-    ? await axios.put(url, value, { params: { token } })
-    : await axios.put(url, value, internalConfig());
+  const url = backendUrl(paths(portal).settings);
+  const { data } = await http(portal).put(url, value, config(portal));
   return data;
 }
-export async function testPush(token?: string) {
-  const url = backendUrl(paths(token).test);
-  return token
-    ? axios.post(url, {}, { params: { token } })
-    : axios.post(url, {}, internalConfig());
+export async function testPush(portal = false) {
+  const url = backendUrl(paths(portal).test);
+  return http(portal).post(url, {}, config(portal));
 }
-export async function removePushDevice(id: number, token?: string) {
-  const url = backendUrl(`${paths(token).subscription}/${id}`);
-  return token
-    ? axios.delete(url, { params: { token } })
-    : axios.delete(url, internalConfig());
+export async function removePushDevice(id: number, portal = false) {
+  const url = backendUrl(`${paths(portal).subscription}/${id}`);
+  return http(portal).delete(url, config(portal));
 }
 export async function createPushPairing(
   origin: string,
-  token?: string,
+  portal = false,
 ): Promise<PushPairing> {
-  const url = backendUrl(token ? "/WebPortalPushPairing" : "/WebPushPairing");
+  const url = backendUrl(portal ? "/WebPortalPushPairing" : "/WebPushPairing");
   const body = { origin };
-  const { data } = token
-    ? await axios.post(url, body, { params: { token } })
-    : await axios.post(url, body, internalConfig());
+  const { data } = await http(portal).post(url, body, config(portal));
   return data;
 }
 export async function loadPushPairing(code: string) {
@@ -103,12 +97,10 @@ function deviceName() {
           : "Navegador";
   return `${mobile ? "Móvil" : "Ordenador"} · ${browser}`;
 }
-export async function activatePush(token?: string) {
+export async function activatePush(portal = false) {
   return subscribePush((body) => {
-    const url = backendUrl(paths(token).subscription);
-    return token
-      ? axios.post(url, body, { params: { token } })
-      : axios.post(url, body, internalConfig());
+    const url = backendUrl(paths(portal).subscription);
+    return http(portal).post(url, body, config(portal));
   });
 }
 export async function activatePairedPush(code: string) {

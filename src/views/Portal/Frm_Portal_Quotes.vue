@@ -145,8 +145,8 @@
 </template>
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
-import axios from "axios";
 import { backendUrl } from "@/services/backendUrl";
+import { portalHttp, portalMessage } from "@/services/Portal/portalClient";
 import { useToast } from "primevue/usetoast";
 import Button from "primevue/button";
 import Tag from "primevue/tag";
@@ -155,7 +155,7 @@ import Message from "primevue/message";
 import SelectButton from "primevue/selectbutton";
 import FloatLabel from "primevue/floatlabel";
 import Textarea from "primevue/textarea";
-const props = defineProps<{ token: string; initialVersion?: number | null }>();
+const props = defineProps<{ initialVersion?: number | null }>();
 const toast = useToast();
 const rows = ref<any[]>([]),
   loading = ref(false),
@@ -182,9 +182,7 @@ async function load() {
   try {
     rows.value =
       (
-        await axios.get(backendUrl("/WebPortalSalesQuotes"), {
-          params: { token: props.token },
-        })
+        await portalHttp.get(backendUrl("/WebPortalSalesQuotes"))
       ).data ?? [];
     if (props.initialVersion) {
       const row = rows.value.find(
@@ -206,10 +204,9 @@ async function respond() {
   if (!selected.value) return;
   sending.value = true;
   try {
-    await axios.post(
+    await portalHttp.post(
       backendUrl(`/WebPortalRespondSalesQuote/${selected.value.versionId}`),
       { decision: decision.value, comment: comment.value },
-      { params: { token: props.token } },
     );
     responseVisible.value = false;
     toast.add({
@@ -226,21 +223,39 @@ async function respond() {
     toast.add({
       severity: "error",
       summary: "No se pudo registrar la respuesta",
-      detail: e.response?.data ?? "Actualiza la pantalla e inténtalo de nuevo.",
+      detail: portalMessage(e, "Actualiza la pantalla e inténtalo de nuevo."),
       life: 5000,
     });
   } finally {
     sending.value = false;
   }
 }
-const openPdf = (id: number) =>
-  window.open(
-    backendUrl(
-      `/WebPortalSalesQuotePdf/${id}?token=${encodeURIComponent(props.token)}`,
-    ),
-    "_blank",
-    "noopener",
-  );
+async function openPdf(id: number) {
+  // La pestaña se abre antes de pedirlo: después, el navegador la bloquearía.
+  const tab = window.open("", "_blank");
+  if (tab) tab.opener = null;
+  try {
+    const { data } = await portalHttp.get(
+      backendUrl(`/WebPortalSalesQuotePdf/${id}`),
+      { responseType: "blob" },
+    );
+    const url = URL.createObjectURL(data);
+    if (tab) tab.location.href = url;
+    else window.open(url, "_blank");
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  } catch (e: any) {
+    tab?.close();
+    toast.add({
+      severity: "error",
+      summary: "No se pudo abrir el presupuesto",
+      detail:
+        e?.response?.status === 404
+          ? "Este presupuesto ya no está disponible."
+          : "Inténtalo de nuevo.",
+      life: 4000,
+    });
+  }
+}
 const dateTime = (v: string) =>
   v
     ? new Intl.DateTimeFormat("es-ES", {

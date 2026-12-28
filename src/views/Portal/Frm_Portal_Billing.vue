@@ -288,7 +288,6 @@ import {
   type PortalRectification,
 } from "@/services/Portal/portalBillingService";
 
-const props = defineProps<{ token: string }>();
 const emit = defineEmits<{ correctionCreated: [taskPkid: number] }>();
 const toast = useToast();
 const empty = (): PortalBillingData => ({
@@ -350,7 +349,7 @@ watch(view, () => {
 async function load() {
   loading.value = true;
   try {
-    data.value = await portalBilling(props.token);
+    data.value = await portalBilling();
     if (page.value >= totalPages.value) page.value = totalPages.value - 1;
   } catch (e: any) {
     toast.add({
@@ -418,11 +417,11 @@ async function action(run: () => Promise<void>) {
   }
 }
 const downloadPdf = (row: PortalInvoice) =>
-  action(() => downloadPortalInvoicePdf(props.token, row));
+  action(() => downloadPortalInvoicePdf(row));
 const downloadXml = (row: PortalInvoice) =>
-  action(() => downloadPortalInvoiceFacturae(props.token, row));
+  action(() => downloadPortalInvoiceFacturae(row));
 const downloadRec = (row: PortalRectification) =>
-  action(() => downloadPortalRectificationPdf(props.token, row));
+  action(() => downloadPortalRectificationPdf(row));
 function openCorrection(row: PortalInvoice) {
   correctionInvoice.value = row;
   correctionReason.value = "";
@@ -434,7 +433,6 @@ async function requestCorrection() {
   requesting.value = true;
   try {
     const task = await requestPortalInvoiceCorrection(
-      props.token,
       correctionInvoice.value.pkid,
       correctionReason.value.trim(),
     );
@@ -445,7 +443,7 @@ async function requestCorrection() {
       detail: "Puedes seguirla desde Tareas.",
       life: 4000,
     });
-    emit("correctionCreated", Number(task.taskKyId));
+    emit("correctionCreated", Number(task.pkid ?? task.taskKyId));
   } catch (e: any) {
     toast.add({
       severity: "error",

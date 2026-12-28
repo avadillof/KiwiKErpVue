@@ -120,7 +120,7 @@ import {
   type PushSettings,
   type PushPairing,
 } from "@/services/pushNotifications";
-const props = defineProps<{ portalToken?: string }>();
+const props = defineProps<{ portal?: boolean }>();
 const toast = useToast();
 const activating = ref(false);
 const saving = ref(false);
@@ -143,7 +143,7 @@ const settings = reactive<PushSettings>({
 });
 async function load() {
   try {
-    Object.assign(settings, await loadPushSettings(props.portalToken));
+    Object.assign(settings, await loadPushSettings(props.portal));
     if (!settings.dndFrom) settings.dndFrom = "22:00";
     if (!settings.dndTo) settings.dndTo = "08:00";
   } catch {
@@ -158,7 +158,7 @@ async function load() {
 async function activate() {
   activating.value = true;
   try {
-    await activatePush(props.portalToken);
+    await activatePush(props.portal);
     await load();
     toast.add({
       severity: "success",
@@ -182,7 +182,7 @@ async function save() {
   try {
     Object.assign(
       settings,
-      await savePushSettings(settings, props.portalToken),
+      await savePushSettings(settings, props.portal),
     );
     toast.add({
       severity: "success",
@@ -201,7 +201,7 @@ async function openPairing() {
 async function generatePairing() {
   pairingLoading.value = true;
   try {
-    pairing.value = await createPushPairing(pairingOrigin.value, props.portalToken);
+    pairing.value = await createPushPairing(pairingOrigin.value, props.portal);
   } catch {
     toast.add({
       severity: "error",
@@ -214,7 +214,7 @@ async function generatePairing() {
   }
 }
 async function sendTest() {
-  await testPush(props.portalToken);
+  await testPush(props.portal);
   toast.add({
     severity: "info",
     summary: "Prueba enviada",
@@ -223,7 +223,7 @@ async function sendTest() {
   });
 }
 async function remove(id: number) {
-  await removePushDevice(id, props.portalToken);
+  await removePushDevice(id, props.portal);
   await load();
 }
 const formatDate = (v: string) =>

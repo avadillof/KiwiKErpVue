@@ -145,7 +145,7 @@
             </p>
           </div>
         </div>
-        <PushNotificationSettings :portal-token="token" />
+        <PushNotificationSettings portal />
       </section>
     </div>
   </div>
@@ -204,7 +204,6 @@ import {
 } from "@/services/Tasks/portalService";
 
 const props = defineProps<{
-  token: string;
   contactName: string;
   photoUrl: string | null;
 }>();
@@ -238,7 +237,7 @@ function errorText(value: any, fallback: string) {
 
 async function load() {
   try {
-    const profile = await portalProfile(props.token);
+    const profile = await portalProfile();
     form.name = profile.name;
     form.email = profile.email;
     form.phone = profile.phone;
@@ -256,7 +255,7 @@ async function save() {
   error.value = "";
   saving.value = true;
   try {
-    const profile = await savePortalProfile(props.token, {
+    const profile = await savePortalProfile({
       ...form,
       born: form.born || null,
     });
@@ -287,7 +286,7 @@ async function uploadPhoto(file: File) {
   error.value = "";
   uploading.value = true;
   try {
-    await savePortalProfilePhoto(props.token, file);
+    await savePortalProfilePhoto(file);
     emit("photoUpdated");
     toast.add({
       severity: "success",

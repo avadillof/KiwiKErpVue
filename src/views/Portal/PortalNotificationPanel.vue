@@ -129,10 +129,6 @@ const ICONS: Record<string, { icon: string; color: string; bg: string }> = {
   other: { icon: 'pi pi-info-circle', color: '#475467', bg: '#eef0f3' }
 };
 
-const props = defineProps<{
-    token: string;
-}>();
-
 const emit = defineEmits<{
     unread: [count: number];
     goTask: [taskPkid: number];
@@ -187,7 +183,7 @@ function syncUnread() {
 async function loadMessages() {
   loading.value = true;
   try {
-    messages.value = await portalNotifications(props.token);
+    messages.value = await portalNotifications();
   } catch {
     messages.value = [];
   } finally {
@@ -199,7 +195,7 @@ async function loadMessages() {
 async function openMessage(m: PortalNotification) {
   if (!m.read) {
     try {
-      await portalNotificationsRead(props.token, [m.notificationKyId]);
+      await portalNotificationsRead([m.notificationKyId]);
     } catch {
       /* se marca igual en local */
     }
@@ -211,7 +207,7 @@ async function openMessage(m: PortalNotification) {
 
 async function markAllRead() {
   try {
-    await portalNotificationsRead(props.token);
+    await portalNotificationsRead();
   } catch {
     /* se marca igual en local */
   }

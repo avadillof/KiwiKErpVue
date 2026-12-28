@@ -1,5 +1,5 @@
-import axios from 'axios';
 import { backendUrl } from '@/services/backendUrl';
+import { portalHttp } from '@/services/Portal/portalClient';
 
 export interface PortalInvoice {
   pkid: number;
@@ -42,13 +42,13 @@ export interface PortalBillingData {
   rectifications: PortalRectification[];
 }
 
-export async function portalBilling(token: string): Promise<PortalBillingData> {
-  const { data } = await axios.get(backendUrl('/WebPortalBilling'), { params: { token } });
+export async function portalBilling(): Promise<PortalBillingData> {
+  const { data } = await portalHttp.get(backendUrl('/WebPortalBilling'));
   return data as PortalBillingData;
 }
 
-async function download(token: string, path: string, filename: string) {
-  const { data } = await axios.get(backendUrl(path), { params: { token }, responseType: 'blob' });
+async function download(path: string, filename: string) {
+  const { data } = await portalHttp.get(backendUrl(path), { responseType: 'blob' });
   const url = URL.createObjectURL(data);
   const link = document.createElement('a');
   link.href = url;
@@ -59,14 +59,14 @@ async function download(token: string, path: string, filename: string) {
   URL.revokeObjectURL(url);
 }
 
-export const downloadPortalInvoicePdf = (token: string, row: PortalInvoice) =>
-  download(token, `/WebPortalInvoicePdf/${row.pkid}`, `${row.code}.pdf`);
-export const downloadPortalInvoiceFacturae = (token: string, row: PortalInvoice) =>
-  download(token, `/WebPortalInvoiceFacturae/${row.pkid}`, `FACTURAE_${row.code}.xml`);
-export const downloadPortalRectificationPdf = (token: string, row: PortalRectification) =>
-  download(token, `/WebPortalRectificationPdf/${row.pkid}`, `${row.code}.pdf`);
+export const downloadPortalInvoicePdf = (row: PortalInvoice) =>
+  download(`/WebPortalInvoicePdf/${row.pkid}`, `${row.code}.pdf`);
+export const downloadPortalInvoiceFacturae = (row: PortalInvoice) =>
+  download(`/WebPortalInvoiceFacturae/${row.pkid}`, `FACTURAE_${row.code}.xml`);
+export const downloadPortalRectificationPdf = (row: PortalRectification) =>
+  download(`/WebPortalRectificationPdf/${row.pkid}`, `${row.code}.pdf`);
 
-export async function requestPortalInvoiceCorrection(token: string, invoiceId: number, reason: string) {
-  const { data } = await axios.post(backendUrl('/WebPortalInvoiceCorrectionRequest'), { token, invoiceId, reason });
+export async function requestPortalInvoiceCorrection(invoiceId: number, reason: string) {
+  const { data } = await portalHttp.post(backendUrl('/WebPortalInvoiceCorrectionRequest'), { invoiceId, reason });
   return data;
 }

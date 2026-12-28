@@ -44,7 +44,7 @@ import Textarea from "primevue/textarea";
 import { PortalError, portalInspectionsApi, toCovers, verdictKey, type PortalInspection, type PortalInspections } from "@/services/Portal/portalInspections";
 
 /** Un acta para una o varias inspecciones: se adjunta una vez y se dice, unidad a unidad, qué resultado recoge. */
-const props = defineProps<{ token: string; inspector: string }>();
+const props = defineProps<{ inspector: string }>();
 const emit = defineEmits<{ sent: [state: PortalInspections]; expired: [] }>();
 const MAX_FILE = 15 * 1024 * 1024;
 const VERDICTS = [{ value: true, label: "Conforme" }, { value: false, label: "No conforme" }];
@@ -97,7 +97,7 @@ async function save() {
   saving.value = true;
   error.value = "";
   try {
-    const state = await portalInspectionsApi.submit(props.token, { reference: f.reference.trim(), testedOn, inspector: f.inspector.trim() || null, notes: f.notes.trim() || null, covers }, file.value);
+    const state = await portalInspectionsApi.submit({ reference: f.reference.trim(), testedOn, inspector: f.inspector.trim() || null, notes: f.notes.trim() || null, covers }, file.value);
     visible.value = false;
     emit("sent", state);
   } catch (e) {
