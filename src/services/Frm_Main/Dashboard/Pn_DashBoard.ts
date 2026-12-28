@@ -72,7 +72,7 @@ export function DashboardController() {
         const [q = null, o = null, f = null, r = null] = settled.map((s) => (s.status === "fulfilled" ? s.value.data : null));
         let t: Stats['tasks'] = null;
         try {
-            if (!moduleEnabled('TASKS')) throw new Error('Módulo desactivado');
+            if (!moduleEnabled('TASKS') || !canCard(PERM.TASK_ACCESS)) throw new Error('Sin acceso a Tareas');
             const { data } = await axios.get(backendUrl("/WebGetTaskStats"), {
                 ...apiConfig(),
                 params: { userPkid: authStore.user?.pkid ?? '' }
@@ -83,7 +83,7 @@ export function DashboardController() {
         }
         let b: Stats['billing'] = null;
         try {
-            if (!moduleEnabled('TASKS')) throw new Error('Módulo desactivado');
+            if (!moduleEnabled('TASKS') || !canCard(PERM.TASK_BILLING_PENDING)) throw new Error('Sin acceso a lo pendiente de facturar');
             const list = await getBillingPending(authStore.user?.admin === true ? null : (authStore.user?.pkid ?? null));
             b = { count: list.length, hours: list.reduce((acc, x) => acc + Number(x.pendingHours ?? 0), 0) };
         } catch {

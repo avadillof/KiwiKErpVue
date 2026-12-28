@@ -78,10 +78,11 @@ export function useSalesCalendar() {
     return Object.entries({ quote: c.quotes, order: c.orders, invoice: c.invoices, delivery: c.deliveries, purchase_invoice: c.purchaseInvoices, purchase_delivery: c.purchaseDeliveries,
       manufacturing_buy: canManufacturing.value, manufacturing_order: canManufacturing.value, task: canTasks.value }).filter(([, yes]) => yes).map(([type]) => type);
   });
-  const canSales = computed(() => can.value.sales || can.value.deliveries);
+  // Las rectificativas no salen en el calendario: quien solo entra en ellas no lo pide.
+  const canSales = computed(() => can.value.quotes || can.value.orders || can.value.invoices || can.value.deliveries);
   const canPurchases = computed(() => can.value.purchases);
   const canTasks = computed(() => security.isApplicationModuleEnabled('TASKS') && security.hasPermission(PERM.TASK_ACCESS));
-  const canManufacturing = computed(() => security.isApplicationModuleEnabled('MANUFACTURING') && security.hasPermission(PERM.MANUFACTURING_ORDERS));
+  const canManufacturing = computed(() => security.isApplicationModuleEnabled('MANUFACTURING') && security.hasPermission(PERM.MANUFACTURING_ACCESS) && security.hasPermission(PERM.MANUFACTURING_ORDERS));
 
   const anchor = ref<Date>(startOfMonth(new Date()));
   const events = ref<SalesCalendarEvent[]>([]);

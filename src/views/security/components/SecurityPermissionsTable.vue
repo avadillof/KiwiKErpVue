@@ -73,11 +73,11 @@
 
     <Dialog v-model:visible="reasonVisible" modal class="kiwik-dialog" header="Conceder permiso" :style="{ width: 'min(520px, 96vw)' }" :draggable="false" :closable="!savingReason" @hide="onReasonHide">
       <form id="permissionReason" class="flex flex-column gap-3" @submit.prevent="grant">
-        <p class="m-0 line-height-3">Vas a conceder <b>«{{ asked?.description }}»</b>. Afecta a tareas u horas de otras personas, así que se guarda por qué y quién lo decide.</p>
+        <p class="m-0 line-height-3">Vas a conceder <b>«{{ asked?.description }}»</b>. {{ explained.why }} Por eso se guarda por qué se concede, quién lo decide y cuándo.</p>
         <div class="flex flex-column gap-2">
           <label for="permReason">Motivo *</label>
           <Textarea id="permReason" v-model="reason" rows="3" maxlength="500" autoResize fluid autofocus aria-describedby="permReasonHelp" />
-          <small id="permReasonHelp" class="text-color-secondary">Al menos 10 letras. Por ejemplo: coordina las tareas de taller.</small>
+          <small id="permReasonHelp" class="text-color-secondary">Al menos 10 letras. Por ejemplo: {{ explained.example }}</small>
         </div>
         <Message v-if="reasonError" severity="error" :closable="false">{{ reasonError }}</Message>
       </form>
@@ -97,6 +97,7 @@ import {
   getSecurityAttributesUser,
   updatePermissionUser,
 } from "@/services/Frm_Security/SecurityService";
+import { documentedPermission } from "@/services/Frm_Security/documentedPermissions";
 import { useToast } from "primevue/usetoast";
 import Button from "primevue/button";
 import Dialog from "primevue/dialog";
@@ -136,6 +137,7 @@ async function loadPermissions(section: any) {
 
 /** Permiso que espera su motivo. */
 const asked = ref<any>(null);
+const explained = computed(() => documentedPermission(asked.value?.code));
 const reasonVisible = ref(false);
 const reason = ref("");
 const reasonError = ref("");

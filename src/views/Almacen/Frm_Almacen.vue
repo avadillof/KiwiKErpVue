@@ -3384,7 +3384,9 @@ function openRowMenu(
 }
 onMounted(async () => {
   try {
-    await Promise.all([loadOptions(), loadStats(), loadSerialSettings(), loadStale()]);
+    // La numeración y las reservas olvidadas piden consultar existencias, además de entrar en Almacén.
+    const canConsult = security.hasPermission(PERM.WAREHOUSE_VIEW);
+    await Promise.all([loadOptions(), loadStats(), ...(canConsult ? [loadSerialSettings(), loadStale()] : [])]);
   } catch (e) {
     loadError("la configuración de almacén", e);
   }

@@ -121,9 +121,9 @@ export default defineComponent({
     // Sin permiso en Ventas ni en Compras no se enseñan sus cifras ni su calendario.
     const commercial = computed(() => commercialAccess(security));
     const showCalendar = computed(() =>
-      commercial.value.sales || commercial.value.deliveries || commercial.value.purchases
+      commercial.value.quotes || commercial.value.orders || commercial.value.invoices || commercial.value.deliveries || commercial.value.purchases
       || (security.isApplicationModuleEnabled('TASKS') && security.hasPermission(PERM.TASK_ACCESS))
-      || (security.isApplicationModuleEnabled('MANUFACTURING') && security.hasPermission(PERM.MANUFACTURING_ORDERS))
+      || (security.isApplicationModuleEnabled('MANUFACTURING') && security.hasPermission(PERM.MANUFACTURING_ACCESS) && security.hasPermission(PERM.MANUFACTURING_ORDERS))
     );
     const showCompanySnapshot = computed(() => commercial.value.sales || commercial.value.purchases);
     watch(
