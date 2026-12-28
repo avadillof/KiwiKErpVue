@@ -179,7 +179,7 @@ const orderStates = [
 const pendingFlowOptions = [{ label: 'Generar albarán', value: 'delivery' }, { label: 'Facturación', value: 'invoice' }];
 const deliverySettings=ref({deliveryDeadlineShortDays:7,deliveryDeadlineLongDays:30});
 const deliverySettingsLoading=ref(true),deliverySettingsError=ref(false);
-const loadDeliverySettings=async()=>{deliverySettingsLoading.value=true;try{const{data}=await axios.get(backendUrl(`/WebGetSalesDeliverySettings`));deliverySettings.value=data;deliverySettingsError.value=false}catch{deliverySettingsError.value=true;toast.add({severity:'error',summary:'No se pudieron cargar los plazos de entrega',detail:'Actualiza el backend y vuelve a refrescar el listado.',life:5000})}finally{deliverySettingsLoading.value=false}};
+const loadDeliverySettings=async()=>{deliverySettingsLoading.value=true;try{const{data}=await axios.get(backendUrl(`/WebGetSalesDeliverySettings`));deliverySettings.value=data;deliverySettingsError.value=false}catch{deliverySettingsError.value=true;toast.add({severity:'error',summary:'No se pudieron cargar los plazos de entrega',detail:'El filtro por plazo no está disponible. Refresca el listado; si se repite, avisa a un administrador.',life:5000})}finally{deliverySettingsLoading.value=false}};
 const deliveryDeadlineOptions = computed(()=>[{ label: 'Vencidos', value: 'OVERDUE' }, { label: 'Vencen hoy', value: 'TODAY' }, { label: `Próximos ${deliverySettings.value.deliveryDeadlineShortDays} días`, value: 'NEXT_7' }, { label: `Próximos ${deliverySettings.value.deliveryDeadlineLongDays} días`, value: 'NEXT_30' }, { label: 'Sin fecha prevista', value: 'NO_DATE' }]);
 const isDraft = (state?: string) => state === 'Para Aprobar / To Approved Sale';
 const stateLabel = (state = '') => ({ 'Para Aprobar / To Approved Sale': 'Borrador', 'Confirmado / In Progress': 'En curso', 'Para Generar Albarán / To Make Delivery Note': 'En curso', 'Parcialmente completado / Partially completed': 'Parcial', 'Entregado / Delivered': 'Entregado', 'Completado / Completed': 'Completado', 'Cancelado / Canceled': 'Cancelado' }[state] ?? state);
@@ -234,9 +234,11 @@ const orderMenuItems = computed(() => {
     const items: any[] = [{ label: 'Abrir pedido', icon: 'pi pi-pencil', command: () => orderFormRef.value?.open(selectedOrder.value?.pkid) }];
     if (!isDraft(selectedOrder.value?.state)) items.push({ label: 'Estado del pedido', icon: 'pi pi-chart-bar', command: () => orderStatusRef.value?.open(selectedOrder.value?.pkid, selectedOrder.value?.entityId) });
     const canPrintOrder = securityStore.hasPermission(PERM.ORDER_PRINT) && selectedOrder.value?.state !== 'Cancelado / Canceled';
-    if (canPrintOrder) {
-        items.push({ separator: true }, { label: 'Imprimir pedido', icon: 'pi pi-print', command: printOrder });
-        items.push({ label: selectedOrder.value?.dateSend ? 'Reenviar por correo' : 'Enviar por correo', icon: 'pi pi-envelope', disabled: isDraft(selectedOrder.value?.state), title: isDraft(selectedOrder.value?.state) ? 'Confirma el pedido antes de enviarlo' : undefined, command: sendOrder });
+    const canEmailOrder = securityStore.hasPermission(PERM.ORDER_EMAIL) && selectedOrder.value?.state !== 'Cancelado / Canceled';
+    if (canPrintOrder || canEmailOrder) {
+        items.push({ separator: true });
+        if (canPrintOrder) items.push({ label: 'Imprimir pedido', icon: 'pi pi-print', command: printOrder });
+        if (canEmailOrder) items.push({ label: selectedOrder.value?.dateSend ? 'Reenviar por correo' : 'Enviar por correo', icon: 'pi pi-envelope', disabled: isDraft(selectedOrder.value?.state), title: isDraft(selectedOrder.value?.state) ? 'Confirma el pedido antes de enviarlo' : undefined, command: sendOrder });
     }
     if (isDraft(selectedOrder.value?.state) && securityStore.hasPermission(PERM.ORDER_STATE)) items.push({ separator: true }, { label: 'Confirmar pedido', icon: 'pi pi-check-circle', command: confirmOrder });
     if (!isDraft(selectedOrder.value?.state)) {
