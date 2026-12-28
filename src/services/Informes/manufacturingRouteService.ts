@@ -13,6 +13,8 @@ export interface RouteSheetRequest {
   processRevisionId?: number | null;
   /** true: aprovechar existencias; false: simular la fabricación completa. */
   useStock: boolean;
+  /** false: sin permiso para consultar existencias; el Back calcula sin leerlas. */
+  showStock: boolean;
   /** Una fila por fase, varias órdenes por página. */
   condensed?: boolean;
 }
@@ -27,6 +29,7 @@ export async function generateManufacturingRouteSheet(request: RouteSheetRequest
       bomId: request.bomId ?? undefined,
       processRevisionId: request.processRevisionId ?? undefined,
       useStock: request.useStock,
+      showStock: request.showStock,
     },
   });
   const url = buildManufacturingRoutePdf(data, { warehouseName: request.warehouseName, date: new Date(), condensed: request.condensed });

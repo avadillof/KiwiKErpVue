@@ -79,19 +79,23 @@
           <RadioButton v-model="condensed" inputId="routeFull" name="routeFormat" :value="false" />
           <span>
             Completa
-            <small>Cada orden en su página, con materiales, cuadre de almacén y trazabilidad.</small>
+            <small>{{ canStock ? "Cada orden en su página, con materiales, cuadre de almacén y trazabilidad." : "Cada ruta en su página, con materiales y comprobaciones." }}</small>
           </span>
         </label>
         <label class="route-dialog__radio" for="routeCondensed">
           <RadioButton v-model="condensed" inputId="routeCondensed" name="routeFormat" :value="true" />
           <span>
             Condensada
-            <small>Una fila por fase y las órdenes seguidas. Sin cuadre de almacén ni trazabilidad.</small>
+            <small>{{ canStock ? "Una fila por fase y las órdenes seguidas. Sin cuadre de almacén ni trazabilidad." : "Una fila por fase y las rutas seguidas." }}</small>
           </span>
         </label>
       </div>
 
-      <div class="route-dialog__mode">
+      <Message v-if="!canStock" severity="warn" icon="pi pi-lock" :closable="false">
+        <b>Necesidad neta no calculada: sin permiso de consulta de existencias</b>
+        <div class="text-sm mt-1">La hoja lleva rutas, tiempos, procesos y necesidades brutas. No dice qué reservar, comprar ni fabricar.</div>
+      </Message>
+      <div v-else class="route-dialog__mode">
         <b>Modo de simulación</b>
         <label class="route-dialog__radio">
           <RadioButton v-model="useStock" :value="true" />
@@ -139,6 +143,7 @@ import InputNumber from "primevue/inputnumber";
 import RadioButton from "primevue/radiobutton";
 import FloatLabel from "primevue/floatlabel";
 import InlineMessage from "primevue/inlinemessage";
+import Message from "primevue/message";
 import { useToast } from "primevue/usetoast";
 import { backendUrl } from "@/services/backendUrl";
 import {
@@ -182,6 +187,7 @@ const processRevisionId = ref<number | null>(null);
 const warehouseId = ref<number | null>(null);
 const security = useSecurityStore();
 const canWarehouses = computed(() => security.hasPermission(PERM.WAREHOUSE_VIEW));
+const canStock = canWarehouses;
 const useStock = ref(true);
 const condensed = ref(false);
 const generating = ref(false);
@@ -284,6 +290,7 @@ const generate = async () => {
       bomId: bomId.value,
       processRevisionId: processRevisionId.value,
       useStock: useStock.value,
+      showStock: canStock.value,
       condensed: condensed.value,
     });
     downloadRouteSheet(url, props.product.code, condensed.value);
