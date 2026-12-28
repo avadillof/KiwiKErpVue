@@ -50,8 +50,17 @@
 
       <!-- Tabla documentos -->
 
+      <Message v-if="failure" severity="error" :closable="false" class="mt-3">
+        <span class="flex flex-wrap align-items-center gap-2">
+          {{ failure }}
+          <Button label="Reintentar" icon="pi pi-refresh" size="small" text @click="loadDocuments" />
+        </span>
+      </Message>
+
       <DataTable
+        v-else
         :value="documents"
+        :loading="loading"
         scrollable
         size="small"
         scrollHeight="flex"
@@ -158,7 +167,7 @@
           customUpload
           :accept="accept"
           :maxFileSize="maxFileSize"
-          :disabled="uploading"
+          :disabled="uploading || loading || !!failure"
           @select="upload"
         />
 
@@ -168,7 +177,7 @@
           label="Escanear"
           severity="secondary"
           outlined
-          :disabled="uploading"
+          :disabled="uploading || loading || !!failure"
           v-tooltip="'Capturar con la cámara o escáner documental USB'"
           @click="openScanner"
         />
@@ -429,7 +438,7 @@ import { backendUrl } from "@/services/backendUrl";
 import { useCompanyStore } from "../../stores/companyStore";
 import { useSecurityStore } from "../../stores/securityStore";
 import { canRemove, canUpload } from "@/services/recordPermissions";
-import { sessionBlob } from "@/services/sessionFiles";
+import { refusal, sessionBlob } from "@/services/sessionFiles";
 import { addSession } from "@/services/sessionTransport";
 import { useToast } from "primevue/usetoast";
 import { ref, computed, onBeforeUnmount, watch } from "vue";
@@ -483,6 +492,9 @@ interface Attachment {
 }
 
 const documents = ref<Attachment[]>([]);
+const loading = ref(false);
+/** Por qué no se ven los documentos. Sin ellos no se sube ni se borra nada. */
+const failure = ref("");
 
 const uploading = ref(false);
 const uploadProgress = ref(0);
@@ -679,7 +691,7 @@ async function download(file: Attachment) {
     );
 
     if (!response.ok) {
-      throw new Error("Error al descargar el documento");
+      throw new Error(await refusal(response, "No se pudo descargar el documento"));
     }
 
     const blob = await response.blob();
@@ -711,7 +723,7 @@ async function download(file: Attachment) {
     toast.add({
       severity: "error",
       summary: "Error",
-      detail: "No se pudo descargar el documento",
+      detail: error instanceof Error ? error.message : "No se pudo descargar el documento",
       life: toastLife,
     });
   }
@@ -740,7 +752,7 @@ function remove(file: Attachment) {
             fileName: file.name,
           }),
         });
-        if (!response.ok) throw new Error((await response.text()) || "No se pudo eliminar el documento");
+        if (!response.ok) throw new Error(await refusal(response, "No se pudo eliminar el documento"));
 
         await loadDocuments();
       } catch (error) {
@@ -820,7 +832,10 @@ async function uploadFiles(files: File[]) {
           resolve();
           return;
         }
-        reject(new Error(request.responseText || "Error al subir documentos"));
+        const reason = request.responseText || "";
+        reject(new Error(request.status === 401 ? "Tu sesión ha caducado. Vuelve a iniciar sesión."
+          : reason && reason.length < 400 && !/^\s*[<{]/.test(reason) ? reason
+          : request.status === 413 ? "El archivo supera el tamaño permitido." : "No se pudieron subir los documentos"));
       });
       request.addEventListener("error", () =>
         reject(new Error("No se pudo conectar con el servidor")),
@@ -865,27 +880,22 @@ async function uploadFiles(files: File[]) {
 }
 
 async function loadDocuments() {
+  const folder = props.moduleFolder, id = props.entityId;
+  const same = () => props.visible && folder === props.moduleFolder && id === props.entityId;
+  loading.value = true;
+  failure.value = "";
   try {
-    const response = await fetch(
-      backendUrl(
-        `/api/gestdoc/list?entity=${props.moduleFolder}&entityId=${props.entityId}`,
-      ),
-    );
-
-    if (!response.ok) {
-      throw new Error("Error al cargar los documentos");
-    }
-
-    documents.value = await response.json();
+    const response = await fetch(backendUrl(`/api/gestdoc/list?entity=${folder}&entityId=${id}`));
+    if (!response.ok) throw new Error(await refusal(response, "No se pudieron cargar los documentos."));
+    const list = (await response.json()) as Attachment[];
+    // Mientras llegaba se ha abierto otro expediente: lo suyo no es de este.
+    if (same()) documents.value = list;
   } catch (error) {
-    console.error(error);
-
-    toast.add({
-      severity: "error",
-      summary: "Error",
-      detail: "No se pudieron cargar los documentos",
-      life: companyStore.companyInfo.toastDuration ?? 3000,
-    });
+    if (!same()) return;
+    documents.value = [];
+    failure.value = error instanceof TypeError || !(error instanceof Error) ? "No hay conexión con el servidor." : error.message;
+  } finally {
+    if (same()) loading.value = false;
   }
 }
 
@@ -904,11 +914,11 @@ function formatSize(size: number) {
 }
 
 watch(
-  () => props.visible,
-  async (visible) => {
-    if (visible) {
-      await loadDocuments();
-    }
+  () => [props.visible, props.moduleFolder, props.entityId] as const,
+  ([visible]) => {
+    documents.value = [];
+    failure.value = "";
+    if (visible) void loadDocuments();
   },
 );
 </script>

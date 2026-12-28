@@ -37,7 +37,7 @@ import AttachmentsDialog from "@/components/attachments/AttachmentsDialog.vue";
 import GenericDataTable from "@/components/shared/GenericDataTable.vue";
 import { backendUrl } from "@/services/backendUrl";
 import { canRemove } from "@/services/recordPermissions";
-import { sessionBlob } from "@/services/sessionFiles";
+import { refusal, sessionBlob } from "@/services/sessionFiles";
 import { useCompanyStore } from "@/stores/companyStore";
 import { useSecurityStore } from "@/stores/securityStore";
 import { fileSize } from "@/services/Productos/fichaSections";
@@ -68,14 +68,14 @@ async function load() {
   error.value = "";
   try {
     const response = await fetch(backendUrl(`/api/gestdoc/list?entity=${FOLDER}&entityId=${id}`));
-    if (!response.ok) throw new Error();
+    if (!response.ok) throw new Error(await refusal(response, "No se han podido cargar los documentos."));
     const list = (await response.json()) as ProductFile[];
     if (id !== props.productId) return;
     files.value = list.sort((a, b) => a.name.localeCompare(b.name, "es"));
     loaded.value = true;
     emit("state", list.length);
-  } catch {
-    if (id === props.productId) { error.value = "No se han podido cargar los documentos."; emit("state", null); }
+  } catch (e) {
+    if (id === props.productId) { files.value = []; error.value = e instanceof TypeError || !(e instanceof Error) ? "No hay conexión con el servidor." : e.message; emit("state", null); }
   } finally {
     if (id === props.productId) loading.value = false;
   }
@@ -116,15 +116,15 @@ function openMenu(event: Event, file: ProductFile) {
 async function download(file: ProductFile) {
   try {
     const response = await fetch(link("download", file));
-    if (!response.ok) throw new Error();
+    if (!response.ok) throw new Error(await refusal(response, `No se ha podido descargar ${file.name}.`));
     const url = URL.createObjectURL(await response.blob());
     const a = document.createElement("a");
     a.href = url;
     a.download = file.name;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-  } catch {
-    toast.add({ severity: "error", summary: "Documentos", detail: `No se ha podido descargar ${file.name}.`, life: 5000 });
+  } catch (e) {
+    toast.add({ severity: "error", summary: "Documentos", detail: e instanceof Error && e.message ? e.message : `No se ha podido descargar ${file.name}.`, life: 5000 });
   }
 }
 /** Copia el PDF a un plano nuevo. El adjunto se queda donde está. */
@@ -144,11 +144,11 @@ function remove(file: ProductFile) {
     accept: async () => {
       try {
         const response = await fetch(backendUrl("/api/gestdoc/delete"), { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ entity: FOLDER, entityId: props.productId, fileName: file.name }) });
-        if (!response.ok) throw new Error();
+        if (!response.ok) throw new Error(await refusal(response, `No se ha podido eliminar ${file.name}.`));
         toast.add({ severity: "success", summary: "Documento eliminado", detail: file.name, life: 3000 });
         emit("changed");
-      } catch {
-        toast.add({ severity: "error", summary: "Documentos", detail: `No se ha podido eliminar ${file.name}.`, life: 5000 });
+      } catch (e) {
+        toast.add({ severity: "error", summary: "Documentos", detail: e instanceof Error && e.message ? e.message : `No se ha podido eliminar ${file.name}.`, life: 5000 });
       }
       await load();
     },

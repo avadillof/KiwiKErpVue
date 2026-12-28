@@ -24,7 +24,16 @@
         }"
     >
 
-        <div class="note-container">
+        <Skeleton v-if="loading" height="65vh" />
+
+        <Message v-else-if="failure" severity="error" :closable="false">
+            <span class="flex flex-wrap align-items-center gap-2">
+                {{ failure }}
+                <Button label="Reintentar" icon="pi pi-refresh" size="small" text @click="load" />
+            </span>
+        </Message>
+
+        <div v-else class="note-container">
 
             <Textarea 
                 v-model="note"
@@ -51,7 +60,7 @@
 
 
             <Button
-                v-if="!locked"
+                v-if="!locked && loaded"
                 label="Guardar"
                 icon="pi pi-save"
                 :loading="isSaving"
@@ -126,6 +135,11 @@ import { useToast } from 'primevue/usetoast'
 import { useCompanyStore } from '@/stores/companyStore'
 import { useSecurityStore } from '@/stores/securityStore'
 import { canEditNote } from '@/services/recordPermissions'
+import { refusal } from '@/services/sessionFiles'
+import Button from 'primevue/button'
+import Message from 'primevue/message'
+import Skeleton from 'primevue/skeleton'
+import Textarea from 'primevue/textarea'
 
 
 
@@ -158,6 +172,14 @@ const securityStore = useSecurityStore()
 const locked = computed(() => props.readonly || !!props.request && companyStore.companyInfo.secured && !canEditNote(props.request.table, securityStore.hasPermission))
 const note = ref('')
 const isSaving = ref(false)
+const loading = ref(false)
+/** Se ha leído la nota que hay. Sin eso no se puede guardar: el texto vacío la borraría. */
+const loaded = ref(false)
+const failure = ref('')
+/** El texto que se leyó: si alguien lo cambia mientras tanto, el Back no deja pisarlo. */
+let original = ''
+/** De qué expediente es lo que se ve. Las pantallas reutilizan el mismo objeto y le cambian el número. */
+let current: NoteRequest | null = null
 
 const dialogVisible = computed({
     get: () => props.visible,
@@ -165,88 +187,41 @@ const dialogVisible = computed({
 })
 
 watch(
-    () => props.visible,
-    async (value) => {
-
-        if (value && props.request) {
-
-            await load()
-
-        }
-
-
-        if (!value) {
-
-            note.value = ''
-
-        }
-
+    () => [props.visible, props.request] as const,
+    ([visible]) => {
+        note.value = original = ''
+        loaded.value = false
+        loading.value = false
+        failure.value = ''
+        current = null
+        if (visible && props.request) void load()
     }
 )
 
 
 async function load() {
-
-    if (!props.request) {
-        return
-    }
-
-
+    if (!props.request) return
+    const request = (current = { ...props.request })
+    loading.value = true
+    failure.value = ''
     try {
-
-        const endpoint = '/api/notes/load'
-
-
-        const response = await fetch(
-            backendUrl(`${endpoint}`),
-            {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json'
-                },
-                body: JSON.stringify(props.request)
-            }
-        )
-
-
-        if (!response.ok) {
-
-            throw new Error(
-                `Error cargando nota (${response.status})`
-            )
-
-        }
-
-
-        const data = await response.json()
-
-
-        note.value = data.note ?? ''
-
-
-    } catch (error) {
-
-
-        console.error(error)
-
-
-        toast.add({
-
-            severity: 'error',
-
-            summary: 'Error',
-
-            detail: 'No se pudo cargar la nota.',
-
-            life: companyStore.companyInfo?.toastDuration ?? 3000
-
+        const response = await fetch(backendUrl('/api/notes/load'), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(request)
         })
-
-
-        note.value = ''
-
+        if (!response.ok) throw new Error(await refusal(response, 'No se pudo cargar la nota.'))
+        const data = await response.json()
+        // Mientras llegaba se ha abierto otra.
+        if (request !== current || !props.visible) return
+        note.value = original = data.note ?? ''
+        loaded.value = true
+    } catch (error) {
+        if (request !== current) return
+        failure.value = error instanceof TypeError || !(error instanceof Error) ? 'No hay conexión con el servidor.' : error.message
+    } finally {
+        if (request === current) loading.value = false
     }
-
 }
 
 
@@ -258,7 +233,7 @@ function close() {
 
 async function save() {
 
-    if (!props.request) {
+    if (!current || !loaded.value) {
 
 
 
@@ -279,11 +254,12 @@ async function save() {
 
     const payload = {
 
-        table: props.request.table,
-        pkField: props.request.pkField,
-        field: props.request.field,
-        id: props.request.id,
-        note: note.value
+        table: current.table,
+        pkField: current.pkField,
+        field: current.field,
+        id: current.id,
+        note: note.value,
+        previous: original
 
     }
 
@@ -307,8 +283,7 @@ async function save() {
 
 
         if (!response.ok) {
-            const detail = await response.text()
-            throw new Error(detail || `Error al guardar la nota (${response.status})`)
+            throw new Error(await refusal(response, 'No se pudo guardar la nota.'))
 
         }
 

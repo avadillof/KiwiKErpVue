@@ -196,7 +196,7 @@ export function traceReportFileName(orderCode: string): string {
   const safe = orderCode.replace(/[^a-zA-Z0-9_-]+/g, "_");
   const d = new Date();
   const p = (n: number) => String(n).padStart(2, "0");
-  return `${TRACE_REPORT_CODE}_${safe}_${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}.pdf`;
+  return `${TRACE_REPORT_CODE}_${safe}_${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.pdf`;
 }
 
 /** Guarda el PDF como anexo de la OF. Cada informe es un archivo nuevo: el anterior no se sobrescribe. */
