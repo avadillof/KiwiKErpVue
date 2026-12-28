@@ -210,7 +210,7 @@ const open = async (id = null) => {
 
     } else {
 
-        await loadCertificate(id);
+        if (!(await loadCertificate(id))) return;
 
     }
 
@@ -429,10 +429,13 @@ const loadCertificate = async (id: number) => {
         backendUrl(`/WebGetCertificateById?id=${id}`)
     );
 
-    if (!response.ok)
-        return;
+    if (!response.ok) {
+        toast.add({ severity: 'error', summary: 'No se pudo abrir el certificado', detail: response.status === 403 ? 'No tienes permiso para consultarlo.' : 'Inténtalo de nuevo.', life: 5000 });
+        return false;
+    }
 
     certificate.value = await response.json();
+    return true;
 
 };
 

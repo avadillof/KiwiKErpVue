@@ -1000,7 +1000,19 @@ const open = async (pkid?: number, initial?: Partial<Entity>) => {
     entityReady.value = false;
     visible.value = true;
 
-    await loadSalesCatalogs();
+    try {
+        await loadSalesCatalogs();
+        if (pkid) await loadEntity(pkid);
+    } catch (error: any) {
+        visible.value = false;
+        toast.add({
+            severity: 'error',
+            summary: 'No se pudo abrir la ficha',
+            detail: typeof error.response?.data === 'string' && error.response.data ? error.response.data : 'Inténtalo de nuevo.',
+            life: 5000
+        });
+        return;
+    }
 
     if (!pkid) {
         const empty = createEntity();
@@ -1016,7 +1028,6 @@ const open = async (pkid?: number, initial?: Partial<Entity>) => {
         return;
     }
 
-    await loadEntity(pkid);
     entityReady.value = true;
 };
 

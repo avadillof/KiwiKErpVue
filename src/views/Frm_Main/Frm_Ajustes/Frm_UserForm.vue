@@ -434,7 +434,11 @@ const groupOptions = ref<DropdownOption[]>([]);
 const open = async (id: number | null = null) => {
   try {
     // 1. Cargamos los grupos (esto siempre es necesario)
-    const groupsRes = await axios.get(backendUrl(`/WebGetGroups`));
+    // Quien abre su propia ficha no gestiona grupos: verá solo el suyo.
+    const groupsRes = await axios.get(backendUrl(`/WebGetGroups`)).catch((error) => {
+      if (id && error.response?.status === 403) return { data: [] };
+      throw error;
+    });
     groupOptions.value = Array.isArray(groupsRes.data)
       ? groupsRes.data.map((g: any) => ({
           label: g.descriptionEs,
@@ -471,6 +475,8 @@ const open = async (id: number | null = null) => {
         groupKyId: Number(user.groupKyId),
         profilePhoto: user.profilePhoto || undefined,
       };
+      if (!groupOptions.value.length && user.groupKyId)
+        groupOptions.value = [{ label: user.groupName || "Tu grupo actual", value: Number(user.groupKyId) }];
       emailError.value = "";
       hasPin.value = user.hasPin === true;
       removePin.value = false;

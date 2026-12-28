@@ -20,7 +20,7 @@
         </section>
         <section v-if="orders.length">
           <h3>{{ orders.length === 1 ? "1 orden de fabricación abierta" : `${orders.length} órdenes de fabricación abiertas` }}</h3>
-          <ul class="pv-orders"><li v-for="o in orders" :key="o.code"><b>{{ o.code }}</b><Tag :value="`Rev. ${o.label}`" :severity="o.current ? 'success' : 'warn'" /></li></ul>
+          <ul v-if="orders.some((o) => o.code)" class="pv-orders"><li v-for="(o, i) in orders" :key="i"><b>{{ o.code }}</b><Tag :value="`Rev. ${o.label}`" :severity="o.current ? 'success' : 'warn'" /></li></ul>
           <small v-if="orders.some((o) => !o.current)">En ámbar, las que siguen con una revisión anterior. Se cambian desde la propia orden.</small>
         </section>
         <section>

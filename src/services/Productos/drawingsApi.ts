@@ -9,7 +9,7 @@ export type DrawingRevision = { id: number; number: number; label: string; statu
 export type DrawingProduct = { id: number; code: string; description: string };
 export type Drawing = { id: number; code: string; title: string; categoryId: number; categoryName: string; products: DrawingProduct[]; current: DrawingRevision | null; draft: DrawingRevision | null; revisions: DrawingRevision[]; sameFile?: string[] };
 /** Orden de fabricación confirmada que lleva el plano; `current` dice si usa la revisión vigente. */
-export type DrawingOrder = { code: string; label: string; current: boolean };
+export type DrawingOrder = { code: string | null; label: string; current: boolean };
 export type DrawingHeader = { code: string; title: string; categoryId: number; productIds: number[] };
 export type CategoryInput = Pick<DrawingCategory, "name" | "description" | "sortOrder" | "workshop" | "active">;
 

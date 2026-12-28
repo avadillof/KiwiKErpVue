@@ -734,7 +734,8 @@ async function open(id: number | null = null, name: string) {
         contact.value.pkid = id;
         contact.value.name = name;
 
-        await loadContact(id);
+        // Sin sus datos no se abre: guardar un contacto en blanco los borraría.
+        if (!(await loadContact(id))) return;
 
     } else {
 
@@ -763,7 +764,7 @@ async function loadContact(id: number) {
         );
 
         if (!response.ok) {
-            throw new Error();
+            throw { detail: response.status === 403 ? 'No tienes permiso para consultarlo.' : '' };
         }
 
         const data = await response.json();
@@ -791,7 +792,7 @@ async function loadContact(id: number) {
 
 
         // Marcar los departamentos
-        data.departamentos.forEach((d: any) => {
+        (data.departamentos || []).forEach((d: any) => {
 
             const dep = contact.value.departamentos.find(
                 (x: any) => x.departamentoPkid === d.departamentoPkid
@@ -807,7 +808,17 @@ async function loadContact(id: number) {
 
         });
 
-    } catch (e) {
+        return true;
+
+    } catch (e: any) {
+
+        toast.add({
+            severity: 'error',
+            summary: 'No se pudo abrir el contacto',
+            detail: e?.detail || 'Inténtalo de nuevo.',
+            life: 5000
+        });
+        return false;
 
     }
 

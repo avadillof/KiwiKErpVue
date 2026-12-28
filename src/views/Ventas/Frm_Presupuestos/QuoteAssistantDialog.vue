@@ -280,7 +280,7 @@
         <div class="kiwik-separator dialog-footer-separator" />
         <div class="dialog-footer-actions">
           <Button
-            v-if="result"
+            v-if="result && canDownload"
             class="download-btn"
             label="Descargar respuesta en PDF"
             icon="pi pi-file-pdf"
@@ -300,6 +300,8 @@
 </template>
 
 <script setup lang="ts">
+import { useSecurityStore } from "@/stores/securityStore";
+import { PERM } from "@/services/Frm_Main/permissions";
 import { backendUrl } from '@/services/backendUrl';
 import { computed, nextTick, ref, watch } from "vue";
 import { useRouter } from "vue-router";
@@ -495,6 +497,7 @@ const dateTime = (value: string) =>
 const linkedOrdersText = (quote: any) =>
   quote.linkedOrders?.map((order: any) => order.code).join(", ") ||
   "Sin pedido";
+const canDownload = computed(() => useSecurityStore().hasPermission(PERM.QUOTE_PRINT));
 const endpoint = backendUrl(`/WebQuoteAssistant`);
 let sequence = 0;
 watch(

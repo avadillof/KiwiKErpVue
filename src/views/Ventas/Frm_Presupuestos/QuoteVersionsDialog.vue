@@ -13,6 +13,7 @@
     <div v-if="loading" class="versions-loading">
       <i class="pi pi-spin pi-spinner" /> Cargando versiones…
     </div>
+    <Message v-else-if="error" severity="error" :closable="false" class="mt-3">{{ error }}</Message>
     <DataTable
       v-else
       :value="rows"
@@ -107,13 +108,21 @@ import Button from "primevue/button";
 const visible = ref(false),
   loading = ref(false),
   rows = ref<any[]>([]);
+const error = ref("");
 async function open(quoteId: number) {
   visible.value = true;
   loading.value = true;
+  rows.value = [];
+  error.value = "";
   try {
     rows.value =
       (await axios.get(backendUrl(`/WebGetSalesQuoteVersions/${quoteId}`)))
         .data ?? [];
+  } catch (e: any) {
+    error.value =
+      typeof e.response?.data === "string" && e.response.data
+        ? e.response.data
+        : "No se pudieron cargar las versiones.";
   } finally {
     loading.value = false;
   }

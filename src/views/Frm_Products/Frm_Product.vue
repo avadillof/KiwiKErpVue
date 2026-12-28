@@ -3380,7 +3380,7 @@ const open = async (pkid?: number, initial?: Partial<Product>) => {
 
   await loadCatalogs();
   if (pkid) {
-    await loadProduct(pkid);
+    if (!(await loadProduct(pkid))) visible.value = false;
   } else if (initial) {
     product.value = {
       ...product.value,
@@ -3424,6 +3424,7 @@ const loadProduct = async (pkid: number) => {
       });
     }
     await loadProductBoms(pkid);
+    return true;
   } catch (error) {
     console.error(error);
 
@@ -3436,6 +3437,7 @@ const loadProduct = async (pkid: number) => {
 
       life: companyStore.companyInfo.toastDuration ?? 3000,
     });
+    return false;
   }
 };
 
@@ -4590,9 +4592,12 @@ const loadCatalogs = async () => {
   try {
     const [response, processResponse] = await Promise.all([
       axios.get(backendUrl(`/WebLoadProductCatalog`)),
-      axios.get(backendUrl(`/WebGetManufacturingProcesses`), {
-        params: { page: 0, size: 500, activeOnly: true },
-      }),
+      // Sin acceso a Fabricación no hay procesos que elegir, pero la ficha se abre igual.
+      securityStore.hasPermission(PERM.MANUFACTURING_ACCESS)
+        ? axios.get(backendUrl(`/WebGetManufacturingProcesses`), {
+            params: { page: 0, size: 500, activeOnly: true },
+          }).catch(() => ({ data: { content: [] } }))
+        : Promise.resolve({ data: { content: [] } }),
     ]);
 
     const data = response.data || {};
@@ -4623,9 +4628,9 @@ const loadCatalogs = async () => {
       }));
     // Vigentes y obsoletas (para poder fabricar con una versión antigua). Si falla, se mantiene la lista de vigentes.
     try {
-      const optionsResponse = await axios.get(
-        backendUrl(`/WebGetManufacturingRevisionOptions`),
-      );
+      const optionsResponse = securityStore.hasPermission(PERM.MANUFACTURING_ACCESS)
+        ? await axios.get(backendUrl(`/WebGetManufacturingRevisionOptions`))
+        : { data: [] };
       if (Array.isArray(optionsResponse.data) && optionsResponse.data.length) {
         manufacturingProcesses.value = optionsResponse.data.map((item: any) => ({
           processId: item.processId,

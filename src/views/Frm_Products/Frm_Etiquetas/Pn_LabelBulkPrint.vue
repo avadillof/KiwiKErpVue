@@ -128,14 +128,15 @@ async function refreshTemplates(): Promise<void> {
 }
 
 async function loadFilters(): Promise<void> {
-  try {
+  // Filtros opcionales e independientes: si uno no está permitido, el otro y el buscador siguen funcionando.
+  {
     const [fam, tar] = await Promise.all([
-      axios.get(backendUrl('/WebGetProductFamilies'), { params: { page: 0, size: 200 }, timeout: 15000 }),
-      axios.get(backendUrl('/WebSalesPriceLists'), { ...authStore.portalRequestConfig(), params: { page: 0, size: 100 }, timeout: 15000 }),
+      axios.get(backendUrl('/WebGetProductFamilies'), { params: { page: 0, size: 200 }, timeout: 15000 }).catch(() => ({ data: [] as any })),
+      axios.get(backendUrl('/WebSalesPriceLists'), { ...authStore.portalRequestConfig(), params: { page: 0, size: 100 }, timeout: 15000 }).catch(() => ({ data: [] as any })),
     ]);
     families.value = fam.data?.content ?? fam.data ?? [];
     tarifas.value = tar.data?.content ?? tar.data ?? [];
-  } catch { /* filtros opcionales: el buscador sigue funcionando sin ellos */ }
+  }
 }
 
 async function search(): Promise<void> {
