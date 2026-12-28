@@ -46,7 +46,7 @@ export interface InstallationCheckResult {
     ok: boolean;
     message: string;
     value?: string;
-    databaseState?: 'EMPTY' | 'PREPARED' | 'RECREATE_REQUIRED';
+    databaseState?: 'EMPTY' | 'PREPARED' | 'RECREATE_REQUIRED' | 'IN_USE';
     requiresRecreation?: boolean;
 }
 
