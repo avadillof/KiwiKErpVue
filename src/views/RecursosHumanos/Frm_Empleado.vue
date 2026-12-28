@@ -34,10 +34,17 @@
             <FloatLabel variant="on"><InputText id="empPhone" v-model="form.phone" class="w-full" maxlength="40" :disabled="!canMaintain" /><label for="empPhone">Teléfono corporativo</label></FloatLabel>
             <div></div>
             <FloatLabel variant="on" class="span-2">
-              <Select id="empUser" v-model="form.userId" :options="userOptions" optionLabel="label" optionValue="id" showClear filter :filterPlaceholder="'Buscar usuario'" class="w-full" :disabled="!canMaintain" @filter="onUserFilter" />
+              <Select id="empUser" v-model="form.userId" :options="userOptions" optionLabel="label" optionValue="id" showClear filter :filterPlaceholder="'Buscar usuario'" resetFilterOnHide :loading="usersLoading" class="w-full" :disabled="!canMaintain || loadingEmployee" @before-show="loadUsers('')" @change="rememberUser" @filter="onUserFilter">
+                <template #empty>{{ usersEmptyText }}</template>
+                <template #emptyfilter>{{ usersLoading || usersError ? usersEmptyText : "Ningún usuario disponible coincide con la búsqueda." }}</template>
+              </Select>
               <label for="empUser">Usuario ERP (opcional)</label>
             </FloatLabel>
-            <small class="hr-muted">Vincular no crea cuentas ni cambia accesos, roles, PIN ni zonas de TPV.</small>
+            <div v-if="usersError" role="alert">
+              <small class="hr-error">No se pudo cargar la lista de usuarios. {{ usersError }}<template v-if="form.userId"> El usuario vinculado se conserva al guardar.</template></small>
+              <Button label="Reintentar" icon="pi pi-refresh" text size="small" :loading="usersLoading" @click="loadUsers('')" />
+            </div>
+            <small v-else class="hr-muted">Vincular no crea cuentas ni cambia accesos, roles, PIN ni zonas de TPV. Solo salen usuarios activos que no son de otro empleado.</small>
             <div class="span-3">
               <label class="flex align-items-center gap-2"><Checkbox v-model="form.manufacturingEnabled" binary :disabled="!canMaintain" /> Habilitado para Fabricación</label>
               <small class="hr-muted">Por ahora sólo se guarda el dato: no concede permisos ni crea registro de operario.</small>
@@ -136,7 +143,7 @@
         <div class="hr-dialog-actions">
           <Button v-if="form.id && canMaintain" :label="form.archived ? 'Reactivar ficha' : 'Archivar ficha'" icon="pi pi-inbox" severity="secondary" text class="hr-footer-left" @click="toggleArchive" />
           <Button label="Cerrar" severity="secondary" text @click="open = false" />
-          <Button v-if="canMaintain" label="Guardar" icon="pi pi-check" :loading="saving" @click="save" />
+          <Button v-if="canMaintain" label="Guardar" icon="pi pi-check" :loading="saving" :disabled="loadingEmployee" @click="save" />
         </div>
       </div>
     </template>
@@ -187,7 +194,20 @@ const open = computed({ get: () => props.visible, set: (v) => emit("update:visib
 const tab = ref("data");
 const saving = ref(false);
 const templates = ref<any[]>([]);
-const userOptions = ref<any[]>([]);
+const loadingEmployee = ref(false);
+type UserOption = { id: number; label: string };
+/** Usuarios que se pueden vincular, tal como los da el Back. */
+const users = ref<UserOption[]>([]);
+/** El usuario elegido o ya vinculado: se sigue viendo aunque no esté en la lista (búsqueda, error de carga o cuenta desactivada). */
+const pickedUser = ref<UserOption | null>(null);
+const usersLoading = ref(false);
+const usersError = ref("");
+const userOptions = computed(() => {
+  const picked = pickedUser.value;
+  return picked && picked.id === form.userId && !users.value.some((u) => u.id === picked.id) ? [picked, ...users.value] : users.value;
+});
+const usersEmptyText = computed(() => (usersLoading.value ? "Cargando usuarios…" : usersError.value ? "No se pudo cargar la lista de usuarios." : "No hay ningún usuario disponible: todos los activos están vinculados a otro empleado."));
+const rememberUser = (event: { value: number | null }) => { pickedUser.value = users.value.find((u) => u.id === event.value) ?? (pickedUser.value?.id === event.value ? pickedUser.value : null); };
 const centerDialog = ref(false);
 const centerForm = reactive({ code: "", name: "" });
 
@@ -211,14 +231,19 @@ function apply(data: any) {
     hireDate: fromIso(data.hireDate), terminationDate: fromIso(data.terminationDate),
     calendarOverrides: (data.calendarOverrides || []).map((o: any) => ({ year: o.year, calendarId: o.calendarId, options: [] })),
   });
-  userOptions.value = data.userId ? [{ id: data.userId, label: data.userLabel }] : [];
+  // La lista de usuarios se carga aparte: aquí no se toca, o llegaría a quedarse vacía según cuál de las dos respuestas acabe antes.
+  pickedUser.value = data.userId ? { id: data.userId, label: data.userLabel } : null;
   form.calendarOverrides.forEach((o: any) => loadOverrideCalendars(o));
 }
 
 async function loadEmployee(id: number) {
   try {
-    apply(await hrGet(`/WebGetHrEmployee/${id}`));
+    const data = await hrGet(`/WebGetHrEmployee/${id}`);
+    if (!props.visible || props.employeeId !== id) return; // ya se ha abierto otra ficha
+    apply(data);
+    loadingEmployee.value = false;
   } catch (error) {
+    if (!props.visible || props.employeeId !== id) return;
     notify("error", "No se pudo cargar el empleado", hrMessage(error));
     open.value = false;
   }
@@ -237,13 +262,21 @@ function onUserFilter(event: any) {
   window.clearTimeout(userTimer);
   userTimer = window.setTimeout(() => void loadUsers(event.value || ""), 250);
 }
+let usersTurn = 0;
 async function loadUsers(query: string) {
+  window.clearTimeout(userTimer);
+  const turn = ++usersTurn;
+  usersLoading.value = true;
   try {
-    const found = await hrGet("/WebGetHrUserOptions", { query, employeeId: form.id });
-    const current = form.userId && !found.some((u: any) => u.id === form.userId) ? userOptions.value.filter((u) => u.id === form.userId) : [];
-    userOptions.value = [...current, ...found];
-  } catch {
-    /* el selector queda con lo que tenía */
+    // La ficha abierta, no lo que haya en el formulario: mientras carga puede ser todavía la anterior.
+    const found = await hrGet("/WebGetHrUserOptions", { query, employeeId: props.employeeId });
+    if (turn !== usersTurn) return;
+    users.value = found;
+    usersError.value = "";
+  } catch (error) {
+    if (turn === usersTurn) usersError.value = hrMessage(error);
+  } finally {
+    if (turn === usersTurn) usersLoading.value = false;
   }
 }
 
@@ -259,11 +292,13 @@ watch(
     unavailability.to = null;
     unavailabilityError.value = "";
     void loadTemplates();
+    // Se empieza en blanco: ni el formulario ni la lista enseñan lo de la ficha anterior.
+    Object.assign(form, emptyForm(), { hireDate: props.employeeId ? null : new Date() });
+    pickedUser.value = null;
+    users.value = [];
+    usersError.value = "";
+    loadingEmployee.value = !!props.employeeId;
     if (props.employeeId) void loadEmployee(props.employeeId);
-    else {
-      Object.assign(form, emptyForm(), { hireDate: new Date() });
-      userOptions.value = [];
-    }
     void loadUsers("");
   },
 );
