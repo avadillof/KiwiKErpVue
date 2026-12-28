@@ -2489,9 +2489,10 @@ type BomLine = {
   componentBomId: number | null;
   /** Motivo por el que el componente no es válido en una lista (consumible, servicio, sin tipo...). Solo informa: la línea sigue visible. */
   bomIssue?: string | null;
-  stockPhysical: number;
-  stockReserved: number;
-  stockAvailable: number;
+  /** Sin permiso para consultar existencias no llegan: null, nunca cero. */
+  stockPhysical: number | null;
+  stockReserved: number | null;
+  stockAvailable: number | null;
   /** Control de almacén del artículo (serie, lote o ninguno). */
   control?: ProductTracking | null;
   children?: BomLine[];
@@ -3441,6 +3442,12 @@ const loadProduct = async (pkid: number) => {
   }
 };
 
+/** El Back no manda las existencias a quien no puede consultarlas. Se guarda null para no confundirlo con «no queda nada». */
+const bomStock = (value: unknown): number | null =>
+  value == null ? null : Number(value);
+const bomStockVisible = (line: { stockPhysical: number | null }) =>
+  line.stockPhysical != null && securityStore.hasPermission(PERM.WAREHOUSE_VIEW);
+
 const normalizeBomLine = (line: any): BomLine => ({
   rowKey: line.rowKey || `bom-line-${line.pkid || crypto.randomUUID()}`,
   pkid: line.pkid ?? null,
@@ -3462,9 +3469,9 @@ const normalizeBomLine = (line: any): BomLine => ({
   componentBomId: line.componentBomId ?? null,
   bomIssue: line.bomIssue || null,
   control: line.control ?? trackingOf(line),
-  stockPhysical: Number(line.stockPhysical ?? 0),
-  stockReserved: Number(line.stockReserved ?? 0),
-  stockAvailable: Number(line.stockAvailable ?? 0),
+  stockPhysical: bomStock(line.stockPhysical),
+  stockReserved: bomStock(line.stockReserved),
+  stockAvailable: bomStock(line.stockAvailable),
   children: (line.children || []).map(normalizeBomLine),
 });
 
@@ -3740,6 +3747,8 @@ const bomReportRows = (): ReportRow[] => {
       maximumFractionDigits: 3,
     }).format(quantity);
   };
+  const stockText = (line: BomLine, value: number | null) =>
+    bomStockVisible(line) ? quantityFormatter(value) : "Sin permiso";
   const unitLabel = (value: unknown) => {
     const unit = String(value ?? "").trim();
     if (["unit(s)", "units", "unidad(es)"].includes(unit.toLowerCase())) {
@@ -3781,9 +3790,9 @@ const bomReportRows = (): ReportRow[] => {
           : "—",
         tracking: trackingText(line.manufacturingNature, line.control),
         availabilityPolicy: availabilityLabel(line),
-        stockPhysical: quantityFormatter(line.stockPhysical),
-        stockReserved: quantityFormatter(line.stockReserved),
-        stockAvailable: quantityFormatter(line.stockAvailable),
+        stockPhysical: stockText(line, line.stockPhysical),
+        stockReserved: stockText(line, line.stockReserved),
+        stockAvailable: stockText(line, line.stockAvailable),
         _hasChildren: hasChildren,
         _continuation: ancestorContinuation.join(","),
         _isLast: isLast,
@@ -4155,7 +4164,7 @@ const buildBomRouteAppendix = async (): Promise<ReportVisual[]> => {
 
       context.fillStyle = "#253000";
       context.font = "700 25px Arial";
-      const reservesRightColumn = node.processId || node.stockPhysical != null;
+      const reservesRightColumn = node.processId || node.parentIndex != null;
       const titleLines = splitCanvasText(
         context,
         `${node.code} — ${node.description}`,
@@ -4217,7 +4226,8 @@ const buildBomRouteAppendix = async (): Promise<ReportVisual[]> => {
         context.font = "700 16px Arial";
         lines.forEach((line, index) => context.fillText(line, x + 40, y + 165 + index * 21));
       }
-      if (node.stockPhysical != null) {
+      // El producto de cabecera no lleva existencias; sus componentes, siempre: la cifra o «Sin permiso».
+      if (node.parentIndex != null) {
         context.fillStyle = "#edf5dc";
         context.beginPath();
         context.roundRect(x + width - 345, y + 60, 320, 40, 10);
@@ -4225,7 +4235,9 @@ const buildBomRouteAppendix = async (): Promise<ReportVisual[]> => {
         context.fillStyle = "#33430b";
         context.font = "700 16px Arial";
         context.fillText(
-          `Físico ${formatStock(node.stockPhysical)}  ·  Reservado ${formatStock(node.stockReserved)}  ·  Disponible ${formatStock(node.stockAvailable)}`,
+          bomStockVisible(node)
+            ? `Físico ${formatStock(node.stockPhysical)}  ·  Reservado ${formatStock(node.stockReserved)}  ·  Disponible ${formatStock(node.stockAvailable)}`
+            : "Existencias: Sin permiso",
           x + width - 328,
           y + 86,
         );
