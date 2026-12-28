@@ -59,7 +59,7 @@
         <label for="routeProcess">Revisión del proceso</label>
       </FloatLabel>
 
-      <FloatLabel variant="on">
+      <FloatLabel v-if="canWarehouses" variant="on">
         <Select
           id="routeWarehouse"
           v-model="warehouseId"
@@ -130,6 +130,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import axios from "axios";
+import { PERM } from "@/services/Frm_Main/permissions";
+import { useSecurityStore } from "@/stores/securityStore";
 import Dialog from "primevue/dialog";
 import Button from "primevue/button";
 import Select from "primevue/select";
@@ -178,6 +180,8 @@ const quantity = ref<number>(1);
 const bomId = ref<number | null>(null);
 const processRevisionId = ref<number | null>(null);
 const warehouseId = ref<number | null>(null);
+const security = useSecurityStore();
+const canWarehouses = computed(() => security.hasPermission(PERM.WAREHOUSE_VIEW));
 const useStock = ref(true);
 const condensed = ref(false);
 const generating = ref(false);
@@ -214,6 +218,7 @@ const canGenerate = computed(
 );
 
 const loadWarehouses = async () => {
+  if (!canWarehouses.value) return;
   loadingWarehouses.value = true;
   try {
     const { data } = await axios.get(backendUrl("/WebGetWarehouses"), { params: { page: 0, size: 200 } });

@@ -17,7 +17,7 @@
       <section v-if="warehouseEnabled" class="settings-card">
         <div class="section-heading"><span><i class="pi pi-warehouse"/></span><div><h2>Entrada en Almacén</h2><p>Al confirmar un albarán de compra, lo recibido entra como existencias en la ubicación elegida, y se retira si el albarán se anula. Los artículos con serie o lote, o con otra unidad de compra, no entran solos: se avisa para darles entrada desde el albarán.</p></div></div>
         <div class="series-row"><label class="field switch-field"><span>Dar entrada en Almacén al confirmar albaranes de compra</span><ToggleSwitch v-model="form.stockEntryEnabled" :disabled="!canEdit" /></label></div>
-        <div v-if="form.stockEntryEnabled" class="series-row"><label class="field"><span>Ubicación de recepción (almacenaje)</span><Select v-model="form.receptionLocationId" :options="storageLocations" optionLabel="label" optionValue="id" placeholder="Elige una ubicación" showClear filter fluid :disabled="!canEdit" /></label></div>
+        <div v-if="form.stockEntryEnabled" class="series-row"><label class="field"><span>Ubicación de recepción (almacenaje)</span><Select v-model="form.receptionLocationId" :options="storageLocations" optionLabel="label" optionValue="id" :placeholder="canLocations ? 'Elige una ubicación' : 'Sin permiso para ver las ubicaciones de Almacén'" showClear filter fluid :disabled="!canEdit || !canLocations" /></label></div>
         <Message severity="info" :closable="false" class="series-warning">Solo afecta a los albaranes que se confirmen después de activarlo. Los ya confirmados no cambian.</Message>
       </section>
     </div>
@@ -48,9 +48,10 @@ const saving = ref(false);
 const form = reactive<any>({ invoiceSeriesPrefix: '', deliverySeriesPrefix: '', orderSeriesPrefix: '', stockEntryEnabled: false, receptionLocationId: null });
 const warehouseEnabled = computed(() => securityStore.isApplicationModuleEnabled('WAREHOUSE'));
 const canEdit = computed(() => securityStore.hasPermission(PERM.PURCHASE_SETTINGS));
+const canLocations = computed(() => securityStore.hasPermission(PERM.WAREHOUSE_ACCESS));
 const locations = ref<any[]>([]);
 const storageLocations = computed(() => locations.value.filter((item: any) => item.type === 'STORAGE'));
-const loadLocations = async () => { if (!warehouseEnabled.value) return; try { locations.value = (await axios.get(backendUrl('/WebGetWarehouseOptions'))).data?.locations || []; } catch { locations.value = []; } };
+const loadLocations = async () => { if (!warehouseEnabled.value || !canLocations.value) return; try { locations.value = (await axios.get(backendUrl('/WebGetWarehouseOptions'))).data?.locations || []; } catch { locations.value = []; } };
 const normalizeSeriesField = (field: 'invoiceSeriesPrefix' | 'deliverySeriesPrefix' | 'orderSeriesPrefix', value: string | undefined) => { form[field] = String(value || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10); };
 const seriesInfix = (value: string | undefined) => { const clean = String(value || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10); return clean ? `${clean}-` : ''; };
 const load = async () => {

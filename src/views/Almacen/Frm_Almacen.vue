@@ -22,33 +22,25 @@
       />
     </header>
 
-    <section class="kpi-row">
+    <section v-if="canConsult" class="kpi-row">
       <article v-for="item in kpis" :key="item.label" class="kpi-card">
         <span class="kpi-icon" :class="item.css"
           ><i :class="item.icon"></i></span
         ><span
-          ><strong>{{ fmt(item.value) }}</strong
+          ><strong>{{ item.value == null ? "—" : fmt(item.value) }}</strong
           ><b>{{ item.label }}</b
           ><small>{{ item.detail }}</small></span
         >
       </article>
     </section>
 
-    <Tabs v-model:value="activeTab" class="warehouse-tabs">
+    <PnSinConsulta v-if="ready && !canConsult && !tabs.length" what="existencias, movimientos ni reservas" />
+    <Tabs v-if="tabs.length" v-model:value="activeTab" class="warehouse-tabs">
       <TabList>
-        <Tab value="stock"><i class="pi pi-box"></i> Existencias</Tab>
-        <Tab value="map"><i class="pi pi-map"></i> Plano 3D</Tab>
-        <Tab value="serials"><i class="pi pi-qrcode"></i> Números de serie</Tab>
-        <Tab value="movements"
-          ><i class="pi pi-arrow-right-arrow-left"></i> Movimientos</Tab
-        >
-        <Tab value="reservations"><i class="pi pi-lock"></i> Reservas</Tab>
-        <Tab value="master"
-          ><i class="pi pi-map-marker"></i> Almacenes y ubicaciones</Tab
-        >
+        <Tab v-for="tab in tabs" :key="tab.value" :value="tab.value"><i :class="tab.icon"></i> {{ tab.label }}</Tab>
       </TabList>
       <TabPanels>
-        <TabPanel value="stock">
+        <TabPanel v-if="shows('stock')" value="stock">
           <section class="panel-intro">
             <div>
               <h2>Existencias por ubicación</h2>
@@ -61,6 +53,7 @@
               </p>
             </div>
             <Button
+              v-if="canReconcile"
               label="Conciliación de stock y series"
               icon="pi pi-check-square"
               outlined
@@ -68,6 +61,7 @@
             />
           </section>
           <GenericDataTable
+            v-if="canConsult"
             ref="stockTable"
             class="warehouse-data-table warehouse-stock-table"
             endpoint="WebGetWarehouseStock"
@@ -243,7 +237,7 @@
                     title="Números de serie identificados en esta ubicación"
                   />
                   <Button
-                    v-if="data.pendingReconciliation"
+                    v-if="data.pendingReconciliation && canReconcile"
                     class="reconciliation-link"
                     :label="`${qty(data.pendingPhysical)} por conciliar`"
                     icon="pi pi-exclamation-triangle"
@@ -255,11 +249,18 @@
                     )}. Abrir conciliación.`"
                     @click="openReconciliation(data)"
                   />
+                  <Tag
+                    v-else-if="data.pendingReconciliation"
+                    severity="warn"
+                    rounded
+                    :value="`${qty(data.pendingPhysical)} por conciliar`"
+                  />
                 </div>
                 <span v-else class="muted-dash">—</span></template
               ></Column
             >
           </GenericDataTable>
+          <PnSinConsulta v-else what="existencias" />
           <Popover ref="stockPopover" class="stock-popover">
             <div v-if="stockPopoverRow" class="stock-pop">
               <header class="stock-pop-head">
@@ -354,7 +355,7 @@
                   </template>
                 </tbody>
               </table>
-              <footer v-if="stockPopoverRow.pendingReconciliation" class="stock-pop-foot">
+              <footer v-if="stockPopoverRow.pendingReconciliation && canReconcile" class="stock-pop-foot">
                 <Button
                   label="Abrir conciliación"
                   icon="pi pi-check-square"
@@ -367,7 +368,7 @@
           </Popover>
         </TabPanel>
 
-        <TabPanel value="serials">
+        <TabPanel v-if="shows('serials')" value="serials">
           <section class="panel-intro">
             <div>
               <h2>Gestión de números de serie generados</h2>
@@ -378,6 +379,7 @@
             </div>
           </section>
           <GenericDataTable
+            v-if="canConsult"
             ref="serialTable"
             class="warehouse-data-table"
             endpoint="WebGetWarehouseSerials"
@@ -505,7 +507,7 @@
           />
         </TabPanel>
 
-        <TabPanel value="movements">
+        <TabPanel v-if="shows('movements')" value="movements">
           <Toolbar class="warehouse-toolbar">
             <template #start>
               <div class="workspace-heading">
@@ -527,6 +529,7 @@
             </template>
           </Toolbar>
           <GenericDataTable
+            v-if="canConsult"
             ref="movementTable"
             class="warehouse-data-table"
             endpoint="WebGetWarehouseMovements"
@@ -631,9 +634,10 @@
               }}</template></Column
             >
           </GenericDataTable>
+          <PnSinConsulta v-else what="los movimientos" />
         </TabPanel>
 
-        <TabPanel value="reservations">
+        <TabPanel v-if="shows('reservations')" value="reservations">
           <Toolbar class="warehouse-toolbar">
             <template #start>
               <div class="workspace-heading">
@@ -679,6 +683,7 @@
             </div>
           </Message>
           <GenericDataTable
+            v-if="canConsult"
             ref="reservationTable"
             class="warehouse-data-table"
             endpoint="WebGetWarehouseReservations"
@@ -789,9 +794,10 @@
               </template>
             </Column>
           </GenericDataTable>
+          <PnSinConsulta v-else what="las reservas" />
         </TabPanel>
 
-        <TabPanel value="map">
+        <TabPanel v-if="shows('map')" value="map">
           <PnPlanoAlmacen
             v-if="mapOpened"
             :warehouses="options.warehouses"
@@ -800,7 +806,7 @@
           />
         </TabPanel>
 
-        <TabPanel value="master">
+        <TabPanel v-if="shows('master')" value="master">
           <Tabs v-model:value="activeMasterTab" class="warehouse-master-tabs">
             <TabList>
               <Tab value="warehouses"
@@ -809,7 +815,7 @@
               <Tab value="locations"
                 ><i class="pi pi-map-marker"></i> Ubicaciones</Tab
               >
-              <Tab value="serial-settings"
+              <Tab v-if="canConsult" value="serial-settings"
                 ><i class="pi pi-hashtag"></i> Numeración de series</Tab
               >
             </TabList>
@@ -836,6 +842,7 @@
                   </template>
                 </Toolbar>
                 <GenericDataTable
+                  v-if="canConsult"
                   ref="warehouseTable"
                   class="warehouse-master-table"
                   endpoint="WebGetWarehouses"
@@ -926,6 +933,7 @@
                     </template>
                   </Column>
                 </GenericDataTable>
+                <PnSinConsulta v-else what="los almacenes" />
               </TabPanel>
               <TabPanel value="locations">
                 <Toolbar class="warehouse-toolbar">
@@ -949,6 +957,7 @@
                   </template>
                 </Toolbar>
                 <GenericDataTable
+                  v-if="canConsult"
                   ref="locationTable"
                   class="warehouse-master-table"
                   endpoint="WebGetWarehouseLocations"
@@ -1037,8 +1046,9 @@
                     </template>
                   </Column>
                 </GenericDataTable>
+                <PnSinConsulta v-else what="las ubicaciones" />
               </TabPanel>
-              <TabPanel value="serial-settings">
+              <TabPanel v-if="canConsult" value="serial-settings">
                 <section class="panel-intro">
                   <div>
                     <h2>Numeración corporativa de series</h2>
@@ -1124,7 +1134,7 @@
       </TabPanels>
     </Tabs>
 
-    <PnResumenAlmacen />
+    <PnResumenAlmacen v-if="canConsult" />
 
     <Menu ref="tableMenu" :model="tableMenuItems" popup />
     <Menu ref="rowMenu" :model="rowMenuItems" popup />
@@ -1837,7 +1847,7 @@
             class="w-full"
           /><label for="movementSource"
             >{{
-              movementUsesSerial
+              movementUsesSerial && canConsult
                 ? "Ubicación de origen (según la serie)"
                 : "Ubicación de origen *"
             }}</label
@@ -1910,8 +1920,9 @@
           <div v-if="movementAutoGeneratesSerials" class="serial-auto-note">
             <i class="pi pi-sparkles"></i>
             <span>
-              Se generarán {{ movementSerialCount }} número(s) con la secuencia
-              <strong>{{ serialSettingsPreview }}</strong> al registrar el
+              Se generarán {{ movementSerialCount }} número(s)
+              <template v-if="canConsult">con la secuencia
+              <strong>{{ serialSettingsPreview }}</strong></template> al registrar el
               movimiento.
             </span>
           </div>
@@ -1922,7 +1933,7 @@
               variant="on"
             >
               <Select
-                v-if="movementNeedsSource"
+                v-if="movementNeedsSource && canConsult"
                 :id="`movementSerial-${index}`"
                 v-model="movementForm.serialCodes[index]"
                 :options="serialOptionsFor(Number(index))"
@@ -1940,7 +1951,7 @@
                 class="w-full"
               />
               <label :for="`movementSerial-${index}`"
-                >{{ movementNeedsSource ? "Serie disponible" : "Serie unidad" }}
+                >{{ movementNeedsSource && canConsult ? "Serie disponible" : "Serie unidad" }}
                 {{ Number(index) + 1 }} *</label
               >
             </FloatLabel>
@@ -1950,6 +1961,7 @@
           >
           <small
             v-if="
+              canConsult &&
               movementNeedsSource &&
               movementUsesSerial &&
               movementForm.product?.id &&
@@ -2112,6 +2124,7 @@ import PopCertificadosSerie from "./Pop_CertificadosSerie.vue";
 import { SERIAL_CERTIFICATE, summary, worst, type SerialCertificate } from "@/services/Calidad/serialCertificates";
 import DlgEtiquetasSerie from "../Frm_Products/Frm_Etiquetas/Dlg_EtiquetasSerie.vue";
 import PnResumenAlmacen from "./Pn_ResumenAlmacen.vue";
+import PnSinConsulta from "./Pn_SinConsulta.vue";
 import { backendUrl } from "@/services/backendUrl";
 import { useAuthStore } from "@/stores/authStore";
 import { useSecurityStore } from "@/stores/securityStore";
@@ -2147,6 +2160,21 @@ const router = useRouter(),
   auth = useAuthStore(),
   security = useSecurityStore(),
   toast = useToast();
+/**
+ * Existencias, movimientos, reservas, maestros, numeración, plano y resumen son consultas: sin su permiso no se piden ni se enseñan cifras. Se guarda la última respuesta
+ * porque los permisos se vacían un momento al recargarse, y la pantalla no debe desmontarse y volver a pedirlo todo.
+ */
+const ready = ref(false),
+  canConsult = ref(false);
+watch(
+  () => [security.loaded, security.hasPermission(PERM.WAREHOUSE_VIEW)],
+  ([loaded, allowed]) => {
+    if (!loaded) return;
+    canConsult.value = !!allowed;
+    ready.value = true;
+  },
+  { immediate: true },
+);
 const canReconcile = computed(() =>
   security.hasPermission(PERM.WAREHOUSE_RECONCILE),
 );
@@ -2156,6 +2184,19 @@ const canMaster = computed(() => security.hasPermission(PERM.WAREHOUSE_MASTER));
 const allowedMovementTypes = computed(() =>
   manualMovementTypes((code) => security.hasPermission(code)),
 );
+/** Sin consultar, solo quedan las pestañas donde puede hacer algo de lo que tiene concedido. */
+const tabs = computed(() => {
+  if (!ready.value) return [];
+  return [
+    { value: "stock", label: "Existencias", icon: "pi pi-box", visible: canConsult.value || canReconcile.value },
+    { value: "map", label: "Plano 3D", icon: "pi pi-map", visible: canConsult.value },
+    { value: "serials", label: "Números de serie", icon: "pi pi-qrcode", visible: canConsult.value },
+    { value: "movements", label: "Movimientos", icon: "pi pi-arrow-right-arrow-left", visible: canConsult.value || allowedMovementTypes.value.length > 0 },
+    { value: "reservations", label: "Reservas", icon: "pi pi-lock", visible: canConsult.value || canReserve.value },
+    { value: "master", label: "Almacenes y ubicaciones", icon: "pi pi-map-marker", visible: canConsult.value || canMaster.value },
+  ].filter((tab) => tab.visible);
+});
+const shows = (tab: string) => tabs.value.some((one) => one.value === tab);
 const activeTab = ref("stock"),
   activeMasterTab = ref("warehouses"),
   mapOpened = ref(false),
@@ -2173,6 +2214,13 @@ watch(
   (tab) => {
     if (tab === "map") mapOpened.value = true;
   },
+);
+watch(
+  tabs,
+  (list) => {
+    if (list.length && !shows(activeTab.value)) activeTab.value = list[0].value;
+  },
+  { immediate: true },
 );
 function openLocationMaster() {
   activeTab.value = "master";
@@ -2260,11 +2308,12 @@ const filteredGeneratedSerials = computed(() => {
     .map((code, index) => ({ code, position: index + 1 }))
     .filter((item) => !query || item.code.toLowerCase().includes(query));
 });
-const stats = reactive({
-  warehouses: 0,
-  locations: 0,
-  productsWithStock: 0,
-  activeReservations: 0,
+/** `null` hasta que llegan: un cero solo se enseña si lo dice el servidor. */
+const stats = reactive<Record<"warehouses" | "locations" | "productsWithStock" | "activeReservations", number | null>>({
+  warehouses: null,
+  locations: null,
+  productsWithStock: null,
+  activeReservations: null,
 });
 /** De la ubicación de laboratorio solo mete y saca Calidad: no se ofrece para movimientos ni reservas. */
 const movableLocations = computed(() => options.locations.filter((l) => !l.laboratory));
@@ -2484,6 +2533,7 @@ const staleItems = ref<any[]>([]);
 const staleLoading = ref(false);
 const staleDialog = ref(false);
 async function loadStale() {
+  if (!canConsult.value) return;
   try {
     const { data } = await axios.get(
       backendUrl("/WebGetWarehouseStaleReservations"),
@@ -2833,6 +2883,7 @@ async function loadOptions() {
   options.locations = data?.locations || [];
 }
 async function loadSerialSettings() {
+  if (!canConsult.value) return;
   const { data } = await axios.get(
     backendUrl("/WebGetWarehouseSerialSettings"),
     auth.portalRequestConfig(),
@@ -2871,6 +2922,7 @@ async function saveSerialSettings() {
   }
 }
 async function loadStats() {
+  if (!canConsult.value) return;
   try {
     Object.assign(
       stats,
@@ -2919,7 +2971,7 @@ function pruneUnavailableSerials() {
 async function loadAvailableSerials() {
   const productId = movementForm.product?.id;
   const locationId = movementForm.sourceLocationId;
-  if (!movementNeedsSource.value || !movementUsesSerial.value || !productId) {
+  if (!canConsult.value || !movementNeedsSource.value || !movementUsesSerial.value || !productId) {
     availableSerialOptions.value = [];
     return;
   }
@@ -3136,7 +3188,7 @@ const saveMovement = () => {
   if (
     movementNeedsSource.value &&
     !movementForm.sourceLocationId &&
-    !(movementUsesSerial.value && (movementForm.serialCodes || []).some((c: any) => !!c))
+    !(canConsult.value && movementUsesSerial.value && (movementForm.serialCodes || []).some((c: any) => !!c))
   ) {
     notify("warn", "Falta el origen", "Selecciona la ubicación de origen o la serie que sale.");
     return;
@@ -3382,15 +3434,18 @@ function openRowMenu(
   rowTarget.value = row;
   rowMenu.value?.toggle(event);
 }
-onMounted(async () => {
-  try {
-    // La numeración y las reservas olvidadas piden consultar existencias, además de entrar en Almacén.
-    const canConsult = security.hasPermission(PERM.WAREHOUSE_VIEW);
-    await Promise.all([loadOptions(), loadStats(), ...(canConsult ? [loadSerialSettings(), loadStale()] : [])]);
-  } catch (e) {
-    loadError("la configuración de almacén", e);
-  }
-});
+/** Solo hacen falta para elegir ubicación, y las pide quien puede entrar en Almacén. */
+onMounted(() => loadOptions().catch((e) => loadError("la configuración de almacén", e)));
+watch(
+  canConsult,
+  (allowed) => {
+    if (!allowed) return;
+    void loadStats();
+    void loadStale();
+    loadSerialSettings().catch((e) => loadError("la numeración de series", e));
+  },
+  { immediate: true },
+);
 </script>
 
 <style scoped>

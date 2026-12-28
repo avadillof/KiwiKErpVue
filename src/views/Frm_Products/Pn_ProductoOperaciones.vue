@@ -3,8 +3,9 @@
     <div v-if="!productId" class="pop-note"><i class="pi pi-info-circle" /> Guarda el artículo para ver sus existencias y su fabricación.</div>
     <template v-else>
       <section v-if="storable" class="pop-block">
-        <header><b><i class="pi pi-box" /> Existencias</b><Button icon="pi pi-refresh" text rounded size="small" :loading="loadingStock" title="Actualizar" @click="load()" /></header>
-        <div v-if="stockError" class="pop-error"><i class="pi pi-exclamation-triangle" /> {{ stockError }}</div>
+        <header><b><i class="pi pi-box" /> Existencias</b><Button v-if="canStock" icon="pi pi-refresh" text rounded size="small" :loading="loadingStock" title="Actualizar" @click="load()" /></header>
+        <p v-if="!canStock" class="pop-none"><i class="pi pi-lock" /> Sin permiso para consultar existencias.</p>
+        <div v-else-if="stockError" class="pop-error"><i class="pi pi-exclamation-triangle" /> {{ stockError }}</div>
         <p v-else-if="!loadingStock && !stockRows.length" class="pop-none">Este artículo no tiene existencias en ningún almacén.</p>
         <template v-else-if="stockRows.length">
           <div class="pop-kpis">
@@ -53,6 +54,8 @@ import Column from "primevue/column";
 import DataTable from "primevue/datatable";
 import Tag from "primevue/tag";
 import { backendUrl } from "@/services/backendUrl";
+import { PERM } from "@/services/Frm_Main/permissions";
+import { useSecurityStore } from "@/stores/securityStore";
 
 const props = defineProps<{ productId: number | null; storable: boolean; manufacturable: boolean; supplyStrategy?: string }>();
 
@@ -64,6 +67,8 @@ type StockRow = {
 type OpenOrder = { id: number; code: string; status: string; quantity: number; targetDate: string | null };
 type Summary = { available: boolean; supplyStrategy?: string; bomComponents: number; routeOperations: number; openQuantity: number; openOrders: OpenOrder[] };
 
+const security = useSecurityStore();
+const canStock = computed(() => security.hasPermission(PERM.WAREHOUSE_VIEW));
 const stockRows = ref<StockRow[]>([]);
 const summary = ref<Summary | null>(null);
 const loadingStock = ref(false);
@@ -95,7 +100,7 @@ async function load() {
   summaryError.value = "";
   if (!props.productId) return;
   const jobs: Promise<void>[] = [];
-  if (props.storable) {
+  if (props.storable && canStock.value) {
     loadingStock.value = true;
     jobs.push(
       axios
@@ -115,7 +120,7 @@ async function load() {
   }
   await Promise.all(jobs);
 }
-watch(() => [props.productId, props.storable, props.manufacturable], () => void load(), { immediate: true });
+watch(() => [props.productId, props.storable, props.manufacturable, security.loaded], () => void load(), { immediate: true });
 </script>
 
 <style scoped>
