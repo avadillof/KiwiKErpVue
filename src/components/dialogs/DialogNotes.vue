@@ -169,7 +169,7 @@ const emit = defineEmits<{
 const toast = useToast()
 const companyStore = useCompanyStore()
 const securityStore = useSecurityStore()
-const locked = computed(() => props.readonly || !!props.request && companyStore.companyInfo.secured && !canEditNote(props.request.table, securityStore.hasPermission))
+const locked = computed(() => props.readonly || !!props.request && !canEditNote(props.request.table, securityStore.hasPermission))
 const note = ref('')
 const isSaving = ref(false)
 const loading = ref(false)

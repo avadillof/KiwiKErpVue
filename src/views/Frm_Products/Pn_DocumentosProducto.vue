@@ -38,7 +38,6 @@ import GenericDataTable from "@/components/shared/GenericDataTable.vue";
 import { backendUrl } from "@/services/backendUrl";
 import { canRemove } from "@/services/recordPermissions";
 import { refusal, sessionBlob } from "@/services/sessionFiles";
-import { useCompanyStore } from "@/stores/companyStore";
 import { useSecurityStore } from "@/stores/securityStore";
 import { fileSize } from "@/services/Productos/fichaSections";
 
@@ -49,9 +48,8 @@ const props = defineProps<{ productId: number | null; title: string; /** Se pued
 const emit = defineEmits<{ state: [files: number | null]; changed: []; drawing: [file: File] }>();
 const toast = useToast();
 const confirm = useConfirm();
-const company = useCompanyStore();
 const security = useSecurityStore();
-const mayRemove = computed(() => !company.companyInfo.secured || canRemove(FOLDER, security.hasPermission));
+const mayRemove = computed(() => canRemove(FOLDER, security.hasPermission));
 const files = ref<ProductFile[]>([]);
 const loading = ref(false);
 const loaded = ref(false);

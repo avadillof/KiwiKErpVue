@@ -76,7 +76,13 @@
           </template>
         </Column>
 
-        <Column field="name" header="Documento" />
+        <Column field="name" header="Documento">
+          <template #body="slot">
+            {{ slot.data.name }}
+            <Tag v-if="slot.data.old" value="Anterior" severity="secondary" class="ml-2"
+              v-tooltip="'Guardado antes de que las familias tuvieran su propia carpeta. Solo se puede consultar.'" />
+          </template>
+        </Column>
 
         <Column field="extension" header="Tipo" style="width: 100px">
           <template #body="slot">
@@ -132,7 +138,7 @@
               rounded
               severity="danger"
               v-tooltip="'Eliminar'"
-              v-if="mayRemove"
+              v-if="mayRemove && !slot.data.old"
               :disabled="uploading"
               @click="remove(slot.data)"
             />
@@ -457,8 +463,8 @@ interface Props {
 const props = defineProps<Props>();
 const companyStore = useCompanyStore();
 const securityStore = useSecurityStore();
-const mayUpload = computed(() => !companyStore.companyInfo.secured || canUpload(props.moduleFolder, securityStore.hasPermission));
-const mayRemove = computed(() => !companyStore.companyInfo.secured || canRemove(props.moduleFolder, securityStore.hasPermission));
+const mayUpload = computed(() => canUpload(props.moduleFolder, securityStore.hasPermission));
+const mayRemove = computed(() => canRemove(props.moduleFolder, securityStore.hasPermission));
 const toast = useToast();
 const confirm = useConfirm();
 
@@ -479,6 +485,8 @@ const internalVisible = computed({
 });
 
 interface Attachment {
+  /** De la carpeta que las familias compartían con los clientes: solo se consulta. */
+  old?: boolean;
   /** Solo en las tareas, si se sabe quién lo subió. */
   author?: string;
   uploadedAt?: string;

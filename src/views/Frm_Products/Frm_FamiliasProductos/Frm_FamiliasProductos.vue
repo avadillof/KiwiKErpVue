@@ -174,8 +174,8 @@ const toast = useToast();
 const deleteDialogVisible = ref(false);
 const deleteConfirmationText = ref('');
 const showAttachments = ref(false);
-// Las familias guardaban sus documentos en la carpeta de los clientes, con el mismo número. En Cloud cada una tiene ya la suya.
-const documentsFolder = computed(() => companyStore.companyInfo.secured ? 'ATTACHEMENTS_PRODUCTFAMILIES_DOCUMENTS' : 'ATTACHEMENTS_ENTITIES_DOCUMENTS');
+/** Cada familia tiene su carpeta. Los de antes, que compartían la de los clientes, los añade el Back cuando está claro que son suyos. */
+const documentsFolder = 'ATTACHEMENTS_PRODUCTFAMILIES_DOCUMENTS';
 
 
 const noteRequest = {
