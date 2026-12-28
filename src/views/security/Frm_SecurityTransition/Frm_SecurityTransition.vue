@@ -6,7 +6,7 @@
         <div>
           <span class="breadcrumb">Configuración / Datos maestros</span>
           <h1>Permisos obligatorios</h1>
-          <p>A quién se le rechazaría algo que usa hoy. Resuélvelo antes de exigir los permisos.</p>
+          <p>A quién le falta un permiso para lo que hace. Lo decide el responsable de la empresa; aquí no se concede nada.</p>
         </div>
       </div>
       <nav class="flex align-items-center gap-1">
@@ -30,7 +30,7 @@
       <section class="transition-card">
         <Toolbar class="transition-toolbar">
           <template #start><SelectButton v-model="view" :options="views" optionLabel="label" optionValue="value" :allowEmpty="false" size="small" aria-label="Qué se ve" /></template>
-          <template #end><ToggleSwitch v-model="showSolved" inputId="solved" /><label for="solved" class="ml-2">Ver lo resuelto</label></template>
+          <template #end><ToggleSwitch v-model="showSolved" inputId="solved" /><label for="solved" class="ml-2">Ver también lo ya decidido</label></template>
         </Toolbar>
         <div v-if="!rows.length" class="empty">
           <i class="pi pi-check-circle"></i>
@@ -39,25 +39,27 @@
         </div>
         <div v-else class="transition-table">
           <GenericDataTable :localRows="rows" dataKey="key" showPaginator>
-            <Column v-if="view === 'users'" field="who" header="Usuario" sortable style="width: 14rem" />
-            <Column v-else field="who" header="Programa y equipo" sortable style="width: 18rem" />
+            <Column field="who" :header="view === 'users' ? 'Usuario' : 'Programa y equipo'" sortable style="width: 14rem" />
             <Column field="title" header="Qué hace" sortable><template #body="{ data }"><span v-tooltip.top="data.service">{{ data.title }}</span></template></Column>
-            <Column v-if="view === 'users'" field="needs" header="Permiso que le falta" sortable />
+            <Column field="effect" header="Qué pasa" sortable style="width: 13rem" />
+            <Column field="needs" header="Permiso necesario" sortable />
             <Column field="times" header="Veces" sortable style="width: 6rem" />
             <Column field="lastSeen" header="Última vez" sortable style="width: 10rem"><template #body="{ data }">{{ moment(data.lastSeen) }}</template></Column>
-            <Column field="state" header="Estado" sortable style="width: 10rem"><template #body="{ data }"><Tag :value="data.state" :severity="data.severity" /></template></Column>
-            <Column header="Acciones" style="width: 5rem"><template #body="{ data }"><Button icon="pi pi-ellipsis-v" text rounded :aria-label="`Acciones de ${data.who}`" @click="openMenu($event)" /></template></Column>
+            <Column field="state" header="Estado" sortable style="width: 11rem"><template #body="{ data }"><Tag v-tooltip.left="data.note" :value="data.state" :severity="data.severity" /></template></Column>
+            <Column header="Acciones" style="width: 5rem"><template #body="{ data }"><Button icon="pi pi-ellipsis-v" text rounded :aria-label="`Acciones de ${data.who}`" @click="openMenu($event, data)" /></template></Column>
           </GenericDataTable>
         </div>
       </section>
     </template>
     <Menu ref="menu" :model="actions" popup />
+    <Dlg_NotGranted ref="dialog" @saved="load" />
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
+import { useToast } from 'primevue/usetoast';
 import axios from 'axios';
 import Button from 'primevue/button';
 import Column from 'primevue/column';
@@ -71,7 +73,8 @@ import Toolbar from 'primevue/toolbar';
 import GenericDataTable from '@/components/shared/GenericDataTable.vue';
 import { backendUrl } from '@/services/backendUrl';
 import { describeService } from '@/services/integrationServiceNames';
-import { MODES, permissionText, type TransitionReport, type TransitionRow } from '@/services/securityTransition';
+import Dlg_NotGranted from './Dlg_NotGranted.vue';
+import { decide, decisionError, MODES, permissionText, REASONS, STATUS, type TransitionReport, type TransitionRow } from '@/services/securityTransition';
 
 const router = useRouter();
 const report = ref<TransitionReport | null>(null);
@@ -79,36 +82,60 @@ const loading = ref(false);
 const error = ref('');
 const view = ref<'users' | 'programs'>('users');
 const showSolved = ref(false);
+interface Shown { key: number; who: string; service: string; userId: number | null; title: string; effect: string; needs: string; times: number; lastSeen: string; status: TransitionRow['status']; state: string; severity: string; note: string }
+const toast = useToast();
 const menu = ref();
-const actions = computed(() => [view.value === 'users'
-  ? { label: 'Ir a usuarios y permisos', icon: 'pi pi-users', command: () => router.push({ name: 'Frm_Ajustes', query: { tab: '2' } }) }
-  : { label: 'Darle una clave', icon: 'pi pi-key', command: () => router.push({ name: 'IntegrationKeys' }) }]);
+const dialog = ref<InstanceType<typeof Dlg_NotGranted>>();
+const selected = ref<Shown | null>(null);
+const actions = computed(() => {
+  const row = selected.value;
+  if (view.value === 'programs') return [{ label: 'Darle una clave', icon: 'pi pi-key', command: () => router.push({ name: 'IntegrationKeys' }) }];
+  const users = { label: 'Ir a usuarios y permisos', icon: 'pi pi-users', command: () => router.push({ name: 'Frm_Ajustes', query: { tab: '2' } }) };
+  if (row?.status === 'PENDING') return [users, { label: 'No conceder', icon: 'pi pi-ban', command: () => dialog.value?.open({ who: row.who, title: row.title, service: row.service, userId: row.userId! }) }];
+  if (row?.status === 'DENIED') return [users, { label: 'Volver a estudiarlo', icon: 'pi pi-replay', command: () => review(row) }];
+  return [users];
+});
 
-const waiting = (row: TransitionRow) => row.status === 'PENDING';
-const count = (users: boolean) => report.value?.rows.filter((row) => (row.userId !== null) === users && waiting(row)).length ?? 0;
-const views = computed(() => [{ label: `Usuarios (${count(true)})`, value: 'users' }, { label: `Programas sin identificar (${count(false)})`, value: 'programs' }]);
-const rows = computed(() => (report.value?.rows ?? []).filter((row) => (row.userId !== null) === (view.value === 'users') && (showSolved.value || waiting(row))).map((row, index) => ({
-  key: index,
-  who: row.userId !== null ? row.userName ?? `Usuario ${row.userId}` : [row.program && row.program !== 'null' ? row.program : 'Programa sin nombre', row.origin].filter(Boolean).join(', '),
-  service: row.service,
-  title: row.service.includes(' ') ? describeService(row.service).title : report.value!.names[row.service] || row.service,
-  needs: permissionText(row.permission, report.value!.names),
-  times: row.times,
-  lastSeen: row.lastSeen,
-  ...(row.status === 'SOLVED' ? { state: 'Resuelto', severity: 'success' } : row.status === 'INACTIVE' ? { state: 'Usuario inactivo', severity: 'secondary' }
-    : row.reason === 'sin-sesion' ? { state: 'Rechazado', severity: 'danger' } : { state: 'Pendiente', severity: 'warn' }),
-})) as unknown as Record<string, unknown>[]);
-const watching = computed(() => report.value?.mode === 'OBSERVE' || report.value?.mode === 'SESSION');
-const emptyTitle = computed(() => (view.value === 'users' && !watching.value ? (report.value?.mode === 'ENFORCE' ? 'Los permisos ya son obligatorios' : 'No se está observando') : 'Nada pendiente'));
+const open = (row: TransitionRow) => row.status === 'PENDING' || row.status === 'WORKS';
+const kind = (users: boolean) => (report.value?.rows ?? []).filter((row) => (row.kind === 'USER') === users);
+const views = computed(() => [{ label: `Usuarios (${kind(true).filter(open).length})`, value: 'users' }, { label: `Programas (${kind(false).filter(open).length})`, value: 'programs' }]);
+const rows = computed(() => kind(view.value === 'users').filter((row) => showSolved.value || open(row)).map((row, index): Shown => {
+  const user = row.userName ?? `Usuario ${row.userId}`;
+  const program = [row.program && row.program !== 'null' ? row.program : 'Programa sin nombre', row.origin, row.userId !== null ? `como ${user}` : ''].filter(Boolean).join(', ');
+  return {
+    key: index, service: row.service, userId: row.userId, times: row.times, lastSeen: row.lastSeen, status: row.status,
+    who: row.kind === 'USER' ? user : program,
+    title: row.title ?? (row.service.includes(' ') ? describeService(row.service).title : report.value!.names[row.service] || row.service),
+    effect: REASONS[row.reason] ?? row.reason,
+    needs: permissionText(row.permission, report.value!.names) || 'Lo comprueba la propia función',
+    state: STATUS[row.status].label, severity: STATUS[row.status].severity,
+    note: row.status === 'DENIED' ? [row.decision, row.decidedBy, row.decidedAt ? moment(row.decidedAt) : ''].filter(Boolean).join('\n') : '',
+  };
+}) as unknown as Record<string, unknown>[]);
+const watching = computed(() => !!report.value && report.value.mode !== 'OFF' && report.value.mode !== 'LOCKS');
+const emptyTitle = computed(() => (view.value === 'users' && !watching.value ? 'No se está observando' : 'Nada pendiente'));
 const emptyText = computed(() => {
-  if (view.value === 'programs') return `Ningún programa ha llamado sin identificarse en los últimos ${report.value?.days} días.`;
-  if (watching.value) return `A nadie le ha faltado un permiso en los últimos ${report.value?.days} días. Comprueba que en ese tiempo se han usado todos los módulos.`;
-  return report.value?.mode === 'ENFORCE' ? 'Lo que falte se rechaza en el momento.' : 'Hay que activar la observación en el servidor para saber a quién le falta algo.';
+  if (view.value === 'programs') return `Ningún programa ha entrado sin clave ni ha pedido más de lo que tiene en los últimos ${report.value?.days} días.`;
+  if (watching.value) return `No queda nada por decidir de los últimos ${report.value?.days} días. Comprueba que en ese tiempo se han usado todos los módulos.`;
+  return 'Hay que activar la observación en el servidor para saber a quién le falta algo.';
 });
 
 const day = (value: string | null) => (value ? new Date(`${value}T00:00:00`).toLocaleDateString('es-ES') : '');
 const moment = (value: string) => new Date(value.replace(' ', 'T')).toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' });
-const openMenu = (event: Event) => menu.value.toggle(event);
+
+function openMenu(event: Event, row: unknown) {
+  selected.value = row as Shown;
+  menu.value.toggle(event);
+}
+
+async function review(row: Shown) {
+  try {
+    await decide(row.service, row.userId!, 'REVIEW');
+    await load();
+  } catch (e) {
+    toast.add({ severity: 'error', summary: 'No se ha guardado', detail: decisionError(e), life: 6000 });
+  }
+}
 
 async function load() {
   loading.value = true;
