@@ -30,7 +30,7 @@
         <GenericDataTable :localRows="rows" dataKey="id" showPaginator>
           <Column field="name" header="Programa" sortable />
           <Column field="userName" header="Actúa como" sortable />
-          <Column header="Servicios" style="width: 9rem"><template #body="{ data }"><span v-tooltip.top="data.services.join('\n')">{{ data.services.length }}</span></template></Column>
+          <Column header="Servicios" style="width: 9rem"><template #body="{ data }"><span v-tooltip.top="serviceNames(data.services)">{{ data.services.length }}</span></template></Column>
           <Column field="expiresAt" header="Vale hasta" sortable style="width: 9rem"><template #body="{ data }">{{ day(data.expiresAt) }}</template></Column>
           <Column field="lastUsedAt" header="Último uso" sortable style="width: 11rem"><template #body="{ data }">{{ data.lastUsedAt ? moment(data.lastUsedAt) : 'Nunca' }}</template></Column>
           <Column field="status" header="Estado" sortable style="width: 11rem"><template #body="{ data }"><Tag :value="KEY_STATUS[data.status as IntegrationKey['status']].label" :severity="KEY_STATUS[data.status as IntegrationKey['status']].severity" /> </template></Column>
@@ -60,6 +60,7 @@ import GenericDataTable from '@/components/shared/GenericDataTable.vue';
 import Dlg_IntegrationKey from './Dlg_IntegrationKey.vue';
 import { backendUrl } from '@/services/backendUrl';
 import { KEY_STATUS, type IntegrationKey } from '@/services/integrationKeys';
+import { describeService } from '@/services/integrationServiceNames';
 
 const router = useRouter();
 const confirm = useConfirm();
@@ -79,6 +80,7 @@ const actions = computed(() => [
   { label: 'Revocar', icon: 'pi pi-ban', command: revoke },
 ]);
 
+const serviceNames = (services: string[]) => services.slice(0, 12).map((service) => describeService(service).title).join('\n') + (services.length > 12 ? `\ny ${services.length - 12} más` : '');
 const day = (value: string) => new Date(value).toLocaleDateString('es-ES');
 const moment = (value: string) => new Date(value).toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' });
 
