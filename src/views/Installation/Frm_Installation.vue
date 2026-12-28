@@ -42,7 +42,18 @@
             <div class="installation-hero-icon"><i class="pi pi-box"></i></div>
             <h3>Nueva instalación de KiwiKERP</h3>
             <p>{{ preparationMessage }}</p>
-            <ul class="installation-check-list">
+            <form v-if="access === 'REQUIRED' && !codeSent" class="installation-code" @submit.prevent="useCode">
+              <label for="installation-code">Código de instalación</label>
+              <div class="flex gap-2">
+                <InputText id="installation-code" v-model="code" autocomplete="off" :spellcheck="false" placeholder="XXXXX-XXXXX-XXXXX-XXXXX" :invalid="codeRejected" fluid />
+                <Button type="submit" label="Continuar" :disabled="!code.trim()" :loading="preflightRunning" />
+              </div>
+              <small>Lo recibiste con la dirección de tu KiwiKERP. Solo sirve para esta empresa y caduca.</small>
+            </form>
+            <Message v-else-if="access && access !== 'REQUIRED'" severity="warn" :closable="false">
+              {{ access === 'EXPIRED' ? 'El código de instalación ha caducado o se ha anulado. Pide otro a FreeLandSite.' : 'Esta instalación todavía no tiene un código válido. Contacta con FreeLandSite.' }}
+            </Message>
+            <ul v-if="!access || codeSent" class="installation-check-list">
               <li v-for="check in preflightChecks" :key="check.key" :class="`check-${check.status}`">
                 <i :class="checkIcon(check.status)"></i>
                 <strong>{{ check.label }}</strong>
@@ -174,6 +185,7 @@ import Button from 'primevue/button';
 import InputText from 'primevue/inputtext';
 import Password from 'primevue/password';
 import Dialog from 'primevue/dialog';
+import Message from 'primevue/message';
 import corporateLogo from '../../assets/logos/corporate.png';
 import {
   completeInstallation,
@@ -183,6 +195,7 @@ import {
   recreateInstallationDatabase,
   saveAdministrator,
   saveCompany,
+  setInstallationCode,
   type AdministratorInstallationData,
   type CompanyInstallationData
 } from '../../services/Installation/installationService';
@@ -200,6 +213,10 @@ const recreateDialogVisible = ref(false);
 const recreationConfirmation = ref('');
 const recreatingDatabase = ref(false);
 const recreationRequired = ref(false);
+const access = ref<InstallationState['access']>(null);
+const code = ref('');
+const codeSent = ref(false);
+const codeRejected = ref(false);
 type CheckStatus = 'idle' | 'checking' | 'success' | 'error';
 const preflightRunning = ref(false);
 const preflightChecks = reactive([
@@ -258,6 +275,22 @@ function setCheck(index: number, status: CheckStatus, message: string) {
   preflightChecks[index].message = message;
 }
 
+/** El código es lo primero que mira el servidor: si no vale o caduca a medias, se vuelve a pedir. */
+function askCodeAgain(message: string) {
+  if (!codeSent.value || !message.includes('código de instalación')) return;
+  codeSent.value = false;
+  codeRejected.value = true;
+  activationStarted.value = false;
+  currentStep.value = 0;
+}
+
+function useCode() {
+  if (!code.value.trim()) return;
+  setInstallationCode(code.value);
+  codeSent.value = true;
+  void runPreflight();
+}
+
 async function runPreflight() {
   if (preflightRunning.value) return;
   preflightRunning.value = true;
@@ -269,6 +302,13 @@ async function runPreflight() {
     setCheck(0, 'checking', 'Comprobando que el servicio está disponible…');
     let installation = await getInstallationState();
     installationState.value = installation;
+    access.value = installation.access ?? null;
+    codeRejected.value = false;
+    if (access.value && !(access.value === 'REQUIRED' && codeSent.value)) {
+      codeSent.value = false;
+      setCheck(0, 'idle', 'Pendiente de comprobar');
+      return;
+    }
     if (installation.activationPending) {
       activationStarted.value = true;
       currentStep.value = 3;
@@ -306,6 +346,7 @@ async function runPreflight() {
     const activeIndex = preflightChecks.findIndex((check) => check.status === 'checking');
     const message = error instanceof Error ? error.message : 'La comprobación no se pudo completar.';
     if (activeIndex >= 0) setCheck(activeIndex, 'error', message);
+    askCodeAgain(message);
     errorMessage.value = message;
   } finally {
     preflightRunning.value = false;
@@ -373,6 +414,7 @@ async function nextStep() {
       if (state.status === 'IN_PROGRESS') activationStarted.value = false;
     }
     errorMessage.value = error instanceof Error ? error.message : 'No se ha podido completar este paso.';
+    askCodeAgain(errorMessage.value);
   } finally {
     isSubmitting.value = false;
   }

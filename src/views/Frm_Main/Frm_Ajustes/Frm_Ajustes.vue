@@ -316,6 +316,12 @@
                 <span class="master-action">Gestionar <i class="pi pi-arrow-right"></i></span>
               </button>
 
+              <button v-if="aiAuth.user?.admin" type="button" class="master-card master-card--certificate" @click="router.push({name:'SecurityTransition'})">
+                <span class="master-icon"><i class="pi pi-lock"></i></span>
+                <span class="master-copy"><strong>Permisos obligatorios</strong><small>Qué le falta a cada usuario y programa antes de exigir los permisos.</small></span>
+                <span class="master-action">Revisar <i class="pi pi-arrow-right"></i></span>
+              </button>
+
               <button v-if="can(PERM.PROD_FAMILIES_NAV)" type="button" class="master-card master-card--family" @click="openFamiliasProductos">
                 <span class="master-icon"><i class="pi pi-bookmark"></i></span>
                 <span class="master-copy"><strong>Familias de productos</strong><small>Clasificación común para organizar el catálogo de productos y servicios.</small></span>

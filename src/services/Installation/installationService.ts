@@ -17,6 +17,8 @@ export interface InstallationState {
     documentRoot?: string;
     configurationRequired?: boolean;
     activationPending?: boolean;
+    /** En Cloud, si el asistente pide el código de esta instalación. */
+    access?: 'REQUIRED' | 'EXPIRED' | 'UNAVAILABLE' | null;
 }
 
 export interface CompanyInstallationData {
@@ -51,8 +53,16 @@ export interface InstallationCheckResult {
 }
 
 
-async function request<T>(path: string, options?: RequestInit): Promise<T> {
-    const response = await fetch(backendUrl(`/api/installation${path}`), options);
+/** El código que autoriza a instalar esta empresa. Solo se guarda en memoria y solo viaja en su cabecera, nunca en una dirección. */
+let accessCode = '';
+export function setInstallationCode(code: string): void {
+    accessCode = code.trim();
+}
+
+async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+    const headers = new Headers(options.headers);
+    if (accessCode) headers.set('X-KERP-Installer-Code', accessCode);
+    const response = await fetch(backendUrl(`/api/installation${path}`), { ...options, headers });
 
     if (!response.ok) {
         const detail = await response.text();

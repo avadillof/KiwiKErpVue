@@ -330,6 +330,12 @@ const routes = [
         component: () => import('./views/security/Frm_IntegrationKeys/Frm_IntegrationKeys.vue')
       },
       {
+        path: '/security/SecurityTransition',
+        name: 'SecurityTransition',
+        meta: { admin: true },
+        component: () => import('./views/security/Frm_SecurityTransition/Frm_SecurityTransition.vue')
+      },
+      {
         path: '/Frm_Products/Frm_FamiliasProductos',
         name: 'FamiliasProductos',
         meta: { perm: PERM.PROD_FAMILIES_NAV },

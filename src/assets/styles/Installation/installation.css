@@ -45,6 +45,9 @@
 .installation-check-list .check-success i { color:#789908; }
 .installation-check-list .check-error { border-color:#efc3bd; background:#fff6f4; }
 .installation-check-list .check-error i,.installation-check-list .check-error small { color:#b42318; }
+.installation-code { max-width:460px; margin:26px auto 0; text-align:left; }
+.installation-code label { display:block; margin-bottom:6px; color:#344054; font-weight:600; }
+.installation-code small { display:block; margin-top:6px; color:#667085; }
 .installation-retry { margin-top:17px; }
 .installation-form { max-width:720px; margin:0 auto; }
 .installation-logo-field { display:flex; align-items:center; gap:17px; margin-bottom:25px; padding-bottom:23px; border-bottom:1px solid #e9ede6; }
