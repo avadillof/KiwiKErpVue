@@ -121,11 +121,7 @@
           <i :class="inc.kind === 'MACHINE' ? 'pi pi-cog' : 'pi pi-user'"></i>
           <span class="inc-text"><strong>{{ inc.resource ?? (inc.kind === "MACHINE" ? "Máquina" : "Operario") }}</strong>
             <small>{{ inc.kind === "MACHINE" ? "parada" : "ausente" }} desde {{ fmt(inc.from) }} · {{ inc.to ? `hasta ${fmt(inc.to)}` : "sin fecha de fin conocida" }} · {{ inc.reason }}{{ inc.by ? ` (${inc.by})` : "" }}</small></span>
-          <template v-if="closingId === inc.id">
-            <Button label="Confirmar cierre" size="small" severity="danger" :loading="closing" @click="closeIncidentNow(inc.id)" />
-            <Button label="Cancelar" size="small" text severity="secondary" :disabled="closing" @click="closingId = null" />
-          </template>
-          <Button v-else label="Cerrar incidencia" icon="pi pi-check-circle" size="small" outlined severity="secondary" @click="closingId = inc.id" />
+          <Button v-if="canManage" label="Cerrar incidencia" icon="pi pi-check-circle" size="small" outlined severity="secondary" @click="closingIncident = inc" />
         </li>
       </ul>
     </article>
@@ -276,6 +272,7 @@
     </article>
     <ResumenSecuenciador :data="data" />
     <Incidencia v-model="incidentVisible" @created="onIncidentChanged" />
+    <CerrarIncidencia v-model="closingIncident" @closed="onIncidentChanged" />
     <PropuestaAgrupacion v-model="groupingVisible" :machineNames="machineNames" />
     <ReplanificarTaller v-model="replanVisible" @applied="onReplanApplied" />
     <AsignarCentro v-model="assignVisible" :workOrderId="assignId" @assigned="onAssigned" />
@@ -315,11 +312,14 @@ import { jobContextText } from "@/services/Fabricacion/groupingTypes";
 import AsignarCentro from "./Dlg_AsignarCentro.vue";
 import FijarMaquina from "./Dlg_FijarMaquina.vue";
 import Simulador from "./Pn_Simulador.vue";
+import CerrarIncidencia from "./Dlg_CerrarIncidencia.vue";
+import { useSecurityStore } from "@/stores/securityStore";
+import { PERM } from "@/services/Frm_Main/permissions";
 import Incidencia from "./Dlg_Incidencia.vue";
 import PropuestaAgrupacion from "./Dlg_PropuestaAgrupacion.vue";
 import ReplanificarTaller from "./Dlg_ReplanificarTaller.vue";
 import ResumenSecuenciador from "./Pn_ResumenSecuenciador.vue";
-import { closeIncident, listIncidents, type Incident, type SimResult } from "@/services/Fabricacion/simulatorApi";
+import { listIncidents, type Incident, type SimResult } from "@/services/Fabricacion/simulatorApi";
 import { WORK_ORDER_STATUS_LABELS, ordGet, ordMessage, type WorkOrderAction, type WorkOrderRow } from "@/services/Fabricacion/ordersApi";
 import { monitorPrefs } from "@/services/Fabricacion/boardPrefs";
 import { ancestorsOf, packRows } from "@/services/Fabricacion/laneRows";
@@ -377,8 +377,9 @@ const incidentVisible = ref(false);
 const groupingVisible = ref(false);
 const replanVisible = ref(false);
 const machineNames = computed<Record<number, string>>(() => Object.fromEntries((data.value?.machines ?? []).map((m) => [m.id, m.label])));
-const closingId = ref<number | null>(null);
-const closing = ref(false);
+const closingIncident = ref<Incident | null>(null);
+/** Cerrar una incidencia es de quien gestiona órdenes; registrarla, de cualquiera del taller. El Back lo comprueba igual. */
+const canManage = computed(() => useSecurityStore().hasPermission(PERM.MANUFACTURING_ORDERS));
 async function loadIncidents() {
   try { incidents.value = await listIncidents(); } catch { /* el monitor sigue funcionando sin la lista */ }
 }
@@ -387,18 +388,6 @@ async function onIncidentChanged() {
   viewMode.value = "actual";
   await Promise.all([load(true), loadIncidents()]);
   emit("assigned", 0);
-}
-async function closeIncidentNow(id: number) {
-  closing.value = true;
-  try {
-    await closeIncident(id);
-    closingId.value = null;
-    await onIncidentChanged();
-  } catch (e) {
-    error.value = `No se pudo cerrar la incidencia. ${ordMessage(e)}`;
-  } finally {
-    closing.value = false;
-  }
 }
 function onSimResult(result: SimResult) {
   if (!livePosition) livePosition = { days: days.value, left: scroller.value?.scrollLeft ?? 0, top: scroller.value?.scrollTop ?? 0 };

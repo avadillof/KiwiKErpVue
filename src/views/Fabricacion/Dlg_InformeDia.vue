@@ -14,7 +14,7 @@
             </FloatLabel>
             <Button label="Hoy" size="small" text severity="secondary" :disabled="loading || saving" @click="setOffset(0)" />
             <Button label="Mañana" size="small" text severity="secondary" :disabled="loading || saving" @click="setOffset(1)" />
-            <FloatLabel variant="on" class="rep-to">
+            <FloatLabel v-if="canArchive" variant="on" class="rep-to">
               <Select inputId="repTo" v-model="recipient" :options="recipientOptions" optionLabel="label" filter :filterFields="['name', 'code', 'jobTitle']" filterPlaceholder="Nombre, código o puesto" showClear
                 :loading="recipientsLoading" :disabled="saving || !!archived" :invalid="!!recipientsError" fluid emptyMessage="No hay empleados en alta" emptyFilterMessage="Ningún empleado en alta coincide">
                 <template #option="{ option }"><div class="rep-person"><span>{{ option.name }}</span><small>{{ [option.code, option.jobTitle].filter(Boolean).join(" · ") }}</small></div></template>
@@ -27,7 +27,7 @@
           <Message v-else-if="archived" severity="success" icon="pi pi-check-circle" :closable="false">
             <b>{{ archived.code }}</b> {{ reused ? "ya estaba archivado y el plan no ha cambiado desde entonces." : "archivado y descargado." }} Lo tienes en «Entregados a taller».
           </Message>
-          <Message v-else-if="!loading" severity="info" icon="pi pi-info-circle" :closable="false">Vista previa. Al bajarlo a taller se le da un número de documento y se guarda una copia exacta que no se puede modificar ni borrar desde KiwiKERP.</Message>
+          <Message v-else-if="!loading" severity="info" icon="pi pi-info-circle" :closable="false">{{ canArchive ? "Vista previa. Al bajarlo a taller se le da un número de documento y se guarda una copia exacta que no se puede modificar ni borrar desde KiwiKERP." : "Vista previa. Lo entrega a taller quien gestiona la planificación; los ya entregados están en «Entregados a taller»." }}</Message>
           <Skeleton v-if="loading" height="54vh" class="rep-frame" />
           <iframe v-else-if="url" :src="url" class="rep-frame" title="Plan de taller en PDF"></iframe>
         </TabPanel>
@@ -69,7 +69,7 @@
         <div class="kiwik-separator"></div>
         <div>
           <Button label="Cerrar" text severity="secondary" :disabled="saving" @click="visible = false" />
-          <Button v-if="tab === 'plan' && !archived" label="Archivar y descargar" icon="pi pi-download" :loading="saving" :disabled="!report || loading || !!error" @click="archive" />
+          <Button v-if="tab === 'plan' && !archived && canArchive" label="Archivar y descargar" icon="pi pi-download" :loading="saving" :disabled="!report || loading || !!error" @click="archive" />
           <Button v-else-if="tab === 'plan' && archived" label="Descargar otra vez" icon="pi pi-download" @click="download(archived)" />
         </div>
       </div>
@@ -97,6 +97,8 @@ import { useToast } from "primevue/usetoast";
 import GenericDataTable from "@/components/shared/GenericDataTable.vue";
 import { useAuthStore } from "@/stores/authStore";
 import { useCompanyStore } from "@/stores/companyStore";
+import { useSecurityStore } from "@/stores/securityStore";
+import { PERM } from "@/services/Frm_Main/permissions";
 import { archiveDayPlan, fetchArchivedPdf, listDayPlanRecipients, prepareDayPlan, type ArchivedDayPlan, type DayPlanRecipient } from "@/services/Fabricacion/dayPlanArchive";
 import { buildDayReport, type DayReport, type ReportSource } from "@/services/Fabricacion/dayReport";
 import { loadAgendaRows } from "@/services/Fabricacion/operatorAgenda";
@@ -109,6 +111,8 @@ const emit = defineEmits<{ (e: "update:modelValue", value: boolean): void }>();
 const visible = computed({ get: () => props.modelValue, set: (v: boolean) => emit("update:modelValue", v) });
 const toast = useToast();
 const auth = useAuthStore();
+/** Entregarlo a taller lo archiva: es de quien gestiona la planificación. Los demás lo consultan. */
+const canArchive = computed(() => useSecurityStore().hasPermission(PERM.MANUFACTURING_ORDERS));
 const companyStore = useCompanyStore();
 const company = () => ({ name: companyStore.companyInfo.nameCompany, slogan: companyStore.companyInfo.sloganCompany, logoUrl: companyStore.companyInfo.urlLogo });
 
@@ -283,7 +287,7 @@ watch(() => props.modelValue, (open) => {
   today.value = startOfToday();
   day.value = openingDay();
   void load();
-  void loadRecipients();
+  if (canArchive.value) void loadRecipients();
 }, { immediate: true });
 </script>
 

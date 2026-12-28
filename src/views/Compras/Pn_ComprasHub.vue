@@ -17,21 +17,16 @@
       />
     </header>
 
-    <section class="purchase-flow" aria-label="Flujo de compras">
+    <section v-if="flowSteps.length" class="purchase-flow" aria-label="Flujo de compras">
       <div class="flow-copy">
         <span>Flujo de compras</span>
         <small>Del pedido al proveedor, su albarán, la factura y su pago. Sin VeriFactu: son facturas recibidas.</small>
       </div>
       <div class="flow-steps">
-        <button v-if="can(PERM.PURCHASE_NAV_ORDERS)" type="button" @click="router.push({ name: 'PedidosCompra' })">
-          <i class="pi pi-shopping-cart"></i><span>Pedido</span></button
-        ><i v-if="can(PERM.PURCHASE_NAV_ORDERS)" class="pi pi-angle-right"></i>
-        <button v-if="can(PERM.PURCHASE_NAV_DELIVERY)" type="button" @click="router.push({ name: 'AlbaranesCompra' })">
-          <i class="pi pi-truck"></i><span>Albarán</span></button
-        ><i class="pi pi-angle-right"></i>
-        <button v-if="can(PERM.PURCHASE_NAV_INVOICES)" type="button" @click="router.push({ name: 'FacturasCompra' })">
-          <i class="pi pi-receipt"></i><span>Factura</span>
-        </button>
+        <template v-for="(step, index) in flowSteps" :key="step.route">
+          <i v-if="index" class="pi pi-angle-right"></i>
+          <button type="button" @click="router.push({ name: step.route })"><i :class="step.icon"></i><span>{{ step.label }}</span></button>
+        </template>
       </div>
     </section>
 
@@ -133,6 +128,11 @@ const router = useRouter();
 const auth = useAuthStore();
 const securityStore = useSecurityStore();
 const can = (perm: string) => auth.user?.admin === true || securityStore.hasPermission(perm);
+const flowSteps = computed(() => [
+  { route: "PedidosCompra", label: "Pedido", icon: "pi pi-shopping-cart", perm: PERM.PURCHASE_NAV_ORDERS },
+  { route: "AlbaranesCompra", label: "Albarán", icon: "pi pi-truck", perm: PERM.PURCHASE_NAV_DELIVERY },
+  { route: "FacturasCompra", label: "Factura", icon: "pi pi-receipt", perm: PERM.PURCHASE_NAV_INVOICES },
+].filter((step) => can(step.perm)));
 const api = axios.create();
 api.interceptors.request.use((config) => {
   Object.assign(config.headers, auth.portalRequestConfig().headers);

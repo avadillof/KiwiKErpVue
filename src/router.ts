@@ -1,7 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router';
 import { useAuthStore } from './stores/authStore';
 import { useSecurityStore } from './stores/securityStore';
-import { PERM, TPV_GROUP_ID } from './services/Frm_Main/permissions';
+import { PERM, TPV_GROUP_ID, PURCHASE_SECTIONS, SALES_SECTIONS } from './services/Frm_Main/permissions';
 
 // 1. Importaciones eager: solo el shell de la app y las pantallas imprescindibles
 // antes de autenticar. El resto de módulos se cargan bajo demanda para reducir
@@ -78,13 +78,13 @@ const routes = [
       {
         path: '/ventas',
         name: 'Ventas', // Este nombre debe coincidir con el 'ruta' en tu lista
-        meta: { perm: PERM.SALES_OPTIONS, applicationModule: 'SALES' },
+        meta: { perm: SALES_SECTIONS, applicationModule: 'SALES' },
         component: () => import('./views/Ventas/Pn_VentasHub.vue')
       },
       {
         path: '/ventas/clientes',
         name: 'Clientes', // <--- Este nombre debe coincidir EXACTAMENTE con la 'ruta' en tu lista
-        meta: { perm: PERM.SALES_OPTIONS, applicationModule: 'SALES' },
+        meta: { perm: [PERM.SALES_OPTIONS, PERM.PURCHASE_OPTIONS], applicationModule: 'SALES' },
         component: () => import('./views/Ventas/Frm_Clientes/Frm_Clientes.vue')
       },
       {
@@ -138,7 +138,7 @@ const routes = [
       {
         path: '/compras',
         name: 'Compras',
-        meta: { perm: PERM.PURCHASE_OPTIONS, applicationModule: 'PURCHASES' },
+        meta: { perm: PURCHASE_SECTIONS, applicationModule: 'PURCHASES' },
         component: () => import('./views/Compras/Pn_ComprasHub.vue')
       },
       {
@@ -434,13 +434,14 @@ router.beforeEach(async (to, from) => {
       .map((record) => (record.meta as any)?.applicationModule)
       .find(Boolean) as string | undefined;
     const needModule = to.matched.map((r) => (r.meta as any)?.module).find(Boolean) as string | undefined;
-    const needPerm = to.matched.map((r) => (r.meta as any)?.perm).find(Boolean) as string | undefined;
+    // Uno, o una lista de la que basta con tener cualquiera.
+    const needPerm = to.matched.map((r) => (r.meta as any)?.perm).find(Boolean) as string | string[] | undefined;
     if (applicationModule || needModule || needPerm) {
       if (to.name === 'Dashboard') return true;
       if (!securityStore.loaded) return { name: 'Dashboard' };
       if (applicationModule && !securityStore.isApplicationModuleEnabled(applicationModule)) return { name: 'Dashboard' };
       if (needModule && !securityStore.hasModule(needModule)) return { name: 'Dashboard' };
-      if (needPerm && !securityStore.hasPermission(needPerm)) return { name: 'Dashboard' };
+      if (needPerm && ![needPerm].flat().some((perm) => securityStore.hasPermission(perm))) return { name: 'Dashboard' };
     }
   }
 

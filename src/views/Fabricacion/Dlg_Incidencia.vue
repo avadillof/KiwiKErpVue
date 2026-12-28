@@ -3,7 +3,7 @@
     <div v-if="loadError" class="inc-error"><i class="pi pi-exclamation-triangle"></i><span>{{ loadError }}</span></div>
     <template v-else-if="options">
       <div class="dialog-intro"><i class="pi pi-info-circle"></i><p>
-        Mientras la incidencia esté abierta, el plan trata al recurso como no disponible. Las órdenes en curso afectadas sólo se pausan si las marcas; nada se reanuda ni se reasigna solo.
+        Mientras la incidencia esté abierta, el plan trata al recurso como no disponible. Las órdenes en curso afectadas sólo se pausan si las marcas; nada se reanuda ni se reasigna solo. La cierra un responsable cuando el recurso está recuperado, y hasta entonces no se puede reanudar con él.
       </p></div>
 
       <SelectButton v-model="kind" :options="kinds" optionLabel="label" optionValue="value" :allowEmpty="false" class="inc-kind" />
@@ -43,8 +43,9 @@
         <div v-if="impact.affected.length" class="inc-affected">
           <strong><i class="pi pi-exclamation-circle"></i> Órdenes en curso en {{ impact.affected[0].center ?? "ese centro" }}</strong>
           <small class="muted">Marca las que estaban trabajando en este recurso: se pausarán con el motivo en su historial.</small>
+          <small v-if="impact.affected.some((a) => !a.mine)" class="muted">Solo puedes detener las de los centros donde trabajas; de las demás se encarga un responsable.</small>
           <div v-for="a in impact.affected" :key="a.pkid" class="inc-check">
-            <Checkbox v-model="pause" :value="a.pkid" :inputId="`inc-wo-${a.pkid}`" />
+            <Checkbox v-model="pause" :value="a.pkid" :inputId="`inc-wo-${a.pkid}`" :disabled="!a.mine" />
             <label :for="`inc-wo-${a.pkid}`"><strong>{{ a.code }}</strong> <span class="muted">{{ a.orderCode }} · {{ a.productCode }}{{ a.operation ? ` · ${a.operation}` : "" }}</span></label>
           </div>
         </div>

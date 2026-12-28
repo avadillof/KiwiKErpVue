@@ -4,7 +4,7 @@ import { useRouter } from 'vue-router';
 import { backendUrl } from '@/services/backendUrl';
 import { useAuthStore } from '../../../stores/authStore';
 import { useSecurityStore } from '@/stores/securityStore';
-import { PERM } from '../permissions';
+import { PERM, PURCHASE_SECTIONS, SALES_SECTIONS } from '../permissions';
 import { commercialAccess } from './commercialAccess';
 import { getBillingPending } from '@/services/Tasks/taskService';
 import { visibleRecentModules, type RecentModule } from '../recentModules';
@@ -35,10 +35,12 @@ export function DashboardController() {
         securityStore.isApplicationModuleEnabled(code);
 
     /** Permiso exigido por cada ruta navegable desde el panel. */
-    const ROUTE_PERMS: Record<string, string> = {
+    const ROUTE_PERMS: Record<string, string | string[]> = {
         Tareas: PERM.TASK_ACCESS,
         TareasPendientes: PERM.TASK_BILLING_PENDING,
-        Ventas: PERM.SALES_OPTIONS,
+        Ventas: SALES_SECTIONS,
+        Compras: PURCHASE_SECTIONS,
+        PedidosCompra: PERM.PURCHASE_NAV_ORDERS,
         Presupuestos: PERM.SALES_NAV_QUOTES,
         Pedidos: PERM.SALES_NAV_ORDERS,
         Albaranes: PERM.SALES_NAV_DELIVERY,
@@ -269,7 +271,7 @@ export function DashboardController() {
         if (!disponible) return;
         // Defensa en el propio panel: no navegar a rutas sin permiso.
         const need = ROUTE_PERMS[nombreRuta];
-        if (need && !canCard(need)) return;
+        if (need && ![need].flat().some(canCard)) return;
         router.push({ name: nombreRuta });
     }
 

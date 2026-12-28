@@ -17,7 +17,7 @@
       />
     </header>
 
-    <section class="sales-flow" aria-label="Flujo comercial">
+    <section v-if="flowSteps.length" class="sales-flow" aria-label="Flujo comercial">
       <div class="flow-copy">
         <span>Flujo comercial</span
         ><small
@@ -26,22 +26,10 @@
         >
       </div>
       <div class="flow-steps">
-        <button v-if="can(PERM.SALES_NAV_QUOTES)" type="button" @click="router.push({ name: 'Presupuestos' })">
-          <i class="pi pi-file-edit"></i><span>Presupuesto</span></button
-        ><i class="pi pi-angle-right"></i>
-        <button v-if="can(PERM.SALES_NAV_ORDERS)" type="button" @click="router.push({ name: 'Pedidos' })">
-          <i class="pi pi-shopping-cart"></i><span>Pedido</span></button
-        ><i class="pi pi-angle-right"></i>
-        <button v-if="can(PERM.SALES_NAV_DELIVERY)" type="button" @click="router.push({ name: 'Albaranes' })">
-          <i class="pi pi-truck"></i><span>Albarán</span></button
-        ><i class="pi pi-angle-right"></i>
-        <button v-if="can(PERM.SALES_NAV_INVOICES)" type="button" @click="router.push({ name: 'Facturas' })">
-          <i class="pi pi-receipt"></i><span>Factura</span>
-        </button>
-        <i class="pi pi-angle-right"></i>
-        <button v-if="can(PERM.SALES_NAV_CREDIT)" type="button" @click="router.push({ name: 'Rectificativas' })">
-          <i class="pi pi-undo"></i><span>Rectificaciones</span>
-        </button>
+        <template v-for="(step, index) in flowSteps" :key="step.route">
+          <i v-if="index" class="pi pi-angle-right"></i>
+          <button type="button" @click="router.push({ name: step.route })"><i :class="step.icon"></i><span>{{ step.label }}</span></button>
+        </template>
       </div>
     </section>
 
@@ -143,6 +131,13 @@ const router = useRouter();
 const auth = useAuthStore();
 const securityStore = useSecurityStore();
 const can = (perm: string) => auth.user?.admin === true || securityStore.hasPermission(perm);
+const flowSteps = computed(() => [
+  { route: "Presupuestos", label: "Presupuesto", icon: "pi pi-file-edit", perm: PERM.SALES_NAV_QUOTES },
+  { route: "Pedidos", label: "Pedido", icon: "pi pi-shopping-cart", perm: PERM.SALES_NAV_ORDERS },
+  { route: "Albaranes", label: "Albarán", icon: "pi pi-truck", perm: PERM.SALES_NAV_DELIVERY },
+  { route: "Facturas", label: "Factura", icon: "pi pi-receipt", perm: PERM.SALES_NAV_INVOICES },
+  { route: "Rectificativas", label: "Rectificaciones", icon: "pi pi-undo", perm: PERM.SALES_NAV_CREDIT },
+].filter((step) => can(step.perm)));
 const api = axios.create();
 api.interceptors.request.use((config) => {
   Object.assign(config.headers, auth.portalRequestConfig().headers);

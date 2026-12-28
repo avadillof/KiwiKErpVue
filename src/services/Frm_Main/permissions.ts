@@ -240,6 +240,10 @@ export const PERM = {
   TPV_REFUND: 'TPV_GEN_0002', // devolver tickets (total o parcial)
 } as const;
 
+/** Entrar en la portada de un módulo: basta con poder abrir alguna de sus secciones. La portada enseña solo las que tiene cada uno. */
+export const SALES_SECTIONS: string[] = [PERM.SALES_OPTIONS, PERM.SALES_NAV_QUOTES, PERM.SALES_NAV_ORDERS, PERM.SALES_NAV_DELIVERY, PERM.SALES_NAV_INVOICES, PERM.SALES_NAV_CREDIT, PERM.SALES_NAV_PRICELIST, PERM.SALES_SETTINGS];
+export const PURCHASE_SECTIONS: string[] = [PERM.PURCHASE_OPTIONS, PERM.PURCHASE_NAV_ORDERS, PERM.PURCHASE_NAV_DELIVERY, PERM.PURCHASE_NAV_INVOICES, PERM.PURCHASE_SETTINGS];
+
 /**
  * Permisos que el Back solo exige con la puerta en ENFORCE. Él mismo dice cuáles no exige todavía; con un Back anterior, que no lo dice, ninguno.
  */
