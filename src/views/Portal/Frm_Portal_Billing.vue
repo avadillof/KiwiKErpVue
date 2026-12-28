@@ -141,6 +141,7 @@
                       :disabled="!row.facturaeAvailable"
                       @click="downloadXml(row)"
                     /><Button
+                      v-if="!portalReadOnly"
                       icon="pi pi-question-circle"
                       text
                       rounded
@@ -287,6 +288,7 @@ import {
   type PortalInvoice,
   type PortalRectification,
 } from "@/services/Portal/portalBillingService";
+import { portalReadOnly } from "@/services/Portal/portalClient";
 
 const emit = defineEmits<{ correctionCreated: [taskPkid: number] }>();
 const toast = useToast();

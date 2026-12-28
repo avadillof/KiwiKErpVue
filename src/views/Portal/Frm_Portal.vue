@@ -119,7 +119,7 @@
 
                     <i class="pi pi-shield"></i>
 
-                    Abrirás el portal como el contacto seleccionado.
+                    Verás el Portal de ese contacto tal como lo ve él, solo para consultar. Queda registrado que has entrado.
 
                 </p>
 
@@ -297,7 +297,7 @@ import InputText from 'primevue/inputtext';
 import Message from 'primevue/message';
 import Frm_Main from './Frm_Main.vue';
 import { backendUrl } from '@/services/backendUrl';
-import { portalExpired, portalMessage } from '@/services/Portal/portalClient';
+import { portalExpired, portalMessage, portalReadOnly } from '@/services/Portal/portalClient';
 import {
     checkPortalLink,
     forgetOldPortalAccess,
@@ -542,6 +542,7 @@ async function logout(reason?: string) {
     if (reason === 'expired') fail('Tu sesión ha terminado. Pide un enlace nuevo.');
 }
 
+watch(session, (now) => { portalReadOnly.value = !!now?.admin; }, { flush: 'sync' });
 // El servidor lo dice en cualquier petición: sesión caducada o acceso retirado.
 watch(portalExpired, () => {
     if (session.value) void logout('expired');
@@ -559,7 +560,10 @@ const referrer = document.createElement('meta');
 referrer.name = 'referrer';
 referrer.content = 'no-referrer';
 document.head.appendChild(referrer);
-onUnmounted(() => referrer.remove());
+onUnmounted(() => {
+    referrer.remove();
+    portalReadOnly.value = false;
+});
 
 onMounted(async () => {
     await takeLink();

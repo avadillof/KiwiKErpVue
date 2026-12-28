@@ -77,6 +77,18 @@
           </template>
         </Column>
 
+        <Column v-if="documents.some((d) => d.author)" header="Subido por" style="width: 190px">
+          <template #body="slot">
+            <template v-if="slot.data.author">
+              {{ slot.data.author }}
+              <small v-if="slot.data.uploadedAt" class="block text-color-secondary">{{
+                new Date(slot.data.uploadedAt).toLocaleString("es-ES", { dateStyle: "short", timeStyle: "short" })
+              }}</small>
+            </template>
+            <span v-else class="text-color-secondary">Sin registrar</span>
+          </template>
+        </Column>
+
         <Column header="Tamaño" style="width: 120px">
           <template #body="slot">
             {{ formatSize(slot.data.size) }}
@@ -458,6 +470,9 @@ const internalVisible = computed({
 });
 
 interface Attachment {
+  /** Solo en las tareas, si se sabe quién lo subió. */
+  author?: string;
+  uploadedAt?: string;
   name: string;
 
   extension: string;

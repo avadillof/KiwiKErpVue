@@ -13,7 +13,7 @@
           <h2>Notificaciones</h2>
         </div>
         <Button
-          v-if="unreadCount > 0"
+          v-if="unreadCount > 0 && !portalReadOnly"
           label="Marcar todas como leídas"
           icon="pi pi-check"
           text
@@ -116,6 +116,7 @@
 import { computed, ref } from 'vue';
 import Dialog from 'primevue/dialog';
 import Button from 'primevue/button';
+import { portalReadOnly } from '@/services/Portal/portalClient';
 import { formatHumanDate } from '@/services/composables/UseServerTime';
 import {
     portalNotifications,
@@ -193,7 +194,7 @@ async function loadMessages() {
 }
 
 async function openMessage(m: PortalNotification) {
-  if (!m.read) {
+  if (!m.read && !portalReadOnly.value) {
     try {
       await portalNotificationsRead([m.notificationKyId]);
     } catch {
@@ -206,6 +207,7 @@ async function openMessage(m: PortalNotification) {
 }
 
 async function markAllRead() {
+  if (portalReadOnly.value) return;
   try {
     await portalNotificationsRead();
   } catch {

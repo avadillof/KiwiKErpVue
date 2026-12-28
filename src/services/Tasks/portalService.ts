@@ -229,6 +229,11 @@ export interface PortalDoc {
   name: string;
   extension: string;
   size: number;
+  /** Quién lo subió y cuándo. Vacío en los anteriores a este registro. */
+  author?: string;
+  uploadedAt?: string;
+  /** Lo subió este contacto: puede eliminarlo o sustituirlo. */
+  mine?: boolean;
 }
 
 export async function portalTaskDocuments(

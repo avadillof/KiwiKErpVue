@@ -210,6 +210,9 @@
 
       <!-- CONTENIDO DINÁMICO -->
       <div class="p-content">
+        <Message v-if="portalReadOnly" severity="info" icon="pi pi-eye" :closable="false" class="mb-3">
+          Ves el Portal de <b>{{ contactName }}</b> como administrador. Solo puedes consultar; pulsa Salir para volver a la lista de clientes.
+        </Message>
         <main v-if="section === 'dashboard'" class="dashboard">
           <section class="dashboard-hero">
             <div class="hero-copy">
@@ -245,7 +248,7 @@
                 /></span>
                 <span>Mis tareas</span>
               </button>
-              <button type="button" class="recent-chip" @click="goNewTask">
+              <button v-if="!portalReadOnly" type="button" class="recent-chip" @click="goNewTask">
                 <span
                   class="recent-icon"
                   style="color: #648506; background: #f1f3f6"
@@ -368,6 +371,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref } from "vue";
 import { useRoute } from "vue-router";
 import { useToast } from "primevue/usetoast";
 import Avatar from "primevue/avatar";
+import Message from "primevue/message";
 import OverlayBadge from "primevue/overlaybadge";
 import Frm_Portal_Tasks from "./Frm_Portal_Tasks.vue";
 import Frm_Portal_Billing from "./Frm_Portal_Billing.vue";
@@ -381,6 +385,7 @@ import {
   portalTasks,
   type PortalSession,
 } from "@/services/Tasks/portalService";
+import { portalReadOnly } from "@/services/Portal/portalClient";
 import type { TaskDTO } from "@/services/Tasks/taskService";
 
 const props = defineProps<{
@@ -500,7 +505,7 @@ const actionCards = computed(() => [
       section.value = "tasks";
     },
   },
-  {
+  ...(portalReadOnly.value ? [] : [{
     key: "new",
     icon: "pi pi-plus",
     label: "Nueva tarea",
@@ -508,7 +513,7 @@ const actionCards = computed(() => [
     sub: "Crear y asignar",
     gradient: "linear-gradient(135deg,#374151,#111827)",
     action: () => goNewTask(),
-  },
+  }]),
 ]);
 
 async function loadTasks(quiet = false) {

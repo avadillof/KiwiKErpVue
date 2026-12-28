@@ -81,7 +81,7 @@
               text
               @click="openPdf(row.versionId)"
             /><Button
-              v-if="row.canRespond"
+              v-if="row.canRespond && !portalReadOnly"
               label="Responder"
               icon="pi pi-check-circle"
               @click="openResponse(row)"
@@ -146,7 +146,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
 import { backendUrl } from "@/services/backendUrl";
-import { portalHttp, portalMessage } from "@/services/Portal/portalClient";
+import { portalHttp, portalMessage, portalReadOnly } from "@/services/Portal/portalClient";
 import { useToast } from "primevue/usetoast";
 import Button from "primevue/button";
 import Tag from "primevue/tag";
@@ -188,7 +188,7 @@ async function load() {
       const row = rows.value.find(
         (r) => Number(r.versionId) === Number(props.initialVersion),
       );
-      if (row?.canRespond) openResponse(row);
+      if (row?.canRespond && !portalReadOnly.value) openResponse(row);
     }
   } finally {
     loading.value = false;

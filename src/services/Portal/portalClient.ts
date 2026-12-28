@@ -10,6 +10,9 @@ export const portalHeaders = () => ({ "X-Portal-Client": window.location.protoco
 /** Sube cada vez que el servidor dice que ya no hay sesión: ha caducado o la empresa ha retirado el acceso. */
 export const portalExpired = ref(0);
 
+/** Lo mira un administrador de la empresa: se esconde lo que cambia algo. Quien de verdad lo impide es el servidor. */
+export const portalReadOnly = ref(false);
+
 export const portalHttp = axios.create();
 portalHttp.interceptors.request.use((config) => {
   Object.entries(portalHeaders()).forEach(([name, value]) => config.headers.set(name, value));

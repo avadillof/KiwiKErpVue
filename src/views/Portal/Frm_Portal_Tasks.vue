@@ -16,7 +16,8 @@
                 <template #start>
                     <div class="workspace-heading">
                         <span>{{ view === 'kanban' ? 'Tablero Kanban' : 'Diagrama Gantt' }}</span>
-                        <small v-if="view === 'kanban'">Arrastra tus tareas entre columnas para cambiar su estado. Pulsa una tarjeta para ver el detalle.</small>
+                        <small v-if="view === 'kanban' && portalReadOnly">Pulsa una tarjeta para ver el detalle.</small>
+                        <small v-else-if="view === 'kanban'">Arrastra tus tareas entre columnas para cambiar su estado. Pulsa una tarjeta para ver el detalle.</small>
                         <small v-else>Consulta la planificación y pulsa una tarea para ver el detalle.</small>
                     </div>
                 </template>
@@ -37,7 +38,7 @@
                             :disabled="loading || !visibleTasks.length" @click="exportExcel" />
                         <Button icon="pi pi-refresh" text rounded title="Refrescar" aria-label="Refrescar" :loading="loading"
                             @click="emit('reload')" />
-                        <Button class="new-document" label="Nueva solicitud" icon="pi pi-plus" size="small"
+                        <Button v-if="!portalReadOnly" class="new-document" label="Nueva solicitud" icon="pi pi-plus" size="small"
                             @click="openCreate" />
                     </div>
                 </template>
@@ -171,7 +172,7 @@
                         </div>
                     </template>
                     <div ref="threadRef" class="thread" aria-live="polite">
-                        <p v-if="!comments.length" class="thread-empty">Sin comentarios. Escribe el primero abajo.</p>
+                        <p v-if="!comments.length" class="thread-empty">{{ portalReadOnly ? 'Sin comentarios.' : 'Sin comentarios. Escribe el primero abajo.' }}</p>
                         <article v-for="(c, i) in comments" :key="c.pkid ?? `n${i}`" class="bubble"
                             :class="c.userPkid == null ? 'bubble-other' : 'bubble-user'">
                             <span class="bubble-author">{{ c.userName || 'Usuario' }}</span>
@@ -179,7 +180,7 @@
                             <span class="bubble-time">{{ fmtTime(c.createdAt) }}</span>
                         </article>
                     </div>
-                    <div class="chat-input">
+                    <div v-if="!portalReadOnly" class="chat-input">
                         <Textarea v-model="newComment" rows="2" maxlength="2000" autoResize class="w-full"
                             placeholder="Escribe un comentario… (Enter para enviar)"
                             @keydown.enter.exact.prevent="sendComment" />
@@ -200,21 +201,21 @@
                             <Tag :value="`${docs.length}`" severity="info" rounded />
                         </div>
                     </template>
-                    <p class="doc-hint">PDF, imágenes, Excel, Word… se guardan en el repositorio documental de la tarea.</p>
+                    <p class="doc-hint">PDF, imágenes, Excel, Word… se guardan en el repositorio documental de la tarea. Solo puedes eliminar o sustituir los que has subido tú.</p>
                     <div v-if="docsLoading" class="docs-loading">Cargando documentos…</div>
                     <ul v-else-if="docs.length" class="doc-list">
                         <li v-for="d in docs" :key="d.name">
                             <i class="pi pi-file doc-file-icon"></i>
-                            <span class="doc-name">{{ d.name }}</span>
+                            <span class="doc-name">{{ d.name }}<small v-if="d.mine || d.author" class="block text-color-secondary">{{ d.mine ? 'Lo subiste tú' : `Subido por ${d.author}` }}{{ d.uploadedAt ? `, ${fmtTime(d.uploadedAt)}` : '' }}</small></span>
                             <small class="doc-size">{{ fmtSize(d.size) }}</small>
                             <Button icon="pi pi-download" text rounded size="small" title="Descargar"
                                 :loading="downloading === d.name" @click="downloadDoc(d)" />
-                            <Button icon="pi pi-trash" text rounded size="small" severity="danger" title="Eliminar"
+                            <Button v-if="d.mine && !portalReadOnly" icon="pi pi-trash" text rounded size="small" severity="danger" title="Eliminar"
                                 :loading="deleting === d.name" @click="askDeleteDoc(d)" />
                         </li>
                     </ul>
-                    <p v-else class="thread-empty">Sin documentos. Anexa el primero abajo.</p>
-                    <div class="doc-upload">
+                    <p v-else class="thread-empty">{{ portalReadOnly ? 'Sin documentos.' : 'Sin documentos. Anexa el primero abajo.' }}</p>
+                    <div v-if="!portalReadOnly" class="doc-upload">
                         <input ref="fileInput" type="file" multiple
                             accept=".pdf,.jpg,.jpeg,.png,.webp,.xls,.xlsx,.doc,.docx" class="hidden-file"
                             @change="onFilesPicked" />
@@ -300,6 +301,7 @@ import Tag from 'primevue/tag';
 import Textarea from 'primevue/textarea';
 import Toolbar from 'primevue/toolbar';
 import { backendUrl } from '@/services/backendUrl';
+import { portalMessage, portalReadOnly } from '@/services/Portal/portalClient';
 import {
     portalChangeTaskState,
     portalComments,
@@ -412,7 +414,7 @@ const isAssignee = computed(() =>
     selected.value != null && selected.value.contactPkid != null
     && selected.value.contactPkid === props.contactPkid
 );
-const canManageState = computed(() => isAuthor.value || isAssignee.value);
+const canManageState = computed(() => !portalReadOnly.value && (isAuthor.value || isAssignee.value));
 const isLocked = computed(() =>
     selected.value != null && (selected.value.billingState === 'FACTURADA' || selected.value.billingState === 'PARCIAL')
 );
@@ -515,7 +517,7 @@ function isAuthorTask(t: TaskDTO): boolean {
 function canDrag(t: TaskDTO): boolean {
     const contactPkid = Number(props.contactPkid);
     const canManage = isAuthorTask(t) || Number(t.contactPkid) === contactPkid;
-    return t.pkid != null && canManage && !isLockedTask(t);
+    return !portalReadOnly.value && t.pkid != null && canManage && !isLockedTask(t);
 }
 
 const dragPkid = ref<number | null>(null);
@@ -701,8 +703,9 @@ async function deleteDoc(d: PortalDoc) {
         docs.value = docs.value.filter((x) => x.name !== d.name);
         if (selected.value) selected.value.attachmentCount = docs.value.length;
         emit('reload');
-    } catch {
-        toast.add({ severity: 'error', summary: 'Error', detail: 'No se pudo eliminar el documento', life: 3000 });
+    } catch (e: any) {
+        toast.add({ severity: 'error', summary: 'No se ha eliminado', detail: portalMessage(e, 'No se pudo eliminar el documento'), life: 4000 });
+        void loadDocs();
     } finally {
         deleting.value = null;
     }
@@ -755,6 +758,7 @@ async function createTask() {
 }
 
 function openCreate() {
+    if (portalReadOnly.value) return;
     newType.value = 'INCIDENT';
     assigneeType.value = 'contact';
     newUser.value = null;

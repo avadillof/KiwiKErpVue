@@ -37,7 +37,7 @@
               accept="image/jpeg,image/png"
               @change="onPhotoSelected"
             />
-            <div class="photo-actions">
+            <div v-if="!portalReadOnly" class="photo-actions">
               <Button
                 label="Hacer una foto"
                 icon="pi pi-camera"
@@ -124,7 +124,7 @@
             class="field--wide"
             >{{ error }}</Message
           >
-          <div class="form-actions field--wide">
+          <div v-if="!portalReadOnly" class="form-actions field--wide">
             <Button
               type="submit"
               label="Guardar cambios"
@@ -135,7 +135,7 @@
         </form>
       </section>
 
-      <section class="profile-card push-card">
+      <section v-if="!portalReadOnly" class="profile-card push-card">
         <div class="profile-card__heading">
           <span class="profile-card__icon"><i class="pi pi-bell" /></span>
           <div>
@@ -195,6 +195,7 @@ import Button from "primevue/button";
 import Dialog from "primevue/dialog";
 import InputText from "primevue/inputtext";
 import Message from "primevue/message";
+import { portalReadOnly } from "@/services/Portal/portalClient";
 import PushNotificationSettings from "@/components/PushNotificationSettings.vue";
 import { useToast } from "primevue/usetoast";
 import {
@@ -252,6 +253,7 @@ async function load() {
 }
 
 async function save() {
+  if (portalReadOnly.value) return;
   error.value = "";
   saving.value = true;
   try {
