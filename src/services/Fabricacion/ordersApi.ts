@@ -1,3 +1,4 @@
+import type { WorkshopOperator } from "./workshopRole";
 import type { PhaseQuality } from "./phaseQuality";
 /**
  * Cliente de órdenes de fabricación (fase 1: manual para stock). Reutiliza el cliente Fetch de RR. HH. (sesión del
@@ -191,6 +192,8 @@ export type WorkOrderRow = PhaseQuality & {
   actions: WorkOrderAction[];
   /** Si «Reanudar» no está en actions por falta de recursos vigentes (máquina/operarios), el motivo concreto. */
   resumeBlockReason?: string | null;
+  /** Por qué esta persona no puede actuar en la OT: sin permiso, sin empleado vinculado o de otro centro. */
+  actionBlockReason?: string | null;
   events?: WorkOrderEvent[];
   /** Avance de la OT: cantidad planificada (la de la OF), registrada con partes y pendiente. */
   plannedQuantity?: number | string;
@@ -222,7 +225,7 @@ export const WORK_ORDER_ACTION_LABELS: Record<string, string> = {
   PRIORITY: "Prioridad manual", MOVE_DAY: "Movida de día", REPLAN_RESOURCE: "Recursos reasignados por el plan",
 };
 
-export type WorkOrderSummary = { ready: number; inProgress: number; blocked: number; atRisk: number; total: number };
+export type WorkOrderSummary = { ready: number; inProgress: number; blocked: number; atRisk: number; total: number; operator?: WorkshopOperator };
 
 export const WORK_ORDER_STATUS_LABELS: Record<string, string> = {
   PENDING: "Pendiente",
@@ -331,6 +334,8 @@ export type PlanRow = PhaseQuality & {
   productCode: string;
   resource: string | null;
   machineId: number | null;
+  /** Centro de trabajo de la fase. */
+  centerId?: number | null;
   operators: string[];
   operatorIds: number[];
   operatorsNeeded: number;

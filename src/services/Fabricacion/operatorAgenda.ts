@@ -1,5 +1,6 @@
 import { daySpanLabel } from "./dayReport";
 import { ordGet, type PlanRow } from "./ordersApi";
+import { ownCenter } from "./workshopRole";
 import { setMilestones, type Milestone } from "./qualityMilestones";
 
 type PlanPage = { content: PlanRow[]; totalPages: number; milestones?: Milestone[] };
@@ -18,7 +19,7 @@ export async function loadAgendaRows(): Promise<PlanRow[]> {
 }
 
 export function canAssign(row: PlanRow) {
-  return row.canPin && (row.status === "PENDING" || row.status === "READY");
+  return row.canPin && ownCenter(row.centerId) && (row.status === "PENDING" || row.status === "READY");
 }
 
 export function hasSchedule(row: PlanRow) {

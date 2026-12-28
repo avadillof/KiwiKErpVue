@@ -63,7 +63,7 @@
             <li v-for="(reason, index) in blocked.reasons" :key="index">{{ reason }}</li>
           </ul>
           <p v-if="blocked.canStartAt"><b>Inicio mínimo: {{ fmt(blocked.canStartAt) }}</b>. Se cuenta desde el fin real de lo anterior, no desde la hora planificada.</p>
-          <Button v-if="needsRelease && !readOnly" label="Revisar material y liberar" icon="pi pi-send" size="small" class="release-btn" @click="emit('release', job!.orderId)" />
+          <Button v-if="needsRelease && canRelease && !readOnly" label="Revisar material y liberar" icon="pi pi-send" size="small" class="release-btn" @click="emit('release', job!.orderId)" />
         </div>
       </div>
       <p v-if="canAdvance" class="note">
@@ -74,6 +74,7 @@
       <p v-if="job.status === 'PAUSED' && resumeBlockReason" class="note warning">
         <i class="pi pi-exclamation-triangle" aria-hidden="true"></i>No se puede reanudar todavía: {{ resumeBlockReason }}
       </p>
+      <p v-if="actionBlockReason && !readOnly" class="note warning"><i class="pi pi-user" aria-hidden="true"></i>{{ actionBlockReason }}</p>
       <p v-if="late" class="note late">
         <i class="pi pi-flag-fill" aria-hidden="true"></i>
         La OF acabaría {{ job.lateDays }} {{ job.lateDays === 1 ? "día" : "días" }} después del objetivo.
@@ -89,7 +90,7 @@
             @click="emit('act', job.pkid, action)"
           />
         </div>
-        <Button v-if="job.canPin" class="action-link" icon="pi pi-wrench" text size="small"
+        <Button v-if="canPin" class="action-link" icon="pi pi-wrench" text size="small"
           :label="job.pinnedMachineId || job.crewFixed ? 'Cambiar máquina y operarios' : 'Fijar máquina y operarios'"
           :severity="job.machineId ? 'secondary' : 'warn'" @click="emit('pin', job)" />
         <Button v-if="canAssign" class="action-link" icon="pi pi-cog" text size="small"
@@ -138,6 +139,10 @@ const props = defineProps<{
   duration: string;
   dependencies?: PhaseDependencies<MonitorJob>;
   canAssign: boolean;
+  canPin: boolean;
+  canRelease: boolean;
+  /** Por qué esta persona no puede actuar en la OT. */
+  actionBlockReason?: string | null;
   fmt: (value?: string | null) => string;
   barStart: (job: MonitorJob) => string | null;
   statusSeverity: (status: string) => string;

@@ -11,21 +11,16 @@
       <Button label="Inicio" icon="pi pi-home" text severity="secondary" @click="router.push({ name: 'Dashboard' })" />
     </header>
 
-    <section class="manufacturing-flow" aria-label="Flujo de fabricación">
+    <section v-if="flowSteps.length" class="manufacturing-flow" aria-label="Flujo de fabricación">
       <div class="flow-copy">
         <span>Flujo de fabricación</span>
         <small>De la definición técnica del producto a su fabricación y montaje.</small>
       </div>
       <div class="flow-steps">
-        <button type="button" @click="openProducts"><i class="pi pi-box"></i><span>Producto</span></button>
-        <i class="pi pi-angle-right"></i>
-        <button type="button" @click="openPhases"><i class="pi pi-list-check"></i><span>Fases</span></button>
-        <i class="pi pi-angle-right"></i>
-        <button type="button" @click="openProcesses"><i class="pi pi-sliders-h"></i><span>Proceso</span></button>
-        <i class="pi pi-angle-right"></i>
-        <button type="button" @click="openRequests"><i class="pi pi-inbox"></i><span>Solicitud</span></button>
-        <i class="pi pi-angle-right"></i>
-        <button type="button" @click="openOrders"><i class="pi pi-wrench"></i><span>Orden</span></button>
+        <template v-for="(step, index) in flowSteps" :key="step.route">
+          <i v-if="index" class="pi pi-angle-right"></i>
+          <button type="button" @click="step.open"><i :class="step.icon"></i><span>{{ step.label }}</span></button>
+        </template>
       </div>
     </section>
 
@@ -36,38 +31,38 @@
       </article>
     </section>
 
-    <section class="app-section process-configuration">
+    <section v-if="['FabricacionCentrosTrabajo', 'FabricacionMaquinas', 'FabricacionFases', 'FabricacionProcesos'].some(canOpen)" class="app-section process-configuration">
       <div class="section-title">
         <div><i class="pi pi-cog"></i><h2>Configuración de procesos</h2></div>
         <p>Operaciones reutilizables que definirán cómo se fabrica cada producto.</p>
       </div>
       <div class="app-grid">
-        <button class="app-card" type="button" @click="openWorkCenters">
+        <button v-if="canOpen('FabricacionCentrosTrabajo')" class="app-card" type="button" @click="openWorkCenters">
           <span class="app-card-icon work-centers"><i class="pi pi-building"></i></span>
           <span class="app-card-copy"><strong>Centros de trabajo</strong><small>Mantén máquinas, puestos, líneas, áreas y centros externos disponibles para las fases.</small><span><i class="pi pi-check"></i> Capacidad y coste <i class="pi pi-check"></i> Recursos alternativos</span></span>
           <i class="pi pi-angle-right card-arrow"></i>
         </button>
-        <button class="app-card" type="button" @click="openMachines">
+        <button v-if="canOpen('FabricacionMaquinas')" class="app-card" type="button" @click="openMachines">
           <span class="app-card-icon machines"><i class="pi pi-cog"></i></span>
           <span class="app-card-copy"><strong>Máquinas y operarios</strong><small>Distingue el centro de la máquina física y decide qué empleados están autorizados a manejarla.</small><span><i class="pi pi-check"></i> Máximo de operarios <i class="pi pi-check"></i> Autorizaciones</span></span>
           <i class="pi pi-angle-right card-arrow"></i>
         </button>
-        <button class="app-card" type="button" @click="openPhases">
+        <button v-if="canOpen('FabricacionFases')" class="app-card" type="button" @click="openPhases">
           <span class="app-card-icon phases"><i class="pi pi-list-check"></i></span>
           <span class="app-card-copy"><strong>Maestro de fases</strong><small>Define mecanizado, montaje, soldadura, calidad, pruebas, subcontratación y otras operaciones.</small><span><i class="pi pi-check"></i> Catálogo reutilizable <i class="pi pi-check"></i> Costes y centros</span></span>
           <i class="pi pi-angle-right card-arrow"></i>
         </button>
-        <button class="app-card" type="button" @click="openProcesses"><span class="app-card-icon process"><i class="pi pi-sliders-h"></i></span><span class="app-card-copy"><strong>Procesos de fabricación</strong><small>Revisiones, operaciones, dependencias y tiempos para organizar flujos secuenciales o paralelos.</small><span><i class="pi pi-check"></i> Revisiones protegidas <i class="pi pi-check"></i> Dependencias sin ciclos</span></span><i class="pi pi-angle-right card-arrow"></i></button>
+        <button v-if="canOpen('FabricacionProcesos')" class="app-card" type="button" @click="openProcesses"><span class="app-card-icon process"><i class="pi pi-sliders-h"></i></span><span class="app-card-copy"><strong>Procesos de fabricación</strong><small>Revisiones, operaciones, dependencias y tiempos para organizar flujos secuenciales o paralelos.</small><span><i class="pi pi-check"></i> Revisiones protegidas <i class="pi pi-check"></i> Dependencias sin ciclos</span></span><i class="pi pi-angle-right card-arrow"></i></button>
       </div>
     </section>
 
-    <section class="app-section">
+    <section v-if="['ProductosFabricacion', 'FabricacionFichasTecnicas', 'Planos', 'CalidadCertificados'].some(canOpen)" class="app-section">
       <div class="section-title">
         <div><i class="pi pi-database"></i><h2>Ingeniería de producto</h2></div>
         <p>Información técnica que define qué se fabrica y con qué componentes.</p>
       </div>
       <div class="app-grid">
-        <button class="app-card" type="button" @click="openProducts">
+        <button v-if="canOpen('ProductosFabricacion')" class="app-card" type="button" @click="openProducts">
           <span class="app-card-icon products"><i class="pi pi-box"></i></span>
           <span class="app-card-copy"><strong>Productos de fabricación</strong><small>Configura estrategia de suministro, naturaleza, clases y características técnicas.</small><span><i class="pi pi-check"></i> Clasificación técnica <i class="pi pi-check"></i> Parámetros de fabricación</span></span>
           <i class="pi pi-angle-right card-arrow"></i>
@@ -90,16 +85,16 @@
       </div>
     </section>
 
-    <section class="app-section">
+    <section v-if="['FabricacionMrp', 'FabricacionSolicitudes', 'FabricacionOrdenes', 'FabricacionTablero'].some(canOpen)" class="app-section">
       <div class="section-title">
         <div><i class="pi pi-forward"></i><h2>Producción</h2></div>
         <p>Órdenes de fabricación y seguimiento del taller.</p>
       </div>
       <div class="app-grid future-grid">
-        <button class="app-card" type="button" @click="openMrp"><span class="app-card-icon assembly"><i class="pi pi-calculator"></i></span><span class="app-card-copy"><strong>Necesidades (MRP)</strong><small>Qué fabricar según los pedidos de cliente pendientes, el stock y lo que ya está en marcha. Solo propone.</small><span><i class="pi pi-check"></i> Pedidos de cliente <i class="pi pi-check"></i> Crea solicitudes</span></span><i class="pi pi-angle-right card-arrow"></i></button>
-        <button class="app-card" type="button" @click="openRequests"><span class="app-card-icon process"><i class="pi pi-inbox"></i></span><span class="app-card-copy"><strong>Solicitudes de fabricación</strong><small>La necesidad de producir un artículo para una fecha: se aprueba y se convierte en orden en borrador.</small><span><i class="pi pi-check"></i> Aprobación <i class="pi pi-check"></i> Orden en borrador</span></span><i class="pi pi-angle-right card-arrow"></i></button>
-        <button class="app-card" type="button" @click="openOrders"><span class="app-card-icon orders"><i class="pi pi-wrench"></i></span><span class="app-card-copy"><strong>Órdenes de fabricación</strong><small>Fabricación para stock: borrador, confirmación y copia congelada de lista y ruta.</small><span><i class="pi pi-check"></i> Revisiones fijadas <i class="pi pi-check"></i> Sin tocar el almacén</span></span><i class="pi pi-angle-right card-arrow"></i></button>
-        <button class="app-card" type="button" @click="openBoard"><span class="app-card-icon assembly"><i class="pi pi-th-large"></i></span><span class="app-card-copy"><strong>Tablero de taller</strong><small>Planificación y Secuenciador: qué se fabrica, cuándo, dónde y con quién, y qué está bloqueado.</small><span><i class="pi pi-check"></i> Bloqueos visibles <i class="pi pi-check"></i> Alertas de riesgo</span></span><i class="pi pi-angle-right card-arrow"></i></button>
+        <button v-if="canOpen('FabricacionMrp')" class="app-card" type="button" @click="openMrp"><span class="app-card-icon assembly"><i class="pi pi-calculator"></i></span><span class="app-card-copy"><strong>Necesidades (MRP)</strong><small>Qué fabricar según los pedidos de cliente pendientes, el stock y lo que ya está en marcha. Solo propone.</small><span><i class="pi pi-check"></i> Pedidos de cliente <i class="pi pi-check"></i> Crea solicitudes</span></span><i class="pi pi-angle-right card-arrow"></i></button>
+        <button v-if="canOpen('FabricacionSolicitudes')" class="app-card" type="button" @click="openRequests"><span class="app-card-icon process"><i class="pi pi-inbox"></i></span><span class="app-card-copy"><strong>Solicitudes de fabricación</strong><small>La necesidad de producir un artículo para una fecha: se aprueba y se convierte en orden en borrador.</small><span><i class="pi pi-check"></i> Aprobación <i class="pi pi-check"></i> Orden en borrador</span></span><i class="pi pi-angle-right card-arrow"></i></button>
+        <button v-if="canOpen('FabricacionOrdenes')" class="app-card" type="button" @click="openOrders"><span class="app-card-icon orders"><i class="pi pi-wrench"></i></span><span class="app-card-copy"><strong>Órdenes de fabricación</strong><small>Fabricación para stock: borrador, confirmación y copia congelada de lista y ruta.</small><span><i class="pi pi-check"></i> Revisiones fijadas <i class="pi pi-check"></i> Sin tocar el almacén</span></span><i class="pi pi-angle-right card-arrow"></i></button>
+        <button v-if="canOpen('FabricacionTablero')" class="app-card" type="button" @click="openBoard"><span class="app-card-icon assembly"><i class="pi pi-th-large"></i></span><span class="app-card-copy"><strong>Tablero de taller</strong><small>Planificación y Secuenciador: qué se fabrica, cuándo, dónde y con quién, y qué está bloqueado.</small><span><i class="pi pi-check"></i> Bloqueos visibles <i class="pi pi-check"></i> Alertas de riesgo</span></span><i class="pi pi-angle-right card-arrow"></i></button>
       </div>
     </section>
 
@@ -159,6 +154,18 @@ const openRequests = () => router.push({ name: "FabricacionSolicitudes" });
 const openMrp = () => router.push({ name: "FabricacionMrp" });
 const openBoard = () => router.push({ name: "FabricacionTablero" });
 const openProcesses = () => router.push({ name: "FabricacionProcesos" });
+/** Solo se enseña lo que se puede abrir: el mismo permiso que pide cada pantalla. */
+const canOpen = (name: string) => {
+  const perm = router.resolve({ name }).meta.perm as string | string[] | undefined;
+  return !perm || [perm].flat().some((p) => securityStore.hasPermission(p));
+};
+const flowSteps = computed(() => [
+  { route: "ProductosFabricacion", label: "Producto", icon: "pi pi-box", open: openProducts },
+  { route: "FabricacionFases", label: "Fases", icon: "pi pi-list-check", open: openPhases },
+  { route: "FabricacionProcesos", label: "Proceso", icon: "pi pi-sliders-h", open: openProcesses },
+  { route: "FabricacionSolicitudes", label: "Solicitud", icon: "pi pi-inbox", open: openRequests },
+  { route: "FabricacionOrdenes", label: "Orden", icon: "pi pi-wrench", open: openOrders },
+].filter((step) => canOpen(step.route)));
 const kpis = computed(() => [
   { label: "Productos fabricables", value: stats.manufacturingProducts, detail: "Fabricación interna, externa o mixta", icon: "pi pi-box", gradient: "linear-gradient(135deg,#8eaf23,#536d12)" },
   { label: "Productos con formación", value: stats.productsWithBom, detail: "Con lista vigente o en borrador", icon: "pi pi-sitemap", gradient: "linear-gradient(135deg,#38a4d8,#2875b6)" },

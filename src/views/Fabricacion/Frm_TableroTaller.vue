@@ -24,12 +24,15 @@
       <template #start>
         <Button label="Genealogía de serie" icon="pi pi-sitemap" outlined size="small" @click="genSerial = null; genVisible = true" />
         <Button label="Plan del día" icon="pi pi-print" outlined size="small" @click="dayReportVisible = true" />
-        <Button label="¿Cuándo puedo entregar?" icon="pi pi-calendar-clock" outlined size="small" @click="promiseVisible = true" />
+        <Button v-if="canManage" label="¿Cuándo puedo entregar?" icon="pi pi-calendar-clock" outlined size="small" @click="promiseVisible = true" />
       </template>
-      <template #end>
+      <template v-if="canManage" #end>
         <Button class="new-document" label="Nueva orden manual" icon="pi pi-plus" size="small" @click="router.push({ name: 'FabricacionOrdenes', query: { nueva: '1' } })" />
       </template>
     </Toolbar>
+
+    <Message v-if="workshopOperator?.notice" severity="warn" icon="pi pi-user" :closable="false" class="mt-2">{{ workshopOperator.notice }} Mientras tanto, en los centros con máquinas solo puedes consultar.</Message>
+    <Message v-else-if="workshopOperator && !workshopOperator.manages && workshopOperator.centerNames.length" severity="info" icon="pi pi-user" :closable="false" class="mt-2">Puedes trabajar en <b>{{ workshopOperator.centerNames.join(", ") }}</b>. Lo de otros centros con máquinas es de consulta.</Message>
 
     <section class="kpi-row">
       <button v-for="card in kpiCards" :key="card.kpi" type="button" class="kpi" :class="`kpi-${card.tone}`" :title="`Ver cuáles son: ${card.label.toLowerCase()}`" @click="openKpi(card.kpi)">
@@ -257,6 +260,7 @@
           <Message v-if="current.status === 'PAUSED' && current.resumeBlockReason" severity="warn" :closable="false" class="resume-block-note">
             {{ current.resumeBlockReason }}
           </Message>
+          <Message v-if="current.actionBlockReason" severity="warn" icon="pi pi-user" :closable="false" class="resume-block-note">{{ current.actionBlockReason }}</Message>
         </div>
         <template #footer>
           <div v-if="current" class="detail-actions">
@@ -395,6 +399,9 @@ import ResumenTablero, { type SummaryKpi } from "./Dlg_ResumenTablero.vue";
 import { boardPrefs, type BoardPrefs } from "@/services/Fabricacion/boardPrefs";
 import Drawer from "primevue/drawer";
 import { useAuthStore } from "@/stores/authStore";
+import { useSecurityStore } from "@/stores/securityStore";
+import { PERM } from "@/services/Frm_Main/permissions";
+import { workshopOperator } from "@/services/Fabricacion/workshopRole";
 import { useCompanyStore } from "@/stores/companyStore";
 import {
   WORK_ORDER_ACTIONS, WORK_ORDER_ACTION_LABELS, checkReportQuantity, WORK_ORDER_STATUS_LABELS, formatQuantity, ordGet, ordMessage, ordPost, workOrderSeverity,
@@ -424,6 +431,10 @@ const planningModeOptions = [{ label: "Línea de tiempo", value: "timeline" }, {
 const toast = useToast();
 const confirmService = useConfirm();
 const auth = useAuthStore();
+const securityStore = useSecurityStore();
+/** Gestionar órdenes: crear, prioridades, centros y promesas. Quien solo ejecuta trabaja en las OT de sus centros. */
+const canManage = computed(() => securityStore.hasPermission(PERM.MANUFACTURING_ORDERS));
+workshopOperator.value = null;
 const companyStore = useCompanyStore();
 const notify = (severity: string, summary: string, detail?: string) =>
   toast.add({ severity: severity as any, summary, detail, life: companyStore.companyInfo.toastDuration ?? 3000 });
@@ -479,7 +490,9 @@ async function loadSummary() {
   try {
     const fresh = await ordGet<WorkOrderSummary>("/WebGetManufacturingWorkOrderSummary");
     // Si se han pedido varios seguidos, vale el último: una respuesta lenta no pisa la nueva.
-    if (turn === summaryTurn) Object.assign(summary, fresh);
+    if (turn !== summaryTurn) return;
+    Object.assign(summary, fresh);
+    workshopOperator.value = fresh.operator ?? null;
   } catch (error) {
     if (turn === summaryTurn) notify("error", "No se pudo calcular el resumen", ordMessage(error));
   }
@@ -522,7 +535,7 @@ const formatMinutes = (minutes?: number | null) => {
   return hours ? `${hours} h${rest ? ` ${rest} min` : ""}` : `${rest} min`;
 };
 const formatDateTime = (value?: string | null) => (value ? `${formatDate(value)} ${value.substring(11, 16)}` : "");
-const idleLabel = (row: WorkOrderRow) => (row.status === "DONE" ? "Terminada" : row.releaseBlocked ? "Iniciar · sin liberar al taller" : row.status === "PENDING" ? "Iniciar · bloqueada"
+const idleLabel = (row: WorkOrderRow) => (row.actionBlockReason ? "Solo consulta" : row.status === "DONE" ? "Terminada" : row.releaseBlocked ? "Iniciar · sin liberar al taller" : row.status === "PENDING" ? "Iniciar · bloqueada"
   : row.status === "PAUSED" && row.resumeBlockReason ? "Reanudar · faltan recursos" : "Sin acciones");
 
 /** Carga la ficha completa (con historial) de la OT elegida. */
@@ -864,7 +877,7 @@ const openKpi = (kpi: SummaryKpi) => { kpiOpen.value = kpi; kpiVisible.value = t
 // Asignar el centro de trabajo de una fase todavía no iniciada (desde la cola, la planificación o el monitor).
 const assignVisible = ref(false);
 const assignId = ref<number | null>(null);
-const canAssign = (row: WorkOrderRow) => row.status === "PENDING" || row.status === "READY";
+const canAssign = (row: WorkOrderRow) => canManage.value && (row.status === "PENDING" || row.status === "READY");
 const openAssign = (workOrderId: number) => {
   detailVisible.value = false;
   assignId.value = workOrderId;
@@ -885,8 +898,8 @@ const planMenuItems = computed(() => {
   const row = planMenuRow.value;
   if (!row) return [];
   return [
-    ...(row.canPrioritize ? [{ label: row.manualPriority !== null && row.manualPriority !== undefined ? "Cambiar o quitar prioridad manual" : "Cambiar prioridad", icon: "pi pi-sort-amount-up", command: () => { prioRow.value = row; prioVisible.value = true; } }] : []),
-    ...(row.canPrioritize ? [{ label: "Asignar centro de trabajo", icon: "pi pi-cog", command: () => openAssign(row.pkid) }] : []),
+    ...(canManage.value && row.canPrioritize ? [{ label: row.manualPriority !== null && row.manualPriority !== undefined ? "Cambiar o quitar prioridad manual" : "Cambiar prioridad", icon: "pi pi-sort-amount-up", command: () => { prioRow.value = row; prioVisible.value = true; } }] : []),
+    ...(canManage.value && row.canPrioritize ? [{ label: "Asignar centro de trabajo", icon: "pi pi-cog", command: () => openAssign(row.pkid) }] : []),
     { label: "Ver OF y trazabilidad", icon: "pi pi-sitemap", command: () => openTrace(row.orderId) },
     { label: "Etiquetas de series", icon: "pi pi-print", command: () => openOrderSerialLabels(row.orderId) },
   ];

@@ -57,7 +57,7 @@
       <div class="dialog-footer">
         <div class="kiwik-separator"></div>
         <div>
-          <Button v-if="kpi === 'BLOCKED'" label="Pedir lo que falta" icon="pi pi-shopping-cart" severity="secondary" outlined title="Calcula el material que falta y crea pedidos a proveedor en borrador" @click="orderVisible = true" />
+          <Button v-if="canManage && kpi === 'BLOCKED'" label="Pedir lo que falta" icon="pi pi-shopping-cart" severity="secondary" outlined title="Calcula el material que falta y crea pedidos a proveedor en borrador" @click="orderVisible = true" />
           <Button label="Cerrar" icon="pi pi-times" @click="visible = false" />
         </div>
       </div>
@@ -78,6 +78,8 @@ import PedirMaterial from "./Dlg_PedirMaterial.vue";
 import MotivosBloqueo from "./Pn_MotivosBloqueo.vue";
 import { summarizeBlocks, type BlockItem, type BlockKind } from "@/services/Fabricacion/blockReasons";
 import { useAuthStore } from "@/stores/authStore";
+import { useSecurityStore } from "@/stores/securityStore";
+import { PERM } from "@/services/Frm_Main/permissions";
 import { WORK_ORDER_STATUS_LABELS, formatQuantity, workOrderSeverity, type WorkOrderRow } from "@/services/Fabricacion/ordersApi";
 
 export type SummaryKpi = "READY" | "IN_PROGRESS" | "BLOCKED" | "AT_RISK";
@@ -86,6 +88,7 @@ const props = defineProps<{ modelValue: boolean; kpi: SummaryKpi | null }>();
 const emit = defineEmits<{ (e: "update:modelValue", value: boolean): void; (e: "trace", orderId: number): void; (e: "assign", workOrderId: number): void }>();
 
 const auth = useAuthStore();
+const canManage = computed(() => useSecurityStore().hasPermission(PERM.MANUFACTURING_ORDERS));
 const visible = computed({ get: () => props.modelValue, set: (v: boolean) => emit("update:modelValue", v) });
 
 const META: Record<SummaryKpi, { title: string; intro: string; icon: string; tone: string }> = {
@@ -116,7 +119,7 @@ const openMenu = (event: Event, row: WorkOrderRow) => { menuRow.value = row; men
 const menuItems = computed(() => {
   const row = menuRow.value;
   if (!row) return [];
-  const canAssign = row.status === "PENDING" || row.status === "READY";
+  const canAssign = canManage.value && (row.status === "PENDING" || row.status === "READY");
   return [
     { label: "Ver OF y trazabilidad", icon: "pi pi-sitemap", command: () => emit("trace", row.orderId) },
     ...(canAssign ? [{ label: row.workCenter ? "Cambiar centro de trabajo" : "Asignar centro de trabajo", icon: "pi pi-cog", command: () => emit("assign", row.pkid) }] : []),

@@ -35,10 +35,10 @@
         </div>
       </div>
       <div class="monitor-controls">
-        <Button v-if="viewMode === 'actual'" label="Proponer agrupaciones" icon="pi pi-link" size="small" severity="success" outlined title="Simula un plan que acerca OT compatibles para ahorrar preparación; no cambia el plan vigente" @click="groupingVisible = true" />
-        <Button v-if="viewMode === 'actual'" label="Replanificar taller" icon="pi pi-sitemap" size="small" severity="help" outlined title="Simula una replanificación de todo el trabajo pendiente y la compara con el plan vigente; no guarda ni aplica nada" @click="replanVisible = true" />
+        <Button v-if="canManage && viewMode === 'actual'" label="Proponer agrupaciones" icon="pi pi-link" size="small" severity="success" outlined title="Simula un plan que acerca OT compatibles para ahorrar preparación; no cambia el plan vigente" @click="groupingVisible = true" />
+        <Button v-if="canManage && viewMode === 'actual'" label="Replanificar taller" icon="pi pi-sitemap" size="small" severity="help" outlined title="Simula una replanificación de todo el trabajo pendiente y la compara con el plan vigente; no guarda ni aplica nada" @click="replanVisible = true" />
         <Button v-if="!simulationActive" label="Incidencia" icon="pi pi-exclamation-triangle" size="small" severity="danger" outlined @click="incidentVisible = true" />
-        <Button v-if="!simulationActive" label="Simular escenario" icon="pi pi-compass" size="small" outlined severity="warn" @click="simOpen = true" />
+        <Button v-if="canManage && !simulationActive" label="Simular escenario" icon="pi pi-compass" size="small" outlined severity="warn" @click="simOpen = true" />
         <button ref="expandButton" type="button" class="expand-button" :title="expandLabel" :aria-label="expandLabel" :aria-pressed="expanded" @click="toggleExpanded">
           <i class="pi" :class="expanded ? 'pi-window-minimize' : 'pi-window-maximize'"></i>
         </button>
@@ -253,7 +253,7 @@
     <DetalleOT :job="picked" :before="pickedBefore" :actions="pickedActions" :resume-block-reason="pickedResumeBlockReason" :read-only="simulationActive"
       :blocked="picked && isBlocked(picked) ? blockInfo(picked) : null" :share="picked && (reuseNote(picked) ?? shareNote(picked))"
       :duration="picked ? durationLabel(picked) : ''" :dependencies="picked ? dependencies.get(picked.pkid) : undefined"
-      :can-assign="!!picked && canAssign(picked)" :fmt="fmt" :bar-start="barStart" :status-severity="statusSeverity"
+      :can-assign="!!picked && canAssign(picked)" :can-pin="!!picked && canPin(picked)" :can-release="canManage" :action-block-reason="pickedActionBlockReason" :fmt="fmt" :bar-start="barStart" :status-severity="statusSeverity"
       @close="picked = null" @act="onDrawerAction" @pin="openPin" @assign="openAssign" @open-order="openOrder" @release="openRelease" />
     <LiberarOF v-model="releaseVisible" :orderId="releaseOrderId" @done="onReleased" />
 
@@ -265,7 +265,7 @@
           <small>{{ j.issue ?? (j.noTimes ? "Sin tiempos (preparación y tiempo por unidad): el plan no puede darle duración." : "Sin máquina.") }}</small></button>
           <Tag v-if="blockingMilestone(j.pkid, planMilestones)" value="Sin previsión" severity="warn" />
           <Button v-if="blockingMilestone(j.pkid, planMilestones)" label="Ver inspección" icon="pi pi-verified" size="small" outlined class="assign-btn" @click.stop="openInspection(blockingMilestone(j.pkid, planMilestones)!.orderId, blockingMilestone(j.pkid, planMilestones)!.id)" />
-          <Button v-if="j.canPin && !simulationActive" label="Fijar máquina y operarios" icon="pi pi-wrench" size="small" severity="warn" outlined class="assign-btn" @click.stop="openPin(j)" />
+          <Button v-if="canPin(j) && !simulationActive" label="Fijar máquina y operarios" icon="pi pi-wrench" size="small" severity="warn" outlined class="assign-btn" @click.stop="openPin(j)" />
           <Button v-if="canAssign(j)" label="Asignar centro de trabajo" icon="pi pi-cog" size="small" severity="warn" outlined class="assign-btn" @click.stop="openAssign(j)" />
         </li>
       </ul>
@@ -315,6 +315,7 @@ import Simulador from "./Pn_Simulador.vue";
 import CerrarIncidencia from "./Dlg_CerrarIncidencia.vue";
 import { useSecurityStore } from "@/stores/securityStore";
 import { PERM } from "@/services/Frm_Main/permissions";
+import { ownCenter } from "@/services/Fabricacion/workshopRole";
 import Incidencia from "./Dlg_Incidencia.vue";
 import PropuestaAgrupacion from "./Dlg_PropuestaAgrupacion.vue";
 import ReplanificarTaller from "./Dlg_ReplanificarTaller.vue";
@@ -421,16 +422,19 @@ const picked = ref<MonitorJob | null>(null);
 const pickedActions = ref<WorkOrderAction[]>([]);
 // Si «Reanudar» no está entre las acciones por falta de recursos vigentes, el motivo concreto a mostrar en el detalle.
 const pickedResumeBlockReason = ref<string | null>(null);
+const pickedActionBlockReason = ref<string | null>(null);
 async function loadPickedActions() {
   const id = picked.value?.pkid;
   pickedActions.value = [];
   pickedResumeBlockReason.value = null;
+  pickedActionBlockReason.value = null;
   if (!id || simulationActive.value) return;
   try {
     const row = await ordGet<WorkOrderRow>(`/WebGetManufacturingWorkOrder/${id}`);
     if (picked.value?.pkid === id && !simulationActive.value) {
       pickedActions.value = row.actions ?? [];
       pickedResumeBlockReason.value = row.resumeBlockReason ?? null;
+      pickedActionBlockReason.value = row.actionBlockReason ?? null;
     }
   } catch {
     pickedActions.value = [];
@@ -920,7 +924,8 @@ watch(viewMode, () => { picked.value = null; hideTipNow(); });
 // Asignar el centro de trabajo de una fase que todavía no ha empezado.
 const assignVisible = ref(false);
 const assignId = ref<number | null>(null);
-const canAssign = (job: MonitorJob) => !simulationActive.value && (job.status === "PENDING" || job.status === "READY");
+const canPin = (job: MonitorJob) => !!job.canPin && ownCenter(job.centerId);
+const canAssign = (job: MonitorJob) => canManage.value && !simulationActive.value && (job.status === "PENDING" || job.status === "READY");
 const pinVisible = ref(false);
 const pinId = ref<number | null>(null);
 const openPin = (job: MonitorJob) => { if (!simulationActive.value) { picked.value = null; pinId.value = job.pkid; pinVisible.value = true; } };

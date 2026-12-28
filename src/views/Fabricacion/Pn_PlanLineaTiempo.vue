@@ -233,7 +233,8 @@
       <template #footer>
         <div v-if="current" class="d-foot">
           <div class="d-line"></div>
-          <small v-if="!canAssign(current)">Esta fase ya no admite cambios de máquina ni de equipo.</small>
+          <small v-if="!ownCenter(current.centerId)">Esta fase es de un centro donde no trabajas: solo puedes consultarla.</small>
+          <small v-else-if="!canAssign(current)">Esta fase ya no admite cambios de máquina ni de equipo.</small>
           <div class="d-actions">
             <Button label="Ver OF y trazabilidad" icon="pi pi-sitemap" size="small" severity="secondary" text @click="emit('open-order', current.orderId)" />
             <Button v-if="canOrders && canAssign(current)" label="Mover la orden" icon="pi pi-calendar-clock" size="small" severity="secondary" outlined @click="openMove(current)" />
@@ -263,6 +264,7 @@ import SelectButton from "primevue/selectbutton";
 import Skeleton from "primevue/skeleton";
 import Slider from "primevue/slider";
 import Tag from "primevue/tag";
+import { ownCenter } from "@/services/Fabricacion/workshopRole";
 import { canAssign, hasSchedule, loadAgendaRows, phaseCount } from "@/services/Fabricacion/operatorAgenda";
 import { WORK_ORDER_STATUS_LABELS, ordMessage, type PlanRow } from "@/services/Fabricacion/ordersApi";
 import { breakdown, breakdownText, documentsTitle, testSpans, testsTitle } from "@/services/Fabricacion/phaseQuality";

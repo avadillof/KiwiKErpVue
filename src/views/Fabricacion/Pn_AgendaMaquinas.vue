@@ -68,7 +68,7 @@
         <Column field="resource" header="Máquina" sortable style="min-width: 9rem"><template #body="{ data }">{{ data.resource || 'Sin máquina' }}</template></Column>
         <Column field="start" header="Previsto por el plan" sortable style="min-width: 10rem"><template #body="{ data }">{{ data.startLabel }}</template></Column>
         <Column columnKey="actions" header="" style="width: 9rem">
-          <template #body="{ data }"><Button label="Planificar" icon="pi pi-calendar-plus" size="small" severity="secondary" outlined :aria-label="`Planificar ${data.code}`" @click.stop="plan(data.pkid)" /></template>
+          <template #body="{ data }"><Button v-if="ownCenter(data.centerId)" label="Planificar" icon="pi pi-calendar-plus" size="small" severity="secondary" outlined :aria-label="`Planificar ${data.code}`" @click.stop="plan(data.pkid)" /></template>
         </Column>
       </GenericDataTable>
     </div>
@@ -94,6 +94,7 @@ import { useQualityLive } from "@/services/Calidad/qualityLive";
 import { ordGet, ordMessage } from "@/services/Fabricacion/ordersApi";
 import { setMilestones, type Milestone } from "@/services/Fabricacion/qualityMilestones";
 import { machineWeek, toPlan, type CellItem, type DayCell, type WeekJob, type WeekMachine } from "@/services/Fabricacion/machineWeek";
+import { ownCenter } from "@/services/Fabricacion/workshopRole";
 import FijarMaquina from "./Dlg_FijarMaquina.vue";
 
 interface MonitorSource { now: string; machines: WeekMachine[]; unassigned: WeekJob[] }

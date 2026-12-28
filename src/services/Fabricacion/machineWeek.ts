@@ -1,9 +1,10 @@
 // Parrilla «máquinas × días» de la agenda de planificación. Funciones puras sobre lo que devuelve el monitor del taller.
 import { daySpans, nextDay, type ReportJob } from "./dayReport";
 import { reservationDelayDays } from "./reservationDelay";
+import { ownCenter } from "./workshopRole";
 
 export interface WeekJob extends ReportJob {
-  canPin?: boolean; reservedDay?: string | null; machineId?: number | null; orderId?: number;
+  centerId?: number | null; canPin?: boolean; reservedDay?: string | null; machineId?: number | null; orderId?: number;
 }
 export interface WeekMachine { id: number; label: string; operators: string[]; windows: [string, string][]; downtimes?: [string, string][]; jobs: WeekJob[] }
 
@@ -53,7 +54,7 @@ export function machineWeek(machines: WeekMachine[], dates: string[]): MachineRo
         items.push({
           pkid: job.pkid, code: job.code, orderCode: job.orderCode, operation: job.operation,
           time: spans.map(([a, b]) => `${hhmm(a)}–${b.startsWith(nextDay(date)) ? "24:00" : hhmm(b)}`).join(" · "),
-          status: job.status, editable: !!job.canPin && (job.status === "PENDING" || job.status === "READY"),
+          status: job.status, editable: !!job.canPin && ownCenter(job.centerId) && (job.status === "PENDING" || job.status === "READY"),
           reservedDay: job.reservedDay ?? null, delayDays: reservationDelayDays(job.reservedDay, job.start),
         });
       }

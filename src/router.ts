@@ -2,6 +2,7 @@ import { createRouter, createWebHistory } from 'vue-router';
 import { useAuthStore } from './stores/authStore';
 import { useSecurityStore } from './stores/securityStore';
 import { PERM, TPV_GROUP_ID, PURCHASE_SECTIONS, SALES_SECTIONS } from './services/Frm_Main/permissions';
+import { accessNotice, missingPermission } from './services/Frm_Main/accessNotice';
 
 // 1. Importaciones eager: solo el shell de la app y las pantallas imprescindibles
 // antes de autenticar. El resto de módulos se cargan bajo demanda para reducir
@@ -246,7 +247,8 @@ const routes = [
       {
         path: '/fabricacion/tablero',
         name: 'FabricacionTablero',
-        meta: { perm: PERM.MANUFACTURING_ORDERS, applicationModule: 'MANUFACTURING' },
+        // Lo mismo que pide el Back para verlo: gestionar órdenes o ejecutarlas.
+        meta: { perm: [PERM.MANUFACTURING_ORDERS, PERM.MANUFACTURING_EXECUTION], applicationModule: 'MANUFACTURING' },
         component: () => import('./views/Fabricacion/Frm_TableroTaller.vue')
       },
       {
@@ -438,10 +440,15 @@ router.beforeEach(async (to, from) => {
     const needPerm = to.matched.map((r) => (r.meta as any)?.perm).find(Boolean) as string | string[] | undefined;
     if (applicationModule || needModule || needPerm) {
       if (to.name === 'Dashboard') return true;
-      if (!securityStore.loaded) return { name: 'Dashboard' };
-      if (applicationModule && !securityStore.isApplicationModuleEnabled(applicationModule)) return { name: 'Dashboard' };
-      if (needModule && !securityStore.hasModule(needModule)) return { name: 'Dashboard' };
-      if (needPerm && ![needPerm].flat().some((perm) => securityStore.hasPermission(perm))) return { name: 'Dashboard' };
+      // Nunca se vuelve al Inicio en silencio: se dice qué falta. Desde otra pantalla del ERP, además, no se sale de ella.
+      const refuse = (why: string) => {
+        accessNotice.value = why;
+        return from.matched.some((record) => record.name === 'MainPanel') ? false : { name: 'Dashboard' };
+      };
+      if (!securityStore.loaded) return refuse('Todavía no se han cargado tus permisos. Espera unos segundos y vuelve a intentarlo.');
+      if (applicationModule && !securityStore.isApplicationModuleEnabled(applicationModule)) return refuse('Este módulo no está habilitado para la empresa.');
+      if (needModule && !securityStore.hasModule(needModule)) return refuse('No tienes acceso a este módulo. Pídeselo a un administrador.');
+      if (needPerm && ![needPerm].flat().some((perm) => securityStore.hasPermission(perm))) return refuse(missingPermission(needPerm, securityStore.attributes));
     }
   }
 
