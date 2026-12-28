@@ -302,7 +302,7 @@ const moduloOrigen = computed(() => esFabricacion.value ? 'Fabricación' : esCom
 function volver() {
     router.push({ name: esFabricacion.value ? 'Fabricacion' : esCompras.value ? 'Compras' : 'Ventas' });
 }
-// Existencias del catálogo: los mismos totales que Almacén, sólo de los artículos de la página que se ve. Sin Almacén o sin movimientos no se muestra nada.
+// Existencias del catálogo: los mismos totales que Almacén, sólo de los artículos de la página que se ve. Sin Almacén, sin movimientos o sin permiso para consultar existencias no se piden ni se muestran.
 interface StockLocation { warehouse: string; location: string; lot: string | null; physical: number; reserved: number; available: number; serialized: number; pending: number }
 interface StockSummary { physical: number; reserved: number; available: number; serialized: number; pending: number; serialTracking: boolean; locations?: StockLocation[]; moreLocations?: boolean }
 const stockByProduct = ref<Record<string, StockSummary>>({});
@@ -310,8 +310,12 @@ const hasStockData = computed(() => Object.keys(stockByProduct.value).length > 0
 const stockPopover = ref();
 const stockPopRow = ref<any | null>(null);
 let stockLoad = 0;
+let stockRows: any[] = [];
 const onProductsLoaded = async (rows: any[]) => {
+    stockRows = rows ?? [];
     const request = ++stockLoad;
+    if (!securityStore.loaded) return; // al recargarse los permisos se vuelve a pasar por aquí
+    if (!securityStore.hasPermission(PERM.WAREHOUSE_VIEW)) { stockByProduct.value = {}; return; }
     const ids = (rows ?? []).map((r: any) => r?.pkid).filter((id: any) => Number.isFinite(Number(id))).slice(0, 60);
     if (!ids.length) { stockByProduct.value = {}; return; }
     try {
@@ -321,6 +325,7 @@ const onProductsLoaded = async (rows: any[]) => {
         if (request === stockLoad) stockByProduct.value = {}; // el catálogo se usa igual sin esta columna
     }
 };
+watch(() => securityStore.loaded, (ready) => { if (ready) void onProductsLoaded(stockRows); });
 const stockQty = (value: unknown) => new Intl.NumberFormat('es-ES', { maximumFractionDigits: 3 }).format(Number(value ?? 0));
 const stockSeverity = (s: StockSummary) => (Number(s.pending) > 0 ? 'warn' : Number(s.available) > 0 ? 'success' : 'danger');
 const toggleStock = (event: Event, row: any) => { stockPopRow.value = row; stockPopover.value?.toggle(event); };
