@@ -8,7 +8,7 @@ export interface TransitionRow {
   decision?: string; decidedBy?: string | null; decidedAt?: string;
 }
 export interface TransitionReport {
-  installation: 'STANDARD_CLOUD' | 'CUSTOM_CLOUD' | 'ON_PREMISE'; mode: GateMode; explicit: boolean; standardMode: GateMode; newInstallationsMode: GateMode | null; days: number;
+  installation: 'STANDARD_CLOUD' | 'CUSTOM_CLOUD' | 'ON_PREMISE'; mode: GateMode; explicit: boolean; modeProblem?: string | null; standardMode: GateMode; newInstallationsMode: GateMode | null; days: number;
   anonymousServices: string[]; anonymousUntil: string | null; names: Record<string, string>; rows: TransitionRow[];
 }
 

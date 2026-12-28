@@ -23,6 +23,9 @@
         <p>{{ MODES[report.mode].about }}</p>
         <span class="text-color-secondary">{{ report.explicit ? 'Fijado en esta instalación.' : 'Es el valor de serie: puede cambiar con una actualización.' }} El Portal, las contraseñas y PIN y la comprobación de la AEAT se activan aparte.</span>
       </section>
+      <Message v-if="report.modeProblem" severity="error" :closable="false" class="mb-3">
+        {{ report.modeProblem }} Mientras se corrige se aplica el modo «{{ MODES[report.mode].label }}» y no se rebaja al reiniciar. Hay que escribir un solo «mode» válido en gate.properties, en el servidor.
+      </Message>
       <Message v-if="report.anonymousServices.length" severity="warn" :closable="false" class="mb-3">
         Hasta el {{ day(report.anonymousUntil) }}, {{ report.anonymousServices.length === 1 ? 'un servicio responde' : `${report.anonymousServices.length} servicios responden` }} sin identificarse por un programa antiguo. Dale una clave antes de esa fecha.
       </Message>
