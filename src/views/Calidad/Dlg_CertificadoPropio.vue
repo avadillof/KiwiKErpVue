@@ -233,11 +233,12 @@ const more = computed<MenuItem[]>(() => {
   return out;
 });
 let last = 0;
-async function load(id: number) {
+/** @param document abre directamente el documento */
+async function load(id: number, document = false) {
   const mine = ++last;
   data.value = undefined;
   failed.value = "";
-  tab.value = "summary";
+  tab.value = document ? "document" : "summary";
   visible.value = true;
   try { const d = await ownApi.detail(id); if (mine === last) { data.value = d; shown.value = d.revisions[0]!.revisionId; } } catch (e) { if (mine === last) failed.value = certificateMessage(e); }
 }

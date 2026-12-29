@@ -477,7 +477,7 @@
                   <Tag :value="SERIAL_CERTIFICATE[worst(data.certificates)!.status].label" :icon="SERIAL_CERTIFICATE[worst(data.certificates)!.status].icon" :severity="SERIAL_CERTIFICATE[worst(data.certificates)!.status].severity" />
                   <small>{{ summary(data.certificates) }}</small>
                 </button>
-                <span v-else class="serial-nocert">No necesita</span>
+                <span v-else v-tooltip.left="'No se le exige ninguno y no consta en ningún certificado ni acta.'" class="serial-nocert" tabindex="0">No necesita</span>
               </template>
             </Column>
             <Column

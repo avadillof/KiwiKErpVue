@@ -1,6 +1,6 @@
-/** Certificados de un número de serie, tal como los da Almacén. La situación la decide el Back; aquí solo se nombra. */
+/** Certificados y actas de ensayo de un número de serie, tal como los da Almacén. La situación la decide el Back; aquí solo se nombra. */
 export type SerialCertificateStatus = "APPROVED" | "CONCESSION" | "TO_SIGN" | "TO_VALIDATE" | "PREPARING" | "MISSING" | "REJECTED" | "UNTRACKED";
-export type SerialCertificate = { kind: "SUPPLIER" | "OWN" | "NONE"; type: string; status: SerialCertificateStatus; certificateId: number | null; reference: string | null; reason: string | null; orderId?: number };
+export type SerialCertificate = { kind: "SUPPLIER" | "OWN" | "REPORT" | "NONE"; type: string; status: SerialCertificateStatus; certificateId: number | null; reference: string | null; reason: string | null; orderId?: number; /** Solo en las actas. */ reportId?: number | null; file?: string | null };
 type Look = { label: string; severity: "success" | "warn" | "info" | "danger" | "secondary"; icon: string; help: string };
 
 export const SERIAL_CERTIFICATE: Record<SerialCertificateStatus, Look> = {
@@ -19,3 +19,7 @@ export const worst = (all: SerialCertificate[]): SerialCertificate | undefined =
 const fine = (c: SerialCertificate) => c.status === "APPROVED" || c.status === "CONCESSION";
 /** Debajo de la situación: la referencia si solo hay uno; si hay varios, cuántos están en regla. */
 export const summary = (all: SerialCertificate[]) => (all.length === 1 ? all[0]!.reference || all[0]!.type : `${all.filter(fine).length} de ${all.length} en regla`);
+/** De dónde sale, debajo del nombre. */
+export const SERIAL_SOURCE: Record<SerialCertificate["kind"], string> = { OWN: "Certificado propio", SUPPLIER: "Del proveedor o laboratorio", REPORT: "Acta de ensayo", NONE: "" };
+/** Tiene ya un documento que ver. Un certificado propio sin validar todavía no lo tiene. */
+export const hasDocument = (c: SerialCertificate) => (c.kind === "OWN" ? !!c.certificateId && c.status !== "PREPARING" : !!(c.certificateId || c.reportId));
