@@ -1,61 +1,51 @@
 <template>
   <div class="profile-page">
     <header class="profile-hero">
-      <div>
+      <div class="photo-preview">
+        <img v-if="photoUrl" :src="photoUrl" alt="Fotografía del perfil" />
+        <span v-else>{{ initials }}</span>
+      </div>
+      <div class="profile-hero__copy">
         <span class="profile-kicker"
-          ><i class="pi pi-user" /> Cuenta personal</span
+          ><i class="pi pi-user" /> Mi perfil</span
         >
-        <h1>Mi perfil</h1>
+        <h1>{{ form.name || contactName }}</h1>
         <p>
           Actualiza tus datos de contacto y la imagen con la que aparecerás en
           el portal.
         </p>
+        <div v-if="!portalReadOnly" class="photo-actions">
+          <input
+            ref="fileInput"
+            class="sr-only"
+            type="file"
+            accept="image/jpeg,image/png"
+            aria-label="Subir imagen de perfil"
+            tabindex="-1"
+            @change="onPhotoSelected"
+          />
+          <Button
+            label="Hacer una foto"
+            icon="pi pi-camera"
+            size="small"
+            outlined
+            :loading="uploading"
+            @click="openCamera"
+          />
+          <Button
+            label="Subir imagen"
+            icon="pi pi-upload"
+            size="small"
+            outlined
+            :loading="uploading"
+            @click="fileInput?.click()"
+          />
+          <small>JPG o PNG, hasta 5 MB.</small>
+        </div>
       </div>
     </header>
 
-    <div class="profile-grid">
-      <section class="profile-card photo-card">
-        <div class="profile-card__heading">
-          <span class="profile-card__icon"><i class="pi pi-camera" /></span>
-          <div>
-            <h2>Fotografía</h2>
-            <p>Tu imagen personal en KiwiKERP.</p>
-          </div>
-        </div>
-        <div class="photo-content">
-          <div class="photo-preview">
-            <img v-if="photoUrl" :src="photoUrl" alt="Fotografía del perfil" />
-            <span v-else>{{ initials }}</span>
-          </div>
-          <div class="photo-copy">
-            <strong>Elige una imagen clara y reconocible</strong>
-            <span>Formatos JPG o PNG. Tamaño máximo: 5 MB.</span>
-            <input
-              ref="fileInput"
-              class="sr-only"
-              type="file"
-              accept="image/jpeg,image/png"
-              @change="onPhotoSelected"
-            />
-            <div v-if="!portalReadOnly" class="photo-actions">
-              <Button
-                label="Hacer una foto"
-                icon="pi pi-camera"
-                :loading="uploading"
-                @click="openCamera"
-              />
-              <Button
-                label="Subir imagen"
-                icon="pi pi-upload"
-                outlined
-                :loading="uploading"
-                @click="fileInput?.click()"
-              />
-            </div>
-          </div>
-        </div>
-      </section>
-
+    <div class="profile-grid" :class="{ 'profile-grid--single': portalReadOnly }">
       <section class="profile-card data-card">
         <div class="profile-card__heading">
           <span class="profile-card__icon"><i class="pi pi-id-card" /></span>
@@ -140,9 +130,7 @@
           <span class="profile-card__icon"><i class="pi pi-bell" /></span>
           <div>
             <h2>Notificaciones</h2>
-            <p>
-              Configura los avisos de tareas e incidencias en tus dispositivos.
-            </p>
+            <p>Elige dónde y cuándo quieres recibir los avisos.</p>
           </div>
         </div>
         <PushNotificationSettings portal />
@@ -371,9 +359,11 @@ onUnmounted(stopCamera);
 }
 .profile-hero {
   position: relative;
+  display: flex;
+  align-items: center;
+  gap: 24px;
   overflow: hidden;
-  min-height: 96px;
-  padding: 15px 24px;
+  padding: 20px 24px;
   border: 1px solid #e7edcf;
   border-radius: 16px;
   background: #fff;
@@ -392,6 +382,12 @@ onUnmounted(stopCamera);
   opacity: 0.065;
   pointer-events: none;
 }
+.profile-hero__copy {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  min-width: 0;
+}
 .profile-kicker {
   display: inline-flex;
   align-items: center;
@@ -405,7 +401,8 @@ onUnmounted(stopCamera);
 .profile-hero h1 {
   margin: 5px 0 3px;
   color: #172033;
-  font-size: clamp(1.5rem, 2.5vw, 1.85rem);
+  font-size: clamp(1.35rem, 2.2vw, 1.7rem);
+  overflow-wrap: anywhere;
 }
 .profile-hero p {
   margin: 0;
@@ -414,12 +411,18 @@ onUnmounted(stopCamera);
 }
 .profile-grid {
   display: grid;
-  grid-template-columns: minmax(280px, 0.72fr) minmax(480px, 1.6fr);
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
   gap: 16px;
-  margin-top: 18px;
-  align-items: start;
+  margin-top: 16px;
+  align-items: stretch;
+}
+.profile-grid--single {
+  grid-template-columns: minmax(0, 1fr);
 }
 .profile-card {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
   padding: 20px;
   border: 1px solid #e5e9f0;
   border-radius: 16px;
@@ -445,6 +448,7 @@ onUnmounted(stopCamera);
 }
 .profile-card__icon {
   display: grid;
+  flex: none;
   width: 40px;
   height: 40px;
   place-items: center;
@@ -453,54 +457,42 @@ onUnmounted(stopCamera);
   color: #648506;
   font-size: 1rem;
 }
-.photo-content {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 18px;
-  padding: 26px 8px 8px;
-  text-align: center;
-}
 .photo-preview {
   display: grid;
-  width: 136px;
-  height: 136px;
+  flex: none;
+  width: 116px;
+  height: 116px;
+  margin: 2px;
   place-items: center;
   overflow: hidden;
   border: 4px solid #fff;
   border-radius: 50%;
   background: #eef5d7;
   color: #648506;
-  font-size: 2.5rem;
+  font-size: 2.1rem;
   font-weight: 800;
   box-shadow:
     0 0 0 2px #9cc10a,
-    0 12px 28px rgba(43, 56, 15, 0.15);
+    0 6px 16px rgba(43, 56, 15, 0.12);
 }
 .photo-preview img {
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
-.photo-copy {
-  display: flex;
-  align-items: center;
-  flex-direction: column;
-  gap: 7px;
-}
-.photo-copy strong {
-  color: #283245;
-}
-.photo-copy span {
-  margin-bottom: 7px;
-  color: #7d8797;
-  font-size: 0.78rem;
-}
 .photo-actions {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
+  align-items: center;
   gap: 0.55rem;
+  margin-top: 12px;
+}
+.photo-actions small {
+  color: #667085;
+  font-size: 0.78rem;
+}
+.push-card :deep(.push-settings) {
+  padding-top: 18px;
 }
 .camera-body {
   display: flex;
@@ -531,7 +523,9 @@ onUnmounted(stopCamera);
 }
 .profile-form {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  flex: 1;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-content: start;
   gap: 16px;
   padding-top: 20px;
 }
@@ -571,7 +565,7 @@ onUnmounted(stopCamera);
 .form-actions {
   display: flex;
   justify-content: flex-end;
-  padding-top: 3px;
+  padding-top: 14px;
   border-top: 1px dashed #e3e7ee;
 }
 .sr-only {
@@ -584,17 +578,23 @@ onUnmounted(stopCamera);
   white-space: nowrap;
   border: 0;
 }
-@media (max-width: 900px) {
+@media (max-width: 1200px) {
   .profile-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 @media (max-width: 620px) {
   .profile-page {
     padding: 15px 15px 78px;
   }
+  .profile-hero {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 14px;
+    padding: 18px;
+  }
   .profile-form {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .field--wide {
     grid-column: auto;

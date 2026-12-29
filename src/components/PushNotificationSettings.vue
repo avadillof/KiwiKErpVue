@@ -4,7 +4,8 @@
       <span class="push-icon"><i class="pi pi-mobile" /></span>
       <div>
         <h3>Avisos en tus dispositivos</h3>
-        <p>Recibe tareas e incidencias aunque KiwiKERP esté cerrado.</p>
+        <p v-if="portal">Recíbelos aunque el portal esté cerrado.</p>
+        <p v-else>Recibe tareas e incidencias aunque KiwiKERP esté cerrado.</p>
       </div>
       <Button
         label="Activar en este dispositivo"
@@ -232,6 +233,7 @@ onMounted(load);
 </script>
 <style scoped>
 .push-settings {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   gap: 1rem;
@@ -266,6 +268,7 @@ onMounted(load);
 }
 .push-icon {
   display: grid;
+  flex: none;
   width: 44px;
   height: 44px;
   place-items: center;
@@ -351,6 +354,19 @@ onMounted(load);
 .origin-step label {
   color: #344054;
   font-weight: 700;
+}
+/* Depende del hueco que tenga, no de la pantalla: se usa en paneles estrechos. */
+@container (max-width: 760px) {
+  .push-intro {
+    flex-wrap: wrap;
+  }
+  .push-intro > div {
+    flex: 1 1 calc(100% - 44px - 1rem);
+  }
+  .push-intro > .p-button {
+    flex: 1 1 auto;
+    white-space: nowrap;
+  }
 }
 @media (max-width: 650px) {
   .push-intro {
