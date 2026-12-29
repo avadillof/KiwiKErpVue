@@ -3,6 +3,7 @@ pipeline {
     agent any
 
     options {
+        lock(resource: 'kiwikerp-docker-operations')
         skipDefaultCheckout(true)
     }
 
