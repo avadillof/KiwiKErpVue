@@ -123,7 +123,7 @@ const reports = ref<ReportRow[]>([]);
 /** Actas que los inspectores envían desde el Portal. */
 const submissions = ref<PortalSubmission[]>([]);
 const reportMode = ref<"reports" | "inbox">("reports");
-const reportShow = ref("ALL");
+const reportShow = ref("WAITING");
 const revising = ref<InstanceType<typeof DlgRevisar>>();
 const toReview = computed(() => submissions.value.filter(isReviewable).length);
 const ownRecords = ref<OwnCertificate[]>([]);
