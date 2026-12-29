@@ -50,7 +50,7 @@ function openMenu(event: Event, r: BoardRow) { items.value = [{ label: "Ver los 
 .co-filters { display: flex; flex-wrap: wrap; gap: 0.6rem; padding-bottom: 0.85rem; }
 .co-filters > :first-child { flex: 0 1 26rem; }
 .co-tags { display: flex; flex-wrap: wrap; gap: 0.35rem; }
-.tt-shell { height: clamp(380px, calc(100dvh - 490px), 760px); }
+.tt-shell { height: var(--quality-height, clamp(380px, calc(100dvh - 490px), 760px)); }
 .muted { color: var(--p-text-muted-color); }
 small.muted { display: block; }
 .pa-link { padding: 0; border: 0; background: none; color: var(--p-primary-800); font: inherit; font-weight: 700; cursor: pointer; }

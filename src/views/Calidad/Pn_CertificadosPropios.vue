@@ -61,7 +61,7 @@ import { NEED_STATUS, overlapText, OWN_STATUS, ownApi, ownFile, ownLook, unitsTe
 import { day, rev, saveBlob } from "@/services/Fabricacion/technicalSheetsApi";
 
 /** Certificados que emite la empresa y, si se pasan, las órdenes a las que les falta el suyo. Una tabla cada vez. */
-const props = withDefaults(defineProps<{ records: OwnCertificate[]; missing?: OwnMissing[]; canPrepare: boolean; height?: string }>(), { height: "clamp(380px, calc(100dvh - 490px), 760px)" });
+const props = withDefaults(defineProps<{ records: OwnCertificate[]; missing?: OwnMissing[]; canPrepare: boolean; height?: string }>(), { height: "var(--quality-height, clamp(380px, calc(100dvh - 490px), 760px))" });
 const emit = defineEmits<{ open: [id: number]; prepare: [from?: { productId: number; typeId: number; orderId: number }] }>();
 const mode = defineModel<"records" | "missing">("mode", { default: "records" });
 const status = defineModel<OwnStatus | "ALL" | "OPEN" | "BROKEN">("status", { default: "ALL" });

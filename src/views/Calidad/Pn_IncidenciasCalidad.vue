@@ -93,7 +93,7 @@ function openMenu(event: Event, i: Incident) {
 </script>
 
 <style scoped>
-.tt-shell { height: clamp(380px, calc(100dvh - 490px), 760px); }
+.tt-shell { height: var(--quality-height, clamp(380px, calc(100dvh - 490px), 760px)); }
 .muted { color: var(--p-text-muted-color); }
 small.muted { display: block; }
 .pa-link { padding: 0; border: 0; background: none; color: var(--p-primary-800); font: inherit; font-weight: 700; text-align: left; cursor: pointer; }

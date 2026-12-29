@@ -92,7 +92,7 @@ function openMenu(event: Event, r: Row) {
 
 <style scoped>
 .ne-filters { max-width: 28rem; padding-bottom: 0.85rem; }
-.tt-shell { height: clamp(380px, calc(100dvh - 490px), 760px); }
+.tt-shell { height: var(--quality-height, clamp(380px, calc(100dvh - 490px), 760px)); }
 .muted { color: var(--p-text-muted-color); }
 small.muted { display: block; }
 .held { color: var(--p-orange-700); }
