@@ -9,7 +9,7 @@
           <FloatLabel variant="on"><InputText id="ac-ref" v-model="form.reference" maxlength="100" fluid :invalid="tried && !form.reference.trim()" /><label for="ac-ref">Número del acta *</label></FloatLabel>
           <FloatLabel variant="on"><DatePicker v-model="form.tested" inputId="ac-tested" dateFormat="dd/mm/yy" :maxDate="now" showIcon fluid :invalid="tried && !form.tested" /><label for="ac-tested">Día de los ensayos *</label></FloatLabel>
           <FloatLabel variant="on"><DatePicker v-model="form.received" inputId="ac-received" dateFormat="dd/mm/yy" :maxDate="now" showIcon fluid :invalid="tried && !form.received" /><label for="ac-received">Día en que se recibe *</label></FloatLabel>
-          <div class="ac-file" :class="{ invalid: tried && !file }"><span><b>Documento original *</b><small>{{ file ? file.name : "PDF, JPG o PNG de hasta 15 MB. Se guarda una sola vez." }}</small></span><Button type="button" :label="file ? 'Cambiar' : 'Elegir archivo'" icon="pi pi-paperclip" size="small" outlined @click="picker?.click()" /><input ref="picker" type="file" accept="application/pdf,image/png,image/jpeg" hidden @change="attach" /></div>
+          <div class="ac-file" :class="{ invalid: tried && !file }"><ImgEvidencia v-if="file && isPhoto(file.type)" :file="file" alt="Documento original" size="small" /><span><b>Documento original *</b><small>{{ file ? (isPhoto(file.type) ? "Pulsa la foto para ampliarla" : file.name) : "PDF, JPG o PNG de hasta 15 MB. Se guarda una sola vez." }}</small></span><Button type="button" :label="file ? 'Cambiar' : 'Elegir archivo'" icon="pi pi-paperclip" size="small" outlined @click="picker?.click()" /><input ref="picker" type="file" accept="application/pdf,image/png,image/jpeg" hidden @change="attach" /></div>
         </div>
       </Fieldset>
 
@@ -45,6 +45,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import AutoComplete from "primevue/autocomplete";
+import ImgEvidencia from "./Img_Evidencia.vue";
+import { isPhoto } from "@/services/Calidad/openEvidence";
 import Button from "primevue/button";
 import DatePicker from "primevue/datepicker";
 import Dialog from "primevue/dialog";

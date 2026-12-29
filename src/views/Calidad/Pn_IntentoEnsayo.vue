@@ -1,7 +1,7 @@
 <template>
   <article class="ie">
     <header v-if="!solo"><b>{{ result.test ?? "Sin número de ensayo" }}</b><Tag :value="RESULT[result.state].label" :severity="RESULT[result.state].severity" /><small>Intento {{ result.attempt }}, {{ stamp(result.madeAt) }}, {{ result.madeBy }}</small></header>
-    <ul class="ie-path" aria-label="Pasos"><li v-for="s in steps" :key="s.label" :class="s.tone"><i :class="s.icon" aria-hidden="true"></i><span><b>{{ s.label }}</b><span v-if="s.when">{{ s.when }}</span><small v-if="s.who">{{ s.who }}</small></span></li></ul>
+    <ul v-if="solo || steps.length > 1" class="ie-path" aria-label="Pasos"><li v-for="s in steps" :key="s.label" :class="s.tone"><i :class="s.icon" aria-hidden="true"></i><span><b>{{ s.label }}</b><span v-if="s.when">{{ s.when }}</span><small v-if="s.who">{{ s.who }}</small></span></li></ul>
     <div v-if="result.values.length" class="ie-scroll"><table>
       <thead><tr><th scope="col">Comprobación</th><th scope="col">Se pide</th><th scope="col">Medido</th><th scope="col">Resultado</th></tr></thead>
       <tbody><tr v-for="v in result.values" :key="v.position" :class="{ bad: v.conforming === false }"><th scope="row">{{ point(v.position)?.name }}</th><td>{{ point(v.position) ? limits(point(v.position)!) : "" }}</td><td>{{ amount(v, point(v.position)) }}</td><td>{{ v.conforming == null ? "Solo se anota" : v.conforming ? "Cumple" : "No cumple" }}</td></tr></tbody>
@@ -10,9 +10,10 @@
     <dl v-if="facts.length"><div v-for="[name, value] in facts" :key="name"><dt>{{ name }}</dt><dd>{{ value }}</dd></div></dl>
     <p v-if="result.notes">{{ result.notes }}</p>
     <p v-if="result.reviewNote"><b>Motivo:</b> {{ result.reviewNote }}</p>
-    <ul v-if="result.report || result.files.length || result.missing.length" class="ie-files">
+    <ul v-if="photos.length" class="ie-photos"><li v-for="f in photos" :key="f.id"><figure><ImgEvidencia :id="f.id" :alt="f.evidence ?? f.name" /><figcaption :title="f.name">{{ f.evidence ?? "Otra foto" }}</figcaption></figure></li></ul>
+    <ul v-if="result.report || papers.length || result.missing.length" class="ie-files">
       <li v-if="result.report"><button type="button" @click="act"><i :class="result.report.contentType === 'application/pdf' ? 'pi pi-file-pdf' : 'pi pi-image'" aria-hidden="true"></i><span><b>Acta {{ result.report.reference }}</b><small>{{ result.report.code }}, recibida el {{ day(result.report.receivedOn) }}</small></span><em>Ver documento</em></button></li>
-      <li v-for="f in result.files" :key="f.id"><button type="button" @click="emit('see', f.id)"><i :class="f.contentType === 'application/pdf' ? 'pi pi-file-pdf' : 'pi pi-image'" aria-hidden="true"></i><span><b>{{ f.evidence ?? "Otro archivo" }}</b><small>{{ f.name }}</small></span></button></li>
+      <li v-for="f in papers" :key="f.id"><button type="button" @click="emit('see', f.id)"><i :class="f.contentType === 'application/pdf' ? 'pi pi-file-pdf' : 'pi pi-image'" aria-hidden="true"></i><span><b>{{ f.evidence ?? "Otro archivo" }}</b><small>{{ f.name }}</small></span></button></li>
       <li v-for="m in result.missing" :key="m" class="lack"><i class="pi pi-exclamation-circle" aria-hidden="true"></i><span><b>{{ m }}</b><small>Falta</small></span></li>
     </ul>
     <div v-if="together.length" class="ie-joint"><small>Ensayada a la vez que estas. Cada una tiene su resultado.</small><span><Chip v-for="u in together" :key="u.id" :label="unitName(u)" icon="pi pi-qrcode" /></span></div>
@@ -29,7 +30,9 @@ import { useToast } from "primevue/usetoast";
 import { day } from "@/services/Fabricacion/technicalSheetsApi";
 import { amount, limits, qualityMessage, RESULT, unitName, type OrderControl, type Result, type Unit } from "@/services/Calidad/qualityControlsApi";
 
+import { isPhoto } from "@/services/Calidad/openEvidence";
 import DlgPaginas from "./Dlg_PaginasSeguras.vue";
+import ImgEvidencia from "./Img_Evidencia.vue";
 
 /** Un intento de un ensayo: lo pedido, lo medido, con qué, sus evidencias y quién lo dio por bueno. */
 const props = defineProps<{ result: Result; control: OrderControl; units: Unit[]; /** Es el único intento y su situación ya se ve arriba. */ solo?: boolean }>();
@@ -37,6 +40,9 @@ const emit = defineEmits<{ see: [fileId: number] }>();
 const toast = useToast();
 const pages = ref<InstanceType<typeof DlgPaginas>>();
 async function act() { try { await pages.value?.show(props.result.report!.id, `Acta ${props.result.report!.reference}`); } catch (e) { toast.add({ severity: "error", summary: "No se ha podido abrir", detail: qualityMessage(e), life: 6000 }); } }
+/** Las fotos se ven; lo demás se abre. */
+const photos = computed(() => props.result.files.filter((f) => isPhoto(f.contentType)));
+const papers = computed(() => props.result.files.filter((f) => !isPhoto(f.contentType)));
 const point = (position: number) => props.control.points.find((p) => p.position === position);
 /** Las demás unidades del mismo ensayo. */
 const together = computed(() => (props.result.testId == null ? [] : props.units.filter((u) => u.id !== props.result.unitId && props.control.results.some((r) => r.testId === props.result.testId && r.unitId === u.id))));
@@ -82,6 +88,9 @@ const facts = computed(() => {
 .ie dl { display: flex; flex-wrap: wrap; gap: 0.4rem 1.6rem; margin: 0; }
 .ie dt { color: var(--p-text-muted-color); font-size: 0.85rem; }
 .ie dd { margin: 0; font-weight: 600; }
+.ie-photos { display: flex; flex-wrap: wrap; gap: 0.9rem; margin: 0; padding: 0; list-style: none; }
+.ie-photos figure { width: 200px; margin: 0; }
+.ie-photos figcaption { margin-top: 0.35rem; font-weight: 600; overflow-wrap: anywhere; }
 .ie-files { display: flex; flex-wrap: wrap; gap: 0.6rem; margin: 0; padding: 0; list-style: none; }
 .ie-files button, .ie-files .lack { display: flex; align-items: center; gap: 0.6rem; min-height: 2.9rem; padding: 0.4rem 0.8rem; border: 1px solid var(--p-content-border-color); border-radius: 10px; background: none; color: inherit; font: inherit; text-align: left; }
 .ie-files button { cursor: pointer; }

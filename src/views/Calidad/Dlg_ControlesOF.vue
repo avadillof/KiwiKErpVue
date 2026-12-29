@@ -51,14 +51,15 @@
             <fieldset v-if="control.evidences.length" class="qo-evidences">
               <legend>Evidencias</legend>
               <div v-for="e in control.evidences" :key="e.name" :class="{ invalid: tried && e.required && !control.byQuality && !proofs[e.name] }">
-                <span><b>{{ e.name }}{{ e.required ? " *" : "" }}</b><small>{{ proofs[e.name]?.name ?? (e.required ? "Falta" : "Opcional") }}</small></span>
+                <ImgEvidencia v-if="isPhoto(proofs[e.name]?.type)" :file="proofs[e.name]" :alt="e.name" size="small" />
+                <span><b>{{ e.name }}{{ e.required ? " *" : "" }}</b><small>{{ !proofs[e.name] ? (e.required ? "Falta" : "Opcional") : isPhoto(proofs[e.name].type) ? "Pulsa la foto para ampliarla" : proofs[e.name].name }}</small></span>
                 <Button v-if="proofs[e.name]" type="button" icon="pi pi-times" text rounded size="small" severity="secondary" :aria-label="`Quitar ${e.name}`" @click="delete proofs[e.name]" />
                 <Button type="button" :label="proofs[e.name] ? 'Cambiar' : 'Elegir archivo'" icon="pi pi-paperclip" size="small" outlined @click="chooseProof(e.name)" />
               </div>
               <small v-if="control.byQuality">Puedes guardar el resultado y añadir después lo que falte. Hasta entonces Calidad no podrá validarlo.</small>
             </fieldset>
             <div class="qo-files" :class="{ invalid: tried && control.needsFile && !files.length }">
-              <span><b>{{ control.evidences.length ? "Otros archivos" : control.external ? "Acta o certificado" : "Evidencias" }}{{ control.needsFile ? " *" : "" }}</b><small v-if="!files.length">PDF, JPG o PNG, hasta {{ maxFiles }} archivos de 15 MB.</small><small v-for="(f, i) in files" :key="i" class="file">{{ f.name }}<button type="button" :aria-label="`Quitar ${f.name}`" @click="files.splice(i, 1)"><i class="pi pi-times" aria-hidden="true"></i></button></small></span>
+              <span><b>{{ control.evidences.length ? "Otros archivos" : control.external ? "Acta o certificado" : "Evidencias" }}{{ control.needsFile ? " *" : "" }}</b><small v-if="!files.length">PDF, JPG o PNG, hasta {{ maxFiles }} archivos de 15 MB.</small><small v-for="(f, i) in files" :key="`${i}-${f.name}-${f.size}`" class="file"><ImgEvidencia v-if="isPhoto(f.type)" :file="f" :alt="f.name" size="small" /><template v-else>{{ f.name }}</template><button type="button" :aria-label="`Quitar ${f.name}`" @click="files.splice(i, 1)"><i class="pi pi-times" aria-hidden="true"></i></button></small></span>
               <Button type="button" label="Añadir" icon="pi pi-paperclip" size="small" outlined @click="picker?.click()" />
               <input ref="picker" type="file" multiple accept="application/pdf,image/png,image/jpeg" hidden @change="attach" />
             </div>
@@ -103,7 +104,7 @@ import { useConfirm } from "primevue/useconfirm";
 import { useToast } from "primevue/usetoast";
 import { MAX_FILE } from "@/services/Calidad/certificateRecordsApi";
 import { decisions, isoDay, judged, latest, limits, outside, passes, pending, qualityApi, qualityMessage, RESULT, unitName, type Decision, type Measure, type OrderControls, type Result, type Unit, type Visit } from "@/services/Calidad/qualityControlsApi";
-import { openEvidence } from "@/services/Calidad/openEvidence";
+import { isPhoto, openEvidence } from "@/services/Calidad/openEvidence";
 import { PERM } from "@/services/Frm_Main/permissions";
 import { useSecurityStore } from "@/stores/securityStore";
 import DlgActa from "./Dlg_ActaInspeccion.vue";
@@ -111,6 +112,7 @@ import DlgMediciones from "./Dlg_MedicionesActa.vue";
 import DlgAccion from "./Dlg_AccionInspeccion.vue";
 import DlgMotivo from "./Dlg_MotivoCertificado.vue";
 import Convocatorias from "./Pn_Convocatorias.vue";
+import ImgEvidencia from "./Img_Evidencia.vue";
 import IntentoEnsayo from "./Pn_IntentoEnsayo.vue";
 import MedidaEnsayo from "./Pn_MedidaEnsayo.vue";
 

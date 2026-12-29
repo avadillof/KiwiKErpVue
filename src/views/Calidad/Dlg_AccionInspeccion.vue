@@ -33,7 +33,7 @@
       </fieldset>
       <FloatLabel v-if="kind === 'waive'" variant="on"><InputText id="ia-who" v-model="form.who" maxlength="145" fluid :invalid="tried && !form.who.trim()" /><label for="ia-who">Quién renuncia o autoriza *</label></FloatLabel>
       <FloatLabel v-if="kind !== 'specimen' && kind !== 'out' && kind !== 'done'" variant="on"><Textarea id="ia-notes" v-model="form.notes" rows="2" autoResize :maxlength="kind === 'back' ? 500 : 1000" fluid :invalid="tried && kind === 'waive' && !form.notes.trim()" /><label for="ia-notes">{{ kind === "waive" ? "Motivo *" : kind === "back" ? "Cómo vuelve" : "Notas" }}</label></FloatLabel>
-      <div v-if="kind === 'waive'" class="ia-file" :class="{ invalid: tried && !files.length }"><span><b>Renuncia o autorización *</b><small v-if="!files.length">PDF, JPG o PNG de hasta 15 MB.</small><small v-for="(f, i) in files" :key="i">{{ f.name }}</small></span><Button type="button" :label="files.length ? 'Cambiar' : 'Adjuntar'" icon="pi pi-paperclip" size="small" outlined @click="picker?.click()" /><input ref="picker" type="file" multiple accept="application/pdf,image/png,image/jpeg" hidden @change="attach" /></div>
+      <div v-if="kind === 'waive'" class="ia-file" :class="{ invalid: tried && !files.length }"><span><b>Renuncia o autorización *</b><small v-if="!files.length">PDF, JPG o PNG de hasta 15 MB.</small><template v-for="(f, i) in files" :key="`${i}-${f.name}-${f.size}`"><ImgEvidencia v-if="isPhoto(f.type)" :file="f" :alt="f.name" size="small" /><small v-else>{{ f.name }}</small></template></span><Button type="button" :label="files.length ? 'Cambiar' : 'Adjuntar'" icon="pi pi-paperclip" size="small" outlined @click="picker?.click()" /><input ref="picker" type="file" multiple accept="application/pdf,image/png,image/jpeg" hidden @change="attach" /></div>
       <Message v-if="error" severity="error" :closable="false">{{ error }}</Message>
     </form>
     <template #footer><div class="dialog-footer"><div class="kiwik-separator"></div><div><Button label="Cancelar" severity="secondary" text :disabled="saving" @click="visible = false" /><Button :label="ACTION[kind]" icon="pi pi-check" type="submit" form="ia-form" :loading="saving" /></div></div></template>
@@ -43,6 +43,8 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import AutoComplete from "primevue/autocomplete";
+import ImgEvidencia from "./Img_Evidencia.vue";
+import { isPhoto } from "@/services/Calidad/openEvidence";
 import Button from "primevue/button";
 import Checkbox from "primevue/checkbox";
 import DatePicker from "primevue/datepicker";

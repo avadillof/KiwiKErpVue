@@ -5,8 +5,8 @@
       <Message v-if="instructions" severity="secondary" :closable="false" icon="pi pi-list-check">{{ instructions }}</Message>
 
       <div class="cr-drop" :class="{ over, invalid: tried && !file }" @dragover.prevent="over = true" @dragleave="over = false" @drop.prevent="drop">
-        <i :class="file ? 'pi pi-file' : 'pi pi-upload'" aria-hidden="true"></i>
-        <span><b>{{ file ? file.name : "Documento original *" }}</b><small>{{ file ? weight(file.size) : "PDF, JPG o PNG, hasta 15 MB. Arrástralo aquí o elígelo." }}</small></span>
+        <ImgEvidencia v-if="file && isPhoto(file.type)" :file="file" alt="Documento original" size="small" /><i v-else :class="file ? 'pi pi-file' : 'pi pi-upload'" aria-hidden="true"></i>
+        <span><b>{{ file && !isPhoto(file.type) ? file.name : "Documento original *" }}</b><small>{{ file ? weight(file.size) : "PDF, JPG o PNG, hasta 15 MB. Arrástralo aquí o elígelo." }}</small></span>
         <Button type="button" :label="file ? 'Cambiar' : 'Elegir archivo'" size="small" outlined @click="picker?.click()" />
         <input ref="picker" type="file" accept="application/pdf,image/png,image/jpeg" hidden @change="pick" />
       </div>
@@ -70,6 +70,8 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import AutoComplete from "primevue/autocomplete";
+import ImgEvidencia from "./Img_Evidencia.vue";
+import { isPhoto } from "@/services/Calidad/openEvidence";
 import Button from "primevue/button";
 import Checkbox from "primevue/checkbox";
 import DatePicker from "primevue/datepicker";
