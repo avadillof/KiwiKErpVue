@@ -22,7 +22,7 @@
           <FloatLabel v-for="i in g.list.filter(asksSample)" :key="i.id" variant="on"><MultiSelect v-model="samples[i.id]" :inputId="`ea-s-${i.id}`" :options="i.units" optionLabel="name" optionValue="id" :selectionLimit="i.sampleSize!" display="chip" :showToggleAll="false" fluid :invalid="tried && samples[i.id]?.length !== i.sampleSize" /><label :for="`ea-s-${i.id}`">Muestra de {{ i.name }}: elige {{ i.sampleSize }} *</label></FloatLabel>
         </section>
       </Fieldset>
-      <FloatLabel variant="on"><Textarea id="ea-notes" v-model="form.notes" rows="2" autoResize maxlength="1000" fluid /><label for="ea-notes">Notas</label></FloatLabel>
+      <FloatLabel variant="on"><Textarea id="ea-notes" v-model="form.notes" rows="5" autoResize maxlength="1000" fluid class="ea-notes" /><label for="ea-notes">Notas</label></FloatLabel>
       <Message v-if="error" severity="error" :closable="false">{{ error }}</Message>
     </form>
     <template #footer><div class="dialog-footer"><div class="kiwik-separator"></div><div><Button label="Cancelar" severity="secondary" text :disabled="saving" @click="visible = false" /><Button label="Enviar acta" icon="pi pi-send" type="submit" form="ea-form" :loading="saving" /></div></div></template>
@@ -114,6 +114,7 @@ defineExpose({ open });
 .ea-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
 .ea-file { display: flex; grid-column: 1 / -1; align-items: center; justify-content: space-between; gap: 0.9rem; padding: 0.7rem 0.9rem; border: 1px dashed var(--p-content-border-color); border-radius: 10px; }
 .ea-file span { min-width: 0; overflow-wrap: anywhere; }
+.ea-notes { min-height: 8.5rem; }
 .invalid { border-color: var(--p-red-400); }
 .ea-note { margin: 0 0 0.8rem; color: var(--p-text-muted-color); }
 .ea-order { display: grid; gap: 0.7rem; }
@@ -126,6 +127,10 @@ defineExpose({ open });
 .ea tbody tr { border-top: 1px solid var(--p-content-border-color); }
 .ea tbody th { white-space: nowrap; }
 .ea-verdict { white-space: nowrap; }
+/* Sin elegir también se ven como botones: en gris parecían desactivados. */
+.ea-verdict :deep(.p-togglebutton:not(.p-togglebutton-checked)) { border-color: var(--p-surface-400); background: var(--p-surface-0); color: var(--p-text-color); }
+.ea-verdict :deep(.p-togglebutton:not(.p-togglebutton-checked) .p-togglebutton-content) { background: transparent; }
+.ea-verdict :deep(.p-togglebutton:not(.p-togglebutton-checked):hover) { background: var(--p-surface-100); }
 .ea-verdict :deep(.p-togglebutton-checked:first-child .p-togglebutton-content) { background: var(--p-green-600); color: #fff; }
 .ea-verdict :deep(.p-togglebutton-checked:last-child .p-togglebutton-content) { background: var(--p-red-600); color: #fff; }
 @media (max-width: 700px) { .ea-grid { grid-template-columns: minmax(0, 1fr); } }
