@@ -102,7 +102,7 @@ const tab = ref<string>("needs");
 const manufacturing = computed(() => security.hasPermission(PERM.MANUFACTURING_ACCESS) && security.isApplicationModuleEnabled(MODULES.MANUFACTURING));
 const configure = () => router.push({ name: "CalidadConfiguracion", query: route.query });
 const needState = ref<NeedState | "OPEN" | "ALL">("OPEN");
-const recordStatus = ref<RecordStatus | "ALL">("ALL");
+const recordStatus = ref<RecordStatus | "ALL">("RECEIVED");
 const loading = ref(true);
 const loaded = ref(false);
 const error = ref("");
