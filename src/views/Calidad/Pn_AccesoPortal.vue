@@ -46,8 +46,8 @@ const items = ref<MenuItem[]>([]);
 function openMenu(event: Event, r: PortalAccessRow) {
   const who = { id: r.contactId, name: r.contact ?? r.email, company: r.company };
   items.value = [
-    { label: r.state === "ACTIVE" ? "Ver o enviar enlace" : "Volver a autorizar", icon: r.state === "ACTIVE" ? "pi pi-envelope" : "pi pi-user-plus", disabled: !r.contact, command: () => dialog.value?.open(who) },
-    ...(r.state === "ACTIVE" ? [{ separator: true }, { label: "Retirar acceso", icon: "pi pi-ban", command: () => dialog.value?.open(who, true) }] : []),
+    { label: "Portal de Colaboración", icon: "pi pi-lock", disabled: !r.contact, command: () => dialog.value?.open(who) },
+    ...(r.state === "ACTIVE" ? [{ separator: true }, { label: "Retirar acceso como inspector", icon: "pi pi-ban", command: () => dialog.value?.open(who, true) }] : []),
   ];
   menu.value?.toggle(event);
 }
