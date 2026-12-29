@@ -10,10 +10,6 @@
                 </div>
             </div>
             <nav class="header-actions" aria-label="Navegación">
-                <Button v-if="securityStore.hasPermission(PERM.DRAWINGS_VIEW)" label="Planos" icon="pi pi-compass" severity="secondary" text
-                    @click="router.push({ name: 'Planos', query: esFabricacion ? { from: 'fabricacion' } : {} })" />
-                <Button v-if="securityStore.hasPermission(PERM.CERTIFICATES_VIEW)" label="Calidad y certificados" icon="pi pi-verified" severity="secondary" text
-                    @click="router.push({ name: 'CalidadCertificados', query: esFabricacion ? { from: 'fabricacion' } : {} })" />
                 <Button :label="moduloOrigen" icon="pi pi-arrow-left" severity="secondary" text
                     @click="volver" />
                 <Button label="Inicio" icon="pi pi-home" severity="secondary" text
@@ -30,6 +26,12 @@
                     </div>
                 </template>
                 <template #end>
+                    <Button v-if="securityStore.hasPermission(PERM.DRAWINGS_VIEW)" label="Planos" icon="pi pi-compass"
+                        severity="secondary" outlined size="small" class="mr-2"
+                        @click="router.push({ name: 'Planos', query: esFabricacion ? { from: 'fabricacion' } : {} })" />
+                    <Button v-if="securityStore.hasPermission(PERM.CERTIFICATES_VIEW)" label="Calidad y certificados" icon="pi pi-verified"
+                        severity="secondary" outlined size="small" class="mr-2"
+                        @click="router.push({ name: 'CalidadCertificados', query: esFabricacion ? { from: 'fabricacion' } : {} })" />
                     <Button v-if="esFabricacion && canImportIngenieria" label="Importar ingeniería"
                         icon="pi pi-sitemap" severity="secondary" outlined size="small" class="mr-2"
                         @click="ingenieriaVisible = true" />
@@ -204,6 +206,7 @@
 .header-actions { display: flex; align-items: center; gap: 3px; }
 .products-workspace { display: flex; height: clamp(500px,calc(100dvh - 300px),700px); min-height: 480px; flex-direction: column; overflow: hidden; border: 1px solid #dfe4ea; border-radius: 14px; background: #fff; box-shadow: 0 5px 18px rgba(30,41,59,.055); }
 .products-toolbar { padding: 13px 17px; border: 0; border-bottom: 1px solid #e8ecf0; border-radius: 0; background: #fff; }
+.products-toolbar :deep(.p-toolbar-end) { flex-wrap: wrap; justify-content: flex-end; row-gap: .5rem; }
 .workspace-heading { display: flex; flex-direction: column; gap: 3px; }
 .workspace-heading span { color: #344054; font-size: 1rem; font-weight: 800; }
 .workspace-heading small { color: #8a93a2; font-size: .82rem; }
