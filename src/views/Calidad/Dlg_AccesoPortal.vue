@@ -1,11 +1,11 @@
 <template>
-  <Dialog v-model:visible="visible" modal class="kiwik-dialog" header="Acceso al Portal de Calidad" :style="{ width: 'min(600px, 96vw)' }" :draggable="false" :closable="!busy">
+  <Dialog v-model:visible="visible" modal class="kiwik-dialog" header="Acceso al Portal de Colaboración" :style="{ width: 'min(600px, 96vw)' }" :draggable="false" :closable="!busy">
     <div class="flex flex-column gap-3 pt-2">
       <FloatLabel v-if="picking" variant="on"><AutoComplete v-model="guest" inputId="ap-who" :suggestions="guests" :optionLabel="(x) => (typeof x === 'string' ? x : x.name)" forceSelection completeOnFocus fluid :delay="300" :invalid="tried && !person" @complete="search($event.query)" @option-select="choose($event.value)"><template #option="{ option }"><span class="ap-who"><b>{{ option.name }}</b><small>{{ option.company }}, {{ option.email }}</small></span></template><template #empty>No hay contactos con correo que coincidan.</template></AutoComplete><label for="ap-who">Contacto *</label></FloatLabel>
       <div v-else class="ap-who"><b>{{ person?.name }}</b><small v-if="person?.company">{{ person.company }}</small></div>
       <Skeleton v-if="loading" height="6rem" />
       <template v-else-if="data">
-        <Message v-if="!data.open" severity="warn" :closable="false" icon="pi pi-power-off">El Portal de Calidad está cerrado en esta instalación. Puedes dejar preparada la autorización, pero nadie entrará hasta abrirlo.</Message>
+        <Message v-if="!data.open" severity="warn" :closable="false" icon="pi pi-power-off">El apartado de Calidad del Portal está cerrado en esta instalación. Puedes dejar preparada la autorización, pero nadie entrará hasta abrirlo.</Message>
         <template v-if="current">
           <Message severity="success" :closable="false" icon="pi pi-check-circle"><b>Autorizado como inspector</b> por {{ current.grantedBy }} el {{ stamp(current.grantedAt) }}. Entra con {{ current.email }}.</Message>
           <FloatLabel v-if="revoking" variant="on"><Textarea id="ap-why" v-model="reason" rows="2" autoResize maxlength="500" fluid autofocus :invalid="tried && !reason.trim()" /><label for="ap-why">Por qué se retira *</label></FloatLabel>
@@ -50,7 +50,7 @@ import { certificateMessage } from "@/services/Calidad/certificatesApi";
 import { PORTAL_PROFILE, portalAccessApi, type PortalAccessList, type PortalProfileKind } from "@/services/Calidad/portalAccessApi";
 import type { Inspector } from "@/services/Calidad/qualityControlsApi";
 
-/** Autoriza a un contacto en el Portal de Calidad, le manda el enlace o le retira el acceso. */
+/** Autoriza a un contacto en el apartado de Calidad del Portal, le manda el enlace o le retira el acceso. */
 type Person = { id: number; name: string; company?: string | null };
 const emit = defineEmits<{ changed: [] }>();
 const toast = useToast();

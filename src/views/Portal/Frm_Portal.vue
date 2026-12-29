@@ -12,7 +12,7 @@
             <div class="brand-copy">
 
                 <span class="brand-eyebrow">
-                    Portal CRM del Cliente
+                    {{ PORTAL_BRAND }}
                 </span>
 
                 <h1>
@@ -21,9 +21,9 @@
                 </h1>
 
                 <p>
-                    Accede a tu espacio privado, consulta la información
-                    de tu empresa y mantén una comunicación directa
-                    con nuestro equipo.
+                    Para clientes, proveedores e inspectores: consulta lo
+                    que compartimos contigo, envíanos tu documentación y
+                    habla directamente con nuestro equipo.
                 </p>
 
             </div>
@@ -160,7 +160,7 @@
                         </span>
 
                         <h2>
-                            {{ company.name || 'Portal CRM del Cliente' }}
+                            {{ company.name || PORTAL_NAME }}
                         </h2>
 
                         <p v-if="company.cif">
@@ -178,7 +178,7 @@
                 <!-- El enlace vale una vez: se gasta al pulsar, no al abrir el correo. -->
                 <div v-else-if="pending" class="access-intro">
                     <h3>Tu enlace está listo</h3>
-                    <p>Pulsa para entrar. El enlace sirve una sola vez; después seguirás dentro hasta que salgas o pasen 24 horas.</p>
+                    <p>Pulsa para entrar. {{ linkHelp }}</p>
                     <Button label="Entrar en el Portal" icon="pi pi-sign-in" iconPos="right" autofocus
                         :loading="entering" class="login-submit" @click="enter" />
                 </div>
@@ -187,13 +187,12 @@
                 <div class="access-intro">
 
                     <h3>
-                        Accede a tu Portal CRM
+                        Entra en el {{ PORTAL_NAME }}
                     </h3>
 
                     <p>
                         Introduce tu correo electrónico y te enviaremos
-                        un enlace personal para acceder a tu espacio
-                        privado de cliente.
+                        un enlace personal para entrar.
                     </p>
 
                 </div>
@@ -256,7 +255,7 @@
 
                     <i class="pi pi-lock"></i>
 
-                    Tu enlace es personal, sirve una sola vez y caduca en 30 minutos.
+                    Tu enlace es personal y sirve una sola vez. No lo reenvíes.
 
                 </p>
 
@@ -269,11 +268,7 @@
 
             <footer class="access-footer">
 
-                <span>KiwiKERP</span>
-
-                <span class="footer-dot"></span>
-
-                <span>Portal CRM del Cliente</span>
+                <span>{{ PORTAL_BRAND }}</span>
 
             </footer>
 
@@ -282,7 +277,7 @@
     </section>
 </main>
 
-    <Frm_Main v-else :session="session" :company="company" @logout="logout" />
+    <Frm_Main v-else :session="session" :company="company" @logout="logout" @recheck="recheck" />
 </template>
 
 <script setup lang="ts">
@@ -297,7 +292,8 @@ import InputText from 'primevue/inputtext';
 import Message from 'primevue/message';
 import Frm_Main from './Frm_Main.vue';
 import { backendUrl } from '@/services/backendUrl';
-import { portalExpired, portalMessage, portalReadOnly } from '@/services/Portal/portalClient';
+import { portalDenied, portalExpired, portalMessage, portalReadOnly } from '@/services/Portal/portalClient';
+import { PORTAL_BRAND, PORTAL_NAME } from '@/services/Portal/portalName';
 import {
     checkPortalLink,
     forgetOldPortalAccess,
@@ -308,6 +304,7 @@ import {
     portalLogout,
     portalSession,
     requestPortalLink,
+    type PortalAccess,
     type PortalAdminContact,
     type PortalAdminSession,
     type PortalSession
@@ -332,6 +329,14 @@ const retry = ref(false);
 /** El enlace del correo, solo en memoria. «pending»: comprobado y a la espera de que pulse Entrar. */
 let link = '';
 const pending = ref(false);
+/** Cuánto le queda al enlace y cuánto dura la sesión son cosas distintas: cada una con lo que dice el servidor. */
+const linkHelp = ref('');
+function describeLink(access: PortalAccess) {
+    const left = access.linkMinutes ?? 0;
+    const until = left ? new Date(Date.now() + left * 60000) : null;
+    const when = until ? until.toLocaleString('es-ES', { ...(until.toDateString() === new Date().toDateString() ? {} : { day: 'numeric', month: 'long' }), hour: '2-digit', minute: '2-digit' }) : '';
+    linkHelp.value = `Este enlace sirve una sola vez${when ? ` y caduca a las ${when}`.replace(/a las (\d+ de )/, 'el $1') : ''}. Una vez dentro, tu sesión dura ${access.sessionLife ? `${access.sessionLife} o ` : ''}hasta que salgas.`;
+}
 
 const adminSession = ref<PortalAdminSession | null>(null);
 const adminQuery = ref('');
@@ -411,9 +416,9 @@ async function sendLink() {
     sending.value = true;
     loginMsg.value = '';
     try {
-        await requestPortalLink(email.value.trim());
+        const life = await requestPortalLink(email.value.trim());
         loginOk.value = true;
-        loginMsg.value = 'Si el correo existe, recibirás un enlace para entrar. Sirve una vez, durante 30 minutos.';
+        loginMsg.value = `Si el correo tiene acceso, recibirás un enlace para entrar. Sirve una sola vez${life ? ` y caduca en ${life}` : ''}.`;
     } catch (e: any) {
         fail(portalMessage(e, 'No se pudo solicitar el enlace.'));
     } finally {
@@ -457,6 +462,7 @@ async function start() {
             try {
                 const access = await checkPortalLink(link);
                 if (!access.open) {
+                    describeLink(access);
                     pending.value = true;
                     return;
                 }
@@ -542,6 +548,23 @@ async function logout(reason?: string) {
     if (reason === 'expired') fail('Tu sesión ha terminado. Pide un enlace nuevo.');
 }
 
+/** Vuelve a preguntar qué puede ver. Si le han retirado todo, el servidor ya no reconoce la sesión y sale. */
+let checkingAccess = false;
+async function recheck() {
+    if (!session.value || checkingAccess) return;
+    checkingAccess = true;
+    try {
+        const now = await portalSession();
+        if (session.value && JSON.stringify(now) !== JSON.stringify(session.value)) session.value = now;
+    } catch (e: any) {
+        // 401 ya lo atiende portalExpired. 403: el Portal entero está cerrado.
+        if (e?.response?.status === 403) void logout('expired');
+    } finally {
+        checkingAccess = false;
+    }
+}
+watch(portalDenied, () => void recheck());
+
 watch(session, (now) => { portalReadOnly.value = !!now?.admin; }, { flush: 'sync' });
 // El servidor lo dice en cualquier petición: sesión caducada o acceso retirado.
 watch(portalExpired, () => {
@@ -556,12 +579,15 @@ watch(() => route.hash, async (hash) => {
 });
 
 /** Nada del Portal sale en la dirección de procedencia que el navegador da a otras webs. */
+const title = document.title;
+document.title = PORTAL_BRAND;
 const referrer = document.createElement('meta');
 referrer.name = 'referrer';
 referrer.content = 'no-referrer';
 document.head.appendChild(referrer);
 onUnmounted(() => {
     referrer.remove();
+    document.title = title;
     portalReadOnly.value = false;
 });
 

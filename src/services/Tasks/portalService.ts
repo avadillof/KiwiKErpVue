@@ -1,5 +1,6 @@
 import { backendUrl } from "@/services/backendUrl";
 import { portalHttp } from "@/services/Portal/portalClient";
+import type { PortalRole } from "@/services/Portal/portalName";
 import type { TaskCommentDTO, TaskDTO, TaskType } from "./taskService";
 
 /** Donde se guardaba el acceso antes de que la sesión pasara a una cookie. Solo se lee, para cambiarlo una vez por la sesión nueva. */
@@ -27,6 +28,10 @@ export interface PortalAccess {
   open: boolean;
   /** Es de un administrador, para elegir cliente. */
   admin: boolean;
+  /** Minutos que le quedan al enlace. Un Back anterior no lo envía. */
+  linkMinutes?: number;
+  /** Lo que dura la sesión al entrar: «24 horas». */
+  sessionLife?: string;
 }
 
 /** Mira si un enlace vale, sin gastarlo. */
@@ -46,6 +51,8 @@ export interface PortalSession {
   contactName: string;
   entitiePkid: number;
   entitieName: string;
+  /** Qué es para la empresa ahora mismo. */
+  roles?: PortalRole[];
   /** Puede entrar en Tareas: es cliente. Un Back anterior no lo envía. */
   tasks?: boolean;
   /** Está autorizado como inspector. Un Back anterior no lo envía. */
@@ -102,9 +109,11 @@ export async function portalProfilePhoto(): Promise<string | null> {
   }
 }
 
-export async function requestPortalLink(email: string): Promise<void> {
+/** @returns lo que dura el enlace que se envía: «30 minutos». Vacío si el Back no lo dice. */
+export async function requestPortalLink(email: string): Promise<string> {
   const portalBase = window.location.origin;
-  await portalHttp.post(backendUrl("/WebRequestPortalLink"), { email, portalBase });
+  const { data } = await portalHttp.post(backendUrl("/WebRequestPortalLink"), { email, portalBase });
+  return typeof data?.linkLife === "string" ? data.linkLife : "";
 }
 
 export async function portalSession(): Promise<PortalSession> {

@@ -10,6 +10,9 @@ export const portalHeaders = () => ({ "X-Portal-Client": window.location.protoco
 /** Sube cada vez que el servidor dice que ya no hay sesión: ha caducado o la empresa ha retirado el acceso. */
 export const portalExpired = ref(0);
 
+/** Sube cuando el servidor niega un apartado: puede que se haya retirado con la página abierta, y hay que volver a preguntar qué se puede ver. */
+export const portalDenied = ref(0);
+
 /** Lo mira un administrador de la empresa: se esconde lo que cambia algo. Quien de verdad lo impide es el servidor. */
 export const portalReadOnly = ref(false);
 
@@ -20,6 +23,8 @@ portalHttp.interceptors.request.use((config) => {
 });
 portalHttp.interceptors.response.use(undefined, (error) => {
   if (error?.response?.status === 401) portalExpired.value++;
+  // La propia pregunta no cuenta: si no, se repetiría sin fin.
+  if (error?.response?.status === 403 && !String(error.config?.url ?? "").includes("/WebPortalSession")) portalDenied.value++;
   return Promise.reject(error);
 });
 

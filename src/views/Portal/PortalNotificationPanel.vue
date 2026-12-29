@@ -230,7 +230,14 @@ async function open() {
   await loadMessages();
 }
 
-defineExpose({ open, refresh: loadMessages });
+/** Ha cambiado lo que puede ver: se cierra el detalle abierto y la lista se vuelve a pedir. */
+async function accessChanged() {
+  selected.value = null;
+  messages.value = [];
+  if (visible.value) await loadMessages();
+}
+
+defineExpose({ open, refresh: loadMessages, accessChanged });
 </script>
 
 <style scoped>

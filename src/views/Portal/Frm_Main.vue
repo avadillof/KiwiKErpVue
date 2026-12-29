@@ -10,7 +10,7 @@
         />
         <div class="p-div"></div>
         <div class="p-titleblock">
-          <div class="p-appname">{{ onlyInspector ? "Portal de inspecciones" : "Portal del Cliente" }}</div>
+          <div class="p-appname">{{ PORTAL_BRAND }}</div>
           <div class="p-date">{{ fechaActual }}</div>
         </div>
       </div>
@@ -49,7 +49,10 @@
           title="Abrir mi perfil"
           @click="section = 'profile'"
         >
-          <span>{{ contactName }}</span>
+          <span class="p-user__who">
+            <span>{{ contactName }}</span>
+            <small v-if="roles.length">{{ roles.join(", ") }}</small>
+          </span>
           <Avatar size="large" shape="circle" class="p-avatar">
             <img
               v-if="profilePhotoUrl"
@@ -218,7 +221,7 @@
           <section class="dashboard-hero">
             <div class="hero-copy">
               <span class="hero-eyebrow"
-                ><i class="pi pi-th-large"></i> Portal del Cliente</span
+                ><i class="pi pi-th-large"></i> {{ PORTAL_NAME }}</span
               >
               <h1>Panel de control</h1>
               <p>
@@ -333,6 +336,7 @@
           <Frm_Portal_Profile
             :contact-name="contactName"
             :photo-url="profilePhotoUrl"
+            :roles="roles"
             @saved="contactName = $event"
             @photo-updated="loadProfilePhoto"
           />
@@ -350,7 +354,7 @@
             <div class="p-footer-sep"></div>
             <span class="p-footer-contact">{{ contactName }}</span>
           </div>
-          <span class="p-footer-slogan">{{ onlyInspector ? "Portal de inspecciones" : "Portal CRM del Cliente" }}</span>
+          <span class="p-footer-slogan">{{ PORTAL_BRAND }}</span>
         </div>
       </div>
       <div class="p-footer-right">
@@ -368,7 +372,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { useToast } from "primevue/usetoast";
 import Avatar from "primevue/avatar";
@@ -387,6 +391,7 @@ import {
   type PortalSession,
 } from "@/services/Tasks/portalService";
 import { portalReadOnly } from "@/services/Portal/portalClient";
+import { PORTAL_BRAND, PORTAL_NAME, portalRoles } from "@/services/Portal/portalName";
 import type { TaskDTO } from "@/services/Tasks/taskService";
 
 const props = defineProps<{
@@ -396,6 +401,8 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   logout: [reason?: string];
+  /** Volver a preguntar qué puede ver: puede haber cambiado con la página abierta. */
+  recheck: [];
 }>();
 
 const toast = useToast();
@@ -405,6 +412,7 @@ const route = useRoute();
 const onlyInspector = computed(
   () => !!props.session.inspector && props.session.client === false,
 );
+const roles = computed(() => portalRoles(props.session));
 /** Cada apartado, según lo que diga el servidor, que es quien lo impide de verdad. */
 const canTasks = computed(() => props.session.tasks ?? !onlyInspector.value);
 const canDocuments = computed(() => !onlyInspector.value && !props.session.onlyTasks);
@@ -585,6 +593,7 @@ let notifInit = false;
 
 async function refreshUnread() {
   if (document.hidden) return;
+  emit("recheck");
   try {
     const list = await portalNotifications();
     unread.value = list.filter((n) => !n.read).length;
@@ -621,6 +630,19 @@ function goInspections() {
   if (section.value === "inspections") void inspectionsRef.value?.reload();
   section.value = "inspections";
 }
+
+/** Le han dado o retirado un apartado con la página abierta: desaparece lo que ya no puede ver, también sus avisos. */
+watch(
+  () => allowed.value.join(),
+  () => {
+    if (!allowed.value.includes(section.value)) section.value = allowed.value[0];
+    if (!canTasks.value) tasks.value = [];
+    // Los avisos que vuelven a verse no son nuevos.
+    notifInit = false;
+    void notifRef.value?.accessChanged();
+    void refreshUnread();
+  },
+);
 
 function goTaskFromNotif(taskPkid: number) {
   if (!canTasks.value) return;
@@ -703,11 +725,9 @@ onUnmounted(() => {
   flex-direction: column;
 }
 .p-appname {
-  font-size: 0.85rem;
+  font-size: 0.95rem;
   color: #9cc10a;
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
 }
 .p-date {
   font-size: 0.9rem;
@@ -790,6 +810,17 @@ onUnmounted(() => {
 .p-user span {
   font-size: 0.9rem;
   color: #4b5563;
+  font-weight: 600;
+}
+.p-user__who {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  line-height: 1.25;
+}
+.p-user__who small {
+  color: #648506;
+  font-size: 0.78rem;
   font-weight: 600;
 }
 .p-avatar {

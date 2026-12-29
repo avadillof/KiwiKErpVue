@@ -1,8 +1,8 @@
 <template>
   <div>
     <Message v-if="error" severity="error" :closable="false" class="mb-3">{{ error }}</Message>
-    <Message v-if="data && !data.open" severity="warn" :closable="false" icon="pi pi-power-off" class="mb-3">El Portal de Calidad está cerrado en esta instalación: ninguna de estas personas puede entrar.</Message>
-    <Message v-else-if="data && !data.written" severity="info" :closable="false" icon="pi pi-info-circle" class="mb-3">En esta instalación todavía entra cualquier inspector convocado, como antes. Estas autorizaciones se exigirán al activar el Portal de Calidad por separado.</Message>
+    <Message v-if="data && !data.open" severity="warn" :closable="false" icon="pi pi-power-off" class="mb-3">El apartado de Calidad del Portal está cerrado en esta instalación: ninguna de estas personas puede entrar.</Message>
+    <Message v-else-if="data && !data.written" severity="info" :closable="false" icon="pi pi-info-circle" class="mb-3">En esta instalación todavía entra cualquier inspector convocado, como antes. Estas autorizaciones se exigirán al activar por separado el apartado de Calidad del Portal.</Message>
     <Skeleton v-if="!data && !error" height="12rem" />
     <div v-else-if="data && !data.rows.length" class="pa-empty"><i class="pi pi-lock" aria-hidden="true"></i><b>No hay nadie de fuera autorizado</b><p>Autoriza a los inspectores que quieras que vean sus inspecciones y envíen sus actas desde el Portal.</p></div>
     <div v-else-if="data" class="pa-shell">
@@ -35,7 +35,7 @@ import { certificateMessage } from "@/services/Calidad/certificatesApi";
 import { PORTAL_PROFILE, PORTAL_STATE, portalAccessApi, type PortalAccessList, type PortalAccessRow, type PortalAccessState, type PortalProfileKind } from "@/services/Calidad/portalAccessApi";
 import DlgAcceso from "./Dlg_AccesoPortal.vue";
 
-/** Personas de fuera autorizadas en el Portal de Calidad, con las que ya no lo están. */
+/** Personas de fuera autorizadas en el apartado de Calidad del Portal, con las que ya no lo están. */
 const data = ref<PortalAccessList>();
 const error = ref("");
 const dialog = ref<InstanceType<typeof DlgAcceso>>();

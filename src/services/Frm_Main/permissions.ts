@@ -51,7 +51,7 @@ export const PERM = {
   OWN_CERTIFICATES_ISSUE: 'PROSER_GEN_0099', // emitirlos
   OWN_CERTIFICATES_REVOKE: 'PROSER_GEN_0100', // revocarlos
   OWN_CERTIFICATES_DELIVER: 'PROSER_GEN_0101', // registrar su entrega al cliente
-  QUALITY_PORTAL_ACCESS: 'PROSER_GEN_0102', // autorizar a personas de fuera en el Portal de Calidad
+  QUALITY_PORTAL_ACCESS: 'PROSER_GEN_0102', // autorizar a personas de fuera en el apartado de Calidad del Portal
   PROD_DOC_DELETE: 'PROSER_GEN_0014',
   PROD_DOC_UPLOAD: 'PROSER_GEN_0015',
   PROD_DELETE: 'PROSER_GEN_0016', // NUEVO (antes se reusaba 0001 para borrar)

@@ -534,7 +534,7 @@
                 </div>
                 <small class="mail-hint">
                     <i class="pi pi-info-circle"></i>
-                    Cada destinatario recibirá un correo individual con un enlace personal al portal de tareas.
+                    Cada destinatario recibirá un correo individual con un enlace personal al Portal de Colaboración.
                 </small>
             </template>
             <template v-if="internalRecipients.length">
@@ -553,7 +553,7 @@
                 </div>
                 <small class="mail-hint">
                     <i class="pi pi-info-circle"></i>
-                    Reciben el mismo aviso, sin enlace al portal de clientes.
+                    Reciben el mismo aviso, sin enlace al Portal de Colaboración.
                 </small>
             </template>
         </template>

@@ -304,7 +304,7 @@ const menuItems = computed(() => {
     if (securityStore.hasPermission(PERM.QUALITY_PORTAL_ACCESS)) {
         items.push({ separator: true });
         items.push({
-            label: 'Portal de Calidad',
+            label: 'Acceso al Portal',
             icon: 'pi pi-lock',
             command: () => portalAccessRef.value?.open({ id: contactSelected.value.pkid, name: contactSelected.value.name, company: props.entitieName })
         });

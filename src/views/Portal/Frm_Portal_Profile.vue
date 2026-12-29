@@ -10,6 +10,9 @@
           ><i class="pi pi-user" /> Mi perfil</span
         >
         <h1>{{ form.name || contactName }}</h1>
+        <div v-if="roles?.length" class="profile-roles">
+          <Tag v-for="role in roles" :key="role" :value="role" severity="success" />
+        </div>
         <p>
           Actualiza tus datos de contacto y la imagen con la que aparecerás en
           el portal.
@@ -183,6 +186,7 @@ import Button from "primevue/button";
 import Dialog from "primevue/dialog";
 import InputText from "primevue/inputtext";
 import Message from "primevue/message";
+import Tag from "primevue/tag";
 import { portalReadOnly } from "@/services/Portal/portalClient";
 import PushNotificationSettings from "@/components/PushNotificationSettings.vue";
 import { useToast } from "primevue/usetoast";
@@ -195,6 +199,7 @@ import {
 const props = defineProps<{
   contactName: string;
   photoUrl: string | null;
+  roles?: string[];
 }>();
 const emit = defineEmits<{ saved: [name: string]; photoUpdated: [] }>();
 const toast = useToast();
@@ -403,6 +408,12 @@ onUnmounted(stopCamera);
   color: #172033;
   font-size: clamp(1.35rem, 2.2vw, 1.7rem);
   overflow-wrap: anywhere;
+}
+.profile-roles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0;
 }
 .profile-hero p {
   margin: 0;

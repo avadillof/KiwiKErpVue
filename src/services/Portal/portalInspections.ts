@@ -1,6 +1,6 @@
 /** Apartado «Inspecciones» del Portal: lo que un inspector externo tiene pendiente y las actas que envía. Enviar no registra ni aprueba nada: lo revisa la empresa. */
 import { backendUrl } from "@/services/backendUrl";
-import { portalExpired, portalHeaders } from "@/services/Portal/portalClient";
+import { portalDenied, portalExpired, portalHeaders } from "@/services/Portal/portalClient";
 
 export type PortalUnit = { id: number; name: string; /** Vacío si el ensayo es de toda la orden. */ state: "PENDING" | "SENT" | "DONE" | null };
 export type PortalInspection = {
@@ -42,6 +42,7 @@ async function send(method: string, path = "", body?: FormData) {
   try { response = await fetch(backendUrl(`/WebPortalInspections${path}`), { method, headers: portalHeaders(), body }); } catch { throw new PortalError("No hay conexión con el Portal. Inténtalo de nuevo.", 0); }
   if (response.ok) return response;
   if (response.status === 401) portalExpired.value++;
+  if (response.status === 403) portalDenied.value++;
   const text = await response.text().catch(() => "");
   if (response.status === 403) { try { const said = JSON.parse(text)?.message; if (said) throw new PortalError(said, 403); } catch (e) { if (e instanceof PortalError) throw e; } }
   throw new PortalError(text && text.length < 400 && !/^\s*[<{]/.test(text) ? text : "No se ha podido completar. Inténtalo de nuevo.", response.status);
