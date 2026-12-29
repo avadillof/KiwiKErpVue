@@ -297,7 +297,7 @@ import InputText from "primevue/inputtext";
 import { useQualityLive } from "@/services/Calidad/qualityLive";
 import { blockingMilestone, OPEN_INSPECTION, setMilestones, stackMarks, type Milestone } from "@/services/Fabricacion/qualityMilestones";
 import CarrilCalidad from "./Pn_CarrilCalidad.vue";
-import DetalleOT from "./Drawer_DetalleOT.vue";
+import DetalleOT from "./Dlg_DetalleOT.vue";
 import DistintivosFase from "./Pn_DistintivosFase.vue";
 import { breakdown, breakdownText, documentsTitle, testSpans, testsTitle } from "@/services/Fabricacion/phaseQuality";
 import LiberarOF from "./Dlg_LiberarOF.vue";

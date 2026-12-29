@@ -20,6 +20,7 @@ import DlgPlano from "./Dlg_PlanoOF.vue";
 
 /** Planos de la orden en el detalle de una fase del taller. Solo salen los de categorías que se ven en el taller; si no hay, no ocupa sitio. */
 const props = defineProps<{ orderId: number }>();
+const emit = defineEmits<{ /** Cuántos hay. */ loaded: [count: number] }>();
 const data = ref<OrderDrawings | null>(null);
 const error = ref("");
 const views = computed(() => (data.value?.items ?? []).map(viewOf));
@@ -32,7 +33,7 @@ async function load() {
   error.value = "";
   try {
     const found = await orderDrawingsApi.list(props.orderId, true);
-    if (mine === turn) data.value = found;
+    if (mine === turn) { data.value = found; emit("loaded", found.items.length); }
   } catch (e) {
     if (mine === turn) error.value = `No se han podido cargar los planos. ${orderDrawingsMessage(e)}`;
   }

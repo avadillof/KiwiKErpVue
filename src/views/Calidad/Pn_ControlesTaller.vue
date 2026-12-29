@@ -18,7 +18,7 @@ import DlgControles from "./Dlg_ControlesOF.vue";
 
 /** Los controles de la orden en la ficha de una OT. Si no tiene, no se ve nada. */
 const props = defineProps<{ orderId: number; workOrderId?: number }>();
-const emit = defineEmits<{ changed: [] }>();
+const emit = defineEmits<{ changed: []; /** Cuántos controles tiene la orden. */ loaded: [count: number] }>();
 const security = useSecurityStore();
 const canRecord = computed(() => security.hasPermission(PERM.MANUFACTURING_EXECUTION) || security.hasPermission(PERM.QUALITY_RESOLVE));
 const data = ref<OrderControls>();
@@ -28,6 +28,7 @@ let turn = 0;
 async function load() {
   const now = ++turn;
   try { const d = await qualityApi.order(props.orderId); if (now === turn) data.value = d; } catch { if (now === turn) data.value = undefined; /* la ficha sigue sirviendo sin este apartado */ }
+  if (now === turn) emit("loaded", data.value?.controls.length ?? 0);
 }
 const changed = () => emit("changed");
 useQualityLive(() => void load());
