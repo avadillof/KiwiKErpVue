@@ -614,6 +614,11 @@ async function loadCompany() {
 
 
 <style scoped>
+/* El nombre del Portal se lee como está escrito. */
+.brand-eyebrow {
+    letter-spacing: .02em;
+    text-transform: none;
+}
 .admin-clients {
     margin-top: 1rem;
     display: flex;
