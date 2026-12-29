@@ -8,6 +8,19 @@
         <span class="lib-text">{{ verdict.text }}</span>
       </Message>
 
+      <section v-if="holds.length" class="lib-holds" aria-label="Qué falta para poder usarlo">
+        <article v-for="h in holds" :key="h.key" :class="{ bad: BAD.includes(h.reason) }">
+          <i :class="h.reason === 'TO_VALIDATE' ? 'pi pi-hourglass' : BAD.includes(h.reason) ? 'pi pi-times-circle' : 'pi pi-file-excel'" aria-hidden="true"></i>
+          <div>
+            <strong>{{ HOLD_LABEL[h.reason] }}<template v-if="h.type">: {{ h.type }}</template></strong>
+            <span><b>{{ h.code }}</b>, {{ q(h.quantity) }} {{ n(h.quantity) === 1 ? "retenida" : "retenidas" }}<template v-if="h.document">. Llegó con {{ h.document }}<template v-if="h.lot">, lote {{ h.lot }}</template></template></span>
+            <small v-if="h.supplier">{{ h.reason === "MISSING" ? "Lo tiene que mandar" : "Proveedor:" }} {{ h.supplier }}</small><small v-if="h.text">{{ h.text }}</small>
+          </div>
+          <Button v-if="action(h)" :label="action(h)!.label" :icon="action(h)!.icon" size="small" :loading="opening === h.key" @click="action(h)!.run()" />
+          <small v-else class="lib-who">{{ h.reason === "MISSING" ? "Lo registra quien lleva los certificados" : "Lo resuelve Calidad" }}</small>
+        </article>
+      </section>
+
       <DataTable :value="rows" size="small" stripedRows class="lib-table" dataKey="productId" aria-label="Material de la OF">
         <Column field="code" header="Componente" style="min-width: 10rem"><template #body="{ data }"><strong>{{ data.code }}</strong><small v-if="branchText(data.branches)" class="lib-branches">{{ branchText(data.branches) }}</small></template></Column>
         <Column header="Necesario" class="num"><template #body="{ data }">{{ q(data.needed) }}</template></Column>
@@ -20,7 +33,7 @@
             <Tag :value="data.label" :severity="data.severity" :icon="data.icon" />
             <small v-if="n(data.unidentified) > 0 && n(data.unidentified) < n(data.missing)" class="lib-curing">{{ q(data.unidentified) }} en Almacén · {{ identificationLabel(data.identification).toLowerCase() }}</small>
             <small v-if="data.curing" class="lib-curing"><i class="pi pi-hourglass" aria-hidden="true"></i> {{ data.curing }}</small>
-            <small v-if="data.certificate" class="lib-curing"><i class="pi pi-lock" aria-hidden="true"></i> {{ data.certificate }}</small>
+            <small v-if="data.certificate && !data.certificateHolds?.length" class="lib-curing"><i class="pi pi-lock" aria-hidden="true"></i> {{ data.certificate }}</small>
           </template>
         </Column>
       </DataTable>
@@ -38,6 +51,8 @@
       </div>
     </template>
   </Dialog>
+  <DlgRegistrar ref="registering" @saved="registered" />
+  <DlgFicha ref="ficha" :canRegister="canRegister" :canValidate="canValidate" @changed="load" />
 </template>
 
 <script setup lang="ts">
@@ -50,9 +65,15 @@ import Dialog from "primevue/dialog";
 import Message from "primevue/message";
 import Tag from "primevue/tag";
 import { formatQuantity, ordGet, ordMessage, ordPost } from "@/services/Fabricacion/ordersApi";
-import type { ReleaseState } from "@/services/Fabricacion/releaseStage";
+import type { CertificateHold, ReleaseState } from "@/services/Fabricacion/releaseStage";
+import { certificateMessage } from "@/services/Calidad/certificatesApi";
+import { recordsApi, type CertificateDetail } from "@/services/Calidad/certificateRecordsApi";
+import { PERM } from "@/services/Frm_Main/permissions";
+import { useSecurityStore } from "@/stores/securityStore";
+import DlgFicha from "@/views/Calidad/Dlg_FichaCertificado.vue";
+import DlgRegistrar from "@/views/Calidad/Dlg_RegistrarCertificado.vue";
 import { branchText } from "@/services/Fabricacion/bomBranches";
-import { releaseVerdict, componentRows, identificationLabel } from "@/services/Fabricacion/releaseDialog";
+import { releaseVerdict, componentRows, holdRows, HOLD_LABEL, identificationLabel, type HoldRow } from "@/services/Fabricacion/releaseDialog";
 
 const props = defineProps<{ modelValue: boolean; orderId: number | null }>();
 const emit = defineEmits<{ (e: "update:modelValue", v: boolean): void; (e: "done", orderId: number): void }>();
@@ -68,6 +89,41 @@ const n = (v: string | number | null | undefined) => Number(v) || 0;
 const q = (v: string | number | null | undefined) => formatQuantity(v);
 const rows = computed(() => (state.value ? componentRows(state.value.components) : []));
 const missingCount = computed(() => rows.value.filter((r) => n(r.missing) > 0).length);
+const holds = computed(() => holdRows(state.value?.components ?? []));
+const BAD: CertificateHold["reason"][] = ["REVOKED", "REJECTED", "NONCONFORMING"];
+
+// Lo que falta se resuelve desde aquí, con los mismos formularios y permisos de Calidad.
+const security = useSecurityStore();
+const canSee = computed(() => security.hasPermission(PERM.CERTIFICATES_VIEW));
+const canRegister = computed(() => security.hasPermission(PERM.CERTIFICATES_REGISTER));
+const canValidate = computed(() => security.hasPermission(PERM.CERTIFICATES_VALIDATE));
+const registering = ref<InstanceType<typeof DlgRegistrar>>();
+const ficha = ref<InstanceType<typeof DlgFicha>>();
+const opening = ref("");
+function action(h: HoldRow) {
+  if (h.reason === "TO_VALIDATE" && h.certificateId && canSee.value) return { label: canValidate.value ? "Revisar y validar" : "Ver certificado", icon: "pi pi-verified", run: () => void ficha.value?.show(h.certificateId!) };
+  if (h.needId && canRegister.value && ["MISSING", "REVOKED", "REJECTED"].includes(h.reason)) return { label: h.reason === "MISSING" ? "Registrar certificado" : "Registrar el que lo sustituye", icon: "pi pi-file-plus", run: () => void register(h) };
+  return null;
+}
+/** Abre el formulario con el pedido, el proveedor y la entrada ya elegidos. */
+async function register(h: HoldRow) {
+  opening.value = h.key;
+  try {
+    const all = await recordsApi.receptions({ needId: h.needId });
+    const r = all.find((x) => x.delivery === h.document && (x.lotCode ?? null) === (h.lot ?? null)) ?? all[0];
+    if (!r) { await load(); return; } // ya se ha resuelto mientras tanto
+    await registering.value?.open({ typeId: r.typeId, typeName: r.typeName, supplierId: r.supplierId, supplier: r.supplier, scope: r.scope, needId: r.needId, group: r.key, replaces: h.reason !== "MISSING" });
+  } catch (e) {
+    toast.add({ severity: "error", summary: "No se ha podido abrir", detail: certificateMessage(e), life: 7000 });
+  } finally {
+    opening.value = "";
+  }
+}
+function registered(c: CertificateDetail) {
+  toast.add({ severity: "success", summary: "Certificado registrado", detail: "Queda por validar: hasta entonces el material sigue retenido.", life: 6000 });
+  void load();
+  if (canValidate.value) void ficha.value?.show(c.id);
+}
 const verdict = computed(() => releaseVerdict(state.value));
 
 async function load() {
@@ -108,6 +164,14 @@ async function run(kind: "reserve" | "release") {
 <style scoped>
 .lib-branches { display: block; white-space: pre-line; margin-top: 0.2rem; color: var(--p-text-muted-color, #64748b); }
 .lib-curing { display: block; margin-top: 0.25rem; color: #764300; }
+.lib-holds { display: grid; gap: 0.6rem; margin-bottom: 1rem; }
+.lib-holds article { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 0.9rem; padding: 0.8rem 1rem; border: 1px solid var(--p-orange-200); border-left: 4px solid var(--p-orange-500); border-radius: 10px; background: var(--p-orange-50); }
+.lib-holds article > i { color: var(--p-orange-600); font-size: 1.6rem; }
+.lib-holds article.bad { border-color: var(--p-red-200); border-left-color: var(--p-red-600); background: var(--p-red-50); }
+.lib-holds article.bad > i { color: var(--p-red-600); }
+.lib-holds article > div { display: grid; flex: 1 1 16rem; min-width: 0; overflow-wrap: anywhere; }
+.lib-holds strong { font-size: 1.05rem; }
+.lib-holds small { color: #5a6a7e; }
 .lib-state { display: flex; align-items: center; gap: 0.6rem; padding: 1rem 0; color: #5a6a7e; }
 .lib-verdict { margin-bottom: 0.9rem; }
 .lib-verdict strong { display: block; }

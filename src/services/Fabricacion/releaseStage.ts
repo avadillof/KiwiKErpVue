@@ -2,6 +2,11 @@
  * Fase de reserva y liberación de una OF confirmada, a partir de lo que devuelve el Back (`/WebGetManufacturingOrderRelease/{id}`).
  * Solo presenta: las reglas y las cantidades son del Back. Cantidades en unidad de reserva (piezas en los artículos con serie).
  */
+/** Qué retiene unas existencias que ya están en Almacén. MISSING: no ha llegado su certificado. TO_VALIDATE: ha llegado y falta validarlo. */
+export type CertificateHold = {
+  reason: "MISSING" | "TO_VALIDATE" | "REJECTED" | "REVOKED" | "NONCONFORMING" | "INCIDENT" | "QUALITY"; quantity: string | number;
+  type?: string; document?: string; lot?: string | null; supplier?: string | null; needId?: number; certificateId?: number; text?: string;
+};
 export type ReleaseComponent = {
   /** OF hija que fabrica este componente (null si es material de stock o de compra). */
   childOrderCode?: string | null;
@@ -10,6 +15,8 @@ export type ReleaseComponent = {
   curing?: string | null;
   /** Hay existencias, pero parte está retenida por certificados: cuánto y por qué. */
   certificate?: string | null;
+  /** Lo mismo, dato a dato. Un Back anterior no lo envía. */
+  certificateHolds?: CertificateHold[];
   productId: number;
   code: string;
   needed: string | number;

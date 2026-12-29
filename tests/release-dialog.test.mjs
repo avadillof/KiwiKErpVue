@@ -4,7 +4,7 @@ import ts from "typescript";
 import { readFileSync } from "node:fs";
 
 const code = ts.transpileModule(readFileSync(new URL("../src/services/Fabricacion/releaseDialog.ts", import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2020 } }).outputText;
-const { componentRows, releaseVerdict } = await import("data:text/javascript;base64," + Buffer.from(code).toString("base64"));
+const { componentRows, holdRows, releaseVerdict } = await import("data:text/javascript;base64," + Buffer.from(code).toString("base64"));
 
 const c = (code, needed, reserved, free, missing) => ({ productId: 1, code, needed, reserved, free, canReserveNow: 0, missing });
 const base = { orderId: 1, orderCode: "OF-1", status: "CONFIRMED", releaseRequired: true, released: false, canReserve: true, canRelease: false, startBlock: "x" };
@@ -43,4 +43,23 @@ test("lo que está en Almacén sin serie se concilia, no se compra", () => {
   const v = releaseVerdict({ status: "CONFIRMED", released: false, canRelease: false, canReserve: false, startBlock: null, components: [c] });
   assert.match(v.title, /en Almacén sin identificar/);
   assert.match(v.text, /No es una falta de compra/);
+});
+
+test("lo que está en Almacén sin su certificado se dice así, no como falta de compra", () => {
+  const held = (reason) => ({ ...c("MINA", 1, 0, 0, 1), certificate: "MINA: hay existencias...", certificateHolds: [{ reason, type: "Certificado 3.1", document: "ALP-1", quantity: 1, needId: 4 }] });
+  const madera = c("MADERA", 1, 1, 0, 0);
+  assert.equal(componentRows([held("MISSING")])[0].label, "Falta el certificado");
+  assert.equal(componentRows([held("TO_VALIDATE")])[0].label, "Certificado sin validar");
+  const v = releaseVerdict({ ...base, canReserve: false, components: [held("MISSING"), madera] });
+  assert.match(v.title, /falta el certificado de MINA/);
+  assert.match(v.text, /no hay que comprarlo/);
+  // Reservado del todo, pero el certificado no deja empezar.
+  const reserved = { ...held("REVOKED"), reserved: 1, missing: 0 };
+  assert.match(releaseVerdict({ ...base, canReserve: false, components: [reserved] }).title, /no vale/);
+  // Si además falta comprar algo, manda eso.
+  const both = releaseVerdict({ ...base, canReserve: false, components: [held("MISSING"), c("COLA", 2, 0, 0, 2)] });
+  assert.match(both.title, /faltan 2 de 2/);
+  assert.deepEqual(holdRows([held("TO_VALIDATE"), held("MISSING"), madera]).map((h) => h.reason), ["MISSING", "TO_VALIDATE"]);
+  // Un Back anterior solo manda el texto.
+  assert.equal(componentRows([{ ...held("MISSING"), certificateHolds: undefined }])[0].label, "Retenido por certificados");
 });

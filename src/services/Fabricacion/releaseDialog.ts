@@ -1,11 +1,24 @@
 // Presentación del diálogo «Liberar OF al taller»: solo muestra lo que decide el Back (reglas y cantidades son suyas).
-import type { ReleaseComponent, ReleaseState } from "./releaseStage";
+import type { CertificateHold, ReleaseComponent, ReleaseState } from "./releaseStage";
 
 const num = (v: string | number | null | undefined) => Number(v) || 0;
 
 /** Qué hay que hacer con lo que está en Almacén sin identificar. */
 export const identificationLabel = (kind: string | null | undefined) => (kind === "LOT" ? "Pendiente de identificar lote" : "Pendiente de conciliar series");
 const onlyIdentify = (c: ReleaseComponent) => num(c.missing) > 0 && num(c.unidentified) >= num(c.missing);
+
+/** Está en Almacén y lo único que lo impide es Calidad: no hay que comprarlo. */
+const retained = (c: ReleaseComponent) => !!c.certificate && !c.childOrderCode;
+/** Lo que más urge resolver, primero. */
+const ORDER: CertificateHold["reason"][] = ["MISSING", "TO_VALIDATE", "REVOKED", "REJECTED", "NONCONFORMING", "INCIDENT", "QUALITY"];
+export const HOLD_LABEL: Record<CertificateHold["reason"], string> = {
+  MISSING: "Falta el certificado", TO_VALIDATE: "Certificado sin validar", REVOKED: "Certificado revocado", REJECTED: "Certificado rechazado", NONCONFORMING: "Material no conforme", INCIDENT: "Retenido por una incidencia", QUALITY: "Retenido por Calidad",
+};
+const mainReason = (list: ReleaseComponent[]) => ORDER.find((r) => list.some((c) => c.certificateHolds?.some((h) => h.reason === r)));
+export type HoldRow = CertificateHold & { key: string; code: string };
+/** Cada retención de los materiales de la OF, con el componente al que afecta. */
+export const holdRows = (components: ReleaseComponent[]): HoldRow[] =>
+  (components ?? []).filter(retained).flatMap((c) => (c.certificateHolds ?? []).map((h, i) => ({ ...h, code: c.code, key: `${c.productId}-${i}` }))).sort((a, b) => ORDER.indexOf(a.reason) - ORDER.indexOf(b.reason));
 
 export interface ComponentRow extends ReleaseComponent { label: string; severity: "success" | "info" | "warn" | "danger"; icon: string }
 
@@ -14,6 +27,8 @@ export function componentRows(components: ReleaseComponent[]): ComponentRow[] {
   const rows = (components ?? []).map((c): ComponentRow => {
     // Lo que cubre una OF hija se fabrica, no se compra: espera a que la hija termine.
     if (num(c.missing) > 0 && c.childOrderCode) return { ...c, label: `Se fabrica · ${c.childOrderCode}`, severity: "warn", icon: "pi pi-cog" };
+    // Está en Almacén, pero Calidad no deja usarlo todavía.
+    if (retained(c)) { const why = mainReason([c]); return { ...c, label: why ? HOLD_LABEL[why] : "Retenido por certificados", severity: "warn", icon: "pi pi-lock" }; }
     // Está en Almacén sin número de serie o lote: no hay que comprarlo.
     if (onlyIdentify(c)) return { ...c, label: identificationLabel(c.identification), severity: "warn", icon: "pi pi-barcode" };
     // Pedido a proveedor pero sin recibir: no es stock todavía, pero no hay nada más que pedir.
@@ -52,7 +67,17 @@ export function releaseVerdict(state: ReleaseState | null): Verdict {
       text: toReserve ? `Al pulsar «Reservar y liberar» se reservan ${toReserve} ${toReserve === 1 ? "componente" : "componentes"} para esta OF y queda liberada. No se inicia nada.` : "Todo el material ya está reservado: solo falta liberarla.",
     };
   }
-  const buy = missing.filter((c) => !c.childOrderCode && !onlyIdentify(c));
+  const held = comps.filter(retained);
+  const buy = missing.filter((c) => !c.childOrderCode && !onlyIdentify(c) && !retained(c));
+  if (held.length && !buy.length) {
+    const why = mainReason(held), many = held.length > 1, which = many ? `${held.length} componentes` : held[0]!.code;
+    const [title, next] = why === "MISSING" ? [`falta el certificado de ${which}`, "Registra su certificado y, cuando Calidad lo valide, vuelve aquí para reservar y liberar."]
+      : why === "TO_VALIDATE" ? [`el certificado de ${which} está sin validar`, "Cuando Calidad lo valide, vuelve aquí para reservar y liberar."]
+      : why === "REVOKED" || why === "REJECTED" ? [`el certificado de ${which} no vale`, "Hace falta otro certificado que lo sustituya, o que Calidad decida qué se hace con el material."]
+      : [`Calidad retiene ${which}`, "Cuando Calidad lo resuelva, vuelve aquí para reservar y liberar."];
+    const rest = missing.some((c) => !retained(c)) ? " Quedan otros componentes por cubrir: míralos en la tabla." : "";
+    return { severity: "warn", icon: "pi pi-lock", title: `No se puede liberar todavía: ${title}`, text: `El material ya está en Almacén: no hay que comprarlo. ${next}${rest}` };
+  }
   const identify = missing.filter((c) => !c.childOrderCode && onlyIdentify(c));
   if (identify.length && !buy.length) {
     return {
@@ -74,6 +99,6 @@ export function releaseVerdict(state: ReleaseState | null): Verdict {
   }
   return {
     severity: "warn", icon: "pi pi-exclamation-triangle", title: `No se puede liberar: faltan ${missing.length} de ${comps.length} componentes`,
-    text: state.canReserve ? "Puedes reservar lo que hay disponible, pero la OF no se libera hasta que esté todo cubierto." : "No hay material libre que reservar ahora mismo.",
+    text: (held.length ? "Lo retenido ya está en Almacén: no hay que comprarlo. " : "") + (state.canReserve ? "Puedes reservar lo que hay disponible, pero la OF no se libera hasta que esté todo cubierto." : "No hay material libre que reservar ahora mismo."),
   };
 }
