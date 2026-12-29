@@ -8,15 +8,15 @@
     <Message v-if="error" severity="error" :closable="false">{{ error }}</Message>
     <Message v-if="data?.readOnly" severity="info" :closable="false" icon="pi pi-eye">Ves el Portal como administrador. Solo el inspector puede enviar o retirar sus actas.</Message>
     <section class="ins-panel">
-      <div class="ins-bar"><SelectButton v-model="view" :options="VIEWS" optionLabel="label" optionValue="value" :allowEmpty="false" aria-label="Qué ver" /><Button v-if="view === 'pending' && !data?.readOnly && pending.length" :label="chosen.length > 1 ? `Enviar acta de ${chosen.length} inspecciones` : 'Enviar acta'" icon="pi pi-send" :disabled="!chosen.length" @click="sending?.open(picked)" /></div>
+      <div class="ins-bar"><SelectButton v-model="view" :options="VIEWS" optionLabel="label" optionValue="value" :allowEmpty="false" aria-label="Qué ver" /><Button v-if="view === 'pending' && !data?.readOnly && pending.some(canSend)" :label="chosen.length > 1 ? `Enviar acta de ${chosen.length} inspecciones` : 'Enviar acta'" icon="pi pi-send" :disabled="!chosen.length" @click="sending?.open(picked)" /></div>
       <div v-if="loading && !data" class="ins-list"><Skeleton v-for="n in 3" :key="n" height="5rem" /></div>
       <template v-else-if="view === 'pending'">
         <div v-if="!pending.length" class="ins-empty"><i class="pi pi-check-circle" aria-hidden="true"></i><b>No tienes nada pendiente</b><p>Cuando te convoquemos a una inspección, aparecerá aquí.</p></div>
         <ul v-else class="ins-list">
-          <li v-for="i in pending" :key="i.id" class="ins-item" :class="{ on: chosen.includes(i.id) }"><label :for="`pi-${i.id}`">
-            <Checkbox v-model="chosen" :inputId="`pi-${i.id}`" :value="i.id" :disabled="data?.readOnly" />
-            <span class="ins-main"><b>{{ i.name }}</b><span>{{ i.order }}, {{ i.productCode }} {{ i.product }}</span><small>{{ units(i) }}</small></span>
-            <span class="ins-side"><Tag :value="due(i).label" :severity="due(i).severity" /><small>{{ PORTAL_PLACE[i.place ?? ""] ?? "" }}</small><small v-if="i.reference">Pedido {{ i.reference }}</small></span>
+          <li v-for="i in pending" :key="i.id" class="ins-item" :class="{ on: chosen.includes(i.id), waiting: isWaiting(i) }"><label :for="`pi-${i.id}`">
+            <Checkbox v-model="chosen" :inputId="`pi-${i.id}`" :value="i.id" :disabled="data?.readOnly || isWaiting(i)" />
+            <span class="ins-main"><b>{{ i.name }}</b><span>{{ i.order }}, {{ i.productCode }} {{ i.product }}</span><small>{{ units(i) }}</small><small v-if="isWaiting(i)" class="ins-wait"><i class="pi pi-clock" aria-hidden="true"></i>Podrás enviar el acta cuando la empresa identifique las unidades.</small></span>
+            <span class="ins-side"><Tag :value="due(i).label" :severity="due(i).severity" /><small><b>{{ isWaiting(i) ? "Convocada" : i.doneOn ? `Ensayo hecho el ${day(i.doneOn)}` : "Pendiente de acta" }}</b></small><small>{{ PORTAL_PLACE[i.place ?? ""] ?? "" }}</small><small v-if="i.reference">Pedido {{ i.reference }}</small></span>
           </label></li>
         </ul>
       </template>
@@ -45,7 +45,7 @@ import Skeleton from "primevue/skeleton";
 import Tag from "primevue/tag";
 import { useConfirm } from "primevue/useconfirm";
 import { useToast } from "primevue/usetoast";
-import { isPending, PORTAL_PLACE, PortalError, portalInspectionsApi, SUBMISSION, type PortalInspection, type PortalInspections, type Submission } from "@/services/Portal/portalInspections";
+import { canSend, isPending, isWaiting, PORTAL_PLACE, PortalError, portalInspectionsApi, SUBMISSION, type PortalInspection, type PortalInspections, type Submission } from "@/services/Portal/portalInspections";
 import DlgEnviar from "./Dlg_EnviarActa.vue";
 
 /** Lo que un inspector externo tiene pendiente y las actas que ha enviado. Solo ve lo suyo. */
@@ -66,6 +66,7 @@ const VIEWS = computed(() => [{ value: "pending", label: `Pendientes (${pending.
 const day = (iso: string) => new Date(iso.length === 10 ? `${iso}T00:00:00` : iso).toLocaleDateString("es-ES");
 const stamp = (iso: string) => new Date(iso).toLocaleString("es-ES", { dateStyle: "short", timeStyle: "short" });
 function units(i: PortalInspection) {
+  if (isWaiting(i)) return i.perUnit ? `${i.waiting} ${i.waiting === 1 ? "unidad" : "unidades"} sin identificar todavía` : `Una muestra de ${i.sampleSize}, con las unidades sin identificar todavía`;
   if (!i.perUnit) return i.sampleSize ? `Una muestra de ${i.sampleSize}${i.sampleSize === 1 ? " unidad" : " unidades"}` : "Toda la orden";
   const left = i.units.filter((u) => u.state === "PENDING").map((u) => u.name);
   return left.length > 6 ? `${left.slice(0, 6).join(", ")} y ${left.length - 6} más` : left.join(", ");
@@ -79,7 +80,7 @@ function failed(e: unknown, summary: string) {
   if (e instanceof PortalError && e.status === 401) { emit("expired"); return; }
   toast.add({ severity: "error", summary, detail: e instanceof Error ? e.message : "", life: 6000 });
 }
-function apply(state: PortalInspections) { data.value = { ...state, readOnly: state.readOnly ?? data.value?.readOnly }; chosen.value = chosen.value.filter((id) => pending.value.some((i) => i.id === id)); }
+function apply(state: PortalInspections) { data.value = { ...state, readOnly: state.readOnly ?? data.value?.readOnly }; chosen.value = chosen.value.filter((id) => pending.value.some((i) => i.id === id && canSend(i))); }
 async function load() {
   loading.value = true;
   error.value = "";
@@ -116,6 +117,8 @@ defineExpose({ reload: load });
 .ins-item.on { border-color: var(--p-primary-color); background: var(--p-primary-50); }
 .ins-item > label, .ins-sent { display: flex; align-items: flex-start; gap: 0.9rem; padding: 0.9rem 1rem; }
 .ins-item > label { cursor: pointer; }
+.ins-item.waiting > label { cursor: default; }
+.ins-wait { display: flex; align-items: center; gap: 0.4rem; }
 .ins-main { display: grid; flex: 1; gap: 0.2rem; min-width: 0; overflow-wrap: anywhere; }
 .ins-side { display: grid; flex: none; gap: 0.25rem; justify-items: end; text-align: right; }
 .ins-units { display: block; padding-left: 1.4rem; }

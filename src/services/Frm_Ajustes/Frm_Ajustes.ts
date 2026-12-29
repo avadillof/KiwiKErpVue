@@ -1,4 +1,5 @@
 import { backendUrl } from '@/services/backendUrl';
+import { logoAddress } from '@/services/companyBrand';
 import { ref } from 'vue';
 import { useToast } from 'primevue/usetoast';
 import { storeToRefs } from 'pinia'; // Importamos esto
@@ -43,7 +44,7 @@ export function Frm_Ajustes() {
             // Actualizamos el store
             // El API usa urlLogoCompany (nombre de la columna). En la aplicación
             // mantenemos urlLogo como propiedad de presentación.
-            const resolvedLogoUrl = data.urlLogoCompany || backendUrl(`/base/logo.png`);
+            const resolvedLogoUrl = logoAddress(data.urlLogoCompany);
             companyStore.setCompanyParameters({
                 ...data,
                 urlLogo: resolvedLogoUrl,
@@ -175,7 +176,7 @@ export function Frm_Ajustes() {
             const data = await response.json();
             // Se añade el timestamp únicamente para refrescar la previsualización.
             // La URL que el backend guarda para los PDF no contiene este parámetro.
-            const newLogoUrl = `${data.urlLogoCompany || backendUrl(`/base/logo.png`)}?t=${Date.now()}`;
+            const newLogoUrl = `${logoAddress(data.urlLogoCompany)}?t=${Date.now()}`;
             formData.value.urlLogo = newLogoUrl;
             logoUrl.value = newLogoUrl;
 

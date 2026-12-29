@@ -1,8 +1,7 @@
 <template>
   <Dialog v-model:visible="visible" modal class="kiwik-dialog" header="Portal de Colaboración" :style="{ width: 'min(680px, 96vw)' }" :draggable="false" :closable="!busy">
     <div class="flex flex-column gap-3 pt-2">
-      <FloatLabel v-if="picking" variant="on"><AutoComplete v-model="guest" inputId="ap-who" :suggestions="guests" :optionLabel="(x) => (typeof x === 'string' ? x : x.name)" forceSelection completeOnFocus fluid :delay="300" :disabled="!!busy" @complete="search($event.query)" @option-select="choose($event.value)"><template #option="{ option }"><span class="ap-who"><b>{{ option.name }}</b><small>{{ option.company }}, {{ option.email }}</small></span></template><template #empty>No hay contactos con correo que coincidan.</template></AutoComplete><label for="ap-who">Contacto *</label></FloatLabel>
-      <div v-else class="ap-who"><b>{{ person?.name }}</b><small>{{ [person?.company, data?.email].filter(Boolean).join(", ") }}</small></div>
+      <div class="ap-who"><b>{{ person?.name }}</b><small>{{ [person?.company, data?.email].filter(Boolean).join(", ") }}</small></div>
       <template v-if="loading"><Skeleton v-for="n in 3" :key="n" height="5rem" /></template>
       <template v-else-if="data">
         <Message v-if="data.usable === false" severity="warn" :closable="false" icon="pi pi-exclamation-triangle">El contacto o su empresa no están activos: ahora no puede entrar.</Message>
@@ -44,7 +43,6 @@
 
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import AutoComplete from "primevue/autocomplete";
 import Button from "primevue/button";
 import Dialog from "primevue/dialog";
 import Fieldset from "primevue/fieldset";
@@ -57,20 +55,15 @@ import { useToast } from "primevue/usetoast";
 import { plantShort as stamp } from "@/libs/plantTime";
 import { certificateMessage } from "@/services/Calidad/certificatesApi";
 import { PORTAL_PROFILE, PORTAL_SECTION, portalAccessApi, ROLE_STATE, type PortalAccessList, type PortalRoleAccess } from "@/services/Calidad/portalAccessApi";
-import type { Inspector } from "@/services/Calidad/qualityControlsApi";
 
-/** Todos los accesos de una persona de fuera al Portal, uno por papel. Es el mismo diálogo desde Contactos y desde Configuración de calidad. */
+/** Todos los accesos de una persona de fuera al Portal, uno por papel. Se gestiona solo aquí, desde Contactos. */
 type Person = { id: number; name: string; company?: string | null };
 const ROLE: Record<PortalRoleAccess["role"], { label: string; icon: string }> = {
   CLIENT: { label: "Cliente", icon: "pi pi-briefcase" }, SUPPLIER: { label: "Proveedor", icon: "pi pi-truck" }, INSPECTOR: { label: "Inspector", icon: "pi pi-verified" },
 };
-const emit = defineEmits<{ changed: [] }>();
 const toast = useToast();
 const visible = ref(false);
-const picking = ref(false);
 const person = ref<Person>();
-const guest = ref<Inspector | string | null>(null);
-const guests = ref<Inspector[]>([]);
 const data = ref<PortalAccessList>();
 const loading = ref(false);
 const revoking = ref(false);
@@ -97,21 +90,18 @@ function explain(a: PortalRoleAccess): string {
     default: return `Vería solo las inspecciones que tenga asignadas. Autorizarle no le envía nada${data.value?.open ? "" : ", y no entrará hasta que se abra el apartado de Calidad"}.`;
   }
 }
-/** @param who sin él, se elige aquí */
-function open(who?: Person, revoke = false) {
-  picking.value = !who; person.value = who; guest.value = null; data.value = undefined; revoking.value = false; reason.value = ""; tried.value = false; error.value = ""; visible.value = true;
-  if (who) void load(who.id, revoke);
+function open(who: Person) {
+  person.value = who; tried.value = false; visible.value = true;
+  void load(who.id);
 }
 defineExpose({ open });
-async function search(query: string) { try { guests.value = await portalAccessApi.contacts(query); } catch (e) { guests.value = []; error.value = certificateMessage(e); } }
-function choose(g: Inspector) { person.value = { id: g.id, name: g.name, company: g.company }; void load(g.id); }
-async function load(id: number, revoke = false) {
+async function load(id: number) {
   loading.value = true;
   error.value = "";
   data.value = undefined;
   revoking.value = false;
   reason.value = "";
-  try { const found = await portalAccessApi.list(id); if (person.value?.id === id) { data.value = found; revoking.value = revoke && !!current.value; } } catch (e) { if (person.value?.id === id) error.value = certificateMessage(e); } finally { if (person.value?.id === id) loading.value = false; }
+  try { const found = await portalAccessApi.list(id); if (person.value?.id === id) data.value = found; } catch (e) { if (person.value?.id === id) error.value = certificateMessage(e); } finally { if (person.value?.id === id) loading.value = false; }
 }
 async function run(what: "grant" | "revoke" | "link", action: () => Promise<string>) {
   busy.value = what;
@@ -120,14 +110,14 @@ async function run(what: "grant" | "revoke" | "link", action: () => Promise<stri
 }
 /** Se queda abierto: lo siguiente suele ser enviarle el enlace. */
 async function grant() {
-  if (await run("grant", async () => { data.value = await portalAccessApi.grant(person.value!.id, "INSPECTOR"); return "Autorizado como inspector"; })) emit("changed");
+  await run("grant", async () => { data.value = await portalAccessApi.grant(person.value!.id, "INSPECTOR"); return "Autorizado como inspector"; });
 }
 async function link() { if (await run("link", async () => `Enlace enviado a ${(await portalAccessApi.link(person.value!.id)).email}`)) visible.value = false; }
 async function revoke() {
   if (!revoking.value) { revoking.value = true; tried.value = false; return; }
   tried.value = true;
   if (!reason.value.trim()) return;
-  if (await run("revoke", async () => { await portalAccessApi.revoke(current.value!.id, reason.value.trim()); return "Acceso como inspector retirado"; })) { visible.value = false; emit("changed"); }
+  if (await run("revoke", async () => { await portalAccessApi.revoke(current.value!.id, reason.value.trim()); return "Acceso como inspector retirado"; })) visible.value = false;
 }
 </script>
 

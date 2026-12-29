@@ -177,10 +177,26 @@
 
                 <!-- El enlace vale una vez: se gasta al pulsar, no al abrir el correo. -->
                 <div v-else-if="pending" class="access-intro">
-                    <h3>Tu enlace está listo</h3>
-                    <p>Pulsa para entrar. {{ linkHelp }}</p>
-                    <Button label="Entrar en el Portal" icon="pi pi-sign-in" iconPos="right" autofocus
-                        :loading="entering" class="login-submit" @click="enter" />
+                    <h3>{{ owner ? `Enlace de ${owner.name}` : 'Tu enlace está listo' }}</h3>
+                    <p v-if="owner?.company"><b>{{ owner.company }}</b></p>
+                    <Message v-if="other" severity="warn" icon="pi pi-exclamation-triangle" :closable="false" class="my-3">
+                        {{ other.watching ? 'Ahora estás viendo como administrador el Portal de' : 'En este navegador está abierta la sesión de' }}
+                        <b>{{ other.name }}</b>{{ other.company ? `, de ${other.company}` : '' }}.
+                        Si entras con este enlace, dejarás {{ other.watching ? 'de verlo' : 'esa sesión' }} y pasarás a ser <b>{{ owner?.name }}</b>.
+                    </Message>
+                    <p>{{ owner ? `Si no eres ${owner.name}, no entres. ` : 'Pulsa para entrar. ' }}{{ linkHelp }}</p>
+                    <Button :label="owner ? `Entrar como ${owner.name}` : 'Entrar en el Portal'" icon="pi pi-sign-in" iconPos="right" :autofocus="!other"
+                        :loading="entering" class="login-submit mt-3" @click="enter" />
+                    <Button v-if="other" :label="`Seguir en el Portal de ${other.name}`" severity="secondary" text fluid class="mt-2"
+                        :disabled="entering" @click="stay" />
+                </div>
+
+                <!-- El enlace ya no vale y aquí hay alguien dentro: puede no ser la persona del enlace, así que no se entra sin decirlo. -->
+                <div v-else-if="inside" class="access-intro">
+                    <h3>Este enlace ya no sirve</h3>
+                    <p>Se ha usado o ha caducado. En este navegador está abierta la sesión de <b>{{ inside.contactName }}</b>, de {{ inside.entitieName }}.</p>
+                    <Button :label="`Continuar como ${inside.contactName}`" icon="pi pi-sign-in" iconPos="right" class="login-submit mt-3" @click="keep" />
+                    <Button label="No soy yo: salir y pedir un enlace" severity="secondary" text fluid class="mt-2" @click="notMe" />
                 </div>
 
                 <template v-else>
@@ -277,7 +293,8 @@
     </section>
 </main>
 
-    <Frm_Main v-else :session="session" :company="company" @logout="logout" @recheck="recheck" />
+    <!-- Otra persona, otra pantalla: no queda nada de la anterior. -->
+    <Frm_Main v-else :key="`${session.contactPkid}-${!!session.admin}`" :session="session" :company="company" @logout="logout" @recheck="recheck" />
 </template>
 
 <script setup lang="ts">
@@ -331,7 +348,14 @@ let link = '';
 const pending = ref(false);
 /** Cuánto le queda al enlace y cuánto dura la sesión son cosas distintas: cada una con lo que dice el servidor. */
 const linkHelp = ref('');
+/** De quién es el enlace, y quién está dentro ahora si es otra persona. */
+const owner = ref<PortalAccess['person']>(null);
+const other = ref<PortalAccess['current']>(null);
+/** La sesión abierta aquí cuando el enlace recibido ya no vale. */
+const inside = ref<PortalSession | null>(null);
 function describeLink(access: PortalAccess) {
+    owner.value = access.person?.name ? access.person : null;
+    other.value = access.current?.name ? access.current : null;
     const left = access.linkMinutes ?? 0;
     const until = left ? new Date(Date.now() + left * 60000) : null;
     const when = until ? until.toLocaleString('es-ES', { ...(until.toDateString() === new Date().toDateString() ? {} : { day: 'numeric', month: 'long' }), hour: '2-digit', minute: '2-digit' }) : '';
@@ -456,6 +480,7 @@ async function start() {
     checking.value = true;
     retry.value = false;
     pending.value = false;
+    inside.value = null;
     loginMsg.value = '';
     try {
         if (link) {
@@ -471,8 +496,9 @@ async function start() {
             } catch (e: any) {
                 if (e?.response?.status !== 410) throw e;
                 link = '';
-                // Enlace gastado, pero puede que la sesión siga abierta aquí.
-                if (!(await resume())) fail(portalMessage(e, 'Este enlace ya se ha usado o ha caducado. Pide uno nuevo.'));
+                // Enlace gastado, pero puede que haya una sesión abierta aquí. Si no es la suya, tiene que saber de quién es.
+                inside.value = await portalSession().catch((e2: any) => { if (e2?.response?.status !== 401) throw e2; return null; });
+                if (!inside.value && !(await loadAdmin())) fail(portalMessage(e, 'Este enlace ya se ha usado o ha caducado. Pide uno nuevo.'));
                 return;
             }
         }
@@ -498,6 +524,25 @@ async function start() {
         }
     } finally {
         checking.value = false;
+    }
+}
+
+/** No usa el enlace: vuelve a la sesión que ya tenía. */
+async function stay() {
+    link = '';
+    await start();
+}
+function keep() {
+    session.value = inside.value;
+    inside.value = null;
+}
+async function notMe() {
+    session.value = null;
+    try {
+        await portalLogout();
+        inside.value = null;
+    } catch {
+        toast.add({ severity: 'error', summary: 'No se pudo cerrar la sesión', detail: 'Comprueba la conexión e inténtalo de nuevo.', life: 5000 });
     }
 }
 
@@ -555,7 +600,11 @@ async function recheck() {
     checkingAccess = true;
     try {
         const now = await portalSession();
-        if (session.value && JSON.stringify(now) !== JSON.stringify(session.value)) session.value = now;
+        if (session.value && JSON.stringify(now) !== JSON.stringify(session.value)) {
+            // En otra pestaña se ha entrado con el enlace de otra persona: la sesión del navegador es una sola.
+            if (now.contactPkid !== session.value.contactPkid) toast.add({ severity: 'warn', summary: `Ahora estás como ${now.contactName}`, detail: 'Se ha entrado con otro enlace en este navegador.', life: 8000 });
+            session.value = now;
+        }
     } catch (e: any) {
         // 401 ya lo atiende portalExpired. 403: el Portal entero está cerrado.
         if (e?.response?.status === 403) void logout('expired');

@@ -6,6 +6,7 @@ export type PortalUnit = { id: number; name: string; /** Vacío si el ensayo es 
 export type PortalInspection = {
   id: number; order: string; productCode: string; product: string; name: string; mode: string | null; place: string | null; scope: string; sampleSize: number | null; reference: string | null;
   expected: string | null; doneOn: string | null; perUnit: boolean; method: string | null; state: "PENDING" | "SENT" | "DONE" | null; units: PortalUnit[];
+  /** Unidades que le tocan y aún no están identificadas: se ve la convocatoria, pero el acta tiene que esperar. */ waiting?: number;
 };
 export type SubmissionState = "SENT" | "ACCEPTED" | "RETURNED" | "WITHDRAWN";
 export type SubmissionLine = { name: string; order: string; productCode: string; conforming: boolean; units: string[] };
@@ -21,8 +22,12 @@ export const SUBMISSION: Record<SubmissionState, { label: string; severity: stri
   SENT: { label: "Por revisar", severity: "info" }, ACCEPTED: { label: "Aceptada", severity: "success" }, RETURNED: { label: "Devuelta", severity: "danger" }, WITHDRAWN: { label: "Retirada", severity: "secondary" },
 };
 export const PORTAL_PLACE: Record<string, string> = { FACTORY: "En fábrica", LAB: "En tu laboratorio", SPECIMEN: "Sobre probeta o muestra", PAPER: "Revisión documental" };
-/** Le queda algo por enviar. */
-export const isPending = (i: PortalInspection) => (i.perUnit ? i.units.some((u) => u.state === "PENDING") : i.state === "PENDING");
+/** Convocada, a la espera de que la empresa identifique las unidades. */
+export const isWaiting = (i: PortalInspection) => (i.waiting ?? 0) > 0;
+/** Le queda algo por hacer, aunque todavía no pueda enviar el acta. */
+export const isPending = (i: PortalInspection) => isWaiting(i) || canSend(i);
+/** Ya se puede enviar su acta. */
+export const canSend = (i: PortalInspection) => !isWaiting(i) && (i.perUnit ? i.units.some((u) => u.state === "PENDING") : i.state === "PENDING");
 /** Una casilla por unidad; con 0, toda la orden. */
 export const verdictKey = (inspection: number, unit: number) => `${inspection}:${unit}`;
 /** Una entrada por inspección y veredicto. Sin marcar, el acta no la ampara. */

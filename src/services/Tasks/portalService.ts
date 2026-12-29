@@ -32,6 +32,14 @@ export interface PortalAccess {
   linkMinutes?: number;
   /** Lo que dura la sesión al entrar: «24 horas». */
   sessionLife?: string;
+  /** De quién es el enlace. Un Back anterior no lo envía. */
+  person?: PortalPerson | null;
+  /** Quién está dentro ahora en este navegador, si es otra persona. watching: un administrador que mira su Portal. */
+  current?: (PortalPerson & { watching?: boolean }) | null;
+}
+export interface PortalPerson {
+  name: string;
+  company: string;
 }
 
 /** Mira si un enlace vale, sin gastarlo. */
