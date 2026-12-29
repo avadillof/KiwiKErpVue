@@ -68,7 +68,7 @@ function toggleSent(event: Event, s: PortalSubmission) {
   menu.value?.toggle(event);
 }
 const SHOW = [{ value: "ALL", label: "Todas" }, { value: "WAITING", label: "Por validar" }, { value: "FAILED", label: "Con algo no conforme" }];
-const show = ref("ALL");
+const show = defineModel<string>("show", { default: "ALL" });
 const search = ref("");
 const plain = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 const some = (list: string[]) => (list.length > 3 ? `${list.slice(0, 3).join(", ")} y ${list.length - 3} más` : list.join(", "));

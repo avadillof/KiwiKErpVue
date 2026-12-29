@@ -20,6 +20,6 @@ const fine = (c: SerialCertificate) => c.status === "APPROVED" || c.status === "
 /** Debajo de la situación: la referencia si solo hay uno; si hay varios, cuántos están en regla. */
 export const summary = (all: SerialCertificate[]) => (all.length === 1 ? all[0]!.reference || all[0]!.type : `${all.filter(fine).length} de ${all.length} en regla`);
 /** De dónde sale, debajo del nombre. */
-export const SERIAL_SOURCE: Record<SerialCertificate["kind"], string> = { OWN: "Certificado propio", SUPPLIER: "Del proveedor o laboratorio", REPORT: "Acta de ensayo", NONE: "" };
+export const SERIAL_SOURCE: Record<SerialCertificate["kind"], string> = { OWN: "Certificado propio", SUPPLIER: "Certificado del proveedor", REPORT: "Acta de inspector externo", NONE: "" };
 /** Tiene ya un documento que ver. Un certificado propio sin validar todavía no lo tiene. */
 export const hasDocument = (c: SerialCertificate) => (c.kind === "OWN" ? !!c.certificateId && c.status !== "PREPARING" : !!(c.certificateId || c.reportId));

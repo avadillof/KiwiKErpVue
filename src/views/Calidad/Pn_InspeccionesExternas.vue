@@ -37,11 +37,11 @@ import { MODE, named, PLACE, SITUATION, type InspectionMode, type InspectionPlac
 /** Inspecciones externas de las órdenes: a quién se espera, para cuándo y qué falta por hacer. */
 const props = defineProps<{ rows: InspectionRow[]; canManage: boolean }>();
 const emit = defineEmits<{ open: [orderId: number, controlId: number]; tests: [order: TestOrder]; report: [row: InspectionRow] }>();
-const SHOW = [{ value: "OPEN", label: "Pendientes" }, { value: "DATE", label: "Sin fecha o vencidas" }, { value: "REPORT", label: "Realizadas, falta el acta" }, { value: "OUT", label: "En el laboratorio" }, { value: "ALL", label: "Todas" }];
+const SHOW = [{ value: "OPEN", label: "Pendientes" }, { value: "DATE", label: "Sin fecha o vencidas" }, { value: "REPORT", label: "Realizadas, falta el acta" }, { value: "OUT", label: "En el laboratorio" }, { value: "FAILED", label: "No conformes" }, { value: "ALL", label: "Todas" }];
 const show = defineModel<string>("show", { default: "OPEN" });
 const search = ref("");
 const plain = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-const fits = (r: InspectionRow) => show.value === "ALL" || (show.value === "OUT" ? r.outside > 0 : show.value === "DATE" ? ["UNPLANNED", "NODATE", "LATE"].includes(r.situation) || (r.situation === "PERFORMED" && (!r.expected || r.late)) : show.value === "REPORT" ? r.situation === "PERFORMED" : r.situation !== "DONE");
+const fits = (r: InspectionRow) => show.value === "ALL" || (show.value === "FAILED" ? r.failed > 0 : show.value === "OUT" ? r.outside > 0 : show.value === "DATE" ? ["UNPLANNED", "NODATE", "LATE"].includes(r.situation) || (r.situation === "PERFORMED" && (!r.expected || r.late)) : show.value === "REPORT" ? r.situation === "PERFORMED" : r.situation !== "DONE");
 const filtered = computed(() => props.rows
   .filter((r) => fits(r) && plain(`${r.order} ${r.workOrder} ${r.productCode} ${r.product} ${r.name} ${r.body ?? ""}`).includes(plain(search.value.trim())))
   .map((r) => ({ ...r, urgency: SITUATION[r.situation].order }))

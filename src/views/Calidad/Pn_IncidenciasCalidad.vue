@@ -1,15 +1,19 @@
 <template>
   <div>
     <div v-if="!incidents.length" class="tt-empty"><i class="pi pi-shield" aria-hidden="true"></i><b>Sin incidencias</b><p>Se abre una cuando una unidad no supera un control, o cuando se rechaza un certificado y su material ya se ha usado.</p></div>
-    <div v-else class="tt-shell">
+    <template v-else>
+    <div class="flex mb-3"><Select v-model="origin" :options="ORIGINS" optionLabel="label" optionValue="value" aria-label="Origen" class="w-full md:w-16rem" /></div>
+    <div class="tt-shell">
       <GenericDataTable :localRows="rows" :showPaginator="true" :pageSize="25">
         <Column field="code" header="Incidencia" sortable style="min-width: 17rem"><template #body="{ data }"><button type="button" class="pa-link" @click="show(data as unknown as Incident)">{{ data.code }}</button><small class="muted">{{ data.title }}</small></template></Column>
+        <Column field="originLabel" header="Origen" sortable style="min-width: 12rem"><template #body="{ data }"><Tag :value="data.originLabel" :icon="data.originIcon" severity="secondary" /></template></Column>
         <Column field="reach" header="Afecta a" style="min-width: 16rem" />
         <Column field="createdAt" header="Abierta" sortable style="min-width: 9rem"><template #body="{ data }">{{ day(data.createdAt as string) }}<small class="muted">{{ data.createdBy }}</small></template></Column>
         <Column field="status" header="Situación" sortable style="width: 9rem"><template #body="{ data }"><Tag :value="look(data).label" :severity="look(data).severity" /></template></Column>
         <Column header="" style="width: 4rem"><template #body="{ data }"><Button icon="pi pi-ellipsis-v" text rounded :aria-label="`Opciones de ${data.code}`" @click="openMenu($event, data as unknown as Incident)" /></template></Column>
       </GenericDataTable>
     </div>
+    </template>
     <Menu ref="menu" :model="items" popup />
     <Dialog v-model:visible="visible" modal class="kiwik-dialog" :header="chosen?.code" :style="{ width: 'min(760px, 96vw)' }" :draggable="false">
       <div v-if="chosen" class="in">
@@ -36,12 +40,14 @@ import Dialog from "primevue/dialog";
 import Menu from "primevue/menu";
 import type { MenuItem } from "primevue/menuitem";
 import Message from "primevue/message";
+import Select from "primevue/select";
 import Tag from "primevue/tag";
 import { useToast } from "primevue/usetoast";
 import GenericDataTable from "@/components/shared/GenericDataTable.vue";
 import { day } from "@/services/Fabricacion/technicalSheetsApi";
 import { amount, recordsApi, type Incident } from "@/services/Calidad/certificateRecordsApi";
 import { DECISION, productDecisions } from "@/services/Calidad/qualityControlsApi";
+import { ORIGIN, originOf, type Origin } from "@/services/Calidad/origins";
 import { PERM } from "@/services/Frm_Main/permissions";
 import { useSecurityStore } from "@/stores/securityStore";
 import DlgMotivo from "./Dlg_MotivoCertificado.vue";
@@ -57,7 +63,10 @@ const toast = useToast();
 const KINDS = [["MATERIAL", "Material usado"], ["ORDER", "Órdenes de fabricación"], ["SERIAL", "Números de serie fabricados"], ["CUSTOMER", "Pedidos de cliente"], ["DELIVERY", "Entregado a"], ["OWN_CERT", "Certificados propios"]] as const;
 const count = (i: Incident, kind: string) => i.items.filter((x) => x.kind === kind).length;
 const say = (n: number, one: string, many: string) => (n ? `${n} ${n === 1 ? one : many}` : "");
-const rows = computed(() => props.incidents.map((i) => ({ ...i, reach: [say(count(i, "ORDER"), "orden", "órdenes"), say(count(i, "SERIAL"), "serie", "series"), say(count(i, "CUSTOMER"), "pedido de cliente", "pedidos de cliente"), say(count(i, "DELIVERY"), "entrega", "entregas")].filter(Boolean).join(", ") || "Sin orden ni entrega identificada", ...(own(i) ? { reach: `${i.items[0]?.code ?? ""}, ${i.items[0]?.productCode ?? ""}` } : {}) })));
+const ORIGINS = [{ value: "ALL", label: "Todos los orígenes" }, ...(Object.keys(ORIGIN) as Origin[]).map((value) => ({ value, label: ORIGIN[value].label }))];
+const origin = ref<Origin | "ALL">("ALL");
+const from = (i: Incident) => { const o = originOf(i); return { originLabel: o ? ORIGIN[o].one : "Ensayo", originIcon: o ? ORIGIN[o].icon : "pi pi-list-check" }; };
+const rows = computed(() => props.incidents.filter((i) => origin.value === "ALL" || originOf(i) === origin.value).map((i) => ({ ...i, ...from(i), reach: [say(count(i, "ORDER"), "orden", "órdenes"), say(count(i, "SERIAL"), "serie", "series"), say(count(i, "CUSTOMER"), "pedido de cliente", "pedidos de cliente"), say(count(i, "DELIVERY"), "entrega", "entregas")].filter(Boolean).join(", ") || "Sin orden ni entrega identificada", ...(own(i) ? { reach: `${i.items[0]?.code ?? ""}, ${i.items[0]?.productCode ?? ""}` } : {}) })));
 const visible = ref(false);
 const chosen = ref<Incident>();
 const groups = computed(() => KINDS.map(([kind, title]) => ({ kind, title, items: chosen.value?.items.filter((i) => i.kind === kind) ?? [] })).filter((g) => g.items.length));
@@ -84,7 +93,7 @@ function openMenu(event: Event, i: Incident) {
 </script>
 
 <style scoped>
-.tt-shell { height: clamp(380px, calc(100dvh - 440px), 760px); }
+.tt-shell { height: clamp(380px, calc(100dvh - 490px), 760px); }
 .muted { color: var(--p-text-muted-color); }
 small.muted { display: block; }
 .pa-link { padding: 0; border: 0; background: none; color: var(--p-primary-800); font: inherit; font-weight: 700; text-align: left; cursor: pointer; }
