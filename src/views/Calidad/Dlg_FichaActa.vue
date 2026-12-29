@@ -19,6 +19,7 @@
       <section v-if="data.history?.length"><h3>Recorrido</h3><Recorrido :log="data.history" /></section>
     </div>
     <Menu ref="menu" :model="items" popup />
+    <DlgPaginas ref="pages" />
     <DlgMotivo ref="ask" />
     <DlgMediciones ref="measuring" @saved="changed('Mediciones guardadas')" />
     <DlgActa ref="adding" @saved="(r) => put(r, 'Añadido al acta')" />
@@ -44,13 +45,13 @@ import Tag from "primevue/tag";
 import { useToast } from "primevue/usetoast";
 import GenericDataTable from "@/components/shared/GenericDataTable.vue";
 import { lineName, ready, type ReportDetail, type ReportLine } from "@/services/Calidad/inspectionReports";
-import { openReport } from "@/services/Calidad/openEvidence";
 import { qualityApi, qualityMessage, RESULT, type ResultState } from "@/services/Calidad/qualityControlsApi";
 import { day } from "@/services/Fabricacion/technicalSheetsApi";
 import { PERM } from "@/services/Frm_Main/permissions";
 import { useSecurityStore } from "@/stores/securityStore";
 import DlgActa from "./Dlg_ActaInspeccion.vue";
 import DlgMediciones from "./Dlg_MedicionesActa.vue";
+import DlgPaginas from "./Dlg_PaginasSeguras.vue";
 import DlgMotivo from "./Dlg_MotivoCertificado.vue";
 import Recorrido from "./Pn_RecorridoCertificado.vue";
 
@@ -94,7 +95,8 @@ function toggle(event: Event, l: ReportLine) {
   items.value = [...(l.measuresMissing && canManage.value ? [{ label: "Pasar las mediciones", icon: "pi pi-pencil", command: () => measuring.value?.open(l) }] : []), { label: "Ir al control", icon: "pi pi-list-check", command: () => { visible.value = false; emit("control", l.orderId, l.controlId, l.unitId); } }];
   menu.value?.toggle(event);
 }
-async function see() { try { await openReport(data.value!.id); } catch (e) { toast.add({ severity: "error", summary: "No se ha podido abrir", detail: qualityMessage(e), life: 6000 }); } }
+const pages = ref<InstanceType<typeof DlgPaginas>>();
+async function see() { try { await pages.value?.show(data.value!.id, data.value!.fileName); } catch (e) { toast.add({ severity: "error", summary: "No se ha podido abrir", detail: qualityMessage(e), life: 6000 }); } }
 defineExpose({ show });
 </script>
 

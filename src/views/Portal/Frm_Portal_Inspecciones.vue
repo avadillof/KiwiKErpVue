@@ -8,7 +8,7 @@
     <Message v-if="error" severity="error" :closable="false">{{ error }}</Message>
     <Message v-if="data?.readOnly" severity="info" :closable="false" icon="pi pi-eye">Ves el Portal como administrador. Solo el inspector puede enviar o retirar sus actas.</Message>
     <section class="ins-panel">
-      <div class="ins-bar"><SelectButton v-model="view" :options="VIEWS" optionLabel="label" optionValue="value" :allowEmpty="false" aria-label="Qué ver" /><Button v-if="view === 'pending' && !data?.readOnly && pending.some(canSend)" :label="chosen.length > 1 ? `Enviar acta de ${chosen.length} inspecciones` : 'Enviar acta'" icon="pi pi-send" :disabled="!chosen.length" @click="sending?.open(picked)" /></div>
+      <div class="ins-bar"><SelectButton v-model="view" :options="VIEWS" optionLabel="label" optionValue="value" :allowEmpty="false" aria-label="Qué ver" /><Button v-if="view === 'pending' && !data?.readOnly && pending.some(canSend)" :label="chosen.length > 1 ? `Preparar acta de ${chosen.length} inspecciones` : 'Preparar acta'" icon="pi pi-file-edit" :disabled="!chosen.length" @click="sending?.open(picked)" /></div>
       <div v-if="loading && !data" class="ins-list"><Skeleton v-for="n in 3" :key="n" height="5rem" /></div>
       <template v-else-if="view === 'pending'">
         <div v-if="!pending.length" class="ins-empty"><i class="pi pi-check-circle" aria-hidden="true"></i><b>No tienes nada pendiente</b><p>Cuando te convoquemos a una inspección, aparecerá aquí.</p></div>
@@ -25,8 +25,10 @@
         <ul v-else class="ins-list">
           <li v-for="s in data.submissions" :key="s.id" class="ins-item ins-sent">
             <span class="ins-main"><b>Acta {{ s.reference }}</b><span v-for="(l, n) in s.lines" :key="n"><i :class="l.conforming ? 'pi pi-check good' : 'pi pi-times bad'" :aria-label="l.conforming ? 'Conforme' : 'No conforme'"></i> {{ l.name }}, {{ l.order }}<small v-if="l.units.length" class="ins-units">{{ l.units.join(", ") }}</small></span><small>Enviada el {{ stamp(s.sentAt) }}. Ensayos del {{ day(s.testedOn) }}.</small>
-              <Message v-if="s.status === 'RETURNED'" severity="warn" :closable="false" class="ins-why"><b>Qué hay que cambiar:</b> {{ s.reason }}</Message></span>
-            <span class="ins-side"><Tag :value="SUBMISSION[s.status].label" :severity="SUBMISSION[s.status].severity" /><span class="ins-do"><Button icon="pi pi-file" label="Ver" text size="small" :aria-label="`Ver el acta ${s.reference}`" @click="see(s)" /><Button v-if="s.status === 'SENT' && !data.readOnly" label="Retirar" text size="small" severity="danger" :loading="busy === s.id" @click="withdraw(s)" /></span></span>
+              <Message v-if="s.status === 'RETURNED'" severity="warn" :closable="false" class="ins-why"><b>Qué hay que cambiar:</b> {{ s.reason }}</Message>
+              <Message v-else-if="s.status === 'REJECTED'" severity="error" :closable="false" class="ins-why">{{ s.reason }} Sus ensayos vuelven a estar pendientes.</Message>
+              <small v-else-if="isChecking(s)" class="ins-wait"><i class="pi pi-hourglass" aria-hidden="true"></i>Estamos comprobando el archivo. Cuando termine, la empresa podrá revisarla.</small></span>
+            <span class="ins-side"><Tag :value="submissionLook(s).label" :severity="submissionLook(s).severity" /><span class="ins-do"><Button v-if="s.status !== 'REJECTED' && !isChecking(s)" icon="pi pi-download" label="Descargar" text size="small" :aria-label="`Descargar el acta ${s.reference}`" @click="see(s)" /><Button v-if="s.status === 'SENT' && !data.readOnly" label="Retirar" text size="small" severity="danger" :loading="busy === s.id" @click="withdraw(s)" /></span></span>
           </li>
         </ul>
       </template>
@@ -36,7 +38,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import Button from "primevue/button";
 import Checkbox from "primevue/checkbox";
 import Message from "primevue/message";
@@ -45,7 +47,8 @@ import Skeleton from "primevue/skeleton";
 import Tag from "primevue/tag";
 import { useConfirm } from "primevue/useconfirm";
 import { useToast } from "primevue/usetoast";
-import { canSend, isPending, isWaiting, PORTAL_PLACE, PortalError, portalInspectionsApi, SUBMISSION, type PortalInspection, type PortalInspections, type Submission } from "@/services/Portal/portalInspections";
+import { canSend, isChecking, isPending, isWaiting, PORTAL_PLACE, PortalError, portalInspectionsApi, submissionLook, type PortalInspection, type PortalInspections, type Submission } from "@/services/Portal/portalInspections";
+import { saveOriginal } from "@/services/Calidad/openEvidence";
 import DlgEnviar from "./Dlg_EnviarActa.vue";
 
 /** Lo que un inspector externo tiene pendiente y las actas que ha enviado. Solo ve lo suyo. */
@@ -86,10 +89,9 @@ async function load() {
   error.value = "";
   try { apply(await portalInspectionsApi.mine()); } catch (e) { if (e instanceof PortalError && e.status === 401) emit("expired"); else error.value = e instanceof Error ? e.message : "No se han podido cargar."; } finally { loading.value = false; }
 }
-function sent(state: PortalInspections) { chosen.value = []; apply(state); view.value = "sent"; toast.add({ severity: "success", summary: "Acta enviada", detail: "Te avisaremos aquí cuando la revisemos.", life: 5000 }); }
+function sent(state: PortalInspections) { chosen.value = []; apply(state); view.value = "sent"; looks = 0; toast.add({ severity: "success", summary: "Acta enviada", detail: "Comprobamos el archivo y te avisaremos aquí cuando la revisemos.", life: 5000 }); }
 async function see(s: Submission) {
-  const tab = window.open("", "_blank");
-  try { const url = URL.createObjectURL(await portalInspectionsApi.file(s.id)); if (tab) tab.location.href = url; else window.open(url, "_blank"); setTimeout(() => URL.revokeObjectURL(url), 60000); } catch (e) { tab?.close(); failed(e, "No se ha podido abrir"); }
+  try { saveOriginal(await portalInspectionsApi.file(s.id), s.fileName); } catch (e) { failed(e, "No se ha podido descargar"); }
 }
 function withdraw(s: Submission) {
   confirm.require({ header: "Retirar el acta", message: `La empresa dejará de ver el acta ${s.reference}. Podrás enviarla otra vez.`, icon: "pi pi-undo", rejectProps: { label: "Cancelar", severity: "secondary", text: true }, acceptProps: { label: "Retirar", severity: "danger" }, accept: async () => {
@@ -97,6 +99,14 @@ function withdraw(s: Submission) {
     try { apply(await portalInspectionsApi.withdraw(s.id)); toast.add({ severity: "success", summary: "Acta retirada", life: 3000 }); } catch (e) { failed(e, "No se ha podido retirar"); void load(); } finally { busy.value = 0; }
   } });
 }
+/** Mientras se comprueba un archivo, se actualiza sola durante cinco minutos; después, con el botón. */
+let looks = 0;
+const timer = window.setInterval(async () => {
+  if (looks >= 30 || document.hidden || loading.value || busy.value || !data.value?.submissions.some(isChecking)) return;
+  looks++;
+  try { apply(await portalInspectionsApi.mine()); } catch (e) { looks = 30; if (e instanceof PortalError && e.status === 401) emit("expired"); }
+}, 10000);
+onBeforeUnmount(() => window.clearInterval(timer));
 onMounted(load);
 defineExpose({ reload: load });
 </script>

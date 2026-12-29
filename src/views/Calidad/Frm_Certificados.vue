@@ -32,7 +32,7 @@
           <MaterialRetenido v-show="tab === 'held'" :receptions="receptions" :canRegister="canRegister" :canValidate="canValidate" @changed="load" @register="register" />
           <ControlesOrdenes v-show="tab === 'controls'" v-model:show="controlShow" :rows="board" @tests="showTests" @open="(order, control) => controls?.show(order, { controlId: control })" />
           <InspeccionesExternas v-show="tab === 'inspections'" v-model:show="inspectionShow" :rows="inspections" :canManage="canManage" @tests="showTests" @report="(r) => reporting?.open({ orderId: r.orderId, body: r.body, testedOn: r.performedOn })" @open="(order, control) => controls?.show(order, { controlId: control })" />
-          <ActasInspeccion v-show="tab === 'reports'" v-model:mode="reportMode" :rows="reports" :submissions="submissions" @review="(s) => revising?.show(s)" @reviewFile="seeSubmission" :canManage="canManage" @open="(id) => act?.show(id)" @document="seeReport" @register="reporting?.open()" />
+          <ActasInspeccion v-show="tab === 'reports'" v-model:mode="reportMode" :rows="reports" :submissions="submissions" @review="(s) => revising?.show(s)" :canManage="canManage" @open="(id) => act?.show(id)" @document="seeReport" @register="reporting?.open()" />
           <EnsayosPorSerie v-show="tab === 'tests'" ref="tests" />
           <IncidenciasCalidad v-show="tab === 'incidents'" :incidents="incidents" :canValidate="canValidate" @changed="load" @open="show" @controls="(order) => controls?.show(order)" />
         </template>
@@ -42,15 +42,16 @@
     <DlgPreparar ref="preparing" @saved="prepared" />
     <DlgRegistrar ref="registering" @saved="registered" />
     <DlgControles ref="controls" @changed="load" />
+    <DlgPaginas ref="pages" />
     <DlgActa ref="reporting" @saved="reported" />
-    <DlgRevisar ref="revising" :canManage="canManage" @accepted="(r) => { reportMode = 'reports'; reported(r); }" @returned="(list) => { submissions = list; toast.add({ severity: 'success', summary: 'Acta devuelta', detail: 'El inspector lo verá en el Portal.', life: 4000 }); }" />
+    <DlgRevisar ref="revising" :canManage="canManage" @accepted="(r) => { reportMode = 'reports'; reported(r); }" @returned="(list) => { submissions = list; toast.add({ severity: 'success', summary: 'Acta devuelta', detail: 'El inspector lo verá en el Portal.', life: 4000 }); }" @analyzing="(list) => { submissions = list; looks = 0; toast.add({ severity: 'info', summary: 'Analizando el archivo otra vez', life: 4000 }); }" />
     <DlgFichaActa ref="act" @changed="load" @control="(order, control, unit) => controls?.show(order, { controlId: control, unitId: unit })" />
     <DlgFicha ref="ficha" :canRegister="canRegister" :canValidate="canValidate" @changed="load" />
   </main>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import Badge from "primevue/badge";
 import Button from "primevue/button";
@@ -65,9 +66,9 @@ import { recordsApi, type CertificateDetail, type CertificateRecord, type HoldRe
 import { ownApi, type OwnCertificate, type OwnDetail, type OwnMissing, type OwnStatus } from "@/services/Calidad/ownCertificatesApi";
 import { MODULES, PERM } from "@/services/Frm_Main/permissions";
 import { useSecurityStore } from "@/stores/securityStore";
-import { qualityApi, type BoardRow, type InspectionRow, type PortalSubmission, type TestOrder } from "@/services/Calidad/qualityControlsApi";
+import { isReviewable, qualityApi, type BoardRow, type InspectionRow, type PortalSubmission, type TestOrder } from "@/services/Calidad/qualityControlsApi";
 import type { ReportDetail, ReportRow } from "@/services/Calidad/inspectionReports";
-import { openReport, openSubmission } from "@/services/Calidad/openEvidence";
+import DlgPaginas from "./Dlg_PaginasSeguras.vue";
 import ActasInspeccion from "./Pn_ActasInspeccion.vue";
 import CertificadosPropios from "./Pn_CertificadosPropios.vue";
 import DlgPropio from "./Dlg_CertificadoPropio.vue";
@@ -124,8 +125,7 @@ const reports = ref<ReportRow[]>([]);
 const submissions = ref<PortalSubmission[]>([]);
 const reportMode = ref<"reports" | "inbox">("reports");
 const revising = ref<InstanceType<typeof DlgRevisar>>();
-const toReview = computed(() => submissions.value.filter((s) => s.status === "SENT").length);
-async function seeSubmission(id: number) { try { await openSubmission(id); } catch (e) { toast.add({ severity: "error", summary: "No se ha podido abrir", detail: certificateMessage(e), life: 6000 }); } }
+const toReview = computed(() => submissions.value.filter(isReviewable).length);
 const ownRecords = ref<OwnCertificate[]>([]);
 const ownMissing = ref<OwnMissing[]>([]);
 const ownMode = ref<"records" | "missing">("records");
@@ -143,7 +143,8 @@ const act = ref<InstanceType<typeof DlgFichaActa>>();
 /** Lo de un organismo externo lo registra quien lleva los certificados, o Calidad. */
 const canManage = computed(() => canRegister.value || security.hasPermission(PERM.QUALITY_RESOLVE));
 function reported(r: ReportDetail) { toast.add({ severity: "success", summary: `Acta ${r.reference} registrada`, life: 4000 }); void load(); act.value?.show(r.id); }
-async function seeReport(id: number) { try { await openReport(id); } catch (e) { toast.add({ severity: "error", summary: "No se ha podido abrir", detail: certificateMessage(e), life: 6000 }); } }
+const pages = ref<InstanceType<typeof DlgPaginas>>();
+async function seeReport(id: number) { try { await pages.value?.show(id, `Acta ${reports.value.find((r) => r.id === id)?.reference ?? ""}`.trim()); } catch (e) { toast.add({ severity: "error", summary: "No se ha podido abrir", detail: certificateMessage(e), life: 6000 }); } }
 const controls = ref<InstanceType<typeof DlgControles>>();
 const tests = ref<InstanceType<typeof EnsayosPorSerie>>();
 function showTests(o: TestOrder) { tab.value = "tests"; tests.value?.show(o); }
@@ -194,6 +195,15 @@ function registered(c: CertificateDetail) {
   void load();
   if (canValidate.value) show(c.id);
 }
+/** Mientras se analiza un acta recién llegada, se mira de vez en cuando; lo demás no se recarga. */
+let looks = 0;
+const timer = window.setInterval(async () => {
+  if (looks >= 60 || document.hidden || loading.value || tab.value !== "reports" || !submissions.value.some((s) => s.status === "SENT" && s.analysis?.state === "WAITING")) return;
+  looks++;
+  submissions.value = await qualityApi.submissions().catch(() => submissions.value);
+  revising.value?.refresh(submissions.value);
+}, 10000);
+onBeforeUnmount(() => window.clearInterval(timer));
 onMounted(async () => {
   if (TABS.some((t) => t.value === route.query.tab)) tab.value = String(route.query.tab);
   await load();

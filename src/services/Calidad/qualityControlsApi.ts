@@ -161,7 +161,15 @@ export const rowOpen = (r: TestRow) => r.done < r.total;
 /** Un contacto con correo, que puede entrar en el Portal. */
 export type Inspector = { id: number; name: string; email: string; company: string };
 /** Acta que un inspector ha enviado desde el Portal y está por revisar o ya revisada. */
-export type PortalSubmission = Submission & { contact: string | null; body: string; reviewedBy: string | null; reportId: number | null };
+/** Lo que dice el análisis de un documento que llega de fuera. Que sea seguro solo significa que se puede ver: no valida su contenido. */
+export type AnalysisState = "WAITING" | "CLEAN" | "REJECTED" | "FAILED";
+export type FileAnalysis = { fileId: number; state: AnalysisState; message: string; reason: string | null; detail: string | null; pages: number; /** Páginas con algo que no se ha podido dibujar. */ incomplete: number[]; /** Firmas que lleva, sin comprobar. */ signatures: number; analyzedAt: string | null; nextAt: string | null; sha256: string };
+export const ANALYSIS: Record<AnalysisState | "NONE", { label: string; severity: string; icon: string }> = {
+  WAITING: { label: "Analizando", severity: "info", icon: "pi pi-hourglass" }, CLEAN: { label: "Archivo seguro", severity: "success", icon: "pi pi-shield" }, REJECTED: { label: "Archivo rechazado", severity: "danger", icon: "pi pi-ban" }, FAILED: { label: "Análisis fallido", severity: "warn", icon: "pi pi-exclamation-triangle" }, NONE: { label: "Sin análisis", severity: "secondary", icon: "pi pi-minus" },
+};
+/** Ha superado el análisis y espera a que alguien la revise. */
+export const isReviewable = (s: PortalSubmission) => s.status === "SENT" && s.analysis?.state === "CLEAN";
+export type PortalSubmission = Omit<Submission, "analysis"> & { /** Nulo en las que se revisaron antes de haber análisis. */ analysis: FileAnalysis | null; contact: string | null; body: string; reviewedBy: string | null; reportId: number | null };
 export type VisitInput = { contactId?: number | null; body: string; reference: string | null; expected: string | null; notes: string | null };
 
 async function send(method: string, path: string, body?: unknown): Promise<Response> {
@@ -203,6 +211,10 @@ export const qualityApi = {
   invite: (id: number) => call<{ email: string }>("POST", `/inspections/${id}/invite`, {}),
   submissions: () => call<PortalSubmission[]>("GET", "/submissions"),
   submissionFile: async (id: number) => (await send("GET", `/submissions/${id}/file`)).blob(),
+  submissionPage: async (id: number, page: number) => (await send("GET", `/submissions/${id}/pages/${page}`)).blob(),
+  analyzeSubmission: (id: number) => call<PortalSubmission[]>("POST", `/submissions/${id}/analyze`),
+  reportPages: (id: number) => call<{ external: boolean; fileName?: string; analysis?: FileAnalysis | null }>("GET", `/reports/${id}/pages`),
+  reportPage: async (id: number, page: number) => (await send("GET", `/reports/${id}/pages/${page}`)).blob(),
   acceptSubmission: (s: PortalSubmission) => call<ReportDetail>("POST", `/submissions/${s.id}/accept`, { version: s.version }),
   returnSubmission: (s: PortalSubmission, reason: string) => call<PortalSubmission[]>("POST", `/submissions/${s.id}/return`, { version: s.version, reason }),
   reports: () => call<ReportRow[]>("GET", "/reports"),

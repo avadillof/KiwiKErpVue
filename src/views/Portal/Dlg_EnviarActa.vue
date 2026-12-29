@@ -1,5 +1,5 @@
 <template>
-  <Dialog v-model:visible="visible" modal class="kiwik-dialog" header="Enviar acta" :style="{ width: 'min(980px, 96vw)' }" :draggable="false" :closable="!saving">
+  <Dialog v-model:visible="visible" modal class="kiwik-dialog" header="Preparar acta" :style="{ width: 'min(980px, 96vw)' }" :draggable="false" :closable="!saving">
     <form id="ea-form" class="ea" novalidate @submit.prevent="save">
       <Fieldset legend="El acta">
         <div class="ea-grid">

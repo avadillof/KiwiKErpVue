@@ -8,19 +8,23 @@ export type PortalInspection = {
   expected: string | null; doneOn: string | null; perUnit: boolean; method: string | null; state: "PENDING" | "SENT" | "DONE" | null; units: PortalUnit[];
   /** Unidades que le tocan y aún no están identificadas: se ve la convocatoria, pero el acta tiene que esperar. */ waiting?: number;
 };
-export type SubmissionState = "SENT" | "ACCEPTED" | "RETURNED" | "WITHDRAWN";
+export type SubmissionState = "SENT" | "ACCEPTED" | "RETURNED" | "WITHDRAWN" | "REJECTED";
 export type SubmissionLine = { name: string; order: string; productCode: string; conforming: boolean; units: string[] };
 export type Submission = {
   id: number; version: number; reference: string; inspector: string | null; testedOn: string; notes: string | null; fileName: string; contentType: string; status: SubmissionState; sentAt: string; reviewedAt: string | null; reason: string | null;
   /** Número con el que la empresa la registró. */ report: string | null; lines: SubmissionLine[];
+  /** Comprobación automática del archivo. Hasta que termina, ni la empresa lo ve ni se puede descargar. */ analysis?: { state: "WAITING" | "CLEAN" | "REJECTED"; message: string | null } | null;
 };
 export type PortalInspections = { inspections: PortalInspection[]; submissions: Submission[]; /** Lo abre un administrador: solo mira. */ readOnly?: boolean };
 export type SubmissionCover = { inspectionId: number; conforming: boolean; unitIds: number[] };
 export type SubmissionInput = { reference: string; testedOn: string; inspector: string | null; notes: string | null; covers: SubmissionCover[] };
 
 export const SUBMISSION: Record<SubmissionState, { label: string; severity: string }> = {
-  SENT: { label: "Por revisar", severity: "info" }, ACCEPTED: { label: "Aceptada", severity: "success" }, RETURNED: { label: "Devuelta", severity: "danger" }, WITHDRAWN: { label: "Retirada", severity: "secondary" },
+  SENT: { label: "Por revisar", severity: "info" }, ACCEPTED: { label: "Aceptada", severity: "success" }, RETURNED: { label: "Devuelta", severity: "danger" }, WITHDRAWN: { label: "Retirada", severity: "secondary" }, REJECTED: { label: "No admitida", severity: "danger" },
 };
+/** Enviada, pero el archivo aún no ha superado el análisis. */
+export const isChecking = (s: { status: SubmissionState; analysis?: { state: string } | null }) => s.status === "SENT" && s.analysis?.state !== "CLEAN";
+export const submissionLook = (s: Parameters<typeof isChecking>[0]) => (isChecking(s) ? { label: "Comprobando el archivo", severity: "secondary" } : SUBMISSION[s.status]);
 export const PORTAL_PLACE: Record<string, string> = { FACTORY: "En fábrica", LAB: "En tu laboratorio", SPECIMEN: "Sobre probeta o muestra", PAPER: "Revisión documental" };
 /** Convocada, a la espera de que la empresa identifique las unidades. */
 export const isWaiting = (i: PortalInspection) => (i.waiting ?? 0) > 0;

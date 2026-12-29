@@ -15,23 +15,26 @@
       <li v-for="f in result.files" :key="f.id"><button type="button" @click="emit('see', f.id)"><i :class="f.contentType === 'application/pdf' ? 'pi pi-file-pdf' : 'pi pi-image'" aria-hidden="true"></i><span><b>{{ f.evidence ?? "Otro archivo" }}</b><small>{{ f.name }}</small></span></button></li>
       <li v-for="m in result.missing" :key="m" class="lack"><i class="pi pi-exclamation-circle" aria-hidden="true"></i><span><b>{{ m }}</b><small>Falta</small></span></li>
     </ul>
+    <DlgPaginas v-if="result.report" ref="pages" />
   </article>
 </template>
 
 <script setup lang="ts">
 import { plantShort as stamp } from "@/libs/plantTime";
-import { computed } from "vue";
+import { computed, ref } from "vue";
 import Tag from "primevue/tag";
 import { useToast } from "primevue/usetoast";
-import { openReport } from "@/services/Calidad/openEvidence";
 import { day } from "@/services/Fabricacion/technicalSheetsApi";
 import { amount, limits, qualityMessage, RESULT, unitName, type OrderControl, type Result, type Unit } from "@/services/Calidad/qualityControlsApi";
+
+import DlgPaginas from "./Dlg_PaginasSeguras.vue";
 
 /** Un intento de un ensayo: lo pedido, lo medido, con qué, sus evidencias y quién lo dio por bueno. */
 const props = defineProps<{ result: Result; control: OrderControl; units: Unit[] }>();
 const emit = defineEmits<{ see: [fileId: number] }>();
 const toast = useToast();
-async function act() { try { await openReport(props.result.report!.id); } catch (e) { toast.add({ severity: "error", summary: "No se ha podido abrir", detail: qualityMessage(e), life: 6000 }); } }
+const pages = ref<InstanceType<typeof DlgPaginas>>();
+async function act() { try { await pages.value?.show(props.result.report!.id, `Acta ${props.result.report!.reference}`); } catch (e) { toast.add({ severity: "error", summary: "No se ha podido abrir", detail: qualityMessage(e), life: 6000 }); } }
 const point = (position: number) => props.control.points.find((p) => p.position === position);
 /** Las demás unidades del mismo ensayo. */
 const together = computed(() => (props.result.testId == null ? [] : props.units.filter((u) => u.id !== props.result.unitId && props.control.results.some((r) => r.testId === props.result.testId && r.unitId === u.id))));
