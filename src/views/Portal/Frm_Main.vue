@@ -16,7 +16,7 @@
       </div>
       <div class="p-topbar-right">
         <div
-          v-if="!onlyInspector"
+          v-if="canTasks"
           role="button"
           title="Buscar tareas (Ctrl + K)"
           class="p-search-pill"
@@ -89,7 +89,7 @@
         </div>
         <nav class="p-sidebar__nav">
           <button
-            v-if="!onlyInspector"
+            v-if="canTasks"
             type="button"
             class="p-sidebar__item"
             :class="{ 'p-sidebar__item--active': section === 'dashboard' }"
@@ -145,7 +145,7 @@
             ></i>
           </button>
           <button
-            v-if="!onlyInspector && !session.onlyTasks"
+            v-if="canDocuments"
             type="button"
             class="p-sidebar__item"
             :class="{ 'p-sidebar__item--active': section === 'billing' }"
@@ -164,7 +164,7 @@
             ></i>
           </button>
           <button
-            v-if="!onlyInspector && !session.onlyTasks"
+            v-if="canDocuments"
             type="button"
             class="p-sidebar__item"
             :class="{ 'p-sidebar__item--active': section === 'quotes' }"
@@ -183,7 +183,7 @@
             ></i>
           </button>
           <button
-            v-if="!onlyInspector"
+            v-if="canTasks"
             type="button"
             class="p-sidebar__item"
             :class="{ 'p-sidebar__item--active': section === 'tasks' }"
@@ -211,8 +211,9 @@
       <!-- CONTENIDO DINÁMICO -->
       <div class="p-content">
         <Message v-if="portalReadOnly" severity="info" icon="pi pi-eye" :closable="false" class="mb-3">
-          Ves el Portal de <b>{{ contactName }}</b> como administrador. Solo puedes consultar; pulsa Salir para volver a la lista de clientes.
+          Ves el Portal de <b>{{ contactName }}</b> como administrador. Solo puedes consultar; pulsa Salir para volver a la lista.
         </Message>
+        <Message v-if="nothing" severity="info" :closable="false" icon="pi pi-info-circle" class="m-3">Ahora mismo no tienes ningún apartado abierto en este Portal. Si lo necesitas, pídelo a la persona con la que tratas en la empresa.</Message>
         <main v-if="section === 'dashboard'" class="dashboard">
           <section class="dashboard-hero">
             <div class="hero-copy">
@@ -400,19 +401,26 @@ const emit = defineEmits<{
 const toast = useToast();
 const route = useRoute();
 
-/** No es cliente: solo le hemos convocado a inspecciones. */
+/** No es cliente: solo colabora en inspecciones. */
 const onlyInspector = computed(
   () => !!props.session.inspector && props.session.client === false,
 );
+/** Cada apartado, según lo que diga el servidor, que es quien lo impide de verdad. */
+const canTasks = computed(() => props.session.tasks ?? !onlyInspector.value);
+const canDocuments = computed(() => !onlyInspector.value && !props.session.onlyTasks);
+const nothing = computed(() => !canTasks.value && !canDocuments.value && !props.session.inspector);
 type PortalSection = "inspections" | "dashboard" | "tasks" | "billing" | "quotes" | "profile";
 const requestedSection = String(route.query.section || "");
+const allowed = computed<PortalSection[]>(() => [
+  ...(canTasks.value ? (["dashboard", "tasks"] as const) : []),
+  ...(props.session.inspector ? (["inspections"] as const) : []),
+  ...(canDocuments.value ? (["billing", "quotes"] as const) : []),
+  "profile",
+]);
 const section = ref<PortalSection>(
-  onlyInspector.value
-    ? "inspections"
-    : (props.session.onlyTasks ? ["tasks", "profile"] : ["tasks", "billing", "quotes", "profile"]).includes(requestedSection) ||
-        (requestedSection === "inspections" && props.session.inspector)
-      ? (requestedSection as PortalSection)
-      : "dashboard",
+  allowed.value.includes(requestedSection as PortalSection)
+    ? (requestedSection as PortalSection)
+    : allowed.value[0],
 );
 const initialQuoteVersion = Number(route.query.version) || null;
 const contactName = ref(props.session.contactName);
@@ -517,6 +525,7 @@ const actionCards = computed(() => [
 ]);
 
 async function loadTasks(quiet = false) {
+  if (!canTasks.value) return;
   if (!quiet) loading.value = true;
   try {
     tasks.value = await portalTasks();
@@ -608,17 +617,19 @@ const inspectionsRef = ref<InstanceType<
   typeof Frm_Portal_Inspecciones
 > | null>(null);
 function goInspections() {
+  if (!props.session.inspector) return;
   if (section.value === "inspections") void inspectionsRef.value?.reload();
   section.value = "inspections";
 }
 
 function goTaskFromNotif(taskPkid: number) {
+  if (!canTasks.value) return;
   section.value = "tasks";
   nextTick(() => tasksRef.value?.openTaskByPkid(taskPkid));
 }
 
 function onGlobalKey(e: KeyboardEvent) {
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k" && !onlyInspector.value) {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k" && canTasks.value) {
     e.preventDefault();
     goSearch();
   }

@@ -125,6 +125,8 @@
     <AttachmentsDialog v-model:visible="showAttachments" moduleFolder="ATTACHEMENTS_CONTACTS_DOCUMENTS"
         :title="`Documentos indexados a ${contactSelected?.name ?? ''}`" :entityId="contactSelected?.pkid" />
 
+    <Dlg_AccesoPortal ref="portalAccessRef" />
+
     <Frm_ContactForm ref="contactFormRef" :entitieId="props.entitieId" :entitieName='props.entitieName'
         @saved="refreshContacts" />
 
@@ -139,6 +141,7 @@ import DialogNotes from '@/components/dialogs/DialogNotes.vue'
 import { useSecurityStore } from '../../stores/securityStore';
 import { PERM } from '@/services/Frm_Main/permissions';
 import Frm_ContactForm from './Frm_ContactForm.vue';
+import Dlg_AccesoPortal from '../Calidad/Dlg_AccesoPortal.vue';
 import { useToast } from "primevue/usetoast";
 import { useCompanyStore } from '../../stores/companyStore';
 import { useConfirm } from "primevue/useconfirm";
@@ -147,6 +150,7 @@ const toast = useToast();
 const companyStore = useCompanyStore();
 const confirm = useConfirm();
 const contactFormRef = ref();
+const portalAccessRef = ref<InstanceType<typeof Dlg_AccesoPortal>>();
 
 const props = defineProps({
 
@@ -295,6 +299,15 @@ const menuItems = computed(() => {
         });
 
 
+    }
+
+    if (securityStore.hasPermission(PERM.QUALITY_PORTAL_ACCESS)) {
+        items.push({ separator: true });
+        items.push({
+            label: 'Portal de Calidad',
+            icon: 'pi pi-lock',
+            command: () => portalAccessRef.value?.open({ id: contactSelected.value.pkid, name: contactSelected.value.name, company: props.entitieName })
+        });
     }
 
 

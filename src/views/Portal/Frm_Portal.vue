@@ -48,8 +48,8 @@
                     </h3>
 
                     <p>
-                        Hola {{ adminSession.adminName }}. Elige un cliente
-                        para abrir su Portal CRM.
+                        Hola {{ adminSession.adminName }}. Elige una persona
+                        para ver su Portal.
                     </p>
 
                 </div>
@@ -60,7 +60,7 @@
 
                     <InputText
                         v-model="adminQuery"
-                        placeholder="Buscar cliente, contacto o correo"
+                        placeholder="Buscar empresa, contacto o correo"
                         autofocus
                         fluid
                     />
@@ -68,11 +68,11 @@
                 </IconField>
 
                 <p v-if="adminLoading" role="status">
-                    <i class="pi pi-spin pi-spinner" /> Cargando clientes…
+                    <i class="pi pi-spin pi-spinner" /> Cargando…
                 </p>
 
                 <p v-else-if="!adminFilteredClients.length" class="access-help">
-                    Sin clientes que mostrar.
+                    No hay nadie que mostrar.
                 </p>
 
                 <div v-else class="admin-clients">
@@ -364,7 +364,7 @@ async function loadAdmin(): Promise<boolean> {
         adminSession.value = await portalAdminSession();
         return true;
     } catch (e: any) {
-        // 401: no hay sesión de administrador. 403: aquí el Portal solo tiene abiertas las tareas.
+        // 401: no hay sesión de administrador. 403: aquí no hay vista de administrador.
         if (e?.response?.status !== 401 && e?.response?.status !== 403) throw e;
         adminSession.value = null;
         return false;
@@ -385,7 +385,7 @@ async function openClientPortal(contact: PortalAdminContact) {
             adminSession.value = null;
             fail('Tu acceso de administrador ha terminado. Pide un enlace nuevo.');
         } else {
-            adminError.value = portalMessage(e, 'No se pudo abrir el portal del cliente.');
+            adminError.value = portalMessage(e, 'No se pudo abrir el Portal de ese contacto.');
         }
     } finally {
         impersonating.value = null;

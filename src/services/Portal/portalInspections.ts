@@ -43,6 +43,7 @@ async function send(method: string, path = "", body?: FormData) {
   if (response.ok) return response;
   if (response.status === 401) portalExpired.value++;
   const text = await response.text().catch(() => "");
+  if (response.status === 403) { try { const said = JSON.parse(text)?.message; if (said) throw new PortalError(said, 403); } catch (e) { if (e instanceof PortalError) throw e; } }
   throw new PortalError(text && text.length < 400 && !/^\s*[<{]/.test(text) ? text : "No se ha podido completar. Inténtalo de nuevo.", response.status);
 }
 export const portalInspectionsApi = {

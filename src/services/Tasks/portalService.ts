@@ -46,7 +46,9 @@ export interface PortalSession {
   contactName: string;
   entitiePkid: number;
   entitieName: string;
-  /** Le han convocado a alguna inspección. Un Back anterior no lo envía. */
+  /** Puede entrar en Tareas: es cliente. Un Back anterior no lo envía. */
+  tasks?: boolean;
+  /** Está autorizado como inspector. Un Back anterior no lo envía. */
   inspector?: boolean;
   /** Es cliente. Quien solo inspecciona no ve facturas, presupuestos ni tareas. */
   client?: boolean;
