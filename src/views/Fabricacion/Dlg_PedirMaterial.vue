@@ -4,8 +4,8 @@
       <div class="po-head">
         <span class="po-icon"><i class="pi pi-shopping-cart"></i></span>
         <div>
-          <strong>Pedir lo que falta</strong>
-          <small>Material que falta para las fases bloqueadas, agrupado por proveedor habitual</small>
+          <strong>Pedir lo que falta{{ order ? ` para ${order.code}` : "" }}</strong>
+          <small>{{ order ? "Material de esta orden y de sus hijas" : "Material que falta para las fases bloqueadas" }}, agrupado por proveedor habitual</small>
         </div>
       </div>
     </template>
@@ -17,13 +17,13 @@
         <p class="po-intro">
           <i class="pi pi-info-circle"></i>
           <span>
-            El sistema calcula la cantidad: lo que necesitan las OF bloqueadas, menos el stock disponible y menos lo que ya está pedido a proveedores.
+            El sistema calcula la cantidad: lo que {{ order ? "necesita la orden" : "necesitan las OF bloqueadas" }}, menos el stock disponible y menos lo que ya está pedido a proveedores.
             Se crearán <b>pedidos en borrador</b> (uno por proveedor): nada se envía hasta que Compras los revise y los confirme.
           </span>
         </p>
 
         <div v-if="!groups.length && !pending.length && !data.covered.length" class="po-state">
-          <i class="pi pi-check-circle"></i> Ninguna fase está bloqueada por falta de material.
+          <i class="pi pi-check-circle"></i> {{ order ? "No queda nada por comprar para esta orden." : "Ninguna fase está bloqueada por falta de material." }}
         </div>
 
         <section v-for="g in groups" :key="g.supplierId" class="po-group" :class="{ off: !g.include }">
@@ -128,7 +128,7 @@ interface Candidate { supplierId: number; supplierName: string; price: number; l
 interface Group { supplierId: number; supplierName: string; lines: Line[]; include: boolean }
 interface Proposal { groups: Omit<Group, "include">[]; unassigned: Line[]; covered: Line[]; orders: string[] }
 
-const props = defineProps<{ modelValue: boolean }>();
+const props = defineProps<{ modelValue: boolean; /** Solo lo de esta orden y sus hijas; sin ella, lo de todas las bloqueadas. */ order?: { pkid: number; code: string } | null }>();
 const emit = defineEmits<{ (e: "update:modelValue", value: boolean): void; (e: "created", codes: string[]): void }>();
 
 const toast = useToast();
@@ -155,7 +155,7 @@ async function load() {
   groups.value = [];
   pending.value = [];
   try {
-    const result = await ordGet<Proposal>("/WebGetManufacturingPurchaseProposal");
+    const result = await ordGet<Proposal>("/WebGetManufacturingPurchaseProposal", { orderId: props.order?.pkid });
     data.value = result;
     pending.value = result.unassigned.map((l) => ({ ...l, qty: Number(l.toOrder) }));
     groups.value = result.groups.map((g) => ({ ...g, include: true, lines: g.lines.map((l) => ({ ...l, qty: Number(l.toOrder) })) }));

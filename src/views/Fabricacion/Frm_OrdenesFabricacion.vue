@@ -264,6 +264,8 @@
     <DlgPublicarRutas v-model:visible="publishVisible" :orderId="publishOrderId" @published="onRoutesPublished" />
     <DlgPlanificarRecursos v-model="resourceVisible" :orderId="resourceOrderId" />
     <DlgReservasNoCaben v-model="reservationsVisible" :info="reservations" @answer="answerReservations" />
+    <DlgMaterialAntesDeConfirmar v-model="materialVisible" :preview="material" :changed="materialChanged" @answer="answerMaterial" />
+    <DlgPedirMaterial v-model="purchaseVisible" :order="purchaseOrder" />
   </main>
 </template>
 
@@ -306,6 +308,10 @@ import type { RouteFixResult } from "@/services/Fabricacion/promiseApi";
 import type { BulkResult } from "@/services/Fabricacion/routeBulkFix";
 import DlgPlanificarRecursos from "./Dlg_PlanificarRecursos.vue";
 import DlgReservasNoCaben, { type ReservationCheck } from "./Dlg_ReservasNoCaben.vue";
+import DlgMaterialAntesDeConfirmar from "./Dlg_MaterialAntesDeConfirmar.vue";
+import DlgPedirMaterial from "./Dlg_PedirMaterial.vue";
+import { changedPreview, needsDecision, type MaterialChoice, type MaterialPreview } from "@/services/Fabricacion/confirmMaterial";
+import { HrApiError } from "@/services/RecursosHumanos/hrApi";
 import DlgCoberturaMateriales from "./Dlg_CoberturaMateriales.vue";
 import TrazabilidadOF from "./Dlg_TrazabilidadOF.vue";
 import PlanosOF from "./Pn_PlanosOF.vue";
@@ -566,8 +572,21 @@ async function save(andConfirm: boolean) {
       return;
     }
     if (andConfirm) {
-      const confirmed = await ordPost<ManufacturingOrder>(`/WebConfirmManufacturingOrder/${saved.pkid}`);
+      const done = await confirmWithMaterial(Number(saved.pkid));
+      if (!done) {
+        // Vuelve a la ficha, que ya es la del borrador guardado: seguir editando no crea otro.
+        form.pkid = saved.pkid;
+        form.code = saved.code;
+        notify("info", "Sigue en borrador", `${saved.code} está guardada y sin confirmar.`);
+        void refresh();
+        return;
+      }
+      const confirmed = done.order;
       notify("success", `Orden ${confirmed.code} confirmada`, `Lista ${confirmed.bomRevision} · Ruta ${confirmed.processCode} rev. ${confirmed.processRevision}`);
+      if (done.review) {
+        purchaseOrder.value = { pkid: Number(confirmed.pkid), code: String(confirmed.code) };
+        purchaseVisible.value = true;
+      }
     } else {
       notify("success", "Borrador guardado", saved.code);
     }
@@ -585,6 +604,47 @@ async function save(andConfirm: boolean) {
   } finally {
     saving.value = false;
     confirming.value = false;
+  }
+}
+
+// Antes de confirmar se mira si hay material. Con todo disponible no se pregunta nada; si falta algo decide la persona. El Back lo vuelve a mirar al confirmar y,
+// si ha cambiado, no confirma y devuelve la situación nueva para decidir otra vez.
+const materialVisible = ref(false);
+const material = ref<MaterialPreview | null>(null);
+const materialChanged = ref(false);
+let materialResolver: ((choice: MaterialChoice) => void) | null = null;
+const purchaseVisible = ref(false);
+const purchaseOrder = ref<{ pkid: number; code: string } | null>(null);
+function askMaterial(preview: MaterialPreview, changed: boolean): Promise<MaterialChoice> {
+  material.value = preview;
+  materialChanged.value = changed;
+  materialVisible.value = true;
+  return new Promise((resolve) => { materialResolver = resolve; });
+}
+function answerMaterial(choice: MaterialChoice) {
+  materialVisible.value = false;
+  const resolve = materialResolver;
+  materialResolver = null;
+  resolve?.(choice);
+}
+async function confirmWithMaterial(orderId: number): Promise<{ order: ManufacturingOrder; review: boolean } | null> {
+  let preview: MaterialPreview | null = null;
+  try {
+    preview = await ordGet<MaterialPreview>(`/WebGetManufacturingOrderMaterialPreview/${orderId}`);
+  } catch (error) {
+    if (!(error instanceof HrApiError && error.status === 404)) throw error; // 404: el servidor aún no tiene esta comprobación
+  }
+  for (let changed = false; ; changed = true) {
+    const choice = preview && needsDecision(preview) ? await askMaterial(preview, changed) : "confirm";
+    if (choice === "back") return null;
+    try {
+      const order = await ordPost<ManufacturingOrder>(`/WebConfirmManufacturingOrder/${orderId}${preview ? `?materialToken=${preview.token}` : ""}`);
+      return { order, review: choice === "review" };
+    } catch (error) {
+      const fresh = error instanceof HrApiError ? changedPreview(error.status, error.message) : null;
+      if (!fresh) throw error;
+      preview = fresh;
+    }
   }
 }
 
