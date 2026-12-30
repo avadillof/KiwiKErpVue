@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { matchingJobIds } from "../src/services/Fabricacion/sequencerFilters.ts";
+import { finishedToday, matchingJobIds } from "../src/services/Fabricacion/sequencerFilters.ts";
 
 const context = {
   isBlocked: job => [2, 4, 5].includes(job.pkid),
@@ -40,9 +40,27 @@ test("separa bloqueos de listas y esperas y limita los retrasos a las OT planifi
   assert.deepEqual(ids("pause"), new Set([7]));
 });
 
-test("las terminadas solo salen en «Todas» y en «Terminadas hoy»", () => {
-  const all = [...jobs, { pkid: 9, status: "DONE", code: "OT-109", lateDays: 4 }];
-  assert.ok(matchingJobIds(all, "", "all", context).has(9));
-  assert.deepEqual(matchingJobIds(all, "", "done", context), new Set([9]));
-  for (const filter of ["run", "pause", "ready", "wait", "late", "blocked", "unassigned"]) assert.ok(!matchingJobIds(all, "", filter, context).has(9));
+const DAY = "2026-12-30T08:10:00";
+const done = (pkid, end = "2026-12-30T07:40", extra = {}) => ({ pkid, status: "DONE", code: `OT-${pkid}`, end, lateDays: 4, ...extra });
+
+test("sin el interruptor, «Todas» es solo lo que no ha terminado", () => {
+  const onlyDone = [done(9), done(10), done(11)];
+  assert.deepEqual(matchingJobIds(onlyDone, "", "all", context), new Set());
+  assert.deepEqual(matchingJobIds([...jobs, ...onlyDone], "", "all", context), new Set([1, 2, 3, 4, 5, 6, 7]));
+  assert.deepEqual(matchingJobIds([...jobs, { pkid: 12, status: "CANCELLED" }], "", "all", { ...context, showFinished: true }), new Set([1, 2, 3, 4, 5, 6, 7]));
+});
+
+test("con el interruptor se añaden a «Todas», respetan la búsqueda y no cambian los demás filtros", () => {
+  const all = [...jobs, done(9), done(10)], on = { ...context, showFinished: true };
+  assert.deepEqual(matchingJobIds(all, "", "all", on), new Set([1, 2, 3, 4, 5, 6, 7, 9, 10]));
+  assert.deepEqual(matchingJobIds(all, "ot-9", "all", on), new Set([9]));
+  for (const filter of ["run", "pause", "ready", "wait", "late", "blocked", "unassigned"]) {
+    assert.deepEqual(matchingJobIds(all, "", filter, on), matchingJobIds(all, "", filter, context));
+  }
+});
+
+test("terminadas hoy: ni de otros días, ni anuladas, ni repetidas", () => {
+  const completed = [done(9), done(9), done(10, "2026-12-29T23:50"), { ...done(11), status: "CANCELLED" }, done(3)];
+  assert.deepEqual(finishedToday(completed, DAY, new Set([3])).map((j) => j.pkid), [9]);
+  assert.deepEqual(finishedToday(undefined, DAY, new Set()), []);
 });

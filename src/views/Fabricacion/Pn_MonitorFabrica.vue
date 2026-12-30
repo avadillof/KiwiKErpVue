@@ -57,6 +57,10 @@
         <i v-else-if="item.id !== 'all'" class="dot" :class="item.id"></i>
         {{ item.label }} <b>{{ item.count }}</b>
       </button>
+      <label v-if="!simulationActive" class="done-toggle" :class="{ on: showFinished }" title="Añade las OT acabadas hoy, con su hora real de inicio y fin">
+        <ToggleSwitch v-model="showFinished" inputId="showFinished" />
+        <span>Mostrar terminadas hoy <b>{{ finishedCount }}</b></span>
+      </label>
       <button v-if="filtering" class="clear-filters" type="button" @click="clearFilters"><i class="pi pi-times"></i> Limpiar</button>
     </div>
     <ul v-if="orderLegend.length" class="order-key" aria-label="Colores por orden de fabricación">
@@ -72,6 +76,7 @@
       <span v-if="hasDocuments"><i class="pi pi-file" aria-hidden="true"></i> Certificado o acta</span>
       <span v-if="quality.items.length" class="quality-key"><i aria-hidden="true"></i> Inspección externa, espera estimada <i class="real" aria-hidden="true"></i> Resuelta</span>
       <span v-if="filtering" aria-live="polite"><strong>{{ matches.size }} {{ matches.size === 1 ? 'OT coincidente' : 'OT coincidentes' }}</strong> · Los huecos pueden contener OT ocultas por el filtro.</span>
+      <span v-if="showFinished && filter !== 'all' && finishedCount" role="status"><i class="pi pi-info-circle" aria-hidden="true"></i> Las terminadas hoy se ven en «Todas».</span>
       <span v-if="filtering && beyondHorizon.length" class="beyond" role="status">
         <i class="pi pi-calendar"></i> {{ beyondHorizon.length === 1 ? 'Una OT empieza' : `${beyondHorizon.length} OT empiezan` }} el {{ beyondFirst }}, fuera de lo que se ve ahora.
         <button v-if="beyondDate" type="button" class="beyond-link" @click="goToDate(beyondDate)">Ir a esa fecha</button>
@@ -290,6 +295,7 @@ import DatePicker from "primevue/datepicker";
 import SelectButton from "primevue/selectbutton";
 import Popover from "primevue/popover";
 import Slider from "primevue/slider";
+import ToggleSwitch from "primevue/toggleswitch";
 import Tag from "primevue/tag";
 import IconField from "primevue/iconfield";
 import InputIcon from "primevue/inputicon";
@@ -302,7 +308,7 @@ import DistintivosFase from "./Pn_DistintivosFase.vue";
 import { breakdown, breakdownText, documentsTitle, testSpans, testsTitle } from "@/services/Fabricacion/phaseQuality";
 import LiberarOF from "./Dlg_LiberarOF.vue";
 import { planDependencies } from "@/services/Fabricacion/planDependencies";
-import { matchingJobIds, type SequencerFilter } from "@/services/Fabricacion/sequencerFilters";
+import { finishedToday, matchingJobIds, type SequencerFilter } from "@/services/Fabricacion/sequencerFilters";
 import { sequencerSummary } from "@/services/Fabricacion/sequencerSummary";
 import type { MonitorJob } from "@/services/Fabricacion/monitorTypes";
 import { orderColor, sequencerWaits } from "@/services/Fabricacion/planTimeline";
@@ -325,6 +331,8 @@ import { WORK_ORDER_STATUS_LABELS, ordGet, ordMessage, type WorkOrderAction, typ
 import { monitorPrefs } from "@/services/Fabricacion/boardPrefs";
 import { ancestorsOf, packRows } from "@/services/Fabricacion/laneRows";
 
+/** «Mostrar terminadas hoy»: lo comparten el Cronograma y la Lista. */
+const showFinished = defineModel<boolean>("showFinished", { default: false });
 const emit = defineEmits<{ (e: "open-order", orderId: number): void; (e: "assigned", workOrderId: number): void; (e: "act", workOrderId: number, action: WorkOrderAction): void; (e: "loaded"): void }>();
 
 interface MonitorMachine { id: number; label: string; maxOperators: number; operators: string[]; windows: [string, string][]; downtimes?: [string, string][]; jobs: MonitorJob[] }
@@ -1122,7 +1130,7 @@ const NO_MACHINE = "__nomachine__";
 const machineLoads = computed(() => new Map(data.value
   ? sequencerSummary(data.value).loads.map((item) => [item.id, item.percent] as const) : []));
 const buildLanes = (d: MonitorData): Lane[] => {
-  const finished = d.completed ?? [];
+  const finished = showFinished.value ? finishedOf(d) : [];
   if (mode.value === "machines") {
     const known = new Set(d.machines.map((m) => m.id));
     const elsewhere = finished.filter((j) => j.machineId === null || !known.has(j.machineId));
@@ -1193,16 +1201,26 @@ const filterOptions: { id: SequencerFilter; label: string; icon?: string; title?
   { id: "blocked", label: "Bloqueadas", icon: "pi pi-lock" },
   { id: "late", label: "Con retraso", icon: "pi pi-flag-fill", title: "OT cuya OF terminaría fuera de plazo" },
   { id: "unassigned", label: "Sin máquina", icon: "pi pi-exclamation-circle" },
-  { id: "done", label: "Terminadas hoy", title: "Con su hora real de inicio y fin" },
 ];
-const filters = computed(() => {
+const finishedOf = (plan: MonitorData | null) => finishedToday(plan?.completed, plan?.now, indexJobs(plan));
+const filterSource = computed(() => {
   const plan = data.value;
-  const jobs = [...indexJobs(plan).values(), ...(plan?.completed ?? [])];
+  const jobs = [...indexJobs(plan).values(), ...finishedOf(plan)];
   const context = {
     isBlocked, isWaiting, late,
     unassignedIds: new Set(plan?.unassigned.map((j) => j.pkid)),
     machineLabels: new Map(plan?.machines.map((m) => [m.id, m.label] as const)),
   };
+  return { jobs, context };
+});
+/** Cuántas hay terminadas hoy que encajen en la búsqueda, se estén viendo o no. */
+const finishedCount = computed(() => {
+  const { jobs, context } = filterSource.value;
+  return matchingJobIds(jobs.filter((job) => job.status === "DONE"), query.value, "all", { ...context, showFinished: true }).size;
+});
+const filters = computed(() => {
+  const { jobs, context: base } = filterSource.value;
+  const context = { ...base, showFinished: showFinished.value };
   const found = matchingJobIds(jobs, query.value, "all", context);
   const results = jobs.filter((job) => found.has(job.pkid));
   return filterOptions.map((option) => {
@@ -1211,7 +1229,7 @@ const filters = computed(() => {
   });
 });
 const matches = computed(() => filters.value.find((option) => option.id === filter.value)!.ids);
-const visibleJob = (job: MonitorJob) => !filtering.value || matches.value.has(job.pkid);
+const visibleJob = (job: MonitorJob) => matches.value.has(job.pkid);
 // Primero las fases con problema propio (la causa); después las que solo esperan a otra.
 const unassigned = computed(() => [...(data.value?.unassigned.filter(visibleJob) ?? [])].sort((a, b) => Number(!!a.issueInherited) - Number(!!b.issueInherited)));
 const unassignedOwn = computed(() => unassigned.value.filter((j) => !j.issueInherited).length);
@@ -1228,7 +1246,7 @@ const lanes = computed(() => {
       .map((base) => ({ ...base, jobs: [], done: [], crew: phaseCount(0) }))]
     : current;
   return rows.map((lane) => ({
-    ...lane, state: laneStatus(lane), visibleJobs: filtering.value ? lane.jobs.filter(visibleJob) : lane.jobs, visibleDone: filtering.value ? lane.done.filter(visibleJob) : lane.done,
+    ...lane, state: laneStatus(lane), visibleJobs: lane.jobs.filter(visibleJob), visibleDone: lane.done.filter(visibleJob),
   })).filter((lane) => filtering.value
     ? lane.visibleJobs.length || lane.visibleDone.length || ghostsOf(lane).length
     : mode.value !== "orders" || lane.visibleJobs.some(inTimeline) || lane.visibleDone.length || ghostsOf(lane).length);
@@ -1268,6 +1286,15 @@ watch([query, filter, mode], async () => {
   // Si todas las OT del filtro empiezan después de lo que se pinta, se va directamente a la fecha de la primera (hasta 30 días vista).
   else if (beyondDate.value) goToDate(beyondDate.value);
   else if (starts.length) el.scrollLeft = Math.max(0, Math.min(...starts) - 40);
+});
+// Mostrarlas no mueve lo que se está mirando, salvo que no haya nada más que ver: entonces se va a la primera.
+watch(showFinished, async (shown) => {
+  hideTipNow();
+  if (!shown && picked.value?.status === "DONE") picked.value = null;
+  await nextTick();
+  const done = lanes.value.flatMap((lane) => lane.visibleDone);
+  if (!shown || !done.length || lanes.value.some((lane) => lane.visibleJobs.some(inTimeline)) || !scroller.value) return;
+  scroller.value.scrollLeft = Math.max(0, Math.min(...done.map(barLeft)) - 40);
 });
 /** Operarios que el plan asigna a la fase (todos los de la operación). */
 const barWho = (j: MonitorJob) => ((j.operators ?? []).length ? j.operators.join(", ") : "Sin operario");
@@ -1339,6 +1366,8 @@ onBeforeUnmount(() => {
 .lane-label .order-swatch { margin-inline-end: .25rem; }
 .stat { padding: 4px 9px; border: 1px solid #dfe5dc; border-radius: 8px; background: #fff; font-weight: 600; }
 .stat b { font-size: .95rem; color: #243044; font-variant-numeric: tabular-nums; }
+.done-toggle { display: inline-flex; align-items: center; gap: 8px; padding: 3px 6px; color: #4b5768; font-weight: 600; cursor: pointer; }
+.done-toggle b { color: #243044; font-variant-numeric: tabular-nums; }
 .stat.none { color: #677182; background: #f7f8f9; }
 .stat:hover, .expand-button:hover, .auto:hover { box-shadow: inset 0 0 0 1px #98ae57; }
 .stat[aria-pressed="true"] { border-color: #839f22; color: #354a08; background: #eef5d9; box-shadow: inset 0 -2px #8eac20; }

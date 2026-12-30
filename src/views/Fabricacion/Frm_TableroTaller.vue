@@ -12,7 +12,7 @@
           <p v-else-if="operatorAgenda && planningMode === 'machines'">Agenda por máquina. Mira la carga de cada día y planifica máquina, operarios y día de cada fase.</p>
           <p v-else-if="operatorAgenda">Agenda por operario. Revisa las fases y asigna la máquina y el equipo antes de empezar.</p>
           <p v-else-if="view === 'planning'">Plan por fase: orden, máquina, operarios y fechas de cada una.</p>
-          <p v-else>Lista de órdenes de trabajo, también las terminadas: qué puede empezar, qué no y por qué.</p>
+          <p v-else>Lista de órdenes de trabajo sin terminar: qué puede empezar, qué no y por qué. Las terminadas hoy se añaden con su interruptor.</p>
         </div>
       </div>
       <div class="toolbar-actions">
@@ -73,7 +73,7 @@
       </template>
     </Dialog>
     <FijarMaquina v-model="startPinVisible" :workOrderId="startPinId" startMode :marginNotes="startPinNotes" :conflictError="startPinError" :starting="startingWorkOrder" @confirmed="onStartConfirmed" />
-    <MonitorFabrica v-if="view === 'monitor'" ref="monitorRef" @open-order="openTrace" @assigned="onAssigned" @act="onMonitorAct" @loaded="loadSummary" />
+    <MonitorFabrica v-if="view === 'monitor'" ref="monitorRef" v-model:showFinished="showFinished" @open-order="openTrace" @assigned="onAssigned" @act="onMonitorAct" @loaded="loadSummary" />
 
     <section v-if="view === 'planning'" ref="planningPanel" class="data-panel plan-panel" :class="{ 'plan-agenda': operatorAgenda }">
       <div v-if="!operatorAgenda" class="plan-intro">
@@ -158,7 +158,11 @@
               <button v-if="blockerFilter" type="button" class="blocker-filter" title="Quitar el filtro" @click="blockerFilter = ''">
                 <i class="pi pi-filter-fill"></i><span>{{ blockerFilter }}</span><i class="pi pi-times"></i>
               </button>
-              <Select v-model="statusFilter" :options="statusFilterOptions" optionLabel="label" optionValue="value" placeholder="Estado: Todos" class="board-filter" />
+              <Select v-model="statusFilter" :options="statusFilterOptions" optionLabel="label" optionValue="value" placeholder="Estado: Todas" class="board-filter" />
+              <label class="done-toggle" title="Añade las OT acabadas hoy, con su hora real de inicio y fin">
+                <ToggleSwitch v-model="showFinished" inputId="listShowFinished" /><span>Mostrar terminadas hoy</span>
+              </label>
+              <small v-if="showFinished && statusFilter" class="muted" role="status">Las terminadas hoy se ven con «Estado: Todas».</small>
             </template>
             <template #headerActions>
               <Button icon="pi pi-refresh" text rounded title="Refrescar" @click="refresh(false)" />
@@ -180,6 +184,7 @@
               <template #body="{ data }">
                 <Tag :value="WORK_ORDER_STATUS_LABELS[data.status] ?? data.status" :severity="workOrderSeverity(data.status)" />
                 <Tag v-if="data.atRisk" value="En riesgo" severity="danger" class="risk-tag" />
+                <small v-if="data.status === 'DONE' && data.finishedAt" class="done-hours"><i class="pi pi-check" aria-hidden="true"></i> {{ realHours(data) }}</small>
                 <div v-if="data.alert" class="alert-chips">
                   <button v-for="reason in alertReasons(data.alert)" :key="reason" type="button" class="alert-chip" :class="{ 'is-active': blockerFilter === reason }"
                     :title="blockerFilter === reason ? 'Quitar el filtro' : 'Filtrar la lista por este motivo'" @click.stop="toggleBlocker(reason)">
@@ -299,6 +304,7 @@ import TabList from "primevue/tablist";
 import Tabs from "primevue/tabs";
 import Tag from "primevue/tag";
 import Toast from "primevue/toast";
+import ToggleSwitch from "primevue/toggleswitch";
 import GenericDataTable from "@/components/shared/GenericDataTable.vue";
 import MonitorFabrica from "./Pn_MonitorFabrica.vue";
 import { toIsoDate } from "@/services/Fabricacion/simulatorApi";
@@ -382,11 +388,13 @@ const menuRow = ref<WorkOrderRow | null>(null);
 
 const centers = ref<any[]>([]);
 const centerFilter = ref<number | "">("");
-const statusFilter = ref<"" | "PENDING" | "READY" | "IN_PROGRESS" | "PAUSED" | "DONE" | "CANCELLED">("PENDING");
+const statusFilter = ref<"" | "PENDING" | "READY" | "IN_PROGRESS" | "PAUSED">("");
+/** Apagado al entrar y sin recordarlo: lo normal es ver lo que queda por hacer. Vale para el Cronograma y para la Lista. */
+const showFinished = ref(false);
 const centerFilterOptions = computed(() => [{ value: "", label: "Centro: Todos" }, ...centers.value.map((c) => ({ value: c.pkid, label: c.name }))]);
 const statusFilterOptions = [
-  { value: "", label: "Estado: Todos" },
-  ...Object.entries(WORK_ORDER_STATUS_LABELS).map(([value, label]) => ({ value, label })),
+  { value: "", label: "Estado: Todas" },
+  ...["PENDING", "READY", "IN_PROGRESS", "PAUSED"].map((value) => ({ value, label: WORK_ORDER_STATUS_LABELS[value] })),
 ];
 /** Lo que se ve: el cronograma del Secuenciador, su lista de OT (la antigua «Cola de trabajo») o Planificación. */
 const view = ref("monitor");
@@ -413,7 +421,7 @@ const blockerFilter = ref("");
 /** Una alerta compuesta («Espera A · Falta B») se reparte en un botón por motivo. */
 const alertReasons = (alert: string) => alert.split(" · ").map((r) => r.trim()).filter(Boolean);
 const toggleBlocker = (reason: string) => { blockerFilter.value = blockerFilter.value === reason ? "" : reason; };
-const filterParams = computed(() => ({ centerId: centerFilter.value || undefined, status: statusFilter.value || undefined, blocker: blockerFilter.value || undefined }));
+const filterParams = computed(() => ({ centerId: centerFilter.value || undefined, status: statusFilter.value || undefined, blocker: blockerFilter.value || undefined, active: true, finishedToday: showFinished.value || undefined }));
 const tableParams = computed(() => filterParams.value);
 const summary = reactive<WorkOrderSummary>({ ready: 0, inProgress: 0, blocked: 0, atRisk: 0, total: 0 });
 
@@ -433,7 +441,7 @@ async function loadSummary() {
 }
 // El resumen se recalcula cada vez que la lista o el cronograma cargan datos.
 const refresh = (silent = true) => void table.value?.refresh(silent);
-watch([centerFilter, statusFilter, blockerFilter], async () => {
+watch([centerFilter, statusFilter, blockerFilter, showFinished], async () => {
   await nextTick();
   current.value = null;
   selected.value = null;
@@ -466,6 +474,11 @@ const formatMinutes = (minutes?: number | null) => {
   const hours = Math.floor(minutes / 60);
   const rest = minutes % 60;
   return hours ? `${hours} h${rest ? ` ${rest} min` : ""}` : `${rest} min`;
+};
+/** Inicio y fin reales. Si empezó otro día, se dice cuál. */
+const realHours = (row: WorkOrderRow) => {
+  const end = row.finishedAt!, start = row.startedAt;
+  return start ? `${start.substring(0, 10) === end.substring(0, 10) ? "" : formatDate(start) + " "}${start.substring(11, 16)} – ${end.substring(11, 16)}` : `Terminada a las ${end.substring(11, 16)}`;
 };
 const formatDateTime = (value?: string | null) => (value ? `${formatDate(value)} ${value.substring(11, 16)}` : "");
 const idleLabel = (row: WorkOrderRow) => (row.actionBlockReason ? "Solo consulta" : row.status === "DONE" ? "Terminada" : row.releaseBlocked ? "Iniciar · sin liberar al taller" : row.status === "PENDING" ? "Iniciar · bloqueada"
@@ -930,7 +943,7 @@ onMounted(async () => {
     // Al abrir, el Secuenciador sale siempre en cronograma aunque la última vez se dejara en lista.
     if (saved.view) view.value = saved.view === "queue" ? "monitor" : saved.view;
     if (saved.centerId !== undefined) centerFilter.value = saved.centerId;
-    if (saved.status !== undefined) statusFilter.value = saved.status as typeof statusFilter.value;
+    if (saved.status !== undefined) statusFilter.value = (statusFilterOptions.some((o) => o.value === saved.status) ? saved.status : "") as typeof statusFilter.value;
   }
   await nextTick();
   prefsReady = true;
@@ -1006,6 +1019,9 @@ onMounted(async () => {
 .data-panel { overflow: hidden; border: 1px solid #dde4d1; border-radius: 14px; background: #fff; box-shadow: 0 5px 18px rgba(31, 41, 55, 0.055); }
 .table-shell { height: 620px; }
 .board-filter { width: 170px; }
+.done-toggle { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; cursor: pointer; }
+.done-hours { display: block; margin-top: 4px; color: var(--p-text-muted-color); font-variant-numeric: tabular-nums; }
+.table-shell :deep(tr:has(.done-hours) > td) { background: var(--p-surface-50); color: var(--p-text-muted-color); }
 .rank-chip { font-weight: 800; font-size: 0.8rem; }
 .rank-chip.is-auto { background: #e6f4f0; color: #16846e; }
 .rank-chip.is-manual { background: #fff3dc; color: #b45309; box-shadow: inset 0 0 0 1px #f1c27a; }
