@@ -26,19 +26,42 @@
           <Button class="new-document" label="Nueva orden manual" icon="pi pi-plus" size="small" @click="openNew" />
         </template>
       </Toolbar>
+      <!-- Anular varias: aparece al marcar alguna y dice siempre a cuántas afecta. -->
+      <div v-if="canBulkCancel && (pickedCount || fromSequencer)" class="pick-bar" role="status">
+        <div>
+          <strong v-if="allOfFilter">{{ allText }}</strong>
+          <strong v-else-if="picked.size">{{ picked.size === 1 ? "1 orden seleccionada" : `${picked.size} órdenes seleccionadas` }}</strong>
+          <strong v-else>Marca las órdenes que quieras anular</strong>
+          <small v-if="allOfFilter">También las que no se ven en esta página. Antes de anular verás la lista entera.</small>
+          <small v-else-if="hiddenPicks">{{ hiddenPicks === 1 ? "1 está" : `${hiddenPicks} están` }} en otra página o no {{ hiddenPicks === 1 ? "cumple" : "cumplen" }} el filtro de ahora.</small>
+          <small v-else>Solo se anulan las confirmadas que no han empezado. Las demás se quedan como están.</small>
+        </div>
+        <div class="pick-actions">
+          <Button v-if="!allOfFilter && totalRows" :label="`Seleccionar todas las del filtro (${totalRows}${isTree ? ' y sus hijas' : ''})`" text size="small" @click="pickAll" />
+          <Button v-if="pickedCount" label="Quitar selección" icon="pi pi-times" text severity="secondary" size="small" @click="clearPicks" />
+          <Button v-if="fromSequencer && !pickedCount" label="Volver al Secuenciador" icon="pi pi-arrow-left" text severity="secondary" size="small" @click="router.push({ name: 'FabricacionTablero', query: { tab: 'monitor' } })" />
+          <Button label="Anular órdenes seleccionadas" icon="pi pi-ban" severity="danger" size="small" :disabled="!pickedCount" @click="openBulk" />
+        </div>
+      </div>
       <div class="table-shell">
         <GenericDataTable ref="table" endpoint="WebGetManufacturingOrders" :requestConfig="auth.portalRequestConfig" :params="tableParams"
           selectionMode="single" v-model:selection="selected" :showPaginator="true" :filterable="true" :showActions="true"
-          :pageSize="10" :pageSizeOptions="[10, 25, 50]" @row-select="onRowSelect" @load-error="onLoadError">
+          :pageSize="10" :pageSizeOptions="[10, 25, 50]" @row-select="onRowSelect" @load-error="onLoadError" @data-loaded="onRows">
           <template #panelOptions>
             <Select v-model="statusFilter" :options="statusFilterOptions" optionLabel="label" optionValue="value" placeholder="Todos los estados" class="order-filter" />
-            <Select v-model="scopeFilter" :options="scopeFilterOptions" optionLabel="label" optionValue="value" class="order-filter" />
+            <Select v-model="scopeFilter" :options="scopeFilterOptions" optionLabel="label" optionValue="value" placeholder="Todas, en lista" class="order-filter" />
+            <Select v-model="originFilter" :options="originFilterOptions" optionLabel="label" optionValue="value" placeholder="Cualquier origen" class="order-filter" aria-label="Origen" />
+            <DatePicker v-model="dateFilter" selectionMode="range" dateFormat="dd/mm/yy" showIcon showButtonBar placeholder="Fecha objetivo" class="order-dates" aria-label="Fecha objetivo, desde y hasta" />
           </template>
           <template #headerActions>
             <Button icon="pi pi-shopping-bag" text rounded title="Cuándo pedir el material a los proveedores" @click="timingVisible = true" />
             <Button icon="pi pi-bell" text rounded title="Enviar ahora los avisos de Fabricación (retrasos y material) a los responsables" :loading="sendingMessages" @click="sendMessagesNow" />
             <Button icon="pi pi-refresh" text rounded title="Refrescar" @click="refresh(false)" />
           </template>
+          <Column v-if="canBulkCancel" style="width: 48px">
+            <template #header><span @click.stop><Checkbox :modelValue="pageState === 'all'" :indeterminate="pageState === 'some'" binary :disabled="!!allOfFilter || !pageRows.length" aria-label="Seleccionar las órdenes de esta página" @update:modelValue="togglePage" /></span></template>
+            <template #body="{ data }"><span @click.stop><Checkbox :modelValue="!!allOfFilter || picked.has(data.pkid)" binary :disabled="!!allOfFilter" :aria-label="`Seleccionar ${data.code}`" @update:modelValue="togglePick(data.pkid)" /></span></template>
+          </Column>
           <Column field="code" header="Orden" sortable style="width: 150px"><template #body="{ data }"><span class="tree-cell" :style="{ paddingLeft: (data.depth || 0) * 22 + 'px' }"><i v-if="data.depth" class="pi pi-arrow-turn-down-right tree-branch" aria-hidden="true"></i><span class="code-pill" :class="{ 'is-child': data.depth }">{{ data.code }}</span></span></template></Column>
           <Column field="productCode" header="Artículo" sortable style="min-width: 240px">
             <template #body="{ data }"><strong>{{ data.productCode }}</strong><small v-if="data.productDescription" class="muted"> · {{ data.productDescription }}</small></template>
@@ -130,7 +153,7 @@
             </Message>
             <CantidadesOF v-if="form.status === 'CONFIRMED' || form.status === 'FINISHED'" :order="form" class="mb-3" />
             <Message v-if="form.outputAt" severity="success" :closable="false" icon="pi pi-box" class="of-note">Han entrado {{ formatQuantity(form.outputQuantity) }} de {{ formatQuantity(form.quantity) }} {{ form.productCode }} en {{ form.destination }}, la última vez el {{ formatDateTime(form.outputAt) }}.<template v-if="form.outputSerials"> Series: {{ form.outputSerials }}.</template><template v-if="form.concededSerials?.length"> Por concesión: {{ form.concededSerials.join(", ") }}.</template><template v-if="form.scrappedSerials?.length"> Desechadas: {{ form.scrappedSerials.join(", ") }}.</template> <Button v-if="form.outputSerials" icon="pi pi-print" label="Etiquetas" text size="small" @click="serialLabelVisible = true" /></Message>
-            <Message v-if="form.status === 'CANCELLED'" severity="secondary" :closable="false" icon="pi pi-ban" class="of-note">Anulada el {{ formatDateTime(form.cancelledAt) }} por {{ form.cancelledBy }}. Motivo: {{ form.cancelReason }}</Message>
+            <Message v-if="form.status === 'CANCELLED'" severity="secondary" :closable="false" icon="pi pi-ban" class="of-note">Anulada el {{ formatDateTime(form.cancelledAt) }} por {{ form.cancelledBy }}. Motivo: {{ form.cancelReason }}<template v-if="form.cancelBatch && form.cancelBatch.orders > 1"> Se anuló junto a otras {{ form.cancelBatch.orders - 1 }}.</template></Message>
             <Fieldset legend="Qué se fabrica" class="of-fieldset">
               <div class="order-form">
                 <div class="wide-field">
@@ -235,6 +258,7 @@
     <DlgEtiquetasSerie v-model:visible="serialLabelVisible" :serials="outputSerialList(form.outputSerials)" />
     <PopOrigenOF ref="originPop" />
     <DlgAnularOF v-model:visible="cancelVisible" :order="cancelOrder" @cancelled="onCancelled" />
+    <DlgAnularOrdenes v-model:visible="bulkVisible" :scope="bulkScope" @cancelled="onBulkCancelled" />
     <DlgProblemasConfirmar v-model="problemsVisible" :info="problems" :checking="problemsChecking" @fixed="onProblemRouteFixed" @fixed-many="onProblemRoutesFixed" />
     <DlgMotivoNoConfirmada v-model:visible="reasonVisible" :info="reason" @publish="openPublish(reasonOrderId!)" />
     <DlgPublicarRutas v-model:visible="publishVisible" :orderId="publishOrderId" @published="onRoutesPublished" />
@@ -259,6 +283,7 @@ import InputNumber from "primevue/inputnumber";
 import InputText from "primevue/inputtext";
 import Menu from "primevue/menu";
 import Fieldset from "primevue/fieldset";
+import Checkbox from "primevue/checkbox";
 import Message from "primevue/message";
 import Chart from "primevue/chart";
 import Select from "primevue/select";
@@ -270,6 +295,8 @@ import Tabs from "primevue/tabs";
 import Tag from "primevue/tag";
 import PopOrigenOF from "./Pop_OrigenOF.vue";
 import DlgAnularOF from "./Dlg_AnularOF.vue";
+import DlgAnularOrdenes from "./Dlg_AnularOrdenes.vue";
+import { count, type CancelScope, type OrderFilter } from "@/services/Fabricacion/bulkCancel";
 import DlgMotivoNoConfirmada from "./Dlg_MotivoNoConfirmada.vue";
 import DlgProblemasConfirmar from "./Dlg_ProblemasConfirmar.vue";
 import DlgPublicarRutas from "./Dlg_PublicarRutas.vue";
@@ -329,7 +356,18 @@ const scopeFilterOptions = [
   { value: "FINAL", label: "Solo producto final" },
   { value: "CHILD", label: "Solo OF hijas (componentes)" },
 ];
-const tableParams = computed(() => ({ status: statusFilter.value || undefined, scope: scopeFilter.value && scopeFilter.value !== "TREE" ? scopeFilter.value : undefined, tree: scopeFilter.value === "TREE" ? "true" : undefined }));
+const originFilter = ref<"" | "STOCK" | "SALES" | "COMPONENT">("");
+const originFilterOptions = [
+  { value: "", label: "Cualquier origen" },
+  { value: "SALES", label: "Pedido de cliente" },
+  { value: "STOCK", label: "Para stock" },
+  { value: "COMPONENT", label: "Componente de otra OF" },
+];
+const dateFilter = ref<(Date | null)[] | null>(null);
+const tableParams = computed(() => ({
+  status: statusFilter.value || undefined, scope: scopeFilter.value && scopeFilter.value !== "TREE" ? scopeFilter.value : undefined, tree: scopeFilter.value === "TREE" ? "true" : undefined,
+  origin: originFilter.value || undefined, from: toIsoDate(dateFilter.value?.[0]) ?? undefined, to: toIsoDate(dateFilter.value?.[1] ?? dateFilter.value?.[0]) ?? undefined,
+}));
 const sendingMessages = ref(false);
 // Lanza ahora los avisos que el sistema genera cada día a las 8:00: campana, móvil y resumen por correo. Solo informa; no cambia órdenes ni plan.
 const sendMessagesNow = async () => {
@@ -346,7 +384,7 @@ const sendMessagesNow = async () => {
   }
 };
 const refresh = (silent = true) => { table.value?.refresh(silent); void loadStatistics(); };
-watch([statusFilter, scopeFilter], async () => {
+watch([statusFilter, scopeFilter, originFilter, dateFilter], async () => {
   await nextTick();
   void table.value?.refreshFromStart(false);
 });
@@ -838,6 +876,60 @@ function openCoverage(pkid: number, code: string) {
 
 // Anulación de OF (Entrega 1): la vista previa de impacto y el motivo los pide Dlg_AnularOF; aquí solo se abre y se
 // refresca la lista/ficha cuando confirma.
+// Anular varias. Lo marcado se conserva al cambiar de página o de filtro; «todas las del filtro» vale solo mientras el filtro no cambie.
+const canBulkCancel = computed(() => securityStore.hasPermission(PERM.MANUFACTURING_ORDERS) && securityStore.hasPermission(PERM.MANUFACTURING_BULK_CANCEL));
+const fromSequencer = !!route.query.anular;
+const picked = ref(new Set<number>());
+const allOfFilter = ref<OrderFilter | null>(null);
+const pageRows = ref<number[]>([]);
+const totalRows = ref(0);
+const currentFilter = (): OrderFilter => JSON.parse(JSON.stringify({ ...tableParams.value, query: table.value?.searchQuery?.trim() || undefined }));
+// Al buscar un texto, el Back enseña una lista y no el árbol.
+const isTree = ref(true);
+const pickedCount = computed(() => (allOfFilter.value ? totalRows.value : picked.value.size));
+const hiddenPicks = computed(() => [...picked.value].filter((id) => !pageRows.value.includes(id)).length);
+const pageState = computed(() => {
+  const marked = pageRows.value.filter((id) => picked.value.has(id)).length;
+  return allOfFilter.value || (marked && marked === pageRows.value.length) ? "all" : marked ? "some" : "none";
+});
+const allText = computed(() => (isTree.value ? `Todas las del filtro: ${count(totalRows.value, "orden principal", "órdenes principales")} y sus hijas` : `Todas las del filtro: ${count(totalRows.value, "orden", "órdenes")}`));
+function onRows(rows: any[], total: number) {
+  pageRows.value = (rows ?? []).map((r) => r.pkid);
+  totalRows.value = total ?? 0;
+  const filter = currentFilter();
+  isTree.value = filter.tree === "true" && !filter.query;
+  if (allOfFilter.value && JSON.stringify(allOfFilter.value) !== JSON.stringify(filter)) {
+    allOfFilter.value = null;
+    notify("info", "Selección quitada", "Has cambiado el filtro. Vuelve a seleccionar todas si las quieres.");
+  }
+}
+function togglePick(id: number) {
+  if (!picked.value.delete(id)) picked.value.add(id);
+}
+function togglePage() {
+  const all = pageState.value === "all";
+  pageRows.value.forEach((id) => (all ? picked.value.delete(id) : picked.value.add(id)));
+}
+function pickAll() {
+  picked.value = new Set();
+  allOfFilter.value = currentFilter();
+}
+function clearPicks() {
+  picked.value = new Set();
+  allOfFilter.value = null;
+}
+const bulkVisible = ref(false);
+const bulkScope = ref<CancelScope | null>(null);
+function openBulk() {
+  bulkScope.value = allOfFilter.value
+    ? { filter: allOfFilter.value, text: isTree.value ? `todas las del filtro: ${count(totalRows.value, "orden principal", "órdenes principales")} y sus hijas` : `todas las del filtro (${totalRows.value})` }
+    : { ids: [...picked.value], text: count(picked.value.size, "orden", "órdenes") };
+  bulkVisible.value = true;
+}
+function onBulkCancelled() {
+  clearPicks();
+  void refresh();
+}
 const originPop = ref<InstanceType<typeof PopOrigenOF> | null>(null);
 const cancelVisible = ref(false);
 const cancelOrder = ref<{ pkid: number; code: string } | null>(null);
@@ -879,7 +971,11 @@ const outputSerialList = (value?: string | null): string[] =>
 .workspace-heading small { color: #8a93a2; font-size: 0.82rem; }
 .maintenance-toolbar :deep(.new-document) { border-color: #9cc10a; background: #9cc10a; color: #253000; }
 .table-shell { height: 650px; }
-.order-filter { width: 200px; }
+.order-filter { width: 180px; }
+.order-dates { width: 215px; }
+.pick-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem 1.5rem; padding: 0.7rem 1.05rem; border-bottom: 1px solid var(--p-content-border-color); background: var(--p-primary-50); }
+.pick-bar small { display: block; margin-top: 0.1rem; color: var(--p-text-muted-color); }
+.pick-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 0.35rem; }
 .tree-cell { display: inline-flex; align-items: center; gap: 6px; }
 .tree-branch { color: #9cc10a; font-size: 0.85rem; }
 .code-pill.is-child { color: #4b5563; background: #eef2f6; }

@@ -27,6 +27,7 @@
         <Button v-if="canManage" label="¿Cuándo puedo entregar?" icon="pi pi-calendar-clock" outlined size="small" @click="promiseVisible = true" />
       </template>
       <template v-if="canManage" #end>
+        <Button v-if="canBulkCancel" class="mr-2" label="Anular órdenes" icon="pi pi-ban" severity="secondary" outlined size="small" title="Elegir varias órdenes que no han empezado y anularlas" @click="router.push({ name: 'FabricacionOrdenes', query: { anular: '1' } })" />
         <Button class="new-document" label="Nueva orden manual" icon="pi pi-plus" size="small" @click="router.push({ name: 'FabricacionOrdenes', query: { nueva: '1' } })" />
       </template>
     </Toolbar>
@@ -205,6 +206,7 @@
         @act="runAction" @assign="openAssign" @open-order="openTrace" />
     </div>
     <HitosCalidad />
+    <AnularOrdenes v-model:visible="cancelVisible" :scope="cancelScope" @cancelled="onOrdersCancelled" />
     <ControlesOF ref="qualityDialog" />
     <ExpedientesFase ref="records" @tests="(phase) => qualityDialog?.show(phase.orderId, { workOrderId: phase.pkid })" @control="(orderId, controlId, unitId) => qualityDialog?.show(orderId, { controlId, unitId })" @changed="qualityChanged()" />
     <TrazabilidadOF v-model="traceVisible" :orderId="traceOrderId" />
@@ -320,6 +322,8 @@ import type { LotPickPayload } from "@/services/Fabricacion/lotPicks";
 import ResumenTablero, { type SummaryKpi } from "./Dlg_ResumenTablero.vue";
 import { boardPrefs, type BoardPrefs } from "@/services/Fabricacion/boardPrefs";
 import DetalleOT from "./Dlg_DetalleOTLista.vue";
+import AnularOrdenes from "./Dlg_AnularOrdenes.vue";
+import type { CancelScope } from "@/services/Fabricacion/bulkCancel";
 import { useAuthStore } from "@/stores/authStore";
 import { useSecurityStore } from "@/stores/securityStore";
 import { PERM } from "@/services/Frm_Main/permissions";
@@ -363,6 +367,14 @@ const notify = (severity: string, summary: string, detail?: string) =>
 
 const table = ref<InstanceType<typeof GenericDataTable>>();
 const planTable = ref<InstanceType<typeof GenericDataTable>>();
+const canBulkCancel = computed(() => canManage.value && securityStore.hasPermission(PERM.MANUFACTURING_BULK_CANCEL));
+/** Desde el menú de una fase: la misma vista previa, con su orden. Ahí se pueden añadir las hijas. */
+const cancelVisible = ref(false);
+const cancelScope = ref<CancelScope | null>(null);
+function openCancelOrders(orderId: number, orderCode: string) {
+  cancelScope.value = { ids: [orderId], text: `la orden ${orderCode}` };
+  cancelVisible.value = true;
+}
 const rowMenu = ref();
 const selected = ref<any>(null);
 const current = ref<WorkOrderRow | null>(null);
@@ -823,8 +835,16 @@ const planMenuItems = computed(() => {
     ...(canManage.value && row.canPrioritize ? [{ label: "Asignar centro de trabajo", icon: "pi pi-cog", command: () => openAssign(row.pkid) }] : []),
     { label: "Ver OF y trazabilidad", icon: "pi pi-sitemap", command: () => openTrace(row.orderId) },
     { label: "Etiquetas de series", icon: "pi pi-print", command: () => openOrderSerialLabels(row.orderId) },
+    ...(canBulkCancel.value && (row.status === "PENDING" || row.status === "READY") ? [{ separator: true }, { label: "Anular la orden…", icon: "pi pi-ban", command: () => openCancelOrders(row.orderId, row.orderCode) }] : []),
   ];
 });
+// Las anuladas salen de la lista, del plan y del cronograma.
+const onOrdersCancelled = () => {
+  workshopRevision.value++;
+  void table.value?.refresh(false);
+  void planTable.value?.refresh(false);
+  void loadSummary();
+};
 const onAssigned = async () => {
   workshopRevision.value++;
   void table.value?.refresh(false);
@@ -883,6 +903,7 @@ const rowMenuItems = computed(() => {
     ...(row.documents ?? []).filter((d) => records.value?.canOpen(d)).slice(0, 3).map((d) => ({ label: d.kind === "REPORT" ? `Acta: ${d.name}` : `Certificado: ${d.name}`, icon: "pi pi-file", command: () => records.value?.document(row, d) })),
     { label: "Ver OF y trazabilidad", icon: "pi pi-sitemap", command: () => openTrace(row.orderId) },
     { label: "Etiquetas de series", icon: "pi pi-print", command: () => openOrderSerialLabels(row.orderId) },
+    ...(canBulkCancel.value && (row.status === "PENDING" || row.status === "READY") ? [{ separator: true }, { label: "Anular la orden…", icon: "pi pi-ban", command: () => openCancelOrders(row.orderId, row.orderCode) }] : []),
   ];
 });
 

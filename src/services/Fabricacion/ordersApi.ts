@@ -59,6 +59,8 @@ export type ManufacturingOrder = OrderQuantities & {
   cancelledAt?: string | null;
   cancelledBy?: string | null;
   cancelReason?: string | null;
+  /** Se anuló junto a otras en una misma operación. */
+  cancelBatch?: { id: number; orders: number } | null;
   productId: number | null;
   productCode?: string;
   productDescription?: string | null;
