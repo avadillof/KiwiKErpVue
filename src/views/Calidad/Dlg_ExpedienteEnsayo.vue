@@ -11,7 +11,7 @@
       <section v-if="attempts.length"><h4>{{ attempts.length === 1 ? "Cómo ha ido" : `${attempts.length} intentos, del último al primero` }}</h4><ol><li v-for="r in attempts" :key="r.id"><IntentoEnsayo :result="r" :solo="attempts.length === 1" :control="control" :units="order!.units" @see="see" /></li></ol></section>
       <dl class="ex-facts"><div v-for="f in facts" :key="f.name"><dt><i :class="f.icon" aria-hidden="true"></i> {{ f.name }}</dt><dd>{{ f.value }}<small v-if="f.note">{{ f.note }}</small></dd></div></dl>
       <section v-if="control.method" class="ex-method"><h4><i class="pi pi-book" aria-hidden="true"></i> Cómo se hace</h4><p>{{ control.method }}</p></section>
-      <section v-if="!attempts.length"><h4>Qué se pide</h4><ul class="ex-asks"><li v-for="p in control.points" :key="p.position"><b>{{ p.name }}</b> {{ limits(p) }}</li><li v-for="i in control.instruments" :key="`i-${i.name}`"><b>{{ i.name }}</b> {{ i.required ? "Instrumento obligatorio" : "Instrumento opcional" }}</li><li v-for="e in control.evidences" :key="`e-${e.name}`"><b>{{ e.name }}</b> {{ e.required ? "Evidencia obligatoria" : "Evidencia opcional" }}</li></ul></section>
+      <section v-if="!attempts.length"><h4>Qué se pide</h4><ul class="ex-asks"><li v-for="p in control.points" :key="p.position"><b>{{ p.name }}</b> {{ limits(p) }}{{ when(p.moment) }}</li><li v-for="i in control.instruments" :key="`i-${i.name}-${i.moment}`"><b>{{ i.name }}</b> {{ i.required ? "Instrumento obligatorio" : "Instrumento opcional" }}{{ when(i.moment) }}</li><li v-for="e in control.evidences" :key="`e-${e.name}-${e.moment}`"><b>{{ e.name }}</b> {{ e.required ? "Evidencia obligatoria" : "Evidencia opcional" }}{{ when(e.moment) }}</li><li v-for="k in control.conditions ?? []" :key="`k-${k.position}`">{{ conditionText(k, control.points) }}</li></ul></section>
     </div>
     <template #footer><div class="dialog-footer"><div class="kiwik-separator"></div><div><Button label="Cerrar" severity="secondary" text @click="visible = false" /><Button v-if="canAct" label="Ir al control" icon="pi pi-list-check" @click="act" /></div></div></template>
   </Dialog>
@@ -26,12 +26,14 @@ import Tag from "primevue/tag";
 import { useToast } from "primevue/usetoast";
 import { openEvidence } from "@/services/Calidad/openEvidence";
 import { CELL, limits, MODE, named, qualityMessage, rowName, type OrderControls, type TestMatrix } from "@/services/Calidad/qualityControlsApi";
+import { conditionText, momentLabel } from "@/services/Calidad/testMoments";
 import { ORIGIN, type Origin } from "@/services/Calidad/origins";
 import IntentoEnsayo from "./Pn_IntentoEnsayo.vue";
 
 /** Expediente de un ensayo en una unidad, con todos sus intentos. Solo consulta: anotar, validar y decidir se hace en el control. */
 const props = defineProps<{ matrix: TestMatrix | undefined; /** Puede anotar, validar o decidir. */ canAct: boolean }>();
 const emit = defineEmits<{ act: [controlId: number, unitId: number | null] }>();
+const when = (m?: string | null) => (m ? `. ${momentLabel(m)}` : "");
 const toast = useToast();
 const visible = ref(false);
 const controlId = ref<number>();

@@ -57,7 +57,7 @@ const controls = ref<InstanceType<typeof DlgControles>>();
 const search = ref("");
 const status = ref<"ALL" | "OPEN" | CellStatus>("ALL");
 const maker = ref<"ALL" | "own" | "external">("ALL");
-const STATUS = [{ value: "ALL", label: "Todas las situaciones" }, { value: "OPEN", label: "Con algo pendiente" }, ...(["PENDING", "HELD", "DONE", "WAITING", "NOK", "OK", "RESOLVED"] as CellStatus[]).map((value) => ({ value, label: CELL[value].label }))];
+const STATUS = [{ value: "ALL", label: "Todas las situaciones" }, { value: "OPEN", label: "Con algo pendiente" }, ...(["PENDING", "RUNNING", "HELD", "DONE", "WAITING", "NOK", "OK", "RESOLVED"] as CellStatus[]).map((value) => ({ value, label: CELL[value].label }))];
 const MAKER = [{ value: "ALL", label: "Internos y externos" }, { value: "own", label: "Solo internos" }, { value: "external", label: "Solo externos" }];
 const both = computed(() => new Set(data.value?.order.controls.map((c) => c.external)).size > 1);
 const perUnit = computed(() => !!data.value?.rows.some((r) => r.number != null));

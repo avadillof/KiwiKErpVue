@@ -3,10 +3,13 @@
     <header v-if="!solo"><b>{{ result.test ?? "Sin número de ensayo" }}</b><Tag :value="RESULT[result.state].label" :severity="RESULT[result.state].severity" /><small>Intento {{ result.attempt }}, {{ stamp(result.madeAt) }}, {{ result.madeBy }}</small></header>
     <ul v-if="solo || steps.length > 1" class="ie-path" aria-label="Pasos"><li v-for="s in steps" :key="s.label" :class="s.tone"><i :class="s.icon" aria-hidden="true"></i><span><b>{{ s.label }}</b><span v-if="s.when">{{ s.when }}</span><small v-if="s.who">{{ s.who }}</small></span></li></ul>
     <div v-if="result.values.length" class="ie-scroll"><table>
-      <thead><tr><th scope="col">Comprobación</th><th scope="col">Se pide</th><th scope="col">Medido</th><th scope="col">Resultado</th></tr></thead>
-      <tbody><tr v-for="v in result.values" :key="v.position" :class="{ bad: v.conforming === false }"><th scope="row">{{ point(v.position)?.name }}</th><td>{{ point(v.position) ? limits(point(v.position)!) : "" }}</td><td>{{ amount(v, point(v.position)) }}</td><td>{{ v.conforming == null ? "Solo se anota" : v.conforming ? "Cumple" : "No cumple" }}</td></tr></tbody>
+      <thead><tr><th scope="col">Comprobación</th><th v-if="timed" scope="col">Cuándo</th><th scope="col">Se pide</th><th scope="col">Medido</th><th scope="col">Resultado</th></tr></thead>
+      <tbody><tr v-for="v in result.values" :key="v.position" :class="{ bad: v.conforming === false }"><th scope="row">{{ point(v.position)?.name }}</th><td v-if="timed">{{ taken(v.momentId) }}</td><td>{{ point(v.position) ? limits(point(v.position)!) : "" }}</td><td>{{ amount(v, point(v.position)) }}</td><td>{{ v.conforming == null ? "Solo se anota" : v.conforming ? "Cumple" : "No cumple" }}</td></tr></tbody>
     </table></div>
-    <p v-else-if="result.report && result.state !== 'NOK'" class="ie-act"><i class="pi pi-info-circle" aria-hidden="true"></i> {{ result.measuresMissing ? "Faltan por pasar las mediciones del acta." : "Conformidad declarada en el acta. Las mediciones están en el documento." }}</p>
+    <p v-if="result.interruption" class="ie-stop"><i class="pi pi-pause-circle" aria-hidden="true"></i><span><b>Interrumpido {{ stamp(result.interruption.at) }}, {{ result.interruption.by }}.</b> {{ result.interruption.reason }}</span></p>
+    <ul v-if="checks.length" class="ie-checks"><li v-for="k in checks" :key="k.position" :class="{ bad: !k.conforming }"><i :class="k.conforming ? 'pi pi-check' : 'pi pi-times'" aria-hidden="true"></i> {{ k.text }}. {{ k.conforming ? "Cumple" : "No cumple" }}, {{ k.measured }}</li></ul>
+    <p v-for="m in noted" :key="m.id"><b>{{ momentLabel(m.moment) }}:</b> {{ m.notes }}</p>
+    <p v-if="!result.values.length && result.report && result.state !== 'NOK'" class="ie-act"><i class="pi pi-info-circle" aria-hidden="true"></i> {{ result.measuresMissing ? "Faltan por pasar las mediciones del acta." : "Conformidad declarada en el acta. Las mediciones están en el documento." }}</p>
     <dl v-if="facts.length"><div v-for="[name, value] in facts" :key="name"><dt>{{ name }}</dt><dd>{{ value }}</dd></div></dl>
     <p v-if="result.notes">{{ result.notes }}</p>
     <p v-if="result.reviewNote"><b>Motivo:</b> {{ result.reviewNote }}</p>
@@ -30,6 +33,7 @@ import { useToast } from "primevue/usetoast";
 import { day } from "@/services/Fabricacion/technicalSheetsApi";
 import { amount, limits, qualityMessage, RESULT, unitName, type OrderControl, type Result, type Unit } from "@/services/Calidad/qualityControlsApi";
 
+import { conditionText, momentLabel } from "@/services/Calidad/testMoments";
 import { isPhoto } from "@/services/Calidad/openEvidence";
 import DlgPaginas from "./Dlg_PaginasSeguras.vue";
 import ImgEvidencia from "./Img_Evidencia.vue";
@@ -44,14 +48,20 @@ async function act() { try { await pages.value?.show(props.result.report!.id, `A
 const photos = computed(() => props.result.files.filter((f) => isPhoto(f.contentType)));
 const papers = computed(() => props.result.files.filter((f) => !isPhoto(f.contentType)));
 const point = (position: number) => props.control.points.find((p) => p.position === position);
+/** Un ensayo por momentos dice cuándo se tomó cada lectura. */
+const timed = computed(() => !!props.result.moments?.length);
+const taken = (id?: number | null) => { const m = props.result.moments.find((x) => x.id === id); return m ? `${momentLabel(m.moment)}, ${stamp(m.at)}, ${m.by}` : ""; };
+const noted = computed(() => (props.result.moments ?? []).filter((m) => m.notes));
+const checks = computed(() => (props.result.conditions ?? []).map((x) => { const k = props.control.conditions?.find((c) => c.position === x.position); return { ...x, text: k ? conditionText(k, props.control.points) : "", measured: k?.kind === "WAIT" ? `han pasado ${Math.floor(Number(x.measured))} min` : `ha caído ${Number(x.measured).toLocaleString("es-ES", { maximumFractionDigits: 6 })}` }; }).filter((x) => x.text));
 /** Las demás unidades del mismo ensayo. */
 const together = computed(() => (props.result.testId == null ? [] : props.units.filter((u) => u.id !== props.result.unitId && props.control.results.some((r) => r.testId === props.result.testId && r.unitId === u.id))));
 /** Por dónde ha pasado: ensayado, registrado y dado por bueno. */
 type Step = { label: string; when: string | null; who: string | null; icon: string; tone: "done" | "bad" | "wait" };
 const steps = computed(() => {
   const r = props.result, out: Step[] = [];
+  if (timed.value && r.state !== "INTERRUPTED") out.push({ label: "Empezado", when: stamp(r.moments[0].at), who: r.moments[0].by, icon: "pi pi-play", tone: "done" });
   if (r.report) out.push({ label: "Ensayado", when: r.inspectedOn ? day(r.inspectedOn) : null, who: r.report.body, icon: "pi pi-check", tone: "done" });
-  out.push({ label: r.report ? "Acta registrada" : r.state === "WAIVED" ? "Renuncia registrada" : "Resultado anotado", when: stamp(r.madeAt), who: r.madeBy, icon: "pi pi-check", tone: "done" });
+  out.push({ label: r.report ? "Acta registrada" : r.state === "WAIVED" ? "Renuncia registrada" : r.state === "INTERRUPTED" ? "Empezado" : timed.value ? "Terminado" : "Resultado anotado", when: stamp(r.madeAt), who: r.madeBy, icon: "pi pi-check", tone: "done" });
   const refused = r.state === "NOK" || !!r.reviewNote;
   if (r.reviewedBy) out.push({ label: refused ? "No validado" : "Validado", when: stamp(r.reviewedAt!), who: r.reviewedBy, icon: refused ? "pi pi-times" : "pi pi-check", tone: refused ? "bad" : "done" });
   else if (r.state === "WAITING") out.push({ label: "Por validar", when: null, who: "Falta que lo revise Calidad", icon: "pi pi-hourglass", tone: "wait" });
@@ -59,7 +69,7 @@ const steps = computed(() => {
 });
 const facts = computed(() => {
   const r = props.result;
-  return ([...r.instruments.map((i) => [i.name, i.reference]), ["Instrumento", r.instrument], ["Fecha del acta", r.report ? null : r.inspectedOn && day(r.inspectedOn)], ["Acta", r.report ? null : r.reference], [r.state === "WAIVED" ? "Renuncia de" : "Inspector", r.inspector],
+  return ([...r.instruments.map((i) => [i.momentId ? `${i.name}, ${momentLabel(r.moments.find((m) => m.id === i.momentId)?.moment).toLowerCase()}` : i.name, i.reference]), ["Instrumento", r.instrument], ["Fecha del acta", r.report ? null : r.inspectedOn && day(r.inspectedOn)], ["Acta", r.report ? null : r.reference], [r.state === "WAIVED" ? "Renuncia de" : "Inspector", r.inspector],
     ["Muestra", props.units.filter((u) => r.sample.includes(u.id)).map(unitName).join(", ")]] as [string, string | null][]).filter(([, value]) => value);
 });
 </script>
@@ -69,6 +79,10 @@ const facts = computed(() => {
 .ie p { margin: 0; }
 .ie small { color: var(--p-text-muted-color); }
 .ie header { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
+.ie-stop { display: flex; gap: 0.6rem; padding: 0.6rem 0.8rem; border-radius: 8px; background: var(--p-surface-100); }
+.ie-checks { display: grid; gap: 0.3rem; margin: 0; padding: 0; list-style: none; }
+.ie-checks i { margin-right: 0.3rem; color: var(--p-green-700); }
+.ie-checks .bad, .ie-checks .bad i { color: var(--p-red-700); }
 .ie-act { color: var(--p-text-muted-color); }
 .ie-joint { display: grid; gap: 0.4rem; }
 .ie-joint > span { display: flex; flex-wrap: wrap; gap: 0.4rem; }

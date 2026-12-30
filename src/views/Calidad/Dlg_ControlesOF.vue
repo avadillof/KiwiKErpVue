@@ -20,6 +20,7 @@
 
           <Message v-if="unit?.scrapped" severity="secondary" :closable="false">Desechada: ya no cuenta en la orden.</Message>
           <Message v-else-if="unit && !control.arriving.includes(unit.id)" severity="warn" :closable="false">Todavía no ha superado los controles de las fases anteriores.</Message>
+          <EnsayoMomentos v-else-if="isPending && open && byMoments(control)" :key="`${control.id}-${unitId}`" :order="data" :control="control" :unitId="key" :canRecord="canRecord" @saved="stepped" @interrupt="interrupt" @fail="fail" />
           <Message v-else-if="canRecord && isPending && open && blocked" severity="secondary" :closable="false" icon="pi pi-info-circle">{{ blocked }}</Message>
           <Message v-else-if="isPending && control.recordMode" severity="secondary" :closable="false" icon="pi pi-file-check"><span class="qo-act"><span>El resultado lo da el acta del inspector.{{ control.recordMode === "RESULT" ? " No hace falta pasar sus mediciones." : " Habrá que pasar también sus mediciones." }}</span><Button v-if="canRecord && open" label="Registrar acta" icon="pi pi-plus" size="small" outlined @click="reporting?.open({ orderId: data!.orderId, body: control!.body })" /></span></Message>
           <form v-else-if="canRecord && isPending && open" class="qo-form" novalidate @submit.prevent="record">
@@ -68,7 +69,7 @@
           </form>
           <Message v-else-if="isPending" severity="info" :closable="false">Sin resultado todavía.</Message>
 
-          <div v-if="last && last.missing.length && ['WAITING', 'NOK'].includes(last.state) && live" class="qo-decide lack"><span>{{ last.missing.length === 1 ? "Falta una evidencia obligatoria" : `Faltan ${last.missing.length} evidencias obligatorias` }}. Sin {{ last.missing.length === 1 ? "ella" : "ellas" }} no se puede validar.</span><template v-if="canRecord"><Button v-for="m in last.missing" :key="m" :label="`Añadir ${m}`" icon="pi pi-paperclip" size="small" outlined :disabled="busy" @click="complete(last, m)" /></template></div>
+          <div v-if="last && last.missing.length && (last.state === 'WAITING' || (last.state === 'NOK' && !last.moments?.length)) && live" class="qo-decide lack"><span>{{ last.missing.length === 1 ? "Falta una evidencia obligatoria" : `Faltan ${last.missing.length} evidencias obligatorias` }}. Sin {{ last.missing.length === 1 ? "ella" : "ellas" }} no se puede validar.</span><template v-if="canRecord"><Button v-for="m in last.missing" :key="m" :label="`Añadir ${m}`" icon="pi pi-paperclip" size="small" outlined :disabled="busy" @click="complete(last, m)" /></template></div>
           <div v-if="last?.measuresMissing && live" class="qo-decide lack"><span>Faltan las mediciones del acta. Sin ellas no se puede validar.</span><Button v-if="canManage" label="Pasar las mediciones" icon="pi pi-pencil" size="small" outlined :disabled="busy" @click="measuring?.open({ orderId: data!.orderId, controlId: control!.id, testId: last!.testId!, test: last!.test ?? '' })" /></div>
           <div v-if="last?.state === 'WAITING' && canResolve && open" class="qo-decide"><span>{{ last.missing.length || last.measuresMissing ? "Podrás validarlo cuando esté todo." : last.report ? "El acta lo declara conforme. Falta que lo valides." : "Cumple. Falta que lo valides." }}</span><Button label="No validar" icon="pi pi-times" severity="danger" outlined size="small" :disabled="busy" @click="refuse(last)" /><Button label="Validar" icon="pi pi-check" size="small" :loading="busy" :disabled="!!last.missing.length || last.measuresMissing" @click="accept(last)" /></div>
           <div v-if="incident && last?.state === 'NOK'" class="qo-decide bad"><span>No conforme, incidencia {{ incident.code }}. {{ choices.length && open ? "Decide qué se hace." : "Calidad tiene que decidir qué se hace." }}</span><Button v-if="choices.length && open" label="Decidir" icon="pi pi-directions" size="small" :disabled="busy" @click="decide" /></div>
@@ -104,6 +105,7 @@ import { useConfirm } from "primevue/useconfirm";
 import { useToast } from "primevue/usetoast";
 import { MAX_FILE } from "@/services/Calidad/certificateRecordsApi";
 import { decisions, isoDay, judged, latest, limits, outside, passes, pending, qualityApi, qualityMessage, RESULT, unitName, type Decision, type Measure, type OrderControls, type Result, type Unit, type Visit } from "@/services/Calidad/qualityControlsApi";
+import { byMoments } from "@/services/Calidad/testMoments";
 import { isPhoto, openEvidence } from "@/services/Calidad/openEvidence";
 import { PERM } from "@/services/Frm_Main/permissions";
 import { useSecurityStore } from "@/stores/securityStore";
@@ -113,6 +115,7 @@ import DlgAccion from "./Dlg_AccionInspeccion.vue";
 import DlgMotivo from "./Dlg_MotivoCertificado.vue";
 import Convocatorias from "./Pn_Convocatorias.vue";
 import ImgEvidencia from "./Img_Evidencia.vue";
+import EnsayoMomentos from "./Pn_EnsayoMomentos.vue";
 import IntentoEnsayo from "./Pn_IntentoEnsayo.vue";
 import MedidaEnsayo from "./Pn_MedidaEnsayo.vue";
 
@@ -150,7 +153,7 @@ const units = computed(() => data.value?.units ?? []);
 const unit = computed(() => (control.value?.perUnit ? units.value.find((u) => u.id === unitId.value) : undefined));
 const key = computed(() => (control.value?.perUnit ? unitId.value : null));
 const last = computed(() => (control.value ? latest(control.value, key.value) : undefined));
-const history = computed(() => control.value?.results.filter((r) => r.unitId === key.value) ?? []);
+const history = computed(() => control.value?.results.filter((r) => r.unitId === key.value && r.state !== "RUNNING") ?? []);
 const incident = computed(() => control.value?.incidents.find((i) => i.unitId === key.value && i.status === "OPEN"));
 /** El certificado de un control documental puede llegar con la orden terminada y la unidad ya en Almacén. */
 const live = computed(() => data.value?.status === "CONFIRMED" || (data.value?.status === "FINISHED" && control.value?.mode === "DOCUMENT"));
@@ -191,12 +194,12 @@ function reset() {
   act.value = { on: new Date(), reference: act.value.reference, inspector: act.value.inspector };
 }
 function choose(id: number | null) { unitId.value = id; reset(); }
-/** La siguiente que pide algo: por hacer, por validar o por decidir. */
+/** La siguiente que pide algo: con un ensayo a medias, por hacer, por validar o por decidir. */
 function next() {
   const c = control.value;
   if (!c?.perUnit) return null;
   const alive = units.value.filter((u) => !u.scrapped);
-  return (alive.find((u) => c.arriving.includes(u.id) && pending(c, u.id)) ?? alive.find((u) => ["WAITING", "NOK"].includes(latest(c, u.id)?.state ?? "")) ?? units.value[0])?.id ?? null;
+  return (alive.find((u) => latest(c, u.id)?.state === "RUNNING") ?? alive.find((u) => c.arriving.includes(u.id) && pending(c, u.id)) ?? alive.find((u) => ["WAITING", "NOK"].includes(latest(c, u.id)?.state ?? "")) ?? units.value[0])?.id ?? null;
 }
 function pick(id: number) { controlId.value = id; instrument.value = ""; tools.value = {}; act.value.reference = act.value.inspector = ""; choose(next()); }
 let turn = 0;
@@ -260,6 +263,14 @@ async function record() {
     put(d, `${saved?.test ?? "Ensayo"}: ${state === "NOK" ? "no conforme, avisado a Calidad" : saved?.missing.length ? "guardado, faltan evidencias" : state === "WAITING" ? "guardado, por validar" : "conforme"}`, state !== "NOK" && !saved?.missing.length);
   } catch (e) { error.value = qualityMessage(e); } finally { busy.value = false; }
 }
+/** Un momento guardado. Solo al acabar conforme se pasa a la siguiente unidad. */
+function stepped(d: OrderControls) {
+  const r = latest(d.controls.find((c) => c.id === controlId.value)!, key.value)!;
+  const done = r.state !== "RUNNING";
+  put(d, !done ? `${r.test}: lecturas guardadas` : `${r.test}: ${r.state === "NOK" ? "no conforme, avisado a Calidad" : r.state === "WAITING" ? "terminado, por validar" : "conforme"}`, done && r.state !== "NOK");
+}
+const interrupt = (r: Result) => ask.value?.open({ title: `Interrumpir ${r.test}`, action: "Interrumpir", danger: true, warning: "No cuenta como no conforme ni como hecho. Lo anotado se conserva y habrá que empezar otro ensayo.", run: async ({ reason }) => put(await qualityApi.interrupt(r.testId!, reason), "Ensayo interrumpido", false) });
+const fail = (r: Result) => ask.value?.open({ title: `Cerrar ${r.test} como no conforme`, action: "Cerrar", danger: true, optional: true, label: "Observaciones", warning: "Se cierra con lo anotado, sin hacer el resto, y se avisa a Calidad. Solo afecta a las unidades con una lectura fuera de lo exigido.", run: async ({ reason }) => put(await qualityApi.fail(r.testId!, reason || null), "Cerrado como no conforme", false) });
 async function accept(r: Result) {
   busy.value = true;
   try { put(await qualityApi.review(r.id, true, null), "Validado", true); } catch (e) { toast.add({ severity: "error", summary: "No se ha podido", detail: qualityMessage(e), life: 6000 }); } finally { busy.value = false; }
