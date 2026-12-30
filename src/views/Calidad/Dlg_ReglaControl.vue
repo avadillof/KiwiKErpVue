@@ -9,14 +9,21 @@
         <FloatLabel v-else variant="on"><AutoComplete v-model="product" inputId="qr-product" :suggestions="found" :optionLabel="(p) => (typeof p === 'string' ? p : `${p.code} ${p.name ?? ''}`)" forceSelection fluid :delay="300" :invalid="tried && !product?.id" @complete="search($event.query)" /><label for="qr-product">Artículo, por código o nombre *</label></FloatLabel>
       </template>
       <label v-if="rule ? rule.productId : !byClass" class="qr-check"><ToggleSwitch v-model="excluded" /><span>No se le hace<small>Para quitarle uno que hereda de su clase.</small></span></label>
-      <FloatLabel v-if="!excluded" variant="on"><Select v-model="phaseId" inputId="qr-phase" :options="phases" optionLabel="name" optionValue="id" fluid filter :invalid="tried && !phaseId" /><label for="qr-phase">En qué fase de la ruta *</label></FloatLabel>
+      <template v-if="!excluded">
+        <div>
+          <FloatLabel variant="on"><Select v-model="phaseId" inputId="qr-phase" :options="offered" optionLabel="name" optionValue="id" fluid :filter="offered.length > 8" :loading="loading" :disabled="!forClass && !offered.length" :invalid="tried && !phaseId" /><label for="qr-phase">En qué fase de la ruta *</label></FloatLabel>
+          <small v-if="!forClass && !routeProblem" class="qr-hint">{{ loading ? "Buscando las fases de su ruta…" : route?.route ? `Fases de su ruta vigente, ${route.route}.` : "Elige antes el artículo: salen solo las fases de su ruta vigente." }}</small>
+        </div>
+        <Message v-if="routeProblem" severity="warn" :closable="false" icon="pi pi-directions">{{ routeProblem }}</Message>
+        <Message v-else-if="lost" severity="warn" :closable="false" icon="pi pi-exclamation-triangle">Se hacía en {{ rule?.phase }}, que ya no está en la ruta vigente. Hasta que elijas otra fase o quites el ensayo, sus órdenes nuevas no se pueden confirmar.</Message>
+      </template>
       <template v-if="!excluded">
         <label class="qr-check"><ToggleSwitch v-model="own" :disabled="!type" /><span>Configuración propia en esta fase<small>{{ own ? "Vale solo aquí. Los cambios del catálogo no le llegan." : "Usa la del catálogo. Actívala si aquí cambian la cota, la tolerancia, las evidencias o quién lo hace." }}</small></span></label>
         <ConfiguracionEnsayo v-if="own" v-model="config" choose :tried="tried" />
       </template>
-      <Message v-if="!excluded" severity="info" :closable="false" icon="pi pi-info-circle">La ruta del artículo tiene que incluir esa fase. Si no, sus órdenes no se podrán confirmar: así ningún control se pierde sin avisar.</Message>
+      <Message v-if="!excluded && forClass" severity="info" :closable="false" icon="pi pi-info-circle">La ruta de cada artículo de la clase tiene que incluir esa fase. Si no, sus órdenes no se podrán confirmar: así ningún control se pierde sin avisar.</Message>
     </form>
-    <template #footer><div class="dialog-footer"><div class="kiwik-separator"></div><div><Button label="Cancelar" severity="secondary" text :disabled="saving" @click="visible = false" /><Button label="Guardar" icon="pi pi-check" type="submit" form="qr-form" :loading="saving" /></div></div></template>
+    <template #footer><div class="dialog-footer"><div class="kiwik-separator"></div><div><Button label="Cancelar" severity="secondary" text :disabled="saving" @click="visible = false" /><Button label="Guardar" icon="pi pi-check" type="submit" form="qr-form" :loading="saving" :disabled="!excluded && !forClass && (loading || !!routeProblem)" /></div></div></template>
   </Dialog>
 </template>
 
@@ -31,7 +38,7 @@ import Select from "primevue/select";
 import SelectButton from "primevue/selectbutton";
 import ToggleSwitch from "primevue/toggleswitch";
 import type { ClassOption } from "@/services/Calidad/certificatesApi";
-import { configProblem, editable, emptyConfig, qualityApi, qualityMessage, type ControlRule, type QualityControl, type QualitySetup } from "@/services/Calidad/qualityControlsApi";
+import { configProblem, editable, emptyConfig, qualityApi, qualityMessage, type ControlRule, type QualityControl, type QualitySetup, type RoutePhases } from "@/services/Calidad/qualityControlsApi";
 import ConfiguracionEnsayo from "./Pn_ConfiguracionEnsayo.vue";
 
 /** A qué clase o artículo se le hace un ensayo y en qué fase, con la configuración del catálogo o con una propia. */
@@ -52,6 +59,37 @@ const config = ref(emptyConfig(false));
 const type = computed(() => props.controls.find((c) => c.id === (props.rule?.controlId ?? controlId.value)));
 /** Al activarla se parte de lo que dice el catálogo. */
 watch([own, type], ([yes, t]) => { if (yes && t && !props.rule?.config) config.value = editable(t); });
+/** Una clase ofrece todo el catálogo: cada artículo suyo puede tener otra ruta. Un artículo, solo las fases de la suya. */
+const forClass = computed(() => (props.rule ? !props.rule.productId : byClass.value));
+const productId = computed(() => (forClass.value ? null : props.rule?.productId ?? product.value?.id ?? null));
+const route = ref<RoutePhases | null>(null);
+const loading = ref(false);
+const failed = ref("");
+const routeProblem = computed(() => (forClass.value || !productId.value ? "" : failed.value || route.value?.problem || ""));
+const offered = computed(() => (forClass.value ? props.phases : route.value?.phases ?? []));
+/** La fase que tenía guardada ya no está en la ruta. */
+const lost = computed(() => !!props.rule?.productId && !!props.rule.phaseId && !!route.value && !route.value.phases.some((f) => f.id === props.rule!.phaseId));
+let turn = 0;
+async function loadPhases() {
+  const mine = ++turn, id = productId.value;
+  route.value = null;
+  failed.value = "";
+  loading.value = !!id;
+  if (!id) return;
+  try {
+    const found = await qualityApi.routePhases(id);
+    if (mine !== turn) return;
+    route.value = found;
+    const kept = props.rule?.phaseId;
+    phaseId.value = kept && found.phases.some((f) => f.id === kept) ? kept : found.phases.length === 1 && !kept ? found.phases[0].id : null;
+  } catch (e) {
+    if (mine === turn) failed.value = `No se han podido consultar las fases de su ruta. ${qualityMessage(e)}`;
+  } finally {
+    if (mine === turn) loading.value = false;
+  }
+}
+// Al cambiar de artículo, o de artículo a clase, la fase elegida ya no vale.
+watch(productId, () => { if (visible.value) { phaseId.value = null; void loadPhases(); } });
 const saving = ref(false);
 const tried = ref(false);
 const error = ref("");
@@ -67,8 +105,9 @@ watch(visible, (open) => {
   own.value = !!props.rule?.config;
   tried.value = false;
   error.value = "";
+  void loadPhases();
 });
-watch(byClass, (yes) => { if (yes) excluded.value = false; });
+watch(byClass, (yes) => { if (yes) excluded.value = false; if (visible.value && !props.rule) phaseId.value = null; });
 async function search(query: string) { try { found.value = await qualityApi.products(query); } catch (e) { found.value = []; error.value = qualityMessage(e); } }
 async function save() {
   tried.value = true;
@@ -92,6 +131,7 @@ async function save() {
 
 <style scoped>
 .qr { display: grid; gap: 1.1rem; }
+.qr-hint { display: block; margin-top: 0.35rem; color: var(--p-text-muted-color); }
 .qr-check { display: flex; align-items: center; gap: 0.7rem; }
 .qr-check span { display: grid; }
 .qr-check small { color: var(--p-text-muted-color); }
