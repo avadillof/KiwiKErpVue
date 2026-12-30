@@ -440,7 +440,7 @@ const open = async (id: number | null = null) => {
       throw error;
     });
     groupOptions.value = Array.isArray(groupsRes.data)
-      ? groupsRes.data.map((g: any) => ({
+      ? groupsRes.data.filter((g: any) => !g.admin || authStore.user?.admin === true).map((g: any) => ({
           label: g.descriptionEs,
           value: g.id,
         }))

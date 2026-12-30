@@ -133,33 +133,34 @@
                       <i class="pi pi-envelope"></i> Configuración SMTP
                     </h5>
                     <Button label="Verificar conexión" icon="pi pi-check-circle" severity="secondary" outlined
-                      size="small" :loading="testingSmtp" :disabled="loading" @click="testSmtpConnection" />
+                      size="small" :loading="testingSmtp" :disabled="loading || !isAdmin" @click="testSmtpConnection" />
                   </div>
+                  <Message v-if="!isAdmin" severity="info" :closable="false" class="mb-4">El servidor de correo solo lo cambia un administrador: por él salen los códigos para recuperar el acceso.</Message>
 
 
                   <div class="grid">
                     <div class="col-12 md:col-3 mb-2">
                       <FloatLabel variant="in">
-                        <InputText v-model="formData.smtpServer" id="smtpServer" class="w-full" size="small" /><label
+                        <InputText v-model="formData.smtpServer" id="smtpServer" :disabled="!isAdmin" class="w-full" size="small" /><label
                           for="smtpServer">Servidor SMTP</label>
                       </FloatLabel>
                     </div>
                     <div class="col-12 md:col-2 mb-2">
                       <FloatLabel variant="in">
-                        <InputNumber v-model="formData.smtpPort" id="smtpPort" :useGrouping="false" class="w-full"
+                        <InputNumber v-model="formData.smtpPort" id="smtpPort" :disabled="!isAdmin" :useGrouping="false" class="w-full"
                           size="small" /><label for="smtpPort">Puerto</label>
                       </FloatLabel>
                     </div>
                     <div class="col-12 md:col-4 mb-2">
                       <FloatLabel variant="in">
-                        <InputText v-model="formData.smtpUser" id="smtpUser" class="w-full" size="small" /><label
+                        <InputText v-model="formData.smtpUser" id="smtpUser" :disabled="!isAdmin" class="w-full" size="small" /><label
                           for="smtpUser">Usuario SMTP</label>
                       </FloatLabel>
                     </div>
 
                     <div class="col-12 md:col-3 mb-1">
                       <FloatLabel variant="in">
-                        <Password v-model="formData.smtpPasswordCountSmtp" id="smtpPasswordUser" class="w-full"
+                        <Password v-model="formData.smtpPasswordCountSmtp" id="smtpPasswordUser" :disabled="!isAdmin" class="w-full"
                           size="small" toggleMask /><label for="smtpPasswordUser">Password</label>
                       </FloatLabel>
                     </div>
@@ -167,22 +168,22 @@
 
                     <div class="col-12 grid grid-nogutter gap-2 mb-2">
                       <div class="col setting-toggle border-1 surface-border border-round px-3 flex align-items-center h-3rem">
-                        <Checkbox v-model="formData.smtpAuth" id="smtpAuth" binary size="small" />
+                        <Checkbox v-model="formData.smtpAuth" id="smtpAuth" :disabled="!isAdmin" binary size="small" />
                         <label for="smtpAuth" class="ml-2 font-medium text-sm">SMTP Auth</label>
                       </div>
                       <div class="col setting-toggle border-1 surface-border border-round px-3 flex align-items-center h-3rem">
-                        <Checkbox v-model="formData.starttlsEnable" id="starttlsEnable" binary size="small" />
+                        <Checkbox v-model="formData.starttlsEnable" id="starttlsEnable" :disabled="!isAdmin" binary size="small" />
                         <label for="starttlsEnable" class="ml-2 font-medium text-sm">StartTLS Enable</label>
                       </div>
                       <div class="col setting-toggle border-1 surface-border border-round px-3 flex align-items-center h-3rem">
-                        <Checkbox v-model="formData.starttlsRequired" id="starttlsRequired" binary size="small" />
+                        <Checkbox v-model="formData.starttlsRequired" id="starttlsRequired" :disabled="!isAdmin" binary size="small" />
                         <label for="starttlsRequired" class="ml-2 font-medium text-sm">StartTLS Required</label>
                       </div>
                     </div>
 
                     <div class="col-12 md:col-6 mt-2">
                       <FloatLabel variant="in">
-                        <InputText v-model="formData.sslProtocols" id="sslProtocols" class="w-full" size="small" />
+                        <InputText v-model="formData.sslProtocols" id="sslProtocols" :disabled="!isAdmin" class="w-full" size="small" />
                         <label for="sslProtocols">SSL Protocols</label>
                       </FloatLabel>
                     </div>
@@ -848,6 +849,7 @@ const aiAuth=useAuthStore();
 import { useSecurityStore } from '@/stores/securityStore';
 import { PERM } from '@/services/Frm_Main/permissions';
 const securityStore = useSecurityStore();
+const isAdmin = computed(() => aiAuth.user?.admin === true || securityStore.admin);
 const can = (perm: string) => aiAuth.user?.admin === true || securityStore.hasPermission(perm);
 const canAny = (perms: string[]) => aiAuth.user?.admin === true || perms.some((p) => securityStore.hasPermission(p));
 const firstAllowedTab = (): string => {
@@ -865,7 +867,7 @@ const isTabAllowed = (tab: string): boolean => {
   if (tab === '3') return canAny([PERM.SYS_BANK, PERM.SYS_TAX, PERM.CERT_ACCESS, PERM.PROD_FAMILIES_NAV]);
   return can(PERM.SYS_TECH);
 };
-import { onMounted, ref, watch } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import Password from 'primevue/password';
 import { useRouter } from 'vue-router';
 import FileUpload from 'primevue/fileupload'

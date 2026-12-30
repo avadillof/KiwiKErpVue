@@ -4,7 +4,7 @@
         :style="{ width: '900px', height: '1000px' }" class="kiwik-dialog" :dismissableMask="true">
 
         <Message severity="info" :closable="false" class="mb-3">
-            Seleccione los usuarios autorizados para utilizar este certificado.
+            {{ securityStore.admin ? 'Seleccione los usuarios autorizados para utilizar este certificado.' : 'Usuarios que pueden utilizar este certificado. Solo un administrador los cambia.' }}
         </Message>
 
         <GenericDataTable ref="tableRef" dataKey="pkid" :endpoint="apiUrl" :showPaginator="true" :filterable="true"
@@ -21,7 +21,7 @@
 
                 <template #body="slotProps">
 
-                    <Checkbox v-model="slotProps.data.assigned" binary />
+                    <Checkbox v-model="slotProps.data.assigned" binary :disabled="!securityStore.admin" />
 
                 </template>
 
@@ -33,7 +33,7 @@
 
             <Button label="Cancelar" icon="pi pi-times" text @click="close" />
 
-            <Button label="Guardar" icon="pi pi-save" @click="save" />
+            <Button v-if="securityStore.admin" label="Guardar" icon="pi pi-save" @click="save" />
 
         </template>
         <div class="kiwik-separator" style="margin-top: 10px;"></div>
@@ -53,9 +53,11 @@ import GenericDataTable from '../../../components/shared/GenericDataTable.vue';
 
 import { useToast } from 'primevue/usetoast';
 import { useCompanyStore } from '@/stores/companyStore';
+import { useSecurityStore } from '@/stores/securityStore';
 
 
 const toast = useToast();
+const securityStore = useSecurityStore();
 const companyStore = useCompanyStore();
 
 const toastLife = companyStore.companyInfo.toastDuration ?? 3000;

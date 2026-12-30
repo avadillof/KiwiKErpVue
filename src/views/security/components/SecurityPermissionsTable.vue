@@ -42,6 +42,7 @@
               <strong>{{ data.description }}</strong
               ><small>{{ data.code }}</small>
               <span v-if="data.documented" class="permission-reason">{{ decision(data) }}</span>
+              <span v-if="data.blocked" class="permission-reason permission-reason--blocked"><i class="pi pi-lock" /> {{ data.blocked }}</span>
             </div>
           </div>
         </template>
@@ -51,6 +52,7 @@
           <div class="state-cell">
             <ToggleSwitch
               v-model="data.active"
+              :disabled="!!data.blocked"
               :aria-label="`Permiso ${data.description}`"
               @change="changePermissionState(data)"
             />
@@ -333,6 +335,9 @@ watch(
   color: var(--p-text-muted-color);
   font-size: 0.76rem;
   line-height: 1.4;
+}
+.permission-reason--blocked .pi {
+  font-size: 0.7rem;
 }
 .state-cell {
   display: flex;
