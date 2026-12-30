@@ -310,8 +310,7 @@ import DlgPlanificarRecursos from "./Dlg_PlanificarRecursos.vue";
 import DlgReservasNoCaben, { type ReservationCheck } from "./Dlg_ReservasNoCaben.vue";
 import DlgMaterialAntesDeConfirmar from "./Dlg_MaterialAntesDeConfirmar.vue";
 import DlgPedirMaterial from "./Dlg_PedirMaterial.vue";
-import { changedPreview, needsDecision, type MaterialChoice, type MaterialPreview } from "@/services/Fabricacion/confirmMaterial";
-import { HrApiError } from "@/services/RecursosHumanos/hrApi";
+import { confirmWithMaterial, type MaterialChoice, type MaterialPreview } from "@/services/Fabricacion/confirmMaterial";
 import DlgCoberturaMateriales from "./Dlg_CoberturaMateriales.vue";
 import TrazabilidadOF from "./Dlg_TrazabilidadOF.vue";
 import PlanosOF from "./Pn_PlanosOF.vue";
@@ -565,15 +564,9 @@ async function save(andConfirm: boolean) {
       priority: form.priority, locationId: form.locationId, notes: form.notes, requestKey: form.pkid ? undefined : requestKey,
     });
     draftId = saved.pkid;
-    if (andConfirm && !(await reservationsOk(Number(saved.pkid)))) {
-      notify("info", "Borrador guardado", `${saved.code}: sigue sin confirmar.`);
-      dialogVisible.value = false;
-      void refresh();
-      return;
-    }
     if (andConfirm) {
-      const done = await confirmWithMaterial(Number(saved.pkid));
-      if (!done) {
+      const result = await confirmDraft(Number(saved.pkid));
+      if (result === "material") {
         // Vuelve a la ficha, que ya es la del borrador guardado: seguir editando no crea otro.
         form.pkid = saved.pkid;
         form.code = saved.code;
@@ -581,12 +574,7 @@ async function save(andConfirm: boolean) {
         void refresh();
         return;
       }
-      const confirmed = done.order;
-      notify("success", `Orden ${confirmed.code} confirmada`, `Lista ${confirmed.bomRevision} · Ruta ${confirmed.processCode} rev. ${confirmed.processRevision}`);
-      if (done.review) {
-        purchaseOrder.value = { pkid: Number(confirmed.pkid), code: String(confirmed.code) };
-        purchaseVisible.value = true;
-      }
+      if (result === "reservations") notify("info", "Borrador guardado", `${saved.code}: sigue sin confirmar.`);
     } else {
       notify("success", "Borrador guardado", saved.code);
     }
@@ -627,25 +615,25 @@ function answerMaterial(choice: MaterialChoice) {
   materialResolver = null;
   resolve?.(choice);
 }
-async function confirmWithMaterial(orderId: number): Promise<{ order: ManufacturingOrder; review: boolean } | null> {
-  let preview: MaterialPreview | null = null;
-  try {
-    preview = await ordGet<MaterialPreview>(`/WebGetManufacturingOrderMaterialPreview/${orderId}`);
-  } catch (error) {
-    if (!(error instanceof HrApiError && error.status === 404)) throw error; // 404: el servidor aún no tiene esta comprobación
+/**
+ * Única confirmación de esta pantalla: la usan la ficha y el menú «…». Devuelve si se ha confirmado; en caso contrario, si se ha parado por las reservas o por el
+ * material. Los rechazos del servidor salen como error.
+ */
+async function confirmDraft(orderId: number): Promise<"confirmed" | "reservations" | "material"> {
+  if (!(await reservationsOk(orderId))) return "reservations";
+  const done = await confirmWithMaterial<ManufacturingOrder>({
+    preview: () => ordGet<MaterialPreview>(`/WebGetManufacturingOrderMaterialPreview/${orderId}`),
+    confirm: (token) => ordPost<ManufacturingOrder>(`/WebConfirmManufacturingOrder/${orderId}${token ? `?materialToken=${token}` : ""}`),
+    ask: askMaterial,
+  });
+  if (!done) return "material";
+  const confirmed = done.order;
+  notify("success", `Orden ${confirmed.code} confirmada`, `Lista ${confirmed.bomRevision} · Ruta ${confirmed.processCode} rev. ${confirmed.processRevision}`);
+  if (done.review) {
+    purchaseOrder.value = { pkid: Number(confirmed.pkid), code: String(confirmed.code) };
+    purchaseVisible.value = true;
   }
-  for (let changed = false; ; changed = true) {
-    const choice = preview && needsDecision(preview) ? await askMaterial(preview, changed) : "confirm";
-    if (choice === "back") return null;
-    try {
-      const order = await ordPost<ManufacturingOrder>(`/WebConfirmManufacturingOrder/${orderId}${preview ? `?materialToken=${preview.token}` : ""}`);
-      return { order, review: choice === "review" };
-    } catch (error) {
-      const fresh = error instanceof HrApiError ? changedPreview(error.status, error.message) : null;
-      if (!fresh) throw error;
-      preview = fresh;
-    }
-  }
+  return "confirmed";
 }
 
 // Desde el tablero de taller: ?abrir=<id> abre la OF y ?nueva=1 el alta manual.
@@ -676,13 +664,14 @@ const onRowSelect = (event: any) => {
 };
 
 async function confirmFromList(order: any) {
-  if (!(await reservationsOk(order.pkid))) return;
+  if (confirming.value) return;
+  confirming.value = true;
   try {
-    const confirmed = await ordPost<ManufacturingOrder>(`/WebConfirmManufacturingOrder/${order.pkid}`);
-    notify("success", `Orden ${confirmed.code} confirmada`, `Lista ${confirmed.bomRevision} · Ruta ${confirmed.processCode} rev. ${confirmed.processRevision}`);
+    if ((await confirmDraft(order.pkid)) === "material") notify("info", "Sigue en borrador", `${order.code} está sin confirmar.`);
   } catch (error) {
     await explainConfirmFailure(order.pkid, error);
   } finally {
+    confirming.value = false;
     void refresh();
   }
 }

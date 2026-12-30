@@ -51,3 +51,32 @@ export function changedPreview(status: number | undefined, message: string): Mat
     return null;
   }
 }
+
+/**
+ * Confirma mirando antes el material. Sin faltas no pregunta. Si el Back no confirma porque la situación ha cambiado, vuelve a preguntar con la nueva. `null` es
+ * volver al borrador. Un servidor sin esta comprobación (404) confirma como antes.
+ */
+export async function confirmWithMaterial<T>(steps: {
+  preview: () => Promise<MaterialPreview>;
+  confirm: (token: string | null) => Promise<T>;
+  ask: (preview: MaterialPreview, changed: boolean) => Promise<MaterialChoice>;
+}): Promise<{ order: T; review: boolean } | null> {
+  const failure = (error: unknown) => error as { status?: number; message?: string };
+  let preview: MaterialPreview | null = null;
+  try {
+    preview = await steps.preview();
+  } catch (error) {
+    if (failure(error).status !== 404) throw error;
+  }
+  for (let changed = false; ; changed = true) {
+    const choice = preview && needsDecision(preview) ? await steps.ask(preview, changed) : "confirm";
+    if (choice === "back") return null;
+    try {
+      return { order: await steps.confirm(preview?.token ?? null), review: choice === "review" };
+    } catch (error) {
+      const fresh = changedPreview(failure(error).status, failure(error).message ?? "");
+      if (!fresh) throw error;
+      preview = fresh;
+    }
+  }
+}

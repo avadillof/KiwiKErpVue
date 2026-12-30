@@ -4,7 +4,7 @@
       <Message v-if="changed" severity="warn" :closable="false" icon="pi pi-refresh" class="mb-3">La disponibilidad ha cambiado mientras decidías. La orden sigue en borrador: esto es lo que hay ahora.</Message>
       <div class="mac-head">
         <strong>{{ headline(preview) }}</strong>
-        <p>Si la confirmas, <template v-if="preview.releaseRequired">no se podrá iniciar hasta que el material esté reservado y se libere al taller.</template><template v-else>sus fases quedan bloqueadas hasta que el material esté en Almacén.</template> Confirmar no compra ni reserva nada.</p>
+        <p>Si la confirmas, <template v-if="preview.releaseRequired">no se podrá iniciar hasta que el material esté reservado y se libere al taller.</template><template v-else>no se podrá iniciar hasta que haya material utilizable suficiente en Almacén.</template> Confirmar no compra ni reserva nada.</p>
       </div>
 
       <div class="mac-table">
