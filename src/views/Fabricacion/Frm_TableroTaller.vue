@@ -200,80 +200,9 @@
         <p class="foot-note">Las cifras de arriba son de todo el taller, sin contar los filtros de la lista. Una alerta no cambia el estado de ejecución.</p>
       </section>
 
-      <Drawer v-model:visible="detailVisible" position="right" :style="{ width: 'min(440px, 96vw)' }">
-        <template #header><strong class="detail-code">{{ current?.code }}</strong></template>
-        <div v-if="current" class="detail-body">
-          <h2>{{ current.operation }}</h2>
-          <p class="muted">{{ current.orderCode }} · {{ current.productCode }}<template v-if="current.productDescription"> · {{ current.productDescription }}</template></p>
-          <Tag :value="WORK_ORDER_STATUS_LABELS[current.status] ?? current.status" :severity="workOrderSeverity(current.status)" />
-          <Tag v-if="current.atRisk" value="En riesgo" severity="danger" class="risk-tag" />
-          <div v-if="current.releaseBlocked" class="detail-block release-block">
-            <strong><i class="pi pi-lock"></i> Sin liberar al taller</strong>
-            <MotivosBloqueo :reasons="current.releaseBlockReason ? [current.releaseBlockReason] : []" />
-            <small class="muted">No se puede iniciar hasta que Planificación reserve el material y libere la OF. Una compra prevista no habilita el inicio.</small>
-          </div>
-          <CalidadFase :phase="{ ...current, ...detailTimes }" class="detail-block" />
-          <EsperaCalidad :workOrderId="current.pkid" class="detail-block" />
-          <ControlesTaller v-if="current.qualityControls" :orderId="current.orderId" :workOrderId="current.pkid" class="detail-block" />
-          <PlanosTaller :orderId="current.orderId" class="detail-block" />
-          <div class="detail-block">
-            <strong>{{ current.releaseBlocked ? "También espera a:" : "Bloqueos:" }}</strong>
-            <MotivosBloqueo v-if="otherBlockReasons(current.blockReasons, current.releaseBlockReason).length" :reasons="otherBlockReasons(current.blockReasons, current.releaseBlockReason).map(capitalize)" class="detail-reasons" />
-            <span v-else> {{ current.releaseBlocked ? "nada más" : "ninguno" }}.</span>
-            <p v-if="current.canStartAt" class="earliest-start"><i class="pi pi-clock" aria-hidden="true"></i><span><b>Inicio mínimo: {{ formatDateTime(current.canStartAt) }}</b>. Se cuenta desde el fin real de lo anterior, no desde la hora planificada.</span></p>
-          </div>
-          <div v-if="current.marginNotes?.length" class="detail-block">
-            <strong>Esperas no obligatorias:</strong>
-            <ul><li v-for="note in current.marginNotes" :key="note">{{ note }}</li></ul>
-          </div>
-          <div class="detail-block">
-            <template v-if="current.status !== 'DONE' && current.status !== 'CANCELLED'"><strong>Horario previsto:</strong> {{ detailPlanText }}<br /></template>
-            <strong>Recursos:</strong> {{ current.workCenter ?? "Sin centro" }}<br />
-            <strong>Fecha objetivo de la OF:</strong> {{ formatDate(current.targetDate) }} · {{ current.priorityLabel }}<br />
-            <strong>Cantidad de la OF:</strong> {{ formatQuantity(current.quantity) }}
-          </div>
-          <div v-if="current.status === 'IN_PROGRESS' || current.status === 'PAUSED' || Number(current.reportedQuantity) > 0" class="detail-block">
-            <strong>Avance:</strong>
-            <div class="progress-summary">
-              <span class="progress-chip is-plan"><b>{{ formatQuantity(current.plannedQuantity) }}</b> planificadas</span>
-              <span class="progress-chip is-done"><b>{{ formatQuantity(current.reportedQuantity) }}</b> registradas</span>
-              <span v-if="Number(current.scrappedQuantity)" class="progress-chip is-scrap"><b>{{ formatQuantity(current.scrappedQuantity) }}</b> {{ Number(current.scrappedQuantity) === 1 ? "desechada" : "desechadas" }}</span>
-              <span class="progress-chip is-pending"><b>{{ formatQuantity(current.pendingQuantity) }}</b> pendientes</span>
-            </div>
-            <ProgressBar :value="progressPercent(current)" :showValue="false" class="progress-bar" />
-            <ul v-if="current.reports?.length" class="report-list">
-              <li v-for="(report, index) in current.reports" :key="index">
-                <strong>+{{ formatQuantity(report.quantity) }}</strong> · {{ formatDateTime(report.at) }} · {{ report.user }}
-                <small v-if="report.serials" class="muted"><br />Series: {{ report.serials }}</small>
-              </li>
-            </ul>
-          </div>
-          <div v-if="current.startedAt || current.events?.length" class="detail-block">
-            <strong>Historial:</strong>
-            <ul v-if="current.events?.length">
-              <li v-for="(event, index) in current.events" :key="index">
-                {{ WORK_ORDER_ACTION_LABELS[event.action] ?? event.action }} · {{ formatDateTime(event.at) }} · {{ event.user }}<template v-if="event.reason"> — {{ event.reason }}</template>
-              </li>
-            </ul>
-            <span v-else> iniciada {{ formatDateTime(current.startedAt) }} por {{ current.startedBy }}.</span>
-          </div>
-          <Message v-if="current.status === 'PAUSED' && current.resumeBlockReason" severity="warn" :closable="false" class="resume-block-note">
-            {{ current.resumeBlockReason }}
-          </Message>
-          <Message v-if="current.actionBlockReason" severity="warn" icon="pi pi-user" :closable="false" class="resume-block-note">{{ current.actionBlockReason }}</Message>
-        </div>
-        <template #footer>
-          <div v-if="current" class="detail-actions">
-            <Button label="Ver OF y trazabilidad" icon="pi pi-sitemap" text @click="openTrace(current.orderId)" />
-            <Button v-if="canAssign(current)" :label="current.workCenter ? 'Cambiar centro de trabajo' : 'Asignar centro de trabajo'" icon="pi pi-cog" :severity="current.workCenter ? 'secondary' : 'warn'"
-              :outlined="!!current.workCenter" class="w-full" @click="openAssign(current.pkid)" />
-            <Button v-for="action in current.actions" :key="action" :label="WORK_ORDER_ACTIONS[action].label" :icon="WORK_ORDER_ACTIONS[action].icon"
-              :severity="action === 'PAUSE' ? 'secondary' : action === 'REPORT' ? 'success' : undefined" :outlined="action === 'FINISH' && Number(current.reportedQuantity) > 0"
-              :loading="acting" class="w-full" @click="runAction(current, action)" />
-            <Button v-if="!current.actions.length" :label="idleLabel(current)" icon="pi pi-lock" severity="secondary" disabled class="w-full" />
-          </div>
-        </template>
-      </Drawer>
+      <DetalleOT v-model:visible="detailVisible" :row="current" :planText="detailPlanText" :times="detailTimes" :canAssign="!!current && canAssign(current)" :acting="acting"
+        :idleLabel="current ? idleLabel(current) : ''" :percent="current ? progressPercent(current) : 0" :formatDate="formatDate" :formatDateTime="formatDateTime"
+        @act="runAction" @assign="openAssign" @open-order="openTrace" />
     </div>
     <HitosCalidad />
     <ControlesOF ref="qualityDialog" />
@@ -340,19 +269,14 @@
 <script setup lang="ts">
 import { qualityChanged, useQualityLive } from "@/services/Calidad/qualityLive";
 import { breakdown, PHASE_QUALITY, type PhaseQuality } from "@/services/Fabricacion/phaseQuality";
-import CalidadFase from "./Pn_CalidadFase.vue";
 import DistintivosFase from "./Pn_DistintivosFase.vue";
 import ExpedientesFase from "./Pn_ExpedientesFase.vue";
 import { OPEN_INSPECTION } from "@/services/Fabricacion/qualityMilestones";
-import EsperaCalidad from "./Pn_EsperaCalidad.vue";
 import HitosCalidad from "./Pn_HitosCalidad.vue";
-import MotivosBloqueo from "./Pn_MotivosBloqueo.vue";
-import ControlesTaller from "@/views/Calidad/Pn_ControlesTaller.vue";
 import ControlesOF from "@/views/Calidad/Dlg_ControlesOF.vue";
 import { deliverable, qualityApi, unitName } from "@/services/Calidad/qualityControlsApi";
 import MultiSelect from "primevue/multiselect";
 import { collapseLabel } from "@/services/Fabricacion/planTimeline";
-import { otherBlockReasons } from "@/services/Fabricacion/releaseStage";
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, reactive, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import SelectButton from "primevue/selectbutton";
@@ -364,7 +288,6 @@ import Column from "primevue/column";
 import Dialog from "primevue/dialog";
 import FloatLabel from "primevue/floatlabel";
 import InputText from "primevue/inputtext";
-import ProgressBar from "primevue/progressbar";
 import { useConfirm } from "primevue/useconfirm";
 import Menu from "primevue/menu";
 import Chip from "primevue/chip";
@@ -382,7 +305,6 @@ import PlanLineaTiempo from "./Pn_PlanLineaTiempo.vue";
 import AgendaMaquinas from "./Pn_AgendaMaquinas.vue";
 import FijarMaquina from "./Dlg_FijarMaquina.vue";
 import TrazabilidadOF from "./Dlg_TrazabilidadOF.vue";
-import PlanosTaller from "./Pn_PlanosTaller.vue";
 import AsignarCentro from "./Dlg_AsignarCentro.vue";
 import PrioridadPlan from "./Dlg_PrioridadPlan.vue";
 import InformeDia from "./Dlg_InformeDia.vue";
@@ -397,14 +319,14 @@ import LotesCierre from "./Dlg_LotesCierre.vue";
 import type { LotPickPayload } from "@/services/Fabricacion/lotPicks";
 import ResumenTablero, { type SummaryKpi } from "./Dlg_ResumenTablero.vue";
 import { boardPrefs, type BoardPrefs } from "@/services/Fabricacion/boardPrefs";
-import Drawer from "primevue/drawer";
+import DetalleOT from "./Dlg_DetalleOTLista.vue";
 import { useAuthStore } from "@/stores/authStore";
 import { useSecurityStore } from "@/stores/securityStore";
 import { PERM } from "@/services/Frm_Main/permissions";
 import { workshopOperator } from "@/services/Fabricacion/workshopRole";
 import { useCompanyStore } from "@/stores/companyStore";
 import {
-  WORK_ORDER_ACTIONS, WORK_ORDER_ACTION_LABELS, checkReportQuantity, WORK_ORDER_STATUS_LABELS, formatQuantity, ordGet, ordMessage, ordPost, workOrderSeverity,
+  WORK_ORDER_ACTIONS, checkReportQuantity, WORK_ORDER_STATUS_LABELS, formatQuantity, ordGet, ordMessage, ordPost, workOrderSeverity,
   type PlanRow, type WorkOrderAction, type WorkOrderRow, type WorkOrderSummary,
 } from "@/services/Fabricacion/ordersApi";
 import { generateAndStoreTraceReport } from "@/services/Informes/manufacturingTraceReport";
@@ -525,7 +447,6 @@ const onLoaded = (rows: WorkOrderRow[]) => {
 const onLoadError = (error: unknown) => notify("error", "No se pudo cargar la lista de órdenes de trabajo", ordMessage(error));
 
 const formatDate = (value?: string | null) => (value ? value.substring(0, 10).split("-").reverse().join("/") : "");
-const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** Minutos de trabajo como «2 h 30 min». */
 const formatMinutes = (minutes?: number | null) => {
@@ -912,7 +833,7 @@ const onAssigned = async () => {
   if (current.value) await selectRow(current.value);
 };
 
-// Ficha lateral: se abre desde «Ver detalle» en el menú «…» de la fila.
+// Ficha de la OT: se abre desde «Ver detalle» en el menú «…» de la fila.
 const detailVisible = ref(false);
 // Hora y máquina que le da el plan a la fase de la ficha; se pide al abrirla.
 const detailPlanText = ref("");
@@ -1101,15 +1022,6 @@ onMounted(async () => {
 }
 .agenda-hint i { color: #527211; }
 .foot-note { margin: 0; padding: 8px 14px; color: #8a93a2; font-size: 0.8rem; border-top: 1px solid #e8ecf0; }
-.detail-code { font-size: 1.1rem; }
-.detail-body { overflow-wrap: anywhere; }
-.detail-reasons { margin-top: 6px; }
-.detail-body h2 { margin: 0 0 4px; font-size: 1.05rem; }
-.detail-block { margin-top: 14px; font-size: 0.9rem; line-height: 1.5; }
-.earliest-start { display: flex; align-items: baseline; gap: 0.5rem; margin: 0.5rem 0 0; padding: 0.6rem 0.75rem; border-radius: 0.6rem; color: #764300; background: #fff3da; }
-.detail-block ul { margin: 4px 0 0; padding-left: 18px; }
-.detail-actions { display: flex; flex-direction: column; gap: 8px; width: 100%; padding-top: 12px; border-top: 2px solid #9cc10a; }
-.resume-block-note { margin-top: 14px; }
 .empty-note { padding: 2rem 1rem; color: #8a93a2; text-align: center; }
 .risk-tag { margin-left: 6px; }
 .pause-field { margin-top: 0.6rem; }
@@ -1133,14 +1045,11 @@ onMounted(async () => {
 .progress-chip.is-pending { color: #9a5b00; background: #fff3dc; }
 .progress-bar { height: 8px; }
 .progress-note { color: #22774a; font-weight: 700; }
-.report-list { margin: 8px 0 0; padding-left: 18px; font-size: 0.84rem; }
 .alert-text { color: #8a5a14; font-size: 0.78rem; }
 .priority { font-weight: 700; }
 .priority-1 { color: #9b2c27; }
 .priority-2 { color: #8a5a14; }
 .row-actions { display: flex; gap: 2px; }
-.release-block { background: #fdf0d9; border-left: 3px solid #c96a1e; padding: 8px 10px; border-radius: 4px; }
-.release-block p { margin: 4px 0; }
 .muted { color: #8a93a2; }
 .split-note { display: block; }
 .row-quality { margin-top: 0.3rem; }

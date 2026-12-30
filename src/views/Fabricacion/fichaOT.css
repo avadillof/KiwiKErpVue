@@ -1,0 +1,43 @@
+/* Ficha de una OT: la usan Dlg_DetalleOT (Cronograma) y Dlg_DetalleOTLista (Lista y Planificación). */
+.release-btn { margin-top: 0.5rem; }
+.ot-title { display: inline-flex; align-items: center; gap: 0.7rem; }
+.ot-detail { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.8rem; line-height: 1.4; overflow-wrap: anywhere; }
+.ot-detail :is(p, dl, dd, h4) { margin: 0; }
+.ot-detail > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1.5rem; padding-left: 0.85rem; border-left: 4px solid var(--p-primary-color); }
+.ot-name { display: grid; }
+.ot-name strong { font-size: 1.15rem; }
+.ot-detail small, dt { color: var(--p-text-muted-color); }
+.ot-when { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.5rem; font-variant-numeric: tabular-nums; }
+.ot-when b { font-size: 1.05rem; }
+.ot-when i { color: var(--p-primary-700); font-size: 0.8rem; }
+.ot-detail h4 { margin: 1.1rem 0 0.6rem; font-size: 1rem; }
+dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr)); gap: 0.6rem; }
+dl > div { min-width: 0; padding: 0.65rem 0.85rem; border: 1px solid var(--p-content-border-color); border-radius: 10px; }
+dt { font-size: 0.86rem; }
+dt i { margin-right: 0.2rem; color: var(--p-primary-700); }
+dd { margin-top: 0.2rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+.full { grid-column: 1 / -1; }
+.wide { grid-column: span 2; }
+.ot-notes { display: grid; gap: 0.6rem; margin-top: 1rem; }
+.note { display: flex; align-items: baseline; gap: .65rem; padding: .7rem .85rem; border-radius: .65rem; color: #244b74; background: #eef5fc; }
+.warning { color: #764300; background: #fff3da; }
+.warning ul { margin: .25rem 0 0; padding-left: 1.2rem; }
+.share { color: #41571a; background: #eff6df; }
+.late { color: #9c2c2c; }
+.note.late { background: #fff0ef; }
+.ot-quality { display: grid; gap: 0.8rem; }
+.ot-phases { margin: 0; padding: 0; border: 0; font-size: 0.92rem; }
+.ot-none { display: grid; justify-items: center; gap: 0.6rem; padding: 2.5rem 1rem; color: var(--p-text-muted-color); text-align: center; }
+.ot-none i { color: var(--p-primary-700); font-size: 1.8rem; }
+.ot-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.6rem 1rem; width: 100%; }
+.ot-more, .ot-main { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
+.ot-main { justify-content: flex-end; margin-left: auto; }
+.ot-progress { display: grid; gap: 0.8rem; }
+.ot-progress dd { font-size: 1.25rem; }
+.ot-progress .scrap dd { color: var(--p-red-700); }
+.ot-bar { height: 10px; }
+.ot-lines { display: grid; margin: 0; padding: 0; border: 1px solid var(--p-content-border-color); border-radius: 10px; list-style: none; }
+.ot-lines li { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.2rem 1rem; padding: 0.6rem 0.85rem; }
+.ot-lines li + li { border-top: 1px solid var(--p-content-border-color); }
+.ot-lines li > small:last-child:not(:nth-child(2)) { flex-basis: 100%; }
+@media (max-width: 680px) { .wide { grid-column: auto; } }
