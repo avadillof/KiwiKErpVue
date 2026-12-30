@@ -14,8 +14,18 @@
         </GenericDataTable></div>
       </template>
     </template>
-    <div v-else-if="!controls.length" class="tt-empty"><i :class="external ? 'pi pi-id-card' : 'pi pi-list-check'" aria-hidden="true"></i><b>{{ external ? "Todavía no hay inspecciones externas" : "Todavía no hay controles" }}</b><p>{{ external ? "Crea las que exigen tus clientes o la norma: una prueba presenciada, una radiografía de laboratorio, la revisión de un dossier…" : "Crea los ensayos y comprobaciones que hace tu empresa: una prueba de presión, un arranque, una revisión visual…" }} Después di a qué artículos se hacen y en qué fase.</p><Button v-if="canEdit" :label="external ? 'Nueva inspección' : 'Nuevo control'" outlined size="small" @click="create()" /></div>
-    <div v-else class="tt-shell"><GenericDataTable :localRows="controls" :showPaginator="false">
+    <div v-else-if="!all.length" class="tt-empty"><i :class="external ? 'pi pi-id-card' : 'pi pi-list-check'" aria-hidden="true"></i><b>{{ external ? "Todavía no hay inspecciones externas" : "Todavía no hay controles" }}</b><p>{{ external ? "Crea las que exigen tus clientes o la norma: una prueba presenciada, una radiografía de laboratorio, la revisión de un dossier…" : "Crea los ensayos y comprobaciones que hace tu empresa: una prueba de presión, un arranque, una revisión visual…" }} Después di a qué artículos se hacen y en qué fase.</p><Button v-if="canEdit" :label="external ? 'Nueva inspección' : 'Nuevo control'" outlined size="small" @click="create()" /></div>
+    <template v-else>
+    <div class="cc-filters">
+      <IconField class="cc-find"><InputIcon class="pi pi-search" /><InputText v-model="text" :placeholder="external ? 'Buscar por inspección, organismo o medida' : 'Buscar por control o por lo que se comprueba'" aria-label="Buscar" fluid /></IconField>
+      <Select v-model="validates" :options="VALIDATES" optionLabel="label" optionValue="value" placeholder="Validación: Todas" class="cc-pick" aria-label="Quién lo valida" />
+      <Select v-model="applied" :options="APPLIED" optionLabel="label" optionValue="value" placeholder="Aplicación: Todas" class="cc-pick" aria-label="Dónde se aplica" />
+      <Select v-model="state" :options="STATES" optionLabel="label" optionValue="value" placeholder="Estado: Todos" class="cc-pick" aria-label="Estado" />
+      <span class="muted" role="status">{{ filtered ? `${controls.length} de ${all.length}` : all.length }} {{ external ? (all.length === 1 ? "inspección" : "inspecciones") : all.length === 1 ? "control" : "controles" }}</span>
+      <Button v-if="filtered" label="Limpiar" icon="pi pi-times" text size="small" severity="secondary" @click="clear" />
+    </div>
+    <div v-if="!controls.length" class="tt-empty"><i class="pi pi-filter-slash" aria-hidden="true"></i><b>Ninguno coincide con el filtro</b><p>Cambia la búsqueda o quita algún filtro.</p></div>
+    <div v-else class="tt-shell searched"><GenericDataTable :localRows="controls" :showPaginator="false">
       <Column field="code" :header="external ? 'Inspección' : 'Control'" sortable style="min-width: 13rem"><template #body="{ data }"><b>{{ data.code }}</b><small class="muted">{{ data.name }}</small></template></Column>
       <Column v-if="external" field="mode" header="Mientras se espera" sortable style="min-width: 11rem"><template #body="{ data }">{{ named(MODE, data.mode as InspectionMode) }}<small class="muted">{{ named(RECORD, data.recordMode as RecordMode | null) }}</small></template></Column>
       <Column v-if="external" field="body" header="Quién la hace" sortable style="min-width: 12rem"><template #body="{ data }">{{ data.body || "Sin organismo habitual" }}<small class="muted">{{ named(PLACE, data.place as InspectionPlace) }}</small></template></Column>
@@ -25,6 +35,7 @@
       <Column field="active" header="Estado" sortable style="width: 9rem"><template #body="{ data }"><Tag :value="data.active ? 'Activo' : 'Desactivado'" :severity="data.active ? 'success' : 'secondary'" /></template></Column>
       <Column v-if="canEdit" header="" style="width: 4rem"><template #body="{ data }"><Button icon="pi pi-ellipsis-v" text rounded :aria-label="`Opciones de ${data.code}`" @click="controlMenu($event, data as unknown as QualityControl)" /></template></Column>
     </GenericDataTable></div>
+    </template>
     <Menu ref="menu" :model="items" popup />
     <DlgControl v-model:visible="editing" :control="chosen" :external="external" @saved="(s, name) => done(s, external ? 'Inspección guardada' : 'Control guardado', name)" />
     <DlgRegla v-model:visible="ruling" :rule="rule" :controlId="preset" :controls="setup.controls" :classes="classes" :phases="setup.phases" @saved="(s) => done(s, 'Guardado', '')" />
@@ -40,6 +51,7 @@ import InputIcon from "primevue/inputicon";
 import InputText from "primevue/inputtext";
 import Menu from "primevue/menu";
 import type { MenuItem } from "primevue/menuitem";
+import Select from "primevue/select";
 import Tag from "primevue/tag";
 import { useConfirm } from "primevue/useconfirm";
 import { useToast } from "primevue/usetoast";
@@ -54,8 +66,28 @@ const props = defineProps<{ view: "factory" | "external" | "rules"; setup: Quali
 const emit = defineEmits<{ changed: [setup: QualitySetup]; /** Ver dónde se aplica un control. */ rules: [code: string] }>();
 const search = defineModel<string>("search", { default: "" });
 const external = computed(() => props.view === "external");
-const controls = computed(() => props.setup.controls.filter((c) => c.external === external.value));
+const all = computed(() => props.setup.controls.filter((c) => c.external === external.value));
 const plain = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+/** Filtros de la tabla de controles o de inspecciones. Se suman entre sí. */
+const VALIDATES = [{ label: "Validación: Todas", value: "" }, { label: "Lo valida Calidad", value: "quality" }, { label: "Sin validación de Calidad", value: "direct" }];
+const APPLIED = [{ label: "Aplicación: Todas", value: "" }, { label: "Aplicado en algún sitio", value: "yes" }, { label: "Sin aplicar", value: "no" }];
+const STATES = [{ label: "Estado: Todos", value: "" }, { label: "Activos", value: "on" }, { label: "Desactivados", value: "off" }];
+const text = ref("");
+const validates = ref("");
+const applied = ref("");
+const state = ref("");
+const filtered = computed(() => !!(text.value.trim() || validates.value || applied.value || state.value));
+function clear() { text.value = validates.value = applied.value = state.value = ""; }
+const controls = computed(() => {
+  const words = plain(text.value).split(/\s+/).filter(Boolean);
+  return all.value.filter((c) => {
+    if (validates.value && !!c.byQuality !== (validates.value === "quality")) return false;
+    if (applied.value && !!c.uses !== (applied.value === "yes")) return false;
+    if (state.value && !!c.active !== (state.value === "on")) return false;
+    const content = plain([c.code, c.name, c.external ? c.body : "", ...(c.points ?? []).map((p) => p.name)].join(" "));
+    return words.every((word) => content.includes(word));
+  });
+});
 const rules = computed(() => props.setup.rules
   .map((r) => { const c = r.config ?? props.setup.controls.find((x) => x.id === r.controlId); return { ...r, maker: c?.external ? "Organismo externo" : "La fábrica", settings: (c?.points ?? []).map((p) => `${p.name}: ${limits(p)}`) }; })
   .filter((r) => plain(`${r.owner} ${r.controlCode} ${r.controlName} ${r.phase ?? ""} ${r.maker}`).includes(plain(search.value.trim()))));
@@ -94,6 +126,9 @@ function ruleMenu(event: Event, r: ControlRule) {
 </script>
 
 <style scoped>
+.cc-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; margin-bottom: 0.85rem; }
+.cc-find { flex: 1 1 16rem; max-width: 26rem; }
+.cc-pick { flex: 0 1 13.5rem; min-width: 10rem; }
 .cc-search { max-width: 28rem; margin-bottom: 0.85rem; }
 .tt-shell { height: var(--setup-height); }
 .tt-shell.searched { height: calc(var(--setup-height) - 3.4rem); }
