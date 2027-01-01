@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {ahorro,circular,costeOperacion,desde,envio,heredada,legible,nueva,operacion,pendientes,quitar,revisar,situar,totales} from '../../src/views/Fabricacion/Cad/ruta.mjs'
+import {ahorro,circular,costeOperacion,desde,envio,heredada,legible,medida,nueva,operacion,origenFase,pendientes,quitar,revisar,situar,totales} from '../../src/views/Fabricacion/Cad/ruta.mjs'
 import {cilindros,medidas} from '../../src/views/Fabricacion/Cad/geometria.mjs'
 import {propuesta} from '../../src/views/Fabricacion/Cad/propuesta.mjs'
 import {prepare} from '../../src/views/Fabricacion/Cad/modelo.mjs'
@@ -79,4 +79,16 @@ test('lo pendiente de una alternativa se junta y no enseña referencias internas
   const r=pendientes(ops,['Operación 10: gastaba un material que no está en la lista.','Operación 20: citaba una máquina que no existe. Se ha quitado.'],s)
   assert.deepEqual(r.resources,['Elegir la máquina de «Especiales» (operación 10).','Dar de alta la máquina de «Torneado» (operaciones 20, 30).','Elegir el centro de trabajo (operación 40).','Citaba una máquina que no existe. Se ha quitado (operación 20).'])
   assert.equal(legible('C22 y C18 sin máquina; acero C45',ops,s),'«Especiales» y «Torneado» sin máquina; acero C45')
+})
+test('se sabe de dónde sale cada fase y al Back solo va lo suyo',()=>{
+  const [a,b]=desde([{sequence:10,phaseId:1},{sequence:20,newPhase:{description:'Sierra',category:'MEC'}}])
+  assert.equal(origenFase(a,'IA'),'master');assert.equal(origenFase(b,'IA'),'ia')
+  assert.equal(origenFase(operacion({newPhase:{description:'x'}}),'IA'),'ia','borrador anterior')
+  assert.equal(origenFase(operacion({newPhase:{description:'x',ai:false}}),'IA'),'own')
+  assert.equal(origenFase(operacion(),'IA'),null)
+  const r=nueva('X','X',{source:'IA',operations:[a,b]});b.instructions='Recoger B1 y B2'
+  assert.deepEqual(Object.keys(envio(r,new Set()).operations[1].newPhase),['code','description','category'])
+  assert.ok(revisar(r,null).warn.some(x=>x.includes('«B1»')))
+  b.instructions='Roscar VALV-B1-02';assert.ok(!revisar(r,null).warn.some(x=>x.includes('«B1»')))
+  assert.equal(medida('unidad por portaminas'),'unidad');assert.equal(medida('m'),'m');assert.equal(medida('kg/ud'),'kg')
 })

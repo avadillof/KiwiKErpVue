@@ -8,6 +8,14 @@ export const ORIGEN={
   MANUAL:{label:'Puesto por Ingeniería',ok:true,icon:'pi pi-user-edit'},
   ESTIMATE:{label:'Estimado',ok:false,icon:'pi pi-question-circle'}
 }
+/** De dónde sale la fase de una operación. */
+export const FASE={
+  master:{label:'Fase del catálogo',icon:'pi pi-book'},
+  ia:{label:'Fase nueva, propuesta por la IA',icon:'pi pi-sparkles'},
+  own:{label:'Fase nueva, de Ingeniería',icon:'pi pi-user-edit'}
+}
+/** Los borradores anteriores no lo apuntaban: si la ruta es de la IA, su fase nueva también. */
+export const origenFase=(o,source)=>o.newPhase?(o.newPhase.ai??source==='IA'?'ia':'own'):o.phaseId?'master':null
 const num=v=>v===''||v===null||v===undefined||!Number.isFinite(Number(v))?null:Number(v)
 export const codigo=(text,max=50)=>String(text||'').normalize('NFD').replace(/\p{M}/gu,'').toUpperCase().replace(/[^A-Z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,max)
 export const nueva=(ref,description,more)=>({code:('RUT-'+codigo(ref,46)).slice(0,50),description:String(description||ref).slice(0,145),source:'MANUAL',suggestionId:null,operations:[],approved:false,applied:null,...more})
@@ -25,7 +33,7 @@ export function heredada(n,ref){
 export function desde(operations,{basis,refs=new Set()}={}){
   const keys=new Map(operations.map(o=>[o.sequence,uid()]))
   return operations.map(o=>operacion({
-    key:keys.get(o.sequence),phaseId:o.phaseId??null,newPhase:o.newPhase?{code:codigo(o.newPhase.description,40),description:o.newPhase.description,category:o.newPhase.category}:null,
+    key:keys.get(o.sequence),phaseId:o.phaseId??null,newPhase:o.newPhase?{code:codigo(o.newPhase.description,40),description:o.newPhase.description,category:o.newPhase.category,ai:true}:null,
     centerId:o.centerId??null,machineId:o.machineId??null,setup:num(o.setup),unit:num(o.unit),wait:num(o.wait),waitMandatory:!!o.waitMandatory,operators:o.operators||1,
     after:(o.after||[]).map(s=>keys.get(s)).filter(Boolean),instructions:o.instructions||'',quality:!!o.quality,controls:(o.controls||[]).map(c=>({...c})),materials:(o.materials||[]).filter(m=>refs.has(m)),missing:o.missing||'',
     basis:o.basis||(basis?{setup:{...basis},unit:{...basis}}:{})
@@ -99,6 +107,9 @@ export function revisar(ruta,shop,parts=[]){
     if(num(o.unit)===null&&!externa(o,shop))warn.push(at+'sin tiempo por unidad.')
     if(o.controls.some(c=>!c.name?.trim()))stop.push(at+'hay un control sin nombre.')
     if(o.missing)warn.push(at+'falta un recurso. '+o.missing)
+    // Referencias que usaba la IA para hablar de los componentes: en el taller no significan nada.
+    const inner=ruta.source==='IA'&&/(?<![\p{L}\d_-])B\d{1,3}(?![\p{L}\d_-])/u.exec(o.instructions)
+    if(inner)warn.push(at+'sus instrucciones dicen «'+inner[0]+'». Pon el nombre del componente para que el taller lo entienda.')
   }
   const spent=new Set(ruta.operations.flatMap(o=>o.materials)),left=parts.filter(p=>!spent.has(p.id)).length
   if(left&&left<parts.length)stop.push(left===1?'Falta decir en qué operación se gasta 1 componente.':'Falta decir en qué operación se gastan '+left+' componentes.')
@@ -135,9 +146,11 @@ export function pendientes(operations,warnings,shop){
   }
   return {resources:[...by].map(([text,at])=>text+(at.length?' ('+(at.length===1?'operación ':'operaciones ')+at.join(', ')+')':'')+'.'),notes}
 }
+/** «unidad por portaminas» es «unidad»: el «por unidad» ya lo pone la pantalla. */
+export const medida=unit=>String(unit||'').replace(/\s*(\bpor\b|\/).*$/i,'').trim()
 /** Lo que viaja al Back. */
 export const envio=(ruta,valid)=>({code:ruta.code.trim(),description:ruta.description.trim(),source:ruta.source,suggestionId:ruta.suggestionId,operations:ruta.operations.map(o=>({
-  sequence:posicion(ruta,o.key),phaseId:o.newPhase?null:o.phaseId,newPhase:o.newPhase,centerId:o.centerId,machineId:o.machineId,setup:num(o.setup),unit:num(o.unit),wait:num(o.wait),waitMandatory:!!o.waitMandatory,
+  sequence:posicion(ruta,o.key),phaseId:o.newPhase?null:o.phaseId,newPhase:o.newPhase&&{code:o.newPhase.code,description:o.newPhase.description,category:o.newPhase.category},centerId:o.centerId,machineId:o.machineId,setup:num(o.setup),unit:num(o.unit),wait:num(o.wait),waitMandatory:!!o.waitMandatory,
   subcontract:num(o.subcontract),operators:o.operators||1,after:o.after.map(k=>posicion(ruta,k)),quality:!!o.quality||!!o.controls.length,instructions:o.instructions||null,
   controls:o.controls.map(c=>({controlId:c.controlId??null,name:c.name,criterion:c.criterion||null})),materials:o.materials.filter(m=>valid.has(m))}))})
 /** Identidad de una materia prima en la propuesta: la misma en todas las piezas que la gastan. */

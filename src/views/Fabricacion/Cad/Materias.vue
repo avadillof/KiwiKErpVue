@@ -2,6 +2,7 @@
 import {computed,reactive,ref} from 'vue'
 import AutoComplete from 'primevue/autocomplete'
 import Button from 'primevue/button'
+import {medida} from './ruta.mjs'
 import InputNumber from 'primevue/inputnumber'
 import InputText from 'primevue/inputtext'
 import Message from 'primevue/message'
@@ -20,7 +21,7 @@ const design=computed(()=>props.parts.filter(p=>!p.raw))
 async function search(ev){try{found.value=await cadMaterials(ev.query)}catch{found.value=[]}}
 /** Desde una recomendación de la IA: se rellena lo que propone y decide la persona. */
 function start(a){
-  Object.assign(form,{how:a&&!a.candidates?.length?'new':'use',item:null,code:'',description:a?.description||'',classId:null,uomId:a?units.value.find(u=>u.label.toLowerCase()===a.unit?.toLowerCase())?.id??null:null,tracking:null,
+  Object.assign(form,{how:a&&!a.candidates?.length?'new':'use',item:null,code:'',description:a?.description||'',classId:null,uomId:a?units.value.find(u=>u.label.toLowerCase()===medida(a.unit).toLowerCase())?.id??null:null,tracking:null,
     quantity:a?.quantity??null,reason:a?.reason||'',basis:a?'ESTIMATE':'MANUAL',hint:a||null})
   adding.value=true
 }
@@ -56,7 +57,7 @@ const amount=v=>v==null?'—':Number(v).toLocaleString('es-ES',{maximumFractionD
 
     <section v-if="advice?.length&&!adding" class="advice">
       <h4><i class="pi pi-sparkles"></i>La IA echa en falta</h4>
-      <div v-for="(a,i) in advice" :key="i"><span><b>{{a.description}}</b><small>{{amount(a.quantity)}} {{a.unit}} por unidad. {{a.reason}}</small><small v-if="a.document">En el plano {{a.document}}: «{{a.quote}}»</small></span>
+      <div v-for="(a,i) in advice" :key="i"><span><b>{{a.description}}</b><small>{{amount(a.quantity)}} {{medida(a.unit)}} por unidad. {{a.reason}}</small><small v-if="a.document">En el plano {{a.document}}: «{{a.quote}}»</small></span>
         <span v-if="a.document" class="tags">Material <Origen :basis="{kind:a.materialBasis,source:a.document}"/></span><span class="tags">Cantidad <Origen :basis="{kind:'ESTIMATE',reason:a.reason}"/></span><Button label="Revisar y añadir" size="small" outlined :disabled="locked" @click="start(a)"/></div>
     </section>
 
@@ -74,7 +75,7 @@ const amount=v=>v==null?'—':Number(v).toLocaleString('es-ES',{maximumFractionD
         <div class="entry"><label for="cad-raw-unit">Unidad</label><Select labelId="cad-raw-unit" v-model="form.uomId" :options="units" optionLabel="label" optionValue="id" filter placeholder="Sin elegir" aria-label="Unidad" fluid/></div>
         <div class="entry"><label for="cad-raw-track">Trazabilidad</label><Select labelId="cad-raw-track" v-model="form.tracking" :options="TRACK" optionLabel="label" optionValue="value" placeholder="Sin decidir" aria-label="Trazabilidad" fluid/></div>
       </template>
-      <div class="entry"><label for="cad-raw-q">Cantidad por unidad</label><InputNumber inputId="cad-raw-q" v-model="form.quantity" :min="0" :maxFractionDigits="6" locale="es-ES" fluid @update:modelValue="form.basis='MANUAL'"/><small v-if="form.hint?.quantity">La IA propone {{amount(form.hint.quantity)}} {{form.hint.unit}}. Comprueba que la unidad sea la misma.</small></div>
+      <div class="entry"><label for="cad-raw-q">Cantidad por unidad</label><InputNumber inputId="cad-raw-q" v-model="form.quantity" :min="0" :maxFractionDigits="6" locale="es-ES" fluid @update:modelValue="form.basis='MANUAL'"/><small v-if="form.hint?.quantity">La IA propone {{amount(form.hint.quantity)}} {{medida(form.hint.unit)}}. Comprueba que la unidad sea la misma.</small></div>
       <div class="entry wide"><label for="cad-raw-why">Justificación</label><InputText id="cad-raw-why" v-model="form.reason" maxlength="500" placeholder="Largo de corte, sobremetal, merma…" fluid/></div>
       <Message v-if="repeated" severity="warn" size="small" class="wide">Ese artículo ya está en la lista.</Message>
       <div class="wide end"><Button label="Cancelar" text severity="secondary" size="small" @click="adding=false"/><Button label="Añadir a la lista" icon="pi pi-check" size="small" :disabled="!ready" @click="add"/></div>

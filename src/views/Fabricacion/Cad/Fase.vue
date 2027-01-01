@@ -1,0 +1,13 @@
+<script setup>
+import {computed} from 'vue'
+import {FASE} from './ruta.mjs'
+/** De dónde sale la fase: del catálogo, nueva propuesta por la IA o nueva puesta por Ingeniería. */
+const props=defineProps({from:String,text:Boolean})
+const look=computed(()=>FASE[props.from])
+</script>
+<template><span v-if="look" class="phase" :class="from" :title="text?undefined:look.label" :role="text?undefined:'img'" :aria-label="text?undefined:look.label"><i :class="look.icon" aria-hidden="true"></i><template v-if="text">{{look.label}}</template></span></template>
+<style scoped>
+.phase{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:500;color:#576c81;white-space:nowrap}
+i{display:grid;place-items:center;flex:none;width:21px;height:21px;border-radius:6px;background:#e9eff4;color:#41607a;font-size:11.5px}
+.ia i{background:#f0eafa;color:#6a3fab}.own i{background:#e4f0cc;color:#3f5c00}
+</style>

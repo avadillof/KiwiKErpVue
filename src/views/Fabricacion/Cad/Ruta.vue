@@ -16,13 +16,14 @@ import {useConfirm} from 'primevue/useconfirm'
 import {useSecurityStore} from '@/stores/securityStore'
 import {PERM} from '@/services/Frm_Main/permissions'
 import Asesor from './Asesor.vue'
+import Fase from './Fase.vue'
 import Maquinaria from './Maquinaria.vue'
 import Materias from './Materias.vue'
 import Operacion from './Operacion.vue'
 import Origen from './Origen.vue'
 import Recurso from './Recurso.vue'
 import {cadSimilar} from './consulta'
-import {componentes,costeOperacion,desde,faseDe,heredada,nueva,operacion,posicion,quitar,revisar,situar,totales} from './ruta.mjs'
+import {componentes,costeOperacion,desde,faseDe,origenFase,heredada,nueva,operacion,posicion,quitar,revisar,situar,totales} from './ruta.mjs'
 /** El borrador de la ruta de una pieza. Se puede empezar a mano o con la IA, y es siempre el mismo borrador. */
 const props=defineProps(['session','node','title','matches','options','shop','about'])
 const emit=defineEmits(['reload'])
@@ -69,6 +70,7 @@ function copy(r){
   replace(desde(r.operations,{basis:{kind:'HISTORY',source:r.code+' Rev. '+r.revision}}),{source:'MANUAL',suggestionId:null},'las de '+r.code)
 }
 // ---- Menú de cada operación
+const origins=computed(()=>['master','ia','own'].filter(k=>route.value?.operations.some(o=>origenFase(o,route.value.source)===k)))
 const menu=ref(),target=ref(null)
 const at=computed(()=>route.value?.operations.findIndex(o=>o.key===target.value)??-1)
 function swap(d){
@@ -119,10 +121,11 @@ watch(()=>props.shop,()=>{
           <div class="work">
             <div class="steps">
               <div v-for="o in route.operations" :key="o.key" role="button" tabindex="0" :class="['step',{on:o.key===chosen}]" @click="chosen=o.key" @keydown.enter.self="chosen=o.key">
-                <b>{{posicion(route,o.key)}}</b><span><strong :class="{blank:!faseDe(o,shop)}">{{faseDe(o,shop)||'Sin fase'}}</strong><small>{{[shop?.centers.find(c=>c.id===o.centerId)?.name,shop?.centers.flatMap(c=>c.machines).find(m=>m.id===o.machineId)?.name].filter(Boolean).join(', ')||'Sin centro'}}</small>
+                <b>{{posicion(route,o.key)}}</b><span><strong :class="{blank:!faseDe(o,shop)}"><Fase :from="origenFase(o,route.source)"/>{{faseDe(o,shop)||'Sin fase'}}</strong><small>{{[shop?.centers.find(c=>c.id===o.centerId)?.name,shop?.centers.flatMap(c=>c.machines).find(m=>m.id===o.machineId)?.name].filter(Boolean).join(', ')||'Sin centro'}}</small>
                   <small class="t">{{o.setup===null?'—':fig(o.setup)}} + {{o.unit===null?'—':fig(o.unit)}} min/ud. <Origen v-if="o.basis?.unit" :basis="o.basis.unit" brief/><template v-if="costeOperacion(o,shop,lot).cost!==null">{{money(costeOperacion(o,shop,lot).cost)}}</template></small>
                   <small v-if="o.after.length&&!(o.after.length===1&&posicion(route,o.after[0])===posicion(route,o.key)-10)">Tras {{o.after.map(k=>posicion(route,k)).sort((a,b)=>a-b).join(', ')}}</small><small v-else-if="!o.after.length&&posicion(route,o.key)>10">En paralelo desde el principio</small></span>
                 <Button v-if="!locked" icon="pi pi-ellipsis-v" text rounded size="small" severity="secondary" :aria-label="'Acciones de la operación '+posicion(route,o.key)" aria-haspopup="true" @click.stop="dots($event,o.key)"/></div>
+              <p v-if="origins.length" class="legend"><Fase v-for="k in origins" :key="k" :from="k" text/></p>
               <p v-if="!route.operations.length" class="none">Sin operaciones todavía.</p>
               <div v-if="!locked" class="more"><Button label="Añadir operación" icon="pi pi-plus" outlined size="small" @click="add"/><Button label="Copiar de otra ruta" icon="pi pi-copy" text size="small" @click="likes"/></div>
             </div>
@@ -165,7 +168,8 @@ watch(()=>props.shop,()=>{
 .work{display:grid;grid-template-columns:minmax(240px,4fr) minmax(0,8fr);gap:14px;align-items:start}
 .steps{display:grid;gap:6px;position:sticky;top:0}
 .step{display:flex;align-items:flex-start;gap:10px;padding:9px 6px 9px 11px;border:1px solid #e1e9d8;border-radius:10px;background:#fff;cursor:pointer}.step:hover{background:#f8fce8}.step.on{border-color:#9cc10a;background:#f1f7e2;box-shadow:inset 3px 0 #9cc10a}
-.step>b{min-width:24px;color:#576c81;font-variant-numeric:tabular-nums}.step>span{flex:1;min-width:0}.step strong{display:block;font-size:13.5px;color:#213342;overflow-wrap:anywhere}.blank{font-weight:400!important;color:#945c00!important}.step .t{display:flex;flex-wrap:wrap;align-items:center;gap:3px 8px;font-variant-numeric:tabular-nums}
+.step>b{min-width:24px;color:#576c81;font-variant-numeric:tabular-nums}.step>span{flex:1;min-width:0}.step strong{display:flex;align-items:flex-start;gap:7px;line-height:21px;font-size:13.5px;color:#213342;overflow-wrap:anywhere}.blank{font-weight:400!important;color:#945c00!important}.step .t{display:flex;flex-wrap:wrap;align-items:center;gap:3px 8px;font-variant-numeric:tabular-nums}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;margin:2px 0 0;padding:0 3px}
 .more{display:flex;flex-wrap:wrap;gap:6px}.none{margin:0;padding:14px}
 .approve{position:sticky;bottom:-2px;z-index:2;display:flex;align-items:flex-start;justify-content:space-between;gap:14px;margin-top:13px;padding:11px 3px 3px;border-top:1px solid #e1e9d8;background:#fff}
 .approve summary{display:flex;align-items:center;gap:8px;margin:0;padding:7px 0;cursor:pointer;font-weight:600;color:#6b4a00}.approve .pi-times-circle{color:#b33530}.approve ul{max-height:130px;margin:3px 0 0;padding-left:26px;overflow:auto;font-size:13px}.stop{color:#a32c27}.fine{display:flex;gap:8px;align-items:center;padding:7px 0;color:#1b6a43;font-weight:600}

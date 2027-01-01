@@ -9,7 +9,8 @@ import Select from 'primevue/select'
 import Textarea from 'primevue/textarea'
 import ToggleSwitch from 'primevue/toggleswitch'
 import Origen from './Origen.vue'
-import {centrosDe,circular,codigo,externa,faseDe,posicion,situar} from './ruta.mjs'
+import Fase from './Fase.vue'
+import {origenFase,centrosDe,circular,codigo,externa,faseDe,posicion,situar} from './ruta.mjs'
 /** Una operación de la ruta. Todo se puede corregir: lo que se cambia pasa a ser un dato de Ingeniería. */
 const props=defineProps(['route','operation','shop','parts','locked','canCenter','canMachine'])
 const emit=defineEmits(['resource'])
@@ -39,7 +40,7 @@ function time(field,v){
   o.value[field]=v
   o.value.basis={...o.value.basis,[field]:v===null?undefined:{kind:'MANUAL'}}
 }
-function fresh(){Object.assign(o.value,{phaseId:null,newPhase:{code:'',description:'',category:null}})}
+function fresh(){Object.assign(o.value,{phaseId:null,newPhase:{code:'',description:'',category:null,ai:false}})}
 function named(v){
   const p=o.value.newPhase
   if(!p.code||p.code===codigo(p.description,40))p.code=codigo(v,40)
@@ -61,7 +62,7 @@ const TIMES=[['setup','Preparación por lote'],['unit','Ejecución por unidad']]
 <template>
   <fieldset class="op" :disabled="locked">
     <section>
-      <div class="entry wide"><label for="cad-op-phase">Fase</label>
+      <div class="entry wide"><label for="cad-op-phase" class="from">Fase<Fase :from="origenFase(o,route.source)" text/></label>
         <div class="with"><Select v-if="!o.newPhase" labelId="cad-op-phase" :modelValue="o.phaseId" :options="phases" optionLabel="label" optionValue="id" filter placeholder="Elige una fase del maestro" aria-label="Fase" :disabled="locked" fluid @update:modelValue="phase"><template #empty>No hay fases activas.</template></Select>
           <InputText v-else id="cad-op-phase" :modelValue="o.newPhase.description" maxlength="145" placeholder="Nombre de la fase nueva" @update:modelValue="named"/>
           <Button :icon="o.newPhase?'pi pi-list':'pi pi-plus'" outlined severity="secondary" :title="o.newPhase?'Elegir una del maestro':'Fase nueva'" :aria-label="o.newPhase?'Elegir una fase del maestro':'Fase nueva'" :disabled="locked" @click="o.newPhase?o.newPhase=null:fresh()"/></div>
@@ -69,7 +70,7 @@ const TIMES=[['setup','Preparación por lote'],['unit','Ejecución por unidad']]
       <template v-if="o.newPhase">
         <div class="entry"><label for="cad-op-code">Código de la fase</label><InputText id="cad-op-code" v-model.trim="o.newPhase.code" maxlength="50" fluid/></div>
         <div class="entry"><label for="cad-op-cat">Categoría</label><Select labelId="cad-op-cat" v-model="o.newPhase.category" :options="shop?.categories||[]" optionLabel="label" optionValue="code" placeholder="Sin elegir" aria-label="Categoría" :disabled="locked" fluid/></div>
-        <p class="hint wide"><i class="pi pi-info-circle"></i>La fase se crea en el maestro cuando se apruebe la ruta y se confirmen los borradores.</p>
+        <p class="hint wide"><i class="pi pi-info-circle"></i>Se crea en el maestro cuando se apruebe la ruta y se confirmen los borradores.</p>
       </template>
       <div class="entry"><label for="cad-op-center">Centro de trabajo</label>
         <div class="with"><Select labelId="cad-op-center" :modelValue="o.centerId" :options="centers" optionLabel="name" optionValue="id" filter showClear placeholder="Sin elegir" aria-label="Centro de trabajo" :invalid="!fits" :disabled="locked" fluid @update:modelValue="place"><template #empty>Esta fase no tiene centros activos.</template></Select>
@@ -126,4 +127,6 @@ const TIMES=[['setup','Preparación por lote'],['unit','Ejecución por unidad']]
 .control input{flex:1;min-width:0}
 .add{align-items:center}.add>:first-child{flex:0 1 290px}
 @media(max-width:620px){.op section{grid-template-columns:minmax(0,1fr)}.control{flex-wrap:wrap}.control b{flex-basis:100%}}
+.from{display:flex!important;align-items:center;justify-content:space-between;gap:8px}
+.op :deep(.p-multiselect-label){flex-wrap:wrap;white-space:normal}
 </style>
