@@ -33,7 +33,7 @@ import {guardador} from './guardar.js'
 import {restaurar} from './guardado.mjs'
 import {useSecurityStore} from '@/stores/securityStore'
 import {PERM} from '@/services/Frm_Main/permissions'
-import Skeleton from 'primevue/skeleton'
+
 import { useRouter, onBeforeRouteLeave } from 'vue-router'
 import { useConfirm } from 'primevue/useconfirm'
 import { onBeforeUnmount, provide, shallowRef } from 'vue'
@@ -118,7 +118,7 @@ const refCode=ref(''),config=ref(''),rev=ref(''),accept=ref(false)
 const calculating=false,error=ref('')
 /** Las mismas piezas de dos maneras: en árbol, como se montan, o en lista, una fila por artículo. Se recuerda la última. */
 const VIEWS=[{value:'arbol',label:'Árbol',icon:'pi pi-sitemap'},{value:'lista',label:'Lista',icon:'pi pi-list'}]
-const view=ref('arbol'),shelved=ref(0)
+const view=ref('arbol'),shelved=ref(null)
 try{if(localStorage.getItem('kiwik.cad.vista')==='lista')view.value='lista'}catch{/* sin almacenamiento: en árbol */}
 watch(view,v=>{try{localStorage.setItem('kiwik.cad.vista',v)}catch{/* solo para esta visita */}})
 function goto(i){
@@ -170,6 +170,8 @@ function selectProduct(p){
 }
 function scan(batch){
   if(!batch.length||busy.value)return
+  // Con la revisión abierta se suman archivos al paquete; si no, es otro conjunto y se empieza de cero.
+  const more=showBatch.value
   showBatch.value=true
   batchNote.value='Validando archivos…'
   busy.value=true
@@ -184,9 +186,11 @@ function scan(batch){
     if(data.progress){batchNote.value='Leyendo '+data.progress;return}
     finish()
     if(data.error){batchNote.value=data.error+' · la revisión anterior sigue separada';return}
-    const docs=[...packageFiles.value,...data.docs.filter(d=>!packageFiles.value.some(v=>v.path===d.path&&v.hash===d.hash))]
+    const had=more?packageFiles.value:[]
+    const docs=[...had,...data.docs.filter(d=>!had.some(v=>v.path===d.path&&v.hash===d.hash))]
     if(docs.length>240||docs.reduce((k,v)=>k+v.size,0)>120e6){batchNote.value='Límite acumulado excedido';return}
     packageFiles.value=docs
+    if(!more){decisions.value={};reviewLinks.value={};projectKey.value=''}
     intake.value=clasificar(docs,sessions.value,decisions.value)
     for(const d of intake.value.docs){
       if(!d.isRoot && d.binding && !intake.value.products.some(p=>p.id===d.binding))d.binding=''
@@ -230,7 +234,7 @@ async function begin(view){
         header:'Este conjunto ya tiene un expediente',icon:'pi pi-folder-open',
         message:`${old.reference}, guardado por ${old.updatedBy} el ${new Date(old.updatedAt).toLocaleString('es-ES',{dateStyle:'short',timeStyle:'short'})}. ${old.total?'Lleva '+(old.total-old.pending)+' de '+old.total+' piezas decididas.':''}`,
         acceptLabel:'Continuar con él',rejectLabel:'Empezar otro',rejectProps:{severity:'secondary',text:true},
-        accept:()=>{showBatch.value=false;void resume(old,view?{view}:{})},reject:()=>confirmBatch(view)
+        accept:()=>{showBatch.value=false;void resume(old,view?{view}:undefined)},reject:()=>confirmBatch(view)
       })
       return
     }
@@ -477,6 +481,8 @@ watch([()=>s.value?.nodes,()=>s.value?.edits,()=>s.value?.references,deciding,
 const remote=computed(()=>s.value?.remote)
 const hour=v=>{const d=new Date(v);return (d.toDateString()===new Date().toDateString()?'':d.toLocaleDateString('es-ES',{day:'2-digit',month:'2-digit'})+' ')+d.toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'})}
 const moment=v=>new Date(v).toDateString()===new Date().toDateString()?'a las '+hour(v):'el '+hour(v).replace(' ',' a las ')
+/** Otro abierto que no ha llegado a guardarse no sale en la lista: se deja a mano. */
+const loose=computed(()=>sessions.value.some(v=>v!==s.value&&keeper.unsaved(v)))
 const keeping=computed(()=>{
   const r=remote.value
   if(!r)return null
@@ -490,8 +496,9 @@ const keeping=computed(()=>{
 })
 const opening=ref(null),loadError=ref('')
 /** Vuelve a un expediente guardado, donde se dejó. */
-async function resume(row,place={}){
+async function resume(row,place){
   if(opening.value)return
+  place??=places().find(p=>p.key===row.requestKey)||{}
   opening.value=row.id
   loadError.value=''
   try{
@@ -499,7 +506,6 @@ async function resume(row,place={}){
     // Si aquí está igual o con cambios por guardar, vale el de aquí.
     if(at>=0&&(keeper.unsaved(sessions.value[at])||sessions.value[at].remote.version>=(row.version||0))){show(at,place);return}
     const {structure,state,files,...head}=await openDossier(row.id,lifetime.signal)
-    if(place.key&&place.key!==head.requestKey)return
     sessions.value[at>=0?at:sessions.value.length]=restaurar(state,structure)
     const to=at>=0?at:sessions.value.length-1,v=sessions.value[to]
     keeper.adopt(v,head,files)
@@ -515,26 +521,24 @@ function show(at,place){
   if(index.value===at)goto(step0)
   else {landing=step0;index.value=at}
 }
-/** A la lista de expedientes. Los abiertos siguen abiertos. */
-function shelf(){
-  if(s.value)void keeper.save(s.value,true)
-  index.value=-1
+/** A la lista de expedientes, que es donde se empieza. Si no se ha podido guardar, no se deja el expediente sin avisar. */
+const shelving=ref(false)
+async function shelf(){
+  const v=s.value
+  if(!v||shelving.value)return
+  shelving.value=true
+  try{
+    if(!await keeper.save(v,true)&&!v.remote?.conflict){notice.value='KiwiKERP no ha podido guardar los últimos cambios, así que el expediente sigue abierto. Vuelve a intentarlo.';return}
+    if(s.value===v)index.value=-1
+  }finally{shelving.value=false}
 }
-// Dónde se estaba, para volver a ese punto al regresar de otra pantalla en la misma pestaña.
-const PLACE='kiwik.cad.sitio'
-const store=v=>{try{v?sessionStorage.setItem(PLACE,JSON.stringify(v)):sessionStorage.removeItem(PLACE)}catch{/* se vuelve a la lista */}}
-const back=ref(false)
-onMounted(async()=>{
-  let place
-  try{place=JSON.parse(sessionStorage.getItem(PLACE)||'null')}catch{/* a la lista */}
-  if(place?.id){
-    back.value=true
-    await resume({id:place.id},place)
-    back.value=false
-  }
-  watch([index,step,chosen,()=>remote.value?.id],()=>{
-    if(!lifetime.signal.aborted)store(remote.value?.id?{id:remote.value.id,key:remote.value.key,step:step.value,selected:chosen.value}:null)
-  },{immediate:true})
+// Por dónde iba cada uno en este navegador: al abrirlo de nuevo se sigue en la misma pestaña y pieza.
+const PLACE='kiwik.cad.sitios'
+function places(){try{return JSON.parse(localStorage.getItem(PLACE)||'[]')}catch{return []}}
+watch([step,chosen,()=>remote.value?.id],()=>{
+  const r=remote.value
+  if(!r?.id||lifetime.signal.aborted)return
+  try{localStorage.setItem(PLACE,JSON.stringify([{key:r.key,step:step.value,selected:chosen.value},...places().filter(p=>p.key!==r.key)].slice(0,30)))}catch{/* se abrirá por el principio */}
 })
 /** La ficha se abre encima: al cerrarla o guardarla se sigue aquí, en la misma pieza. */
 const Ficha=defineAsyncComponent(()=>import('@/views/Frm_Products/Frm_Product.vue'))
@@ -588,10 +592,10 @@ async function keepMine(){
   await keeper.copy(s.value)
 }
 async function takeTheirs(){
-  const {id}=remote.value
+  const {id,key}=remote.value
   sessions.value.splice(index.value,1)
   index.value=-1
-  await resume({id})
+  await resume({id,requestKey:key})
 }
 /** Un original guardado con el expediente, para verlo o pasarlo a otro programa. */
 async function getFile(doc){
@@ -674,13 +678,13 @@ function download(){
     <div class="logo"><i class="pi pi-sitemap"></i></div>
     <div class="cad-title"><small>Fabricación / Ingeniería de producto</small><h1>Asistente CAD</h1><p>Montajes en 3D, estructura del diseño y comparación con los artículos de la empresa.</p></div>
     <div class="cad-nav" role="navigation" aria-label="Navegación">
-      <Button label="Fabricación" icon="pi pi-arrow-left" severity="secondary" text @click="router.push({name:'Fabricacion'})"/>
+      <Button v-if="s" label="Expedientes" icon="pi pi-arrow-left" severity="secondary" text title="Guardar y volver a la lista de expedientes" :disabled="busy" :loading="shelving" @click="shelf"/>
+      <Button v-else label="Fabricación" icon="pi pi-arrow-left" severity="secondary" text @click="router.push({name:'Fabricacion'})"/>
       <Button label="Inicio" icon="pi pi-home" severity="secondary" text @click="router.push({name:'Dashboard'})"/>
     </div>
   </section>
   <div v-show="s" class="brand">
-    <Button v-if="s" label="Expedientes" icon="pi pi-folder" severity="secondary" text size="small" title="Ver los expedientes guardados" :disabled="busy" @click="shelf"/>
-    <strong v-if="s&&sessions.length===1" class="name" :title="s.label">{{s.ref}}</strong>
+    <strong v-if="s&&!loose" class="name" :title="s.label">{{s.ref}}</strong>
     <Select v-else-if="s" v-model="index" :options="sessions.map((v,i)=>({label:v.label,value:i}))" optionLabel="label" optionValue="value" aria-label="Expediente" size="small" :disabled="busy" class="which"/>
     <Button v-if="s" :label="remote?.status==='APPLIED'?'Archivar':'Desechar'" :icon="remote?.status==='APPLIED'?'pi pi-box':'pi pi-trash'" severity="secondary" text size="small" title="Sacarlo de los expedientes en curso. Se puede recuperar" :disabled="busy||!!remote?.conflict" @click="discard"/>
     <component :is="keeping.retry?'button':'span'" v-if="keeping" class="keeping" :class="keeping.tone" :title="keeping.title" role="status" @click="keeping.retry&&keeper.upload(s)"><i :class="keeping.icon"></i>{{keeping.text}}</component>
@@ -688,8 +692,6 @@ function download(){
     <Tag v-else-if="s" severity="secondary" value="Propuesta" icon="pi pi-lock" title="Nada cambia en KiwiKERP hasta que Ingeniería confirme los borradores en Revisión"/>
     <span class="grow"></span>
     <input type="file" ref="zipPicker" hidden multiple accept=".zip,.sldasm,.sldprt,.slddrw,.step,.stp,.pdf,.jpg,.png,.xlsx,.txt,.csv" @change="receive">
-    <Button v-if="s" label="Nuevo expediente" icon="pi pi-folder-plus" severity="secondary" text size="small" title="Empieza otro conjunto aparte. Este queda guardado" aria-haspopup="true" :disabled="busy" @click="newMenu.toggle($event)"/>
-    <Menu ref="newMenu" :model="ways" popup appendTo="body"/>
     <Button v-if="s" label="Visor 3D" icon="pi pi-box" outlined size="small" :disabled="!stepSource||busy" :loading="!!remote?.reading" @click="show3D=true"/>
     <Button v-if="s" label="Añadir a este expediente" icon="pi pi-plus" size="small" title="Más planos, STEP o Excel del conjunto que tienes abierto" :disabled="!s||busy" @click="openFiles(true)"/>
   </div>
@@ -699,20 +701,20 @@ function download(){
       <Button label="Cerrarlo" size="small" outlined severity="secondary" @click="closeGone"/><Button label="Guardarlo como copia" size="small" @click="keepMine"/></template>
     <template v-else><span><b>{{remote.conflict.updatedBy}} ha guardado cambios en este expediente ({{hour(remote.conflict.updatedAt)}}).</b> Lo último que has hecho aquí no se ha guardado, para no pisar lo suyo.</span>
     <Button label="Guardar lo mío como copia" size="small" outlined severity="secondary" @click="keepMine"/><Button label="Abrir su versión" size="small" @click="takeTheirs"/></template></div>
-  <section v-if="back" class="waiting" aria-label="Abriendo el expediente"><Skeleton height="58px"/><Skeleton height="76px"/><Skeleton height="420px"/></section>
-  <section v-else-if="!s" class="start">
+  <section v-if="!s" class="start">
     <p v-if="loadError" role="alert">{{loadError}}</p>
-    <Curso :opening="opening" @open="r=>resume(r)" @count="c=>{shelved=c}" @gone="release"/>
-    <div class="drop" :class="{slim:shelved}">
+    <Curso :opening="opening" @open="r=>resume(r)" @count="c=>{shelved=c}" @gone="release" @create="ev=>newMenu.toggle(ev)"/>
+    <Menu ref="newMenu" :model="ways" popup appendTo="body"/>
+    <div v-if="shelved!==null" class="drop" :class="{slim:shelved}">
       <span class="stack" aria-hidden="true"><i class="pi pi-file-pdf"></i><i class="pi pi-box"></i><i class="pi pi-sitemap"></i></span>
-      <h2>{{dragging?'Suelta para revisar el paquete':shelved?'Nuevo expediente: arrastra aquí el ZIP de otro conjunto':'Arrastra aquí el ZIP del conjunto'}}</h2>
-      <p>o todos sus archivos a la vez. El asistente reconoce el conjunto, sus piezas y sus planos.</p>
-      <Button label="Cargar ZIP o archivos" icon="pi pi-folder-open" :disabled="busy" @click="zipPicker.click()"/>
+      <h2>{{dragging?'Suelta para revisar el paquete':shelved?'También puedes arrastrar aquí el ZIP de otro conjunto':'Arrastra aquí el ZIP del conjunto'}}</h2>
+      <p v-if="!shelved">o todos sus archivos a la vez. El asistente reconoce el conjunto, sus piezas y sus planos.</p>
+      <Button v-if="!shelved" label="Cargar ZIP o archivos" icon="pi pi-folder-open" :disabled="busy" @click="zipPicker.click()"/>
       <ul aria-label="Archivos admitidos"><li class="need">STEP<small>Montaje y vista 3D</small></li><li>SolidWorks<small>Inventario</small></li><li>PDF e imágenes<small>Planos</small></li><li>Excel<small>Lista de materiales</small></li></ul>
     </div>
     <p v-if="notice" role="alert">{{notice}}</p>
-    <div class="byhand"><span>¿Quieres poner tú la referencia y la revisión?</span><Button label="Crear a mano" icon="pi pi-pencil" text size="small" :disabled="busy" @click="openFiles(false)"/>
-      <small>El expediente se guarda solo mientras trabajas. En KiwiKERP no se crea ningún artículo hasta que lo confirmes en Revisión.</small><Button v-if="intake" label="Volver al último paquete cargado" icon="pi pi-history" text size="small" :disabled="busy" @click="showBatch=true"/></div>
+    <div v-if="shelved!==null" class="byhand"><span v-if="!shelved">¿Quieres poner tú la referencia y la revisión?</span><Button v-if="!shelved" label="Crear a mano" icon="pi pi-pencil" text size="small" :disabled="busy" @click="openFiles(false)"/>
+      <small>El expediente se guarda solo mientras trabajas. En KiwiKERP no se crea ningún artículo hasta que lo confirmes en Revisión.</small><Button v-if="intake&&!shelved" label="Volver al último paquete cargado" icon="pi pi-history" text size="small" :disabled="busy" @click="showBatch=true"/></div>
   </section>
   <template v-if="s">
   <nav><button v-for="(title,i) in pages" :key="title" :disabled="!s.cad&&i>0" :class="{on:step===i}" @click="goto(i)">
@@ -935,8 +937,7 @@ article{overflow:auto}
 .ok{--tone:#1b7a4c;--soft:#e5f4ea;--bar:#2f9e63}.exact{--tone:#775a00;--soft:#fff7d1;--bar:#e5c234}.maybe{--tone:#a35a00;--soft:#fff0d9;--bar:#e88400}.bad{--tone:#b33530;--soft:#fdeae8;--bar:#d64540}.fresh{--tone:#7040b4;--soft:#f1eafb;--bar:#9060d6}.none{--tone:#66788a;--soft:#eef1f4;--bar:#9aa8b5}
 .out{--tone:#66788a;--soft:#eef1f4;--bar:#c3ccd4}
 .start{display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
-.waiting{display:grid;gap:14px}
-.drop.slim{padding:22px 20px}.drop.slim .stack,.drop.slim ul{display:none}.drop.slim h2{font-size:18px}
+.drop.slim{padding:16px 20px}.drop.slim .stack,.drop.slim ul{display:none}.drop.slim h2{font-size:14.5px;font-weight:600;color:#4f6277}
 strong.name{font-size:16px;color:#1d2f3f}
 .keeping,button.keeping{display:inline-flex;align-items:center;gap:7px;padding:4px 9px;border-radius:7px;font-size:13px;color:#576c81;white-space:nowrap}
 .keeping.ok i{color:#2f9e63}.keeping.bad{background:#fff1d9;color:#903c0d}

@@ -15,7 +15,7 @@ import {useConfirm} from 'primevue/useconfirm'
 import {archiveDossier,cadProblem,deleteDossier,listDossiers} from './consulta'
 /** Expedientes guardados: los de todo el equipo de Ingeniería, con lo que les falta. */
 const props=defineProps(['opening'])
-const emit=defineEmits(['open','count','gone'])
+const emit=defineEmits(['open','count','gone','create'])
 const lists=ref(null),problem=ref(''),find=ref(''),archived=ref(false),menu=ref(),picked=ref(null)
 const rows=computed(()=>lists.value?.[archived.value?1:0]??null)
 const VIEWS=computed(()=>[{label:'En curso',value:false},{label:'Desechados',value:true}].map((v,i)=>({...v,count:lists.value?.[i].length})))
@@ -28,7 +28,7 @@ async function load(){
     if(mine!==turn)return
     lists.value=both
     emit('count',both[0].length+both[1].length)
-  }catch(e){if(mine===turn){lists.value??=[[],[]];problem.value=cadProblem(e).message}}
+  }catch(e){if(mine===turn){lists.value??=[[],[]];emit('count',lists.value.flat().length);problem.value=cadProblem(e).message}}
 }
 onMounted(load)
 const shown=computed(()=>{const t=find.value.toLowerCase();return (rows.value||[]).filter(r=>!t||[r.reference,r.configuration,r.revision,r.sourceName,r.updatedBy].join(' ').toLowerCase().includes(t))})
@@ -68,10 +68,11 @@ defineExpose({load})
       <SelectButton v-model="archived" :options="VIEWS" optionLabel="label" optionValue="value" dataKey="value" :allowEmpty="false" size="small" aria-label="Qué expedientes ver"><template #option="{option}">{{option.label}}<b v-if="option.count">{{option.count}}</b></template></SelectButton>
       <span class="grow"></span>
       <IconField class="find"><InputIcon class="pi pi-search"/><InputText type="search" v-model.trim="find" size="small" placeholder="Referencia, archivo o persona" aria-label="Buscar expediente" fluid/></IconField>
-      <Button icon="pi pi-refresh" text rounded size="small" severity="secondary" aria-label="Actualizar expedientes" @click="load"/></header>
+      <Button icon="pi pi-refresh" text rounded size="small" severity="secondary" aria-label="Actualizar expedientes" @click="load"/>
+      <Button label="Nuevo expediente" icon="pi pi-plus" size="small" aria-haspopup="true" :disabled="!!props.opening" @click="emit('create',$event)"/></header>
     <Message v-if="problem" severity="error" class="note">{{problem}}</Message>
     <div v-if="rows===null" class="waiting"><Skeleton v-for="i in 3" :key="i" height="44px"/></div>
-    <DataTable v-else :value="shown" dataKey="id" size="small" scrollable scrollHeight="340px" rowHover @rowClick="e=>!props.opening&&emit('open',e.data)">
+    <DataTable v-else :value="shown" dataKey="id" size="small" scrollable scrollHeight="max(260px, calc(100dvh - 400px))" rowHover @rowClick="e=>!props.opening&&emit('open',e.data)">
       <template #empty>{{find?'Ningún expediente coincide.':archived?'No hay expedientes desechados ni archivados.':'No hay expedientes en curso.'}}</template>
       <Column header="Referencia" field="reference" sortable><template #body="{data}"><button class="name" :disabled="!!props.opening" @click.stop="emit('open',data)"><b>{{data.reference}}</b></button><small>{{[data.configuration,data.revision&&'Rev. '+data.revision,data.sourceName].filter(Boolean).join(', ')}}</small></template></Column>
       <Column header="Decidido" style="width:210px"><template #body="{data}"><div v-if="data.total" class="done" :title="'Quedan '+data.pending+' de '+data.total"><span class="track"><i :style="{width:done(data)+'%'}"></i></span><small>{{data.total-data.pending}} de {{data.total}}</small></div><small v-else>Sin estructura</small></template></Column>
