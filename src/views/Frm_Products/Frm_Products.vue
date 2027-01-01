@@ -301,11 +301,9 @@ const esCompras = computed(() => {
     const puedeVentas = authStore.user?.admin === true || securityStore.hasModule('SALES');
     return puedeCompras && !puedeVentas;
 });
-// Desde el asistente CAD se abre la ficha de un artículo y se vuelve a la misma pieza.
-const esCad = computed(() => route.query.cad === '1');
-const moduloOrigen = computed(() => esCad.value ? 'Asistente CAD' : esFabricacion.value ? 'Fabricación' : esCompras.value ? 'Compras' : 'Ventas');
+const moduloOrigen = computed(() => esFabricacion.value ? 'Fabricación' : esCompras.value ? 'Compras' : 'Ventas');
 function volver() {
-    router.push({ name: esCad.value ? 'AsistenteCad' : esFabricacion.value ? 'Fabricacion' : esCompras.value ? 'Compras' : 'Ventas' });
+    router.push({ name: esFabricacion.value ? 'Fabricacion' : esCompras.value ? 'Compras' : 'Ventas' });
 }
 // Existencias del catálogo: los mismos totales que Almacén, sólo de los artículos de la página que se ve. Sin Almacén, sin movimientos o sin permiso para consultar existencias no se piden ni se muestran.
 interface StockLocation { warehouse: string; location: string; lot: string | null; physical: number; reserved: number; available: number; serialized: number; pending: number }
@@ -394,7 +392,7 @@ const loadStatistics = async (productId?: number | null) => {
     }
 };
 
-onMounted(() => { loadStatistics(); loadFamilies(); const ficha = Number(route.query.ficha); if (esCad.value && Number.isSafeInteger(ficha) && ficha > 0) productFormRef.value?.open(ficha); });
+onMounted(() => { loadStatistics(); loadFamilies(); });
 watch(productSelected, value => loadStatistics(value?.pkid ?? null));
 
 const refreshTable = async () => { await tableRef.value?.refresh(); await loadStatistics(productSelected.value?.pkid ?? null); };

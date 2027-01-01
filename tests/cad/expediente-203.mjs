@@ -179,7 +179,7 @@ try{
   await click('AUMA')
   assert.match(await page.locator('.picked-piece .how').innerText(),/Comprado/)
   const summary=page.locator('.summary')
-  assert.match(await summary.innerText(),/218 uds/)
+  assert.match(await summary.innerText(),/218\s*piezas por unidad/)
   for(const step of [2,3,1])await main.nth(step).click()
   await click('AUMA')
   await supply('Comprado')

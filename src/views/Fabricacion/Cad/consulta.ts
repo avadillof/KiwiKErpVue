@@ -12,14 +12,14 @@ export function canReadCad() {
 }
 
 /** Una petición del asistente: con la sesión con la que empezó y solo mientras siga teniendo acceso. */
-async function call<T>(method: 'get' | 'post' | 'put', path: string, body?: unknown, signal?: AbortSignal, extra: object = {}): Promise<T> {
+async function call<T>(method: 'get' | 'post' | 'put' | 'delete', path: string, body?: unknown, signal?: AbortSignal, extra: object = {}): Promise<T> {
   const auth = useAuthStore()
   const session = auth.portalSession
   if (!canReadCad() || signal?.aborted) throw Error('Acceso interrumpido')
   const base = auth.portalRequestConfig(), more = extra as { headers?: object }
   const config = { ...base, signal, timeout: 120000, ...extra, headers: { ...base.headers, ...more.headers } }
   const url = backendUrl('/WebManufacturingCad' + path)
-  const { data } = method === 'get' ? await axios.get(url, config) : await axios[method](url, body, config)
+  const { data } = method === 'get' || method === 'delete' ? await axios[method](url, config) : await axios[method](url, body, config)
   if (session !== auth.portalSession || auth.sessionExpired || !canReadCad() || signal?.aborted) throw Error('Acceso interrumpido')
   return data
 }
@@ -35,6 +35,8 @@ export const listDossiers = (archived: boolean, signal?: AbortSignal) => call<an
 export const openDossier = (id: number, signal?: AbortSignal) => call<Record<string, any>>('get', '/dossiers/' + id, undefined, signal)
 export const saveDossier = (id: number | undefined, body: object) => id ? call<Record<string, any>>('put', '/dossiers/' + id, body) : call<Record<string, any>>('post', '/dossiers', body)
 export const archiveDossier = (id: number, archived: boolean) => call<Record<string, any>>('post', `/dossiers/${id}/archive?archived=${archived}`)
+/** Sin vuelta atrás. Solo los desechados con los que nunca se creó nada. */
+export const deleteDossier = (id: number) => call<object>('delete', '/dossiers/' + id)
 /** El original, ya comprimido. Puede tardar: son archivos de decenas de MB. */
 export const storeFile = (id: number, hash: string, name: string, packed: Blob, signal?: AbortSignal) =>
   call<object>('put', `/dossiers/${id}/files/${hash}?name=${encodeURIComponent(name)}`, packed, signal, { timeout: 900000, headers: { 'Content-Type': 'application/octet-stream' } })

@@ -65,6 +65,7 @@ export function guardador({editing,count,waiting,signal}){
           continue
         }
         if(current){r.conflict=current;return false}
+        if(e?.response?.status===410){r.conflict={gone:true};return false}
         if(!e?.response){k.unsure=true;k.sent=text}
         r.error=cadProblem(e).message
         if(!signal.aborted)k.timer=setTimeout(()=>save(s),RETRY)
