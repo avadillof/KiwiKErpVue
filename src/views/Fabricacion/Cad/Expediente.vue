@@ -29,6 +29,9 @@ import Splitter from 'primevue/splitter'
 import SplitterPanel from 'primevue/splitterpanel'
 import { readCadProducts, cadOptions, cadProblem, listDossiers, archiveDossier, openDossier } from './consulta'
 import Curso from './Curso.vue'
+import {estrategia,ficha,trabas} from './compatibilidad.mjs'
+import {isManufacturingStrategy,isSpecializedClass} from '@/services/Productos/supplyRules'
+import ClasesProducto from '@/views/Frm_Products/Clases/ClasesProducto.vue'
 import {guardador} from './guardar.js'
 import {restaurar} from './guardado.mjs'
 import {useSecurityStore} from '@/stores/securityStore'
@@ -65,9 +68,12 @@ onBeforeUnmount(()=>{
   cat.value=vacio
 })
 const matches=computed(()=>s.value?.cad?conciliar(s.value,cat.value):new Map())
-const pending=computed(()=>current.value.filter(a=>plan.value.decide.has(a.id)&&a.action!=='Proponer alta'&&matches.value.get(a.id).state!==0))
+const pending=computed(()=>current.value.filter(a=>plan.value.decide.has(a.id)&&(blocks.value.has(a.id)||a.action!=='Proponer alta'&&matches.value.get(a.id).state!==0)))
+/** Por qué lo decidido no lo admite la ficha del artículo: no se da por validado. */
+const blocks=computed(()=>new Map(defs.value.map(a=>[a.id,plan.value.decide.has(a.id)?trabas(a,matches.value.get(a.id)?.item,options.value,kind.value):[]]).filter(([,v])=>v.length)))
+const reason=id=>blocks.value.get(id)?.[0].text||resumir(states.value.get(id),matches.value.get(id))
 /** Situación de cada definición, para los contadores, los colores y los filtros. */
-const states=computed(()=>new Map(defs.value.map(a=>[a.id,situacion(a,matches.value.get(a.id))])))
+const states=computed(()=>new Map(defs.value.map(a=>[a.id,situacion(a,matches.value.get(a.id),blocks.value.has(a.id))])))
 const validated=computed(()=>current.value.length?Math.floor((current.value.length-pending.value.length)*100/current.value.length):0)
 const totales=computed(()=>Object.fromEntries(Object.keys(SITUACION).map(k=>[k,defs.value.filter(a=>states.value.get(a.id)===k).length])))
 const mark=ref('')
@@ -481,10 +487,10 @@ let landing=0
 function contar(v){
   if(!v.cad)return {total:0,pending:0}
   const p=proyecto({...v,catalog:cat.value}),m=conciliar(v,cat.value)
-  return {total:p.decide.size,pending:[...p.decide].filter(id=>v.nodes.get(id).action!=='Proponer alta'&&m.get(id).state!==0).length}
+  return {total:p.decide.size,pending:[...p.decide].filter(id=>trabas(v.nodes.get(id),m.get(id)?.item,options.value,tipo(v)).length||v.nodes.get(id).action!=='Proponer alta'&&m.get(id).state!==0).length}
 }
 const keeper=guardador({editing:v=>deciding.value&&v===s.value?before:null,count:contar,waiting:()=>loadingCatalog.value,signal:lifetime.signal})
-watch([()=>s.value?.nodes,()=>s.value?.edits,()=>s.value?.references,deciding,
+watch([()=>s.value?.nodes,()=>s.value?.edits,()=>s.value?.references,()=>s.value?.tipo,deciding,
   ()=>s.value&&[s.value.ref,s.value.config,s.value.revision,s.value.fixedConfig,s.value.fixedRev,s.value.source,s.value.stepLink,...s.value.docs.map(d=>[d.hash,d.name,d.note,d.error,!!d.file,!!d.sheets].join('|'))].join('¦')
 ],()=>keeper.mark(s.value),{deep:true})
 const remote=computed(()=>s.value?.remote)
@@ -554,6 +560,22 @@ const Ficha=defineAsyncComponent(()=>import('@/views/Frm_Products/Frm_Product.vu
 const security=useSecurityStore()
 const canOpenSheet=computed(()=>security.hasPermission(PERM.PROD_EDIT))
 const sheet=ref(null),sheetForm=ref()
+/** La ficha también cambia clases: se releen el catálogo y las opciones, sin tocar lo decidido. */
+const sheetSaved=()=>Promise.all([refresh(),loadOptions()])
+// El mismo mantenimiento de clases que en la ficha y en Configuración. El expediente sigue abierto debajo.
+const canClasses=computed(()=>security.hasPermission(PERM.PROD_MASTER_EDIT)),classesRef=ref()
+function openClasses(create){
+  if(create)classesRef.value.openNew(n.value.alta.classId)
+  else classesRef.value.open()
+}
+async function classCreated(created){
+  await loadOptions()
+  const a=n.value
+  if(deciding.value&&a?.action==='Proponer alta'){
+    const c=options.value?.technicalClasses.find(x=>x.id===created.pkid)
+    if(c)Object.assign(a,{classification:c.label,alta:{...a.alta,classId:c.id,values:{}}})
+  }
+}
 function openSheet(product){
   if(sheetForm.value)return sheetForm.value.open(product)
   sheet.value=product
@@ -633,26 +655,31 @@ onBeforeRouteLeave(async()=>{
 })
 
 // ---- De la propuesta a KiwiKERP
-const options=ref(null),kind=ref({category:null,type:null}),bulk=ref(false)
+const options=ref(null),bulk=ref(false)
+// Tipo de los artículos nuevos: uno para todo el expediente, y se guarda con él. Solo se propone cuando no hay otro posible.
+const only=ref({category:null,type:null})
+const tipo=v=>v?.tipo||only.value
+const kind=computed({get:()=>tipo(s.value),set:v=>{s.value.tipo=v}})
 async function loadOptions(){
   try{
     options.value=await cadOptions(lifetime.signal)
-    // Solo se propone el tipo cuando no hay otro posible.
     const storable=options.value.productCategories.filter(c=>c.storable)
     if(storable.length===1){
       const types=options.value.categoryTypes.filter(t=>t.parentId===storable[0].id)
-      kind.value={category:storable[0].id,type:types.length===1?types[0].id:null}
+      only.value={category:storable[0].id,type:types.length===1?types[0].id:null}
     }
-  }catch{options.value=null}
+  }catch{/* se conservan las que hubiera; el Back comprueba al aplicar */}
 }
 onMounted(loadOptions)
 const payload=computed(()=>propuesta(s.value,matches.value,kind.value))
-const reliable=computed(()=>plan.value?fiables(s.value,plan.value,matches.value):[])
+const reliable=computed(()=>plan.value?fiables(s.value,plan.value,matches.value,(a,item)=>!ficha(a.mode,item)):[])
 /** Clase, unidad y trazabilidad de esta alta, en las demás que las tengan vacías. */
 function fillNew(){
   const from=n.value
   for(const a of defs.value)if(a!==from&&a.action==='Proponer alta'){
-    if(!a.alta.classId&&from.alta.classId){a.alta.classId=from.alta.classId;a.classification=from.classification}
+    // La clase general no sirve para lo que se fabrica.
+    const fits=isSpecializedClass(options.value?.technicalClasses.find(c=>c.id===from.alta.classId))||!isManufacturingStrategy(estrategia(a.mode))
+    if(!a.alta.classId&&from.alta.classId&&fits){a.alta.classId=from.alta.classId;a.classification=from.classification}
     a.alta.uomId??=from.alta.uomId
     if(!a.tracking)a.tracking=from.tracking
   }
@@ -810,7 +837,7 @@ function download(){
       <p v-if="nothing" class="empty"><i class="pi pi-search"></i>Ninguna pieza coincide. Cambia la búsqueda o el filtro.</p>
       <template v-else>
         <Marca :state="states.get(chosen)"/>
-        <div><b :title="n.name">{{chosen===s.root?s.ref:referencia(n)}}</b><small>{{resumir(states.get(chosen),matches.get(chosen))}}</small></div>
+        <div><b :title="n.name">{{chosen===s.root?s.ref:referencia(n)}}</b><small :title="reason(chosen)">{{reason(chosen)}}</small></div>
         <span class="how">{{MODO[n.mode]}}</span>
         <Button :label="decidable||plan.excluded.has(chosen)?'Decidir':'Ver datos'" icon="pi pi-sliders-h" size="small" @click="decide(chosen)"/>
       </template>
@@ -824,7 +851,7 @@ function download(){
         <div class="rows"><div v-for="item in list" :key="item.id" role="button" tabindex="0" :class="['line','match',{selected:item.id===chosen,inside:!plan.active.has(item.id)}]" :title="matches.get(item.id).why" @click="choose(item.id)" @dblclick="decide(item.id)" @keydown.enter.self="decide(item.id)" @keydown.space.self.prevent="choose(item.id)">
           <span><b>{{item.id===s.root?item.name:referencia(item)}}</b><small v-if="!plan.active.has(item.id)">Dentro de un suministro cerrado</small></span>
           <Marca :state="states.get(item.id)"/>
-          <span v-if="states.get(item.id)==='alta'"><b>{{item.code||'Sin código todavía'}}</b><small>Artículo nuevo</small></span>
+          <span v-if="item.action==='Proponer alta'"><b>{{item.code||'Sin código todavía'}}</b><small>Artículo nuevo</small></span>
           <span v-else-if="matches.get(item.id).item"><b>{{matches.get(item.id).item.code}}</b><small>{{matches.get(item.id).item.description}}</small></span>
           <span v-else-if="matches.get(item.id).excluded"><b class="struck">{{matches.get(item.id).excluded}}</b><small>{{matches.get(item.id).why.split(' · ').pop()}}</small></span>
           <span v-else class="empty">{{cat.rows.length?'Sin artículo':'Sin catálogo'}}</span>
@@ -840,14 +867,15 @@ function download(){
   <Menu ref="rowMenu" :model="rowItems" popup appendTo="body"/>
   <Dialog appendTo="self" v-if="s?.cad&&n" :visible="deciding&&panel==='decision'" modal class="kiwik-dialog" header="Decisión de Ingeniería" :draggable="false" :style="{width:'1080px',maxWidth:'97vw'}" @update:visible="cancelDecision">
     <div class="deciding"><h3 :title="n.name">{{chosen===s.root?s.ref:referencia(n)}}</h3><small v-if="n.name!==referencia(n)&&chosen!==s.root">{{n.name.slice(0,n.name.lastIndexOf(')_')+1)}}</small><span class="grow"></span><small v-if="pending.length">Quedan {{pending.length}} por validar</small></div>
-    <Decision v-if="deciding&&panel==='decision'" :key="chosen" :node="n" :cat="cat" :result="matches.get(chosen)" :state="states.get(chosen)" :look="SITUACION[states.get(chosen)]" :enabled="decidable" :excluded="plan.excluded.has(chosen)" :options="options" @fill="fillNew" :session="s" :uses="uses" :canSheet="canOpenSheet" @sheet="openSheet" :lines="detail" :need="chosen===s.root?1:calc?calc.needs[plan.ids.get(chosen)]??0:'…'" @process="process(chosen)"/>
+    <Decision v-if="deciding&&panel==='decision'" :key="chosen" :node="n" :cat="cat" :result="matches.get(chosen)" :state="states.get(chosen)" :look="SITUACION[states.get(chosen)]" :enabled="decidable" :excluded="plan.excluded.has(chosen)" :options="options" @fill="fillNew" :session="s" :uses="uses" :canSheet="canOpenSheet" @sheet="openSheet" :blocks="blocks.get(chosen)||[]" v-model:kind="kind" :canClasses="canClasses" @classes="openClasses" :lines="detail" :need="chosen===s.root?1:calc?calc.needs[plan.ids.get(chosen)]??0:'…'" @process="process(chosen)"/>
     <template #footer><div class="dialog-footer"><div class="kiwik-separator"></div><div>
       <Button text severity="secondary" label="Cancelar" @click="cancelDecision"/>
       <Button v-if="following" outlined label="Guardar y siguiente" icon="pi pi-arrow-right" iconPos="right" @click="decide(following)"/>
       <Button label="Guardar" icon="pi pi-check" @click="deciding=false"/>
     </div></div></template>
   </Dialog>
-  <Ficha v-if="sheet" ref="sheetForm" @saved="refresh"/>
+  <Ficha v-if="sheet" ref="sheetForm" @saved="sheetSaved"/>
+  <ClasesProducto ref="classesRef" @created="classCreated" @changed="loadOptions"/>
   <Masiva v-if="n" v-model:visible="bulk" :nodes="reliable" :matches="matches" :units="porMontaje" :session="s"/>
   <Dialog appendTo="self" v-model:visible="showBatch" modal class="kiwik-dialog" header="Revisar paquete CAD" :closable="!busy" :draggable="false" :style="{width:'1160px',maxWidth:'97vw'}">
     <div class="package">

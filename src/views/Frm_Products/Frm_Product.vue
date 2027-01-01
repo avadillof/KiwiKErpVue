@@ -147,7 +147,7 @@
                   class="technical-class-action"
                   title="Mantener clases de producto"
                   aria-label="Mantener clases de producto"
-                  @click="openTechnicalClassMaintenance"
+                  @click="clasesRef?.open()"
                 />
                 <Button
                   v-if="securityStore.hasPermission(PERM.PROD_MASTER_EDIT)"
@@ -156,7 +156,7 @@
                   class="technical-class-action"
                   title="Crear clase de producto"
                   aria-label="Crear clase de producto"
-                  @click="openNewTechnicalClass"
+                  @click="clasesRef?.openNew(product.technicalClassId)"
                 />
               </InputGroup>
             </div>
@@ -1754,406 +1754,7 @@
     </template>
   </Dialog>
 
-  <Dialog
-    v-model:visible="technicalClassMaintenanceVisible"
-    modal
-    header="Clases de producto"
-    :style="{ width: 'min(1100px, 96vw)' }"
-    class="kiwik-dialog"
-  >
-    <div class="technical-class-maintenance-header">
-      <div>
-        <b>Estructura de clases técnicas</b>
-        <small
-          >Las clases utilizadas se conservan para proteger el histórico.</small
-        >
-      </div>
-      <Button
-        label="Nueva clase"
-        icon="pi pi-plus"
-        size="small"
-        @click="openNewTechnicalClass"
-      />
-    </div>
-    <div class="technical-class-tree-toolbar">
-      <Button
-        label="Expandir todo"
-        icon="pi pi-angle-double-down"
-        text
-        size="small"
-        @click="expandAllTechnicalClasses"
-      />
-      <Button
-        label="Contraer todo"
-        icon="pi pi-angle-double-up"
-        text
-        size="small"
-        @click="collapseAllTechnicalClasses"
-      />
-    </div>
-    <TreeTable
-      :value="technicalClassTree"
-      v-model:expandedKeys="technicalClassExpandedKeys"
-      stripedRows
-      scrollable
-      scrollHeight="55vh"
-      class="technical-class-tree"
-    >
-      <Column field="name" header="Clase" expander style="min-width: 280px">
-        <template #body="{ node }">
-          <div class="technical-class-tree-name">
-            <i
-              :class="['pi', node.children?.length ? 'pi-folder' : 'pi-tag']"
-            ></i>
-            <div>
-              <span>{{ node.data.name }}</span>
-              <small v-if="node.data.code !== 'PRODUCT'">
-                {{ node.data.code }}
-              </small>
-            </div>
-          </div>
-        </template>
-      </Column>
-      <Column
-        field="productCount"
-        header="Productos"
-        style="width: 105px"
-        bodyClass="text-right"
-      />
-      <Column
-        field="attributeCount"
-        header="Atributos"
-        style="width: 105px"
-        bodyClass="text-right"
-      />
-      <Column
-        field="childCount"
-        header="Hijas"
-        style="width: 85px"
-        bodyClass="text-right"
-      />
-      <Column header="Estado" style="width: 110px">
-        <template #body="{ node }">
-          <span
-            :class="[
-              'technical-class-status',
-              node.data.active ? 'is-active' : 'is-inactive',
-            ]"
-          >
-            {{ node.data.active ? "Activa" : "Inactiva" }}
-          </span>
-        </template>
-      </Column>
-      <Column header="Acciones" style="width: 265px">
-        <template #body="{ node }">
-          <div class="flex gap-1">
-            <Button
-              icon="pi pi-plus"
-              text
-              rounded
-              severity="success"
-              title="Añadir clase hija"
-              @click="openNewTechnicalClass(node.data)"
-            />
-            <Button
-              icon="pi pi-pencil"
-              text
-              rounded
-              severity="secondary"
-              :disabled="node.data.code === 'PRODUCT'"
-              title="Editar"
-              @click="openEditTechnicalClass(node.data)"
-            />
-            <Button
-              icon="pi pi-sliders-h"
-              text
-              rounded
-              severity="secondary"
-              :disabled="node.data.code === 'PRODUCT' || !node.data.active"
-              title="Editar atributos técnicos"
-              @click="openTechnicalAttributesDialog(node.data)"
-            />
-            <Button
-              icon="pi pi-copy"
-              text
-              rounded
-              severity="secondary"
-              :disabled="node.data.code === 'PRODUCT' || !node.data.active"
-              title="Copiar atributos desde otra clase"
-              @click="openTechnicalAttributeClassCopy(node.data)"
-            />
-            <Button
-              :icon="node.data.active ? 'pi pi-eye-slash' : 'pi pi-eye'"
-              text
-              rounded
-              :severity="node.data.active ? 'danger' : 'success'"
-              :disabled="node.data.code === 'PRODUCT'"
-              :title="node.data.active ? 'Desactivar' : 'Activar'"
-              @click="toggleTechnicalClass(node.data)"
-            />
-            <Button
-              icon="pi pi-trash"
-              text
-              rounded
-              severity="danger"
-              :disabled="node.data.code === 'PRODUCT'"
-              title="Eliminar clase"
-              @click="confirmDeleteTechnicalClass(node.data)"
-            />
-          </div>
-        </template>
-      </Column>
-    </TreeTable>
-    <template #footer>
-      <div class="kiwik-separator"></div>
-      <Button
-        label="Cerrar"
-        icon="pi pi-times"
-        @click="technicalClassMaintenanceVisible = false"
-      />
-    </template>
-  </Dialog>
-
-  <Dialog
-    v-model:visible="technicalClassDialogVisible"
-    modal
-    :header="
-      newTechnicalClass.pkid
-        ? 'Editar clase de producto'
-        : 'Nueva clase de producto'
-    "
-    :style="{ width: 'min(620px, 94vw)' }"
-    class="kiwik-dialog"
-  >
-    <div class="technical-class-form">
-      <FloatLabel variant="on">
-        <InputText
-          id="technicalClassName"
-          v-model="newTechnicalClass.name"
-          maxlength="145"
-          class="w-full"
-          autofocus
-        />
-        <label for="technicalClassName"> Nombre *</label>
-      </FloatLabel>
-      <FloatLabel variant="on">
-        <Select
-          id="technicalClassParent"
-          v-model="newTechnicalClass.parentId"
-          :options="productTechnicalClasses"
-          optionLabel="path"
-          optionValue="pkid"
-          class="w-full"
-          filter
-        />
-        <label for="technicalClassParent"> Clase superior *</label>
-      </FloatLabel>
-      <small>
-        Ejemplo: al crear “Válvula” bajo “Producto”, se mostrará como “Producto
-        / Válvula”.
-      </small>
-    </div>
-    <template #footer>
-      <div class="technical-class-dialog-footer">
-        <div class="kiwik-separator"></div>
-        <div class="technical-class-dialog-actions">
-          <Button
-            label="Cancelar"
-            text
-            @click="technicalClassDialogVisible = false"
-          />
-          <Button
-            :label="
-              newTechnicalClass.pkid ? 'Guardar cambios' : 'Crear y seleccionar'
-            "
-            icon="pi pi-check"
-            class="technical-class-dialog-save"
-            @click="saveTechnicalClass"
-          />
-        </div>
-      </div>
-    </template>
-  </Dialog>
-
-  <Dialog
-    v-model:visible="technicalAttributeClassCopyVisible"
-    modal
-    header="Copiar atributos técnicos"
-    :style="{ width: 'min(620px, 94vw)' }"
-    class="kiwik-dialog"
-  >
-    <div class="technical-attribute-class-copy">
-      <InlineMessage severity="info" class="w-full">
-        Se añadirán a
-        <b>{{ technicalAttributesClass?.path || "la clase seleccionada" }}</b>
-        los atributos que todavía no existan. Podrás revisarlos antes de
-        guardar.
-      </InlineMessage>
-      <FloatLabel variant="on">
-        <Select
-          id="technicalAttributeSourceClass"
-          v-model="technicalAttributeSourceClassId"
-          :options="technicalAttributeSourceClasses"
-          optionLabel="path"
-          optionValue="pkid"
-          filter
-          class="w-full"
-        />
-        <label for="technicalAttributeSourceClass">Copiar desde *</label>
-      </FloatLabel>
-    </div>
-    <template #footer>
-      <div class="kiwik-separator"></div>
-      <Button
-        label="Cancelar"
-        text
-        @click="technicalAttributeClassCopyVisible = false"
-      />
-      <Button
-        label="Copiar y revisar"
-        icon="pi pi-copy"
-        :disabled="!technicalAttributeSourceClassId"
-        @click="copyTechnicalAttributesFromClass"
-      />
-    </template>
-  </Dialog>
-
-  <Dialog
-    v-model:visible="technicalAttributesDialogVisible"
-    modal
-    :header="`Atributos de ${technicalAttributesClass?.path || 'la clase'}`"
-    :style="{ width: 'min(1400px, 97vw)' }"
-    class="kiwik-dialog"
-  >
-    <div class="technical-attributes-editor-intro">
-      <div>
-        <b>Atributos definidos directamente en esta clase</b>
-        <small
-          >Los atributos heredados se administran desde su clase de
-          origen.</small
-        >
-      </div>
-      <Button
-        label="Añadir atributo"
-        icon="pi pi-plus"
-        size="small"
-        @click="addTechnicalAttribute"
-      />
-    </div>
-    <InlineMessage
-      v-if="inheritedTechnicalAttributes.length"
-      severity="info"
-      class="w-full mb-3"
-    >
-      Esta clase recibe {{ inheritedTechnicalAttributes.length }} atributo(s)
-      heredado(s):
-      {{ inheritedTechnicalAttributes.map((item) => item.name).join(", ") }}.
-    </InlineMessage>
-    <DataTable
-      :value="technicalAttributeDrafts"
-      dataKey="rowKey"
-      stripedRows
-      scrollable
-      scrollHeight="52vh"
-      class="technical-attributes-editor"
-    >
-      <Column header="Código" style="min-width: 135px">
-        <template #body="{ data }"
-          ><InputText
-            v-model="data.code"
-            maxlength="50"
-            class="w-full"
-            placeholder="Automático"
-        /></template>
-      </Column>
-      <Column header="Nombre *" style="min-width: 190px">
-        <template #body="{ data }"
-          ><InputText v-model="data.name" maxlength="145" class="w-full"
-        /></template>
-      </Column>
-      <Column header="Tipo *" style="min-width: 145px">
-        <template #body="{ data }"
-          ><Select
-            v-model="data.dataType"
-            :options="technicalAttributeTypes"
-            optionLabel="label"
-            optionValue="value"
-            class="w-full"
-        /></template>
-      </Column>
-      <Column header="Unidad" style="min-width: 105px">
-        <template #body="{ data }"
-          ><InputText
-            v-model="data.unit"
-            maxlength="30"
-            class="w-full"
-            placeholder="mm, bar..."
-        /></template>
-      </Column>
-      <Column header="Valores permitidos" style="min-width: 230px">
-        <template #body="{ data }"
-          ><InputText
-            v-model="data.options"
-            :disabled="data.dataType !== 'LIST'"
-            class="w-full"
-            placeholder="Valor 1 | Valor 2"
-        /></template>
-      </Column>
-      <Column header="Orden" style="width: 95px">
-        <template #body="{ data }"
-          ><InputNumber
-            v-model="data.sortOrder"
-            :min="0"
-            :max="9999"
-            :useGrouping="false"
-            class="w-full"
-        /></template>
-      </Column>
-      <Column header="Obligatorio" style="width: 105px" bodyClass="text-center">
-        <template #body="{ data }"
-          ><Checkbox v-model="data.required" binary
-        /></template>
-      </Column>
-      <Column header="Heredable" style="width: 100px" bodyClass="text-center">
-        <template #body="{ data }"
-          ><Checkbox v-model="data.inheritable" binary
-        /></template>
-      </Column>
-      <Column style="width: 55px">
-        <template #body="{ index }"
-          ><Button
-            icon="pi pi-trash"
-            severity="danger"
-            text
-            rounded
-            @click="removeTechnicalAttribute(index)"
-        /></template>
-      </Column>
-      <template #empty
-        ><div class="p-4 text-center text-color-secondary">
-          Añade el primer atributo técnico de esta clase.
-        </div></template
-      >
-    </DataTable>
-    <template #footer>
-      <div class="technical-attributes-dialog-footer">
-        <div class="kiwik-separator"></div>
-        <div class="technical-attributes-dialog-actions">
-          <Button
-            label="Cancelar"
-            text
-            @click="technicalAttributesDialogVisible = false"
-          />
-          <Button
-            label="Guardar atributos"
-            icon="pi pi-check"
-            class="technical-attributes-dialog-save"
-            @click="saveTechnicalAttributes"
-          />
-        </div>
-      </div>
-    </template>
-  </Dialog>
+  <ClasesProducto ref="clasesRef" @created="onClassCreated" @changed="onClassesChanged" />
 </template>
 
 <script setup lang="ts">
@@ -2186,7 +1787,8 @@ import Checkbox from "primevue/checkbox";
 import Select from "primevue/select";
 import FloatLabel from "primevue/floatlabel";
 import DataTable from "primevue/datatable";
-import TreeTable from "primevue/treetable";
+import ClasesProducto from "./Clases/ClasesProducto.vue";
+import { isManufacturingStrategy as manufactures, isSpecializedClass, MANUFACTURING_STRATEGIES, strategiesFor, SUPPLY_STRATEGIES } from "@/services/Productos/supplyRules";
 import Pn_ArbolMateriales from "@/views/Frm_Products/Pn_ArbolMateriales.vue";
 import { allKeys, processStatusText, trackingOf, trackingText, type BomTreeNode, type ProductTracking } from "@/services/Fabricacion/bomTree";
 import Column from "primevue/column";
@@ -2411,24 +2013,7 @@ const bomWhereUsedVisible = ref(false);
 const bomWhereUsedLoading = ref(false);
 const bomWhereUsedRows = ref<BomWhereUsed[]>([]);
 const salesTaxFormMode = ref<"sale" | "purchase" | null>(null);
-const technicalClassDialogVisible = ref(false);
-const technicalClassMaintenanceVisible = ref(false);
-const technicalClassMaintenance = ref<any[]>([]);
-const technicalClassTree = ref<any[]>([]);
-const technicalClassExpandedKeys = ref<Record<string, boolean>>({});
-const newTechnicalClass = ref<{
-  pkid: number | null;
-  name: string;
-  parentId: number | null;
-}>({
-  pkid: null,
-  name: "",
-  parentId: null,
-});
-const technicalAttributesDialogVisible = ref(false);
-const technicalAttributesClassId = ref<number | null>(null);
-const technicalAttributeClassCopyVisible = ref(false);
-const technicalAttributeSourceClassId = ref<number | null>(null);
+const clasesRef = ref<InstanceType<typeof ClasesProducto>>();
 const technicalCopyDialogVisible = ref(false);
 const technicalCopySourceId = ref<number | null>(null);
 const technicalCopySourceLabel = ref("");
@@ -2444,7 +2029,7 @@ const technicalCopyRows = ref<
     selected: boolean;
   }>
 >([]);
-const technicalAttributeDrafts = ref<TechnicalAttributeDraft[]>([]);
+
 
 type TechnicalAttribute = {
   pkid: number;
@@ -2457,11 +2042,6 @@ type TechnicalAttribute = {
   inheritable: boolean;
   options: string | null;
   sortOrder: number;
-};
-
-type TechnicalAttributeDraft = Omit<TechnicalAttribute, "pkid"> & {
-  pkid: number | null;
-  rowKey: string;
 };
 
 type TechnicalAttributeValue = {
@@ -2700,14 +2280,8 @@ const supplierStatuses = [
   { label: "Provisional", value: "PROVISIONAL" },
   { label: "Bloqueado", value: "BLOCKED" },
 ];
-const supplyStrategies = [
-  { label: "Producto estándar", value: "STANDARD" },
-  { label: "Compra directa", value: "BUY" },
-  { label: "Fabricación interna", value: "MAKE" },
-  { label: "Fabricación externa", value: "SUBCONTRACT" },
-  { label: "Fabricación o compra", value: "MAKE_OR_BUY" },
-];
-const manufacturingStrategyValues = ["MAKE", "SUBCONTRACT", "MAKE_OR_BUY"];
+const supplyStrategies = SUPPLY_STRATEGIES;
+const manufacturingStrategyValues = MANUFACTURING_STRATEGIES;
 const manufacturingNatures = [
   {
     label: "Producto físico",
@@ -2742,7 +2316,7 @@ const manufacturingNatureLabels: Record<string, string> = {
   MATERIAL: "Componente / materia prima",
 };
 const isManufacturingStrategy = computed(() =>
-  manufacturingStrategyValues.includes(product.value.supplyStrategy),
+  manufactures(product.value.supplyStrategy),
 );
 /**
  * El tipo logístico gobierna la fabricación: sólo un artículo almacenable (su tipo gestiona almacén) puede
@@ -4988,18 +4562,12 @@ const selectedTechnicalClass = computed(
     ) ?? null,
 );
 
-const hasSpecializedTechnicalClass = computed(
-  () =>
-    !!selectedTechnicalClass.value &&
-    selectedTechnicalClass.value.code !== "PRODUCT",
+const hasSpecializedTechnicalClass = computed(() =>
+  isSpecializedClass(selectedTechnicalClass.value),
 );
 
 const availableSupplyStrategies = computed(() =>
-  hasSpecializedTechnicalClass.value && manufacturingTypeAllowed.value
-    ? supplyStrategies
-    : supplyStrategies.filter((item) =>
-        ["STANDARD", "BUY"].includes(item.value),
-      ),
+  strategiesFor(selectedTechnicalClass.value, manufacturingTypeAllowed.value),
 );
 
 const resetManufacturingConfiguration = () => {
@@ -5058,59 +4626,6 @@ const applicableTechnicalAttributes = computed(() => {
     );
 });
 
-const inheritedTechnicalAttributes = computed(() =>
-  productTechnicalAttributes.value
-    .filter(
-      (attribute) =>
-        technicalAttributeClassAncestorIds.value.includes(attribute.classId) &&
-        attribute.classId !== technicalAttributesClassId.value &&
-        attribute.inheritable,
-    )
-    .sort(
-      (a, b) =>
-        (a.sortOrder || 0) - (b.sortOrder || 0) ||
-        a.name.localeCompare(b.name, "es"),
-    ),
-);
-
-const technicalAttributesClass = computed(
-  () =>
-    productTechnicalClasses.value.find(
-      (item) => item.pkid === technicalAttributesClassId.value,
-    ) ?? null,
-);
-
-const technicalAttributeClassAncestorIds = computed(() => {
-  const ids: number[] = [];
-  let current = technicalAttributesClass.value;
-  while (current?.parentId && ids.length < 20) {
-    ids.push(current.parentId);
-    current = productTechnicalClasses.value.find(
-      (item) => item.pkid === current.parentId,
-    );
-  }
-  return ids;
-});
-
-const technicalAttributeSourceClasses = computed(() =>
-  productTechnicalClasses.value.filter(
-    (item) =>
-      item.active !== false &&
-      item.code !== "PRODUCT" &&
-      item.pkid !== technicalAttributesClassId.value &&
-      productTechnicalAttributes.value.some(
-        (attribute) => attribute.classId === item.pkid,
-      ),
-  ),
-);
-
-const technicalAttributeTypes = [
-  { label: "Texto", value: "TEXT" },
-  { label: "Número", value: "NUMBER" },
-  { label: "Sí / No", value: "BOOLEAN" },
-  { label: "Fecha", value: "DATE" },
-  { label: "Lista", value: "LIST" },
-];
 const technicalBooleanOptions = [
   { label: "Sí", value: "true" },
   { label: "No", value: "false" },
@@ -5446,351 +4961,33 @@ const handleFamilySaved = (family: {
   product.value.familyId = family.pkid;
 };
 
-const openNewTechnicalClass = (parentClass?: any) => {
-  newTechnicalClass.value = {
-    pkid: null,
-    name: "",
-    parentId:
-      parentClass?.pkid ??
-      product.value.technicalClassId ??
-      productTechnicalClasses.value.find((item) => item.code === "PRODUCT")
-        ?.pkid ??
-      null,
-  };
-  technicalClassDialogVisible.value = true;
+const resetToGenericClass = () => {
+  product.value.technicalClassId =
+    productTechnicalClasses.value.find((item) => item.code === "PRODUCT")?.pkid ?? null;
 };
 
-const loadTechnicalClassMaintenance = async () => {
-  const { data } = await axios.get(
-    backendUrl("/WebGetProductTechnicalClassMaintenance"),
-  );
-  technicalClassMaintenance.value = data || [];
-  technicalClassTree.value = buildTechnicalClassTree(
-    technicalClassMaintenance.value,
-  );
-  expandAllTechnicalClasses();
+/** La clase recién creada desde la ficha queda elegida. */
+const onClassCreated = async (created: { pkid: number }) => {
+  await loadCatalogs();
+  product.value.technicalClassId = created.pkid;
 };
 
-const buildTechnicalClassTree = (rows: any[]) => {
-  const nodes = new Map<number, any>();
-  rows.forEach((row) => {
-    nodes.set(row.pkid, {
-      key: String(row.pkid),
-      data: row,
-      children: [],
-    });
-  });
-
-  const roots: any[] = [];
-  rows.forEach((row) => {
-    const node = nodes.get(row.pkid);
-    const parent = row.parentId ? nodes.get(row.parentId) : null;
-    if (parent) parent.children.push(node);
-    else roots.push(node);
-  });
-  return roots;
-};
-
-const expandAllTechnicalClasses = () => {
-  const expanded: Record<string, boolean> = {};
-  const visit = (nodes: any[]) => {
-    nodes.forEach((node) => {
-      if (node.children?.length) {
-        expanded[node.key] = true;
-        visit(node.children);
-      }
-    });
-  };
-  visit(technicalClassTree.value);
-  technicalClassExpandedKeys.value = expanded;
-};
-
-const collapseAllTechnicalClasses = () => {
-  technicalClassExpandedKeys.value = {};
-};
-
-const openTechnicalClassMaintenance = async () => {
-  try {
-    await loadTechnicalClassMaintenance();
-    technicalClassMaintenanceVisible.value = true;
-  } catch (error) {
-    toast.add({
-      severity: "error",
-      summary: "Error",
-      detail: "No se pudieron cargar las clases de producto.",
-      life: 3500,
-    });
+/** El mantenimiento ha cambiado clases o atributos: se recargan y, si afecta a la de este artículo, se ajusta como al guardar. */
+const onClassesChanged = async (change: { disabled?: number; deleted?: number; attributes?: number }) => {
+  const current = product.value.technicalClassId;
+  await loadCatalogs();
+  if (change.deleted && change.deleted === current) {
+    resetToGenericClass();
+    product.value.supplyStrategy = "STANDARD";
+    product.value.manufacturingNature = "PHYSICAL";
+    resetManufacturingConfiguration();
+    product.value.technicalAttributeValues = [];
+  } else if (change.disabled && change.disabled === current) {
+    resetToGenericClass();
   }
-};
-
-const openEditTechnicalClass = (technicalClass: any) => {
-  newTechnicalClass.value = {
-    pkid: technicalClass.pkid,
-    name: technicalClass.name,
-    parentId: technicalClass.parentId,
-  };
-  technicalClassDialogVisible.value = true;
-};
-
-const toggleTechnicalClass = async (technicalClass: any) => {
-  try {
-    await axios.post(
-      backendUrl(`/WebToggleProductTechnicalClass/${technicalClass.pkid}`),
-    );
-    if (
-      technicalClass.active &&
-      product.value.technicalClassId === technicalClass.pkid
-    ) {
-      product.value.technicalClassId =
-        productTechnicalClasses.value.find((item) => item.code === "PRODUCT")
-          ?.pkid ?? null;
-    }
-    await loadCatalogs();
-    await loadTechnicalClassMaintenance();
-    toast.add({
-      severity: "success",
-      summary: technicalClass.active ? "Clase desactivada" : "Clase activada",
-      life: 3000,
-    });
-  } catch (error: any) {
-    toast.add({
-      severity: "warn",
-      summary: "No se pudo cambiar el estado",
-      detail: error.response?.data || "La clase tiene dependencias.",
-      life: 4500,
-    });
-  }
-};
-
-const confirmDeleteTechnicalClass = (technicalClass: any) => {
-  const consequences = [
-    technicalClass.productCount
-      ? `${technicalClass.productCount} producto(s) pasarán a la clase Producto y a estrategia estándar.`
-      : null,
-    technicalClass.childCount
-      ? `${technicalClass.childCount} clase(s) hija(s) subirán al nivel superior.`
-      : null,
-    technicalClass.attributeCount
-      ? `${technicalClass.attributeCount} atributo(s) y sus valores dejarán de existir.`
-      : null,
-  ].filter(Boolean);
-  confirm.require({
-    header: "Eliminar clase de producto",
-    message: `Se eliminará “${technicalClass.path || technicalClass.name}”. ${consequences.join(" ")} Esta operación no se puede deshacer.`,
-    icon: "pi pi-exclamation-triangle",
-    acceptLabel: "Eliminar clase",
-    rejectLabel: "Cancelar",
-    acceptClass: "p-button-danger",
-    accept: async () => {
-      try {
-        const { data } = await axios.delete(
-          backendUrl(`/WebDeleteProductTechnicalClass/${technicalClass.pkid}`),
-        );
-        if (product.value.technicalClassId === technicalClass.pkid) {
-          product.value.technicalClassId =
-            productTechnicalClasses.value.find(
-              (item) => item.code === "PRODUCT",
-            )?.pkid ?? null;
-          product.value.supplyStrategy = "STANDARD";
-          product.value.manufacturingNature = "PHYSICAL";
-          resetManufacturingConfiguration();
-          product.value.technicalAttributeValues = [];
-        }
-        await loadCatalogs();
-        await loadTechnicalClassMaintenance();
-        technicalClassMaintenanceVisible.value = false;
-        toast.add({
-          severity: "success",
-          summary: "Clase eliminada",
-          detail: `${data.productsReset || 0} producto(s) reasignados a Producto.`,
-          life: 4000,
-        });
-      } catch (error: any) {
-        toast.add({
-          severity: "error",
-          summary: "No se pudo eliminar la clase",
-          detail:
-            error.response?.data ||
-            "Revisa las dependencias e inténtalo de nuevo.",
-          life: 4500,
-        });
-      }
-    },
-  });
-};
-
-const saveTechnicalClass = async () => {
-  if (
-    !newTechnicalClass.value.name.trim() ||
-    !newTechnicalClass.value.parentId
-  ) {
-    toast.add({
-      severity: "warn",
-      summary: "Datos incompletos",
-      detail: "Indica el nombre y la clase superior.",
-      life: 3500,
-    });
-    return;
-  }
-  try {
-    const { data } = await axios.post(
-      backendUrl("/WebSaveProductTechnicalClass"),
-      newTechnicalClass.value,
-    );
-    await loadCatalogs();
-    if (!newTechnicalClass.value.pkid)
-      product.value.technicalClassId = data.pkid;
-    if (technicalClassMaintenanceVisible.value)
-      await loadTechnicalClassMaintenance();
-    technicalClassDialogVisible.value = false;
-  } catch (error: any) {
-    toast.add({
-      severity: "error",
-      summary: "No se pudo crear la clase",
-      detail: error?.response?.data || "Revisa los datos e inténtalo de nuevo.",
-      life: 4500,
-    });
-  }
-};
-
-const prepareTechnicalAttributeDrafts = (classId: number) => {
-  technicalAttributesClassId.value = classId;
-  technicalAttributeDrafts.value = productTechnicalAttributes.value
-    .filter((item) => item.classId === classId)
-    .map((item) => ({
-      ...item,
-      rowKey: `attribute-${item.pkid}`,
-      unit: item.unit || "",
-      options: item.options || "",
-    }));
-};
-
-const openTechnicalAttributesDialog = (technicalClass?: any) => {
-  const classId = technicalClass?.pkid ?? product.value.technicalClassId;
-  if (!classId) return;
-  prepareTechnicalAttributeDrafts(classId);
-  technicalAttributesDialogVisible.value = true;
-};
-
-const openTechnicalAttributeClassCopy = (technicalClass: any) => {
-  prepareTechnicalAttributeDrafts(technicalClass.pkid);
-  technicalAttributeSourceClassId.value = null;
-  technicalAttributeClassCopyVisible.value = true;
-};
-
-const copyTechnicalAttributesFromClass = () => {
-  const sourceClassId = technicalAttributeSourceClassId.value;
-  const targetClassId = technicalAttributesClassId.value;
-  if (!sourceClassId || !targetClassId) return;
-
-  const existingCodes = new Set(
-    [
-      ...technicalAttributeDrafts.value,
-      ...inheritedTechnicalAttributes.value,
-    ].map((item) => item.code.toUpperCase()),
-  );
-  const sourceAttributes = productTechnicalAttributes.value.filter(
-    (item) => item.classId === sourceClassId,
-  );
-  const copied = sourceAttributes
-    .filter((item) => !existingCodes.has(item.code.toUpperCase()))
-    .map((item, index) => ({
-      ...item,
-      pkid: null,
-      classId: targetClassId,
-      rowKey: crypto.randomUUID(),
-      unit: item.unit || "",
-      options: item.options || "",
-      sortOrder: (technicalAttributeDrafts.value.length + index + 1) * 10,
-    }));
-
-  technicalAttributeDrafts.value.push(...copied);
-  technicalAttributeClassCopyVisible.value = false;
-  technicalAttributesDialogVisible.value = true;
-  toast.add({
-    severity: copied.length ? "success" : "info",
-    summary: copied.length
-      ? `${copied.length} atributo(s) preparados`
-      : "No hay atributos nuevos",
-    detail: copied.length
-      ? "Revisa la configuración y pulsa Guardar atributos."
-      : "La clase de destino ya contiene todos los atributos de origen.",
-    life: 3500,
-  });
-};
-
-const addTechnicalAttribute = () => {
-  technicalAttributeDrafts.value.push({
-    rowKey: crypto.randomUUID(),
-    pkid: null,
-    classId: technicalAttributesClassId.value!,
-    code: "",
-    name: "",
-    dataType: "TEXT",
-    unit: "",
-    required: false,
-    inheritable: true,
-    options: "",
-    sortOrder: (technicalAttributeDrafts.value.length + 1) * 10,
-  });
-};
-
-const removeTechnicalAttribute = (index: number) =>
-  technicalAttributeDrafts.value.splice(index, 1);
-
-const saveTechnicalAttributes = async () => {
-  const invalid = technicalAttributeDrafts.value.find(
-    (item) =>
-      !item.name.trim() ||
-      !item.dataType ||
-      (item.dataType === "LIST" && !item.options?.trim()),
-  );
-  if (invalid) {
-    toast.add({
-      severity: "warn",
-      summary: "Atributo incompleto",
-      detail:
-        invalid.dataType === "LIST" && !invalid.options?.trim()
-          ? `Define los valores permitidos de ${invalid.name || "la lista"}.`
-          : "Todos los atributos necesitan nombre y tipo.",
-      life: 4000,
-    });
-    return;
-  }
-  try {
-    const classId = technicalAttributesClassId.value!;
-    const { data } = await axios.post(
-      backendUrl(`/WebSaveProductTechnicalAttributes/${classId}`),
-      technicalAttributeDrafts.value,
-    );
-    productTechnicalAttributes.value = [
-      ...productTechnicalAttributes.value.filter(
-        (item) => item.classId !== classId,
-      ),
-      ...data,
-    ];
-    const applicableIds = new Set(
-      applicableTechnicalAttributes.value.map((item) => item.pkid),
-    );
-    product.value.technicalAttributeValues =
-      product.value.technicalAttributeValues.filter((item) =>
-        applicableIds.has(item.attributeId),
-      );
-    if (technicalClassMaintenanceVisible.value)
-      await loadTechnicalClassMaintenance();
-    technicalAttributesDialogVisible.value = false;
-    toast.add({
-      severity: "success",
-      summary: "Atributos actualizados",
-      life: 3000,
-    });
-  } catch (error: any) {
-    toast.add({
-      severity: "error",
-      summary: "No se pudieron guardar los atributos",
-      detail: error?.response?.data || "Revisa la configuración.",
-      life: 4500,
-    });
+  if (change.attributes) {
+    const applicable = new Set(applicableTechnicalAttributes.value.map((item) => item.pkid));
+    product.value.technicalAttributeValues = product.value.technicalAttributeValues.filter((item) => applicable.has(item.attributeId));
   }
 };
 
@@ -6039,11 +5236,6 @@ const handleImageSelected = (event: Event) => {
   align-self: flex-end;
   color: var(--text-color-secondary);
 }
-.technical-class-form {
-  display: grid;
-  gap: 1.1rem;
-  padding-top: 0.35rem;
-}
 .technical-class-input-group {
   display: flex;
   width: 100%;
@@ -6066,109 +5258,6 @@ const handleImageSelected = (event: Event) => {
 .technical-class-action {
   flex: 0 0 42px;
   width: 42px;
-}
-.technical-class-maintenance-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  margin-bottom: 1rem;
-}
-.technical-class-maintenance-header b,
-.technical-class-maintenance-header small {
-  display: block;
-}
-.technical-class-maintenance-header small {
-  margin-top: 0.2rem;
-  color: var(--text-color-secondary);
-}
-.technical-class-tree-toolbar {
-  display: flex;
-  justify-content: flex-end;
-  gap: 0.25rem;
-  margin: -0.5rem 0 0.45rem;
-}
-.technical-class-tree-name {
-  display: flex;
-  align-items: center;
-  gap: 0.65rem;
-  min-width: 0;
-}
-.technical-class-tree-name > i {
-  color: #7d9900;
-  font-size: 0.95rem;
-}
-.technical-class-tree-name > div {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-}
-.technical-class-tree-name span {
-  overflow: hidden;
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.technical-class-tree-name small {
-  margin-top: 0.1rem;
-  color: var(--text-color-secondary);
-  font-size: 0.72rem;
-}
-.technical-class-tree :deep(.p-treetable-tbody > tr > td) {
-  border-bottom: 1px dotted #d7d7d7;
-}
-.technical-class-tree :deep(.p-treetable-node-toggle-button) {
-  color: #6f8700;
-}
-.technical-class-status {
-  display: inline-flex;
-  padding: 0.2rem 0.55rem;
-  border-radius: 999px;
-  font-size: 0.78rem;
-  font-weight: 700;
-}
-.technical-class-status.is-active {
-  color: #166534;
-  background: #dcfce7;
-}
-.technical-class-status.is-inactive {
-  color: #991b1b;
-  background: #fee2e2;
-}
-.technical-class-form small {
-  color: var(--text-color-secondary);
-  line-height: 1.45;
-}
-.technical-class-dialog-footer {
-  width: 100%;
-}
-.technical-class-dialog-actions {
-  display: flex;
-  justify-content: flex-end;
-  align-items: center;
-  gap: 0.5rem;
-  padding-top: 0.75rem;
-}
-.technical-class-dialog-save {
-  white-space: nowrap;
-}
-.technical-attribute-class-copy {
-  display: grid;
-  gap: 1.25rem;
-  padding-top: 0.35rem;
-}
-.technical-attributes-dialog-footer {
-  width: 100%;
-}
-.technical-attributes-dialog-actions {
-  display: flex;
-  justify-content: flex-end;
-  align-items: center;
-  gap: 0.5rem;
-  padding-top: 0.75rem;
-}
-.technical-attributes-dialog-save {
-  white-space: nowrap;
 }
 .technical-copy-dialog {
   display: grid;
@@ -6194,16 +5283,12 @@ const handleImageSelected = (event: Event) => {
   align-items: center;
   gap: 0.55rem;
 }
-.technical-attributes-header,
-.technical-attributes-editor-intro {
+.technical-attributes-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
   width: 100%;
-}
-.technical-attributes-editor-intro {
-  margin-bottom: 1rem;
 }
 .technical-attributes-actions {
   display: inline-flex;
@@ -6220,14 +5305,6 @@ const handleImageSelected = (event: Event) => {
   width: 1px;
   height: 22px;
   background: var(--surface-border);
-}
-.technical-attributes-editor-intro b,
-.technical-attributes-editor-intro small {
-  display: block;
-}
-.technical-attributes-editor-intro small {
-  margin-top: 0.2rem;
-  color: var(--text-color-secondary);
 }
 .technical-attributes-grid {
   display: grid;
@@ -6246,9 +5323,6 @@ const handleImageSelected = (event: Event) => {
 }
 .technical-attributes-empty i {
   color: #2e69d1;
-}
-.technical-attributes-editor {
-  font-size: 0.86rem;
 }
 .stock-traceability-panel {
   margin-top: 1rem;
@@ -6708,8 +5782,7 @@ const handleImageSelected = (event: Event) => {
   .technical-attributes-grid {
     grid-template-columns: 1fr;
   }
-  .technical-attributes-header,
-  .technical-attributes-editor-intro {
+  .technical-attributes-header {
     align-items: flex-start;
     flex-direction: column;
   }

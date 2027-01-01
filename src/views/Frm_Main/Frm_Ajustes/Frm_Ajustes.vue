@@ -18,7 +18,7 @@
         <Tab v-if="can(PERM.SYS_COMPANY)" value="1"><i class="pi pi-sliders-h"></i><span>Preferencias</span></Tab>
         <Tab v-if="aiAuth.user?.admin" value="6"><i class="pi pi-th-large"></i><span>Módulos</span></Tab>
         <Tab v-if="can(PERM.SYS_USERS)" value="2"><i class="pi pi-users"></i><span>Usuarios</span></Tab>
-        <Tab v-if="canAny([PERM.SYS_BANK, PERM.SYS_TAX, PERM.CERT_ACCESS, PERM.PROD_FAMILIES_NAV])" value="3"><i class="pi pi-database"></i><span>Datos maestros</span></Tab>
+        <Tab v-if="canAny([PERM.SYS_BANK, PERM.SYS_TAX, PERM.CERT_ACCESS, PERM.PROD_FAMILIES_NAV, PERM.PROD_MASTER_EDIT])" value="3"><i class="pi pi-database"></i><span>Datos maestros</span></Tab>
         <Tab v-if="can(PERM.SYS_TECH)" value="4"><i class="pi pi-sparkles"></i><span>Inteligencia artificial</span></Tab>
         <Tab v-if="can(PERM.SYS_TECH)" value="5"><i class="pi pi-shield"></i><span>Salvaguarda de datos</span></Tab>
       </TabList>
@@ -282,7 +282,7 @@
 
 
 
-        <TabPanel v-if="canAny([PERM.SYS_BANK, PERM.SYS_TAX, PERM.CERT_ACCESS, PERM.PROD_FAMILIES_NAV])" value="3">
+        <TabPanel v-if="canAny([PERM.SYS_BANK, PERM.SYS_TAX, PERM.CERT_ACCESS, PERM.PROD_FAMILIES_NAV, PERM.PROD_MASTER_EDIT])" value="3">
           <section class="master-data">
             <div class="master-data-header">
               <div>
@@ -290,7 +290,7 @@
                 <h2>Datos maestros</h2>
                 <p>Configura la información utilizada de forma común por los distintos módulos de KiwiKERP.</p>
               </div>
-              <div class="master-summary"><i class="pi pi-database"></i><strong>4</strong><span>catálogos</span></div>
+              <div class="master-summary"><i class="pi pi-database"></i><strong>{{ masterCount }}</strong><span>catálogos</span></div>
             </div>
 
             <div class="master-grid">
@@ -321,6 +321,16 @@
                 <span class="master-icon"><i class="pi pi-lock"></i></span>
                 <span class="master-copy"><strong>Permisos obligatorios</strong><small>Qué le falta a cada usuario y programa antes de exigir los permisos.</small></span>
                 <span class="master-action">Revisar <i class="pi pi-arrow-right"></i></span>
+              </button>
+
+            </div>
+
+            <h3 v-if="canAny([PERM.PROD_FAMILIES_NAV, PERM.PROD_MASTER_EDIT])" class="master-group">Productos</h3>
+            <div v-if="canAny([PERM.PROD_FAMILIES_NAV, PERM.PROD_MASTER_EDIT])" class="master-grid">
+              <button v-if="can(PERM.PROD_MASTER_EDIT)" type="button" class="master-card master-card--family" @click="router.push({name:'ClasesProducto'})">
+                <span class="master-icon"><i class="pi pi-sitemap"></i></span>
+                <span class="master-copy"><strong>Clases de producto</strong><small>Jerarquía de clases y sus características técnicas. Hacen falta para fabricar un artículo.</small></span>
+                <span class="master-action">Gestionar <i class="pi pi-arrow-right"></i></span>
               </button>
 
               <button v-if="can(PERM.PROD_FAMILIES_NAV)" type="button" class="master-card master-card--family" @click="openFamiliasProductos">
@@ -562,6 +572,7 @@
 .master-summary strong { font-size: 1.05rem; line-height: 1; }
 .master-summary span { color: #77805d; font-size: .73rem; }
 .master-grid { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 16px; }
+.master-group { margin: 22px 0 12px; color: #263144; font-size: 1.02rem; }
 .master-card { --card-color: #648506; display: flex; min-height: 205px; flex-direction: column; align-items: flex-start; padding: 20px; border: 1px solid #e0e5eb; border-radius: 14px; color: #263144; background: #fff; text-align: left; cursor: pointer; box-shadow: 0 4px 14px rgba(30,41,59,.055); transition: transform 180ms ease,border-color 180ms ease,box-shadow 180ms ease; }
 .master-card:hover { transform: translateY(-4px); border-color: var(--card-color); box-shadow: 0 14px 27px rgba(30,41,59,.11); }
 .master-card:focus-visible { outline: 2px solid var(--card-color); outline-offset: 2px; }
@@ -852,11 +863,12 @@ const securityStore = useSecurityStore();
 const isAdmin = computed(() => aiAuth.user?.admin === true || securityStore.admin);
 const can = (perm: string) => aiAuth.user?.admin === true || securityStore.hasPermission(perm);
 const canAny = (perms: string[]) => aiAuth.user?.admin === true || perms.some((p) => securityStore.hasPermission(p));
+const masterCount = computed(() => [PERM.SYS_BANK, PERM.SYS_TAX, PERM.CERT_ACCESS, PERM.PROD_MASTER_EDIT, PERM.PROD_FAMILIES_NAV, PERM.PROD_FAMILIES_NAV].filter((perm) => can(perm)).length + (aiAuth.user?.admin ? 2 : 0));
 const firstAllowedTab = (): string => {
   if (can(PERM.SYS_COMPANY)) return '0';
   if (aiAuth.user?.admin) return '6';
   if (can(PERM.SYS_USERS)) return '2';
-  if (canAny([PERM.SYS_BANK, PERM.SYS_TAX, PERM.CERT_ACCESS, PERM.PROD_FAMILIES_NAV])) return '3';
+  if (canAny([PERM.SYS_BANK, PERM.SYS_TAX, PERM.CERT_ACCESS, PERM.PROD_FAMILIES_NAV, PERM.PROD_MASTER_EDIT])) return '3';
   if (can(PERM.SYS_TECH)) return '4';
   return '0';
 };
@@ -864,7 +876,7 @@ const isTabAllowed = (tab: string): boolean => {
   if (tab === '0' || tab === '1') return can(PERM.SYS_COMPANY);
   if (tab === '6') return aiAuth.user?.admin === true;
   if (tab === '2') return can(PERM.SYS_USERS);
-  if (tab === '3') return canAny([PERM.SYS_BANK, PERM.SYS_TAX, PERM.CERT_ACCESS, PERM.PROD_FAMILIES_NAV]);
+  if (tab === '3') return canAny([PERM.SYS_BANK, PERM.SYS_TAX, PERM.CERT_ACCESS, PERM.PROD_FAMILIES_NAV, PERM.PROD_MASTER_EDIT]);
   return can(PERM.SYS_TECH);
 };
 import { computed, onMounted, ref, watch } from 'vue';

@@ -29,10 +29,10 @@ export function propuesta(s,matches,tipo={}){
     productCategoryId:tipo.category??null,categoryId:tipo.type??null,articles,lines}
 }
 /** Coincidencias fiables que se pueden revisar juntas: código exacto y único, artículo activo y sin nada que no encaje. Lo dudoso va de una en una. */
-export function fiables(s,plan,matches){
+export function fiables(s,plan,matches,admite=()=>true){
   return [...plan.decide].map(id=>s.nodes.get(id)).filter(n=>{
     const m=matches.get(n.id)
-    return n.action==='Pendiente'&&m.bucket==='Código exacto'&&m.item.active===true&&!/Incompatibilidad|duplicado/i.test(m.why)
+    return n.action==='Pendiente'&&m.bucket==='Código exacto'&&m.item.active===true&&!/Incompatibilidad|duplicado/i.test(m.why)&&admite(n,m.item)
   })
 }
 /** Queda elegido. Si no se había decidido cómo se consigue, manda su ficha. */
