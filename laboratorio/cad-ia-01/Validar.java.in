@@ -1,0 +1,48 @@
+import java.util.*;
+import java.nio.file.*;
+import LAB_PACKAGE.ManufacturingImportAnalysis.*;
+import LAB_PACKAGE.ManufacturingImportAnalysis;
+import LAB_PACKAGE.ManufacturingBomRules;
+
+/** Ejercicio local del analizador sin base de datos. Catálogo exclusivamente ficticio. */
+public class Validar {
+    public static void main(String[] args) throws Exception {
+        Existing db = new Existing();
+        db.categories.put("MEC", "MEC");
+        Uom unit = new Uom();
+        unit.id = 1; unit.name = "Unidad"; unit.category = 1L;
+        db.uoms.put("UNIDAD", List.of(unit));
+        long id = 100;
+        for (String code : List.of("LAB-BASE","LAB-CORTO","LAB-LARGO","LAB-P100","LAB-P200","LAB-M6")) {
+            Product product = new Product();
+            product.id = id++;
+            product.code = code;
+            product.strategy = code.startsWith("LAB-P") || code.equals("LAB-M6") ? "BUY" : "MAKE";
+            product.kind = ManufacturingBomRules.Kind.STORABLE;
+            product.uomCategory = 1L;
+            db.products.put(code, List.of(product));
+            db.productsById.put(product.id, product);
+        }
+        Map<String,Map<Integer,Row>> index = new LinkedHashMap<>();
+        for (String line : Files.readAllLines(Path.of("input.tsv"))) {
+            String[] fields = line.split("\\t", -1);
+            int position = Integer.parseInt(fields[1]);
+            Row row = index.computeIfAbsent(fields[0], k -> new TreeMap<>()).computeIfAbsent(position, k -> new Row());
+            row.row = position;
+            row.data.put(fields[2], fields[3]);
+        }
+        Map<String,List<Row>> file = new LinkedHashMap<>();
+        index.forEach((name, rows) -> file.put(name, new ArrayList<>(rows.values())));
+        if (!new ArrayList<>(file.keySet()).equals(ManufacturingImportAnalysis.SHEETS)) throw new AssertionError(file.keySet());
+        Plan plan = ManufacturingImportAnalysis.analyze(file, db, "MEC", Set.of());
+        plan.sheets.forEach((sheet, rows) -> rows.forEach(r ->
+            System.out.println(sheet + ":" + r.row + " " + r.status() + " " + r.errors + " " + r.conflicts + " " + r.notes)));
+        if (plan.blocked() || plan.boms.size()!=3 || plan.boms.stream().mapToInt(b -> b.lines.size()).sum()!=7
+                || plan.routes.size()!=1 || plan.routes.get(0).operations.size()!=2 || plan.links.size()!=1) throw new AssertionError("Revisar propuesta");
+        System.out.println("OK: 3 listas, 7 líneas, 1 ruta, 2 operaciones, 1 vínculo de ruta. Otras 2 filas solo vinculan lista.");
+        db.products.remove("LAB-M6");
+        Plan missing = ManufacturingImportAnalysis.analyze(file, db, "MEC", Set.of());
+        if (!missing.blocked()) throw new AssertionError("Artículo inexistente admitido");
+        System.out.println("OK: falta LAB-M6 en catálogo y el analizador bloquea la propuesta.");
+    }
+}

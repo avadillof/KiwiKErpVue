@@ -1,0 +1,15 @@
+﻿Nivel e ID CAD;Padre CAD;Documento;Configuracion;Cantidad local;Total en rama;Estado;Referencia;Fila CAD;Articulo ERP ficticio;Cantidad ERP directa;Decision;Responsable
+R;;Bastidor.SLDASM;Prueba;1;1;included;BAST;2;LAB-BASE;;;
+A1;R;Soporte.SLDASM;Corto;1;1;included;S-C;3;LAB-CORTO;;;
+A1.1;A1;Perfil.SLDPRT;100;1;1;included;P100;6;LAB-P100;;;
+A1.2;A1;Fijacion.SLDPRT;M6;2;2;included;M6;7;LAB-M6;;;
+A1.3;A1;Fijacion.SLDPRT;M6;1;1;included;M6;8;LAB-M6;;;
+A2;R;Soporte.SLDASM;Corto;1;1;included;S-C;4;LAB-CORTO;;;
+A2.1;A2;Perfil.SLDPRT;100;1;1;included;P100;9;LAB-P100;;;
+A2.2;A2;Fijacion.SLDPRT;M6;3;3;included;M6;10;LAB-M6;;;
+B;R;Soporte.SLDASM;Largo;1;1;included;S-L;5;LAB-LARGO;;;
+B.1;B;Perfil.SLDPRT;200;1;1;included;P200;11;LAB-P200;;;
+B.2;B;Fijacion.SLDPRT;M6;4;4;included;M6;12;LAB-M6;;;
+R.1;R;Fijacion.SLDPRT;M6;1;1;included;M6;13;LAB-M6;;;
+R.2;R;Plantilla.SLDPRT;Guia;1;0;excluded;GUIA;14;;;;
+R.3;R;Perfil.SLDPRT;200;1;0;suppressed;P200;15;;;;

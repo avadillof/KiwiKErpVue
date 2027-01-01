@@ -1,0 +1,121 @@
+{
+  "zip": "0569ee7abfd67b0e54f7e98614a6ac7e8426f608ca035d51767f33b27a791e60",
+  "files": [
+    {
+      "path": "AUMA-SA10.2/SA(R)-AC2_10.2-3ph.SLDASM",
+      "sha": "fec47adaad6a907783bb388284589fcfa952cfaa37e5174fdddb13ec29707bc7"
+    },
+    {
+      "path": "AUMA-SA10.2/SA(R)-AC2_10.2-3ph.stp",
+      "sha": "0ebad2cf759273ffcce2c37fd8b8265ef1742561a98b32f3cc22ed87da28a29a"
+    },
+    {
+      "path": "AUMA-SA10.2/UM0004.stp.SLDPRT",
+      "sha": "1b6ac3254faf728ddeac98f50f519a7a942b7044823d5555ec1e4eef53970c11"
+    },
+    {
+      "path": "AUMA-SA10.2/UM0005.stp.SLDPRT",
+      "sha": "d8abecba68c001108f43392d701634d68433f83afa1445cbc7167fc3dca82616"
+    },
+    {
+      "path": "AUMA-SA10.2/UM0007.stp.SLDPRT",
+      "sha": "20357ba10b092f7cd5af36a0225808301d0dceed05c5b9dd259a06df123c8045"
+    },
+    {
+      "path": "AUMA-SA10.2/UM0017.stp.SLDPRT",
+      "sha": "ed7770f1b5e7c94a2468cb115f99345384053cdd95f89ba774da531f543a001a"
+    },
+    {
+      "path": "AUMA-SA10.2/UM0042.stp.SLDPRT",
+      "sha": "562880dc4799294ed42280846e46758448709c748bc93c60abcbcf2158e332b7"
+    },
+    {
+      "path": "AUMA-SA10.2/UM0047.stp.SLDPRT",
+      "sha": "15da4aace8d4dd35533acc627f149ef3b2395a6eb4a1b2991676298c7286d575"
+    },
+    {
+      "path": "AUMA-SA10.2/UM0048.stp.SLDPRT",
+      "sha": "12c9cd55f92dd634270a61c3e78b42ced41e2ca45f12f2b14e6962205df60032"
+    },
+    {
+      "path": "AUMA-SA10.2/UM0049.stp.SLDPRT",
+      "sha": "2ffcab3443e9189c8355d684b17db434bcf0fdd28ddfaf91941d21dc8cb51ac4"
+    },
+    {
+      "path": "Valvula-AG1NY203/3D - AG1-T-M-400-400-NJ - AG1NY203C400T16_RR.PDF",
+      "sha": "af3cdb612c232ad261eb70f2e0fa451f9293a143abe27def005bd49a904eb481"
+    },
+    {
+      "path": "Valvula-AG1NY203/AG1-T-M-400-400-NJ (Triple bidireccional) + Red. 081+8a1 + AUMA Sa 10.2 - AG1NY203C400T16_RR (Proyecto TEDAGUA).SLDASM",
+      "sha": "99b9ff1e1ba9a5c0ce40494980a6be56fc4f8fb697dfa53307a5b2b1c5497ec1"
+    },
+    {
+      "path": "Valvula-AG1NY203/AG1-T-M-400-400-NJ + Red. 081+8a1 + AUMA Sa 10.2 - AG1NY203C400T16_RR (Proyecto TEDAGUA).STEP",
+      "sha": "db14217c48a6d1f31579fd4ed0481df49735c524216672d3f76d56902a0eaab3"
+    },
+    {
+      "path": "Valvula-AG1NY203/EXP-AG1-T-M-400-400-NJ - AG1NY203C400T16_RR (EN) rev.1.JPG",
+      "sha": "1ef22c8561063822e695b56daaced8a81fdb6d3a98228c2b09d3a4dfcf3f9f0d"
+    },
+    {
+      "path": "Valvula-AG1NY203/EXP-AG1-T-M-400-400-NJ - AG1NY203C400T16_RR (EN).SLDDRW",
+      "sha": "1e042198f9c5935f35f79a5e4cafafc16663f15d90fcef2b8ffda630a15e4c86"
+    }
+  ],
+  "uses": [
+    {
+      "p": "46722",
+      "c": "171148",
+      "id": "284827",
+      "uso": "NAUO145",
+      "q": 1,
+      "forma": "53950",
+      "contexto": "143006",
+      "matrix": [
+        2.707209585862467e-17,
+        1,
+        -9.03926933530457e-66,
+        0,
+        -1,
+        2.707209585862467e-17,
+        3.338961779135702e-49,
+        0,
+        3.338961779135702e-49,
+        0,
+        1,
+        0,
+        -340.5,
+        41.383766184073366,
+        38.18376618407375,
+        1
+      ]
+    },
+    {
+      "p": "46722",
+      "c": "171148",
+      "id": "284829",
+      "uso": "NAUO147",
+      "q": 1,
+      "forma": "95250",
+      "contexto": "236469",
+      "matrix": [
+        2.4240149303828992e-17,
+        -3.4914813388431334e-15,
+        -1,
+        0,
+        -1,
+        4.234169322107239e-18,
+        -2.4240149303829007e-17,
+        0,
+        4.2341693221073234e-18,
+        1,
+        -3.4914813388431334e-15,
+        0,
+        -340.5,
+        41.38376618407362,
+        -38.18376618407135,
+        1
+      ]
+    }
+  ]
+}

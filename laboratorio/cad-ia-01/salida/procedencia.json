@@ -1,0 +1,121 @@
+{
+  "source": "Ingeniería ficticia · decisiones de laboratorio, independientes del CAD",
+  "decisions": {
+    "source": "Ingeniería ficticia · decisiones de laboratorio, independientes del CAD",
+    "links": {
+      "BAST": "LAB-BASE",
+      "S-C": "LAB-CORTO",
+      "S-L": "LAB-LARGO",
+      "P100": "LAB-P100",
+      "P200": "LAB-P200",
+      "M6": "LAB-M6"
+    },
+    "unit": "Unidad",
+    "bomRevision": "01",
+    "centers": [
+      {
+        "code": "LAB-BANCO",
+        "description": "Banco de pruebas",
+        "type": "Puesto de trabajo",
+        "capacity": 1
+      }
+    ],
+    "phases": [
+      {
+        "code": "LAB-PREP",
+        "description": "Preparar piezas",
+        "center": "LAB-BANCO",
+        "category": "MEC"
+      },
+      {
+        "code": "LAB-MONT",
+        "description": "Ensamblar estructura",
+        "center": "LAB-BANCO",
+        "category": "MEC"
+      }
+    ],
+    "routes": [
+      {
+        "article": "LAB-BASE",
+        "code": "LAB-RUTA",
+        "description": "Montaje de laboratorio",
+        "revision": "01",
+        "operations": [
+          {
+            "sequence": 10,
+            "phase": "LAB-PREP",
+            "setup": 5,
+            "unit": 2,
+            "dependencies": "INICIO"
+          },
+          {
+            "sequence": 20,
+            "phase": "LAB-MONT",
+            "setup": 0,
+            "unit": 4,
+            "dependencies": "10"
+          }
+        ]
+      }
+    ]
+  },
+  "state": "SIMULACIÓN LOCAL",
+  "materials": [
+    {
+      "row": 2,
+      "parent": "LAB-CORTO",
+      "component": "LAB-P100",
+      "quantitySource": "CAD_EXPORT:ensamblaje.json/bom",
+      "unitAndRevisionSource": "ingenieria.json",
+      "articleMapping": "ingenieria.json/links"
+    },
+    {
+      "row": 3,
+      "parent": "LAB-CORTO",
+      "component": "LAB-M6",
+      "quantitySource": "CAD_EXPORT:ensamblaje.json/bom",
+      "unitAndRevisionSource": "ingenieria.json",
+      "articleMapping": "ingenieria.json/links"
+    },
+    {
+      "row": 4,
+      "parent": "LAB-LARGO",
+      "component": "LAB-P200",
+      "quantitySource": "CAD_EXPORT:ensamblaje.json/bom",
+      "unitAndRevisionSource": "ingenieria.json",
+      "articleMapping": "ingenieria.json/links"
+    },
+    {
+      "row": 5,
+      "parent": "LAB-LARGO",
+      "component": "LAB-M6",
+      "quantitySource": "CAD_EXPORT:ensamblaje.json/bom",
+      "unitAndRevisionSource": "ingenieria.json",
+      "articleMapping": "ingenieria.json/links"
+    },
+    {
+      "row": 6,
+      "parent": "LAB-BASE",
+      "component": "LAB-CORTO",
+      "quantitySource": "CAD_EXPORT:ensamblaje.json/bom",
+      "unitAndRevisionSource": "ingenieria.json",
+      "articleMapping": "ingenieria.json/links"
+    },
+    {
+      "row": 7,
+      "parent": "LAB-BASE",
+      "component": "LAB-LARGO",
+      "quantitySource": "CAD_EXPORT:ensamblaje.json/bom",
+      "unitAndRevisionSource": "ingenieria.json",
+      "articleMapping": "ingenieria.json/links"
+    },
+    {
+      "row": 8,
+      "parent": "LAB-BASE",
+      "component": "LAB-M6",
+      "quantitySource": "CAD_EXPORT:ensamblaje.json/bom",
+      "unitAndRevisionSource": "ingenieria.json",
+      "articleMapping": "ingenieria.json/links"
+    }
+  ]
+}

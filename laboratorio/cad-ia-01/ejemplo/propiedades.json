@@ -1,0 +1,9 @@
+[
+  {"file":"Bastidor.SLDASM","configuration":"Prueba","reference":"BAST","description":"Bastidor de demostración","revision":"A","properties":{"Proyecto":"Laboratorio"}},
+  {"file":"Soporte.SLDASM","configuration":"Corto","reference":"S-C","description":"Soporte corto","revision":"A"},
+  {"file":"Soporte.SLDASM","configuration":"Largo","reference":"S-L","description":"Soporte largo","revision":"A"},
+  {"file":"Perfil.SLDPRT","configuration":"100","reference":"P100","description":"Perfil corto","revision":"C","material":"Acero de ejemplo","length":{"value":100,"unit":"mm"},"mass":{"value":320,"unit":"g"},"volume":{"value":40,"unit":"cm³"}},
+  {"file":"Perfil.SLDPRT","configuration":"200","reference":"P200","description":"Perfil largo","revision":"B","length":{"value":200,"unit":"mm"}},
+  {"file":"Fijacion.SLDPRT","configuration":"M6","reference":"M6","description":"Tornillo M6","revision":"A"},
+  {"file":"Plantilla.SLDPRT","configuration":"Guia","reference":"GUIA","description":"Útil fuera de lista"}
+]

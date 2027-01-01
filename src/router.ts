@@ -185,6 +185,16 @@ const routes = [
         component: () => import('./views/Fabricacion/Pn_FabricacionHub.vue')
       },
       {
+        path: '/fabricacion/asistente-cad',
+        name: 'AsistenteCad',
+        meta: { perm: PERM.MANUFACTURING_ACCESS, applicationModule: 'MANUFACTURING' },
+        beforeEnter: async () => {
+          const { cadAccess } = await import('./views/Fabricacion/Cad/consulta');
+          return await cadAccess() || { name: 'Fabricacion' };
+        },
+        component: () => import('./views/Fabricacion/Cad/AsistenteCad.vue')
+      },
+      {
         path: '/fabricacion/productos',
         name: 'ProductosFabricacion',
         meta: { perm: PERM.MANUFACTURING_PRODUCTS, applicationModule: 'MANUFACTURING' },

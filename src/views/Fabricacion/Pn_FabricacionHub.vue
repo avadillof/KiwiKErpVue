@@ -56,7 +56,7 @@
       </div>
     </section>
 
-    <section v-if="['ProductosFabricacion', 'FabricacionFichasTecnicas', 'Planos', 'CalidadCertificados'].some(canOpen)" class="app-section">
+    <section v-if="['ProductosFabricacion', 'FabricacionFichasTecnicas', 'Planos', 'CalidadCertificados'].some(canOpen) || cadVisible" class="app-section">
       <div class="section-title">
         <div><i class="pi pi-database"></i><h2>Ingeniería de producto</h2></div>
         <p>Información técnica que define qué se fabrica y con qué componentes.</p>
@@ -66,6 +66,11 @@
           <span class="app-card-icon products"><i class="pi pi-box"></i></span>
           <span class="app-card-copy"><strong>Productos de fabricación</strong><small>Configura estrategia de suministro, naturaleza, clases y características técnicas.</small><span><i class="pi pi-check"></i> Clasificación técnica <i class="pi pi-check"></i> Parámetros de fabricación</span></span>
           <i class="pi pi-angle-right card-arrow"></i>
+        </button>
+        <button v-if="cadVisible && canReadCad()" class="app-card" type="button" @click="router.push({ name: 'AsistenteCad' })">
+          <span class="app-card-icon orders"><i class="pi pi-box"></i></span>
+          <span class="app-card-copy"><strong>Asistente CAD</strong><small>Revisa montajes en 3D y compara su estructura con los artículos de la empresa.</small></span>
+          <i class="pi pi-chevron-right"></i>
         </button>
         <button v-if="securityStore.hasPermission(PERM.TECHNICAL_SHEETS_VIEW)" class="app-card" type="button" @click="router.push({ name: 'FabricacionFichasTecnicas' })">
           <span class="app-card-icon orders"><i class="pi pi-file-pdf"></i></span>
@@ -131,6 +136,7 @@
 </template>
 
 <script setup lang="ts">
+import { cadAccess, canReadCad } from './Cad/consulta';
 import { computed, onMounted, reactive, ref } from "vue";
 import { useRouter } from "vue-router";
 import Button from "primevue/button";
@@ -142,6 +148,10 @@ import { PERM } from "@/services/Frm_Main/permissions";
 
 const router = useRouter();
 const auth = useAuthStore();
+const cadVisible = ref(false);
+onMounted(async () => {
+  cadVisible.value = await cadAccess();
+});
 const securityStore = useSecurityStore();
 const stats = reactive({ manufacturingProducts: null as number | null, productsWithBom: null as number | null, activeBoms: null as number | null, draftBoms: null as number | null });
 const fmt = (value: number) => Number(value || 0).toLocaleString("es-ES", { maximumFractionDigits: 0 });

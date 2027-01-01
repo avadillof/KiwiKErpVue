@@ -1,0 +1,72 @@
+package LAB_PACKAGE;
+
+import java.io.*;
+import java.util.*;
+import java.math.BigDecimal;
+import static LAB_PACKAGE.ManufacturingMaterialNeeds.*;
+import LAB_PACKAGE.ManufacturingImportAnalysis.*;
+import LAB_PACKAGE.ManufacturingMaterialNeeds.Line;
+
+// Adaptador de consola. No carga Spring ni servicios con persistencia.
+public final class Simular implements Catalog {
+    final Map<Long,List<Line>> lists = new LinkedHashMap<>();
+    final Map<Long,String> codes = new LinkedHashMap<>();
+    final Map<Long,String> modes = new LinkedHashMap<>();
+    final Map<Long,BigDecimal> totals = new LinkedHashMap<>();
+    final Existing db = new Existing();
+
+    public Kind kind(long id) { return "PHANTOM".equals(modes.get(id)) ? Kind.PHANTOM : Kind.STORABLE; }
+    public String code(long id) { return codes.get(id); }
+    public List<Line> bomLines(long id) { return lists.getOrDefault(id,List.of()); }
+
+    void visit(long id, BigDecimal quantity, Set<Long> path) {
+        if (path.size()>MAX_DEPTH || !path.add(id)) throw new IllegalArgumentException("Ciclo o profundidad excesiva");
+        if (!"MAKE".equals(modes.get(id))) return;
+        for (Line l : bomLines(id)) {
+            Result r = expand(this,l.componentId,l.quantity.multiply(quantity));
+            if (r.issue!=null) throw new IllegalArgumentException(r.issue);
+            for (Need n : r.needs) {
+                totals.merge(n.productId,n.quantity,BigDecimal::add);
+                visit(n.productId,n.quantity,new HashSet<>(path));
+            }
+        }
+    }
+
+    void execute() throws Exception {
+        Uom unit = new Uom();
+        unit.id=1; unit.name="Unidad"; unit.category=1L;
+        db.uoms.put("UNIDAD",List.of(unit));
+        Map<String,List<Row>> sheets = new LinkedHashMap<>();
+        ManufacturingImportAnalysis.SHEETS.forEach(k->sheets.put(k,new ArrayList<>()));
+        BufferedReader reader = new BufferedReader(new InputStreamReader(System.in,"UTF-8"));
+        for(String line; (line=reader.readLine())!=null;) {
+            String[] v=line.split("\\t",-1);
+            long id=Long.parseLong(v[0]);
+            modes.put(id,v[1]);
+            codes.put(id,v[2]);
+            Product article=new Product();
+            article.id=id; article.code=v[2]; article.uomCategory=1L;
+            article.kind=kind(id)==Kind.PHANTOM ? ManufacturingBomRules.Kind.PHANTOM : ManufacturingBomRules.Kind.STORABLE;
+            article.strategy=kind(id)==Kind.PHANTOM ? "STANDARD" : v[1];
+            db.products.put(article.code,List.of(article));
+            db.productsById.put(id,article);
+            if(id==1) continue;
+            long parent=Long.parseLong(v[3]);
+            lists.computeIfAbsent(parent,k->new ArrayList<>()).add(new Line(id,new BigDecimal(v[4])));
+            Row row=new Row();
+            row.row=sheets.get("Materiales").size()+2;
+            row.data.putAll(Map.of("parent",codes.get(parent),"component",article.code,"quantity",v[4],"unit","Unidad","revision",v[5]));
+            sheets.get("Materiales").add(row);
+        }
+        Plan plan=ManufacturingImportAnalysis.analyze(sheets,db,"MEC",Set.of());
+        for(Row row:sheets.get("Materiales")) {
+            if(!row.errors.isEmpty() || !row.conflicts.isEmpty())
+                System.out.println("!Línea "+row.row+": "+row.errors+row.conflicts);
+        }
+        if(plan.blocked()) System.out.println("!Análisis de materiales bloqueado");
+        visit(1,BigDecimal.ONE,new HashSet<>());
+        totals.forEach((key,value)->System.out.println(key+"\t"+value.toPlainString()));
+    }
+
+    public static void main(String[] args) throws Exception { new Simular().execute(); }
+}

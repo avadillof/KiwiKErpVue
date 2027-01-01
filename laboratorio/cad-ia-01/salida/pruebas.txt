@@ -1,0 +1,34 @@
+✔ Subconjuntos repetidos: cantidades directas y acumuladas distintas (13.2082ms)
+✔ Configuraciones, propiedades con unidades, estado individual y propiedades desconocidas (2.2934ms)
+✔ Cantidades agrupadas por rama: se multiplica el total, no la lista unitaria (1.9627ms)
+✔ Sin inventario completo se obtiene diagnóstico por ocurrencia y se bloquea el Excel (6.6624ms)
+✔ No se sustituye una configuración desconocida por la predeterminada (1.8556ms)
+✔ Falta el código aunque sí exista la configuración: queda pendiente y conserva la fila (1.6006ms)
+✔ Límites de profundidad, expansión y propiedades duplicadas (9.1098ms)
+✔ Se bloquean listas divergentes de la misma configuración y colisiones de referencia (3.612ms)
+✔ Los descendientes de una rama excluida no se incorporan a la lista (1.8215ms)
+✔ Un ciclo CAD y un ciclo sin conexión con la raíz quedan detectados (3.1952ms)
+✔ Rechaza identificadores duplicados, padre inexistente, rutas inseguras y cantidades dudosas (23.6533ms)
+✔ Sin decisiones explícitas, sin salida ERP. Rechaza fórmulas (4.4699ms)
+✔ XLSX real → lector de Ingeniería: seis hojas, cantidades y revisión de lista (22.5151ms)
+✔ la plantilla descargada se puede volver a cargar rellena (118.908ms)
+✔ los códigos conservan sus ceros y una dependencia que Excel convirtió en decimal no se interpreta (2.7481ms)
+✔ faltan columnas u hojas: se dice cuáles (0.3265ms)
+✔ números escritos como texto (0.4889ms)
+✔ informe de incidencias y resumen (3.5572ms)
+✔ un «?» llega tal cual para que el Back lo señale como pendiente (0.4341ms)
+✔ clase y estrategia: columnas opcionales de Vinculaciones, actual frente a propuesta (50.77ms)
+✔ una plantilla anterior, sin las columnas nuevas ni las hojas de ayuda, se sigue leyendo igual (1.746ms)
+✔ los desplegables usan los valores de KiwiKERP y admiten listas vacías (2.4239ms)
+✔ los códigos van como texto para que Excel no los convierta en fechas o números (1.2421ms)
+✔ el ejemplo solo usa columnas de la plantilla y rellena las obligatorias (0.3392ms)
+✔ prioridad de origen: 0 es un dato, vacío no, y las plantillas de Cyca anteriores también la traen (4.9767ms)
+✔ orden de fases: se marcan solo los pasos que cambian (0.2913ms)
+ℹ tests 26
+ℹ suites 0
+ℹ pass 26
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 7517.8168

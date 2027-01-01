@@ -1,0 +1,190 @@
+{
+  "filename": "CAD-IA-01-LAB.xlsx",
+  "sheets": {
+    "Centros": [
+      {
+        "row": 2,
+        "data": {
+          "code": "LAB-BANCO",
+          "description": "Banco de pruebas",
+          "type": "Puesto de trabajo",
+          "capacity": "1"
+        },
+        "issues": []
+      }
+    ],
+    "Fases": [
+      {
+        "row": 2,
+        "data": {
+          "code": "LAB-PREP",
+          "description": "Preparar piezas",
+          "center": "LAB-BANCO",
+          "category": "MEC"
+        },
+        "issues": []
+      },
+      {
+        "row": 3,
+        "data": {
+          "code": "LAB-MONT",
+          "description": "Ensamblar estructura",
+          "center": "LAB-BANCO",
+          "category": "MEC"
+        },
+        "issues": []
+      }
+    ],
+    "Procesos": [
+      {
+        "row": 2,
+        "data": {
+          "code": "LAB-RUTA",
+          "description": "Montaje de laboratorio",
+          "article": "LAB-BASE",
+          "revision": "01"
+        },
+        "issues": []
+      }
+    ],
+    "Operaciones": [
+      {
+        "row": 2,
+        "data": {
+          "process": "LAB-RUTA",
+          "article": "LAB-BASE",
+          "sequence": "10",
+          "phase": "LAB-PREP",
+          "setup": "5",
+          "unit": "2",
+          "dependencies": "INICIO"
+        },
+        "issues": []
+      },
+      {
+        "row": 3,
+        "data": {
+          "process": "LAB-RUTA",
+          "article": "LAB-BASE",
+          "sequence": "20",
+          "phase": "LAB-MONT",
+          "setup": "0",
+          "unit": "4",
+          "dependencies": "10"
+        },
+        "issues": []
+      }
+    ],
+    "Materiales": [
+      {
+        "row": 2,
+        "data": {
+          "parent": "LAB-CORTO",
+          "component": "LAB-P100",
+          "quantity": "1",
+          "unit": "Unidad",
+          "revision": "01"
+        },
+        "issues": []
+      },
+      {
+        "row": 3,
+        "data": {
+          "parent": "LAB-CORTO",
+          "component": "LAB-M6",
+          "quantity": "3",
+          "unit": "Unidad",
+          "revision": "01"
+        },
+        "issues": []
+      },
+      {
+        "row": 4,
+        "data": {
+          "parent": "LAB-LARGO",
+          "component": "LAB-P200",
+          "quantity": "1",
+          "unit": "Unidad",
+          "revision": "01"
+        },
+        "issues": []
+      },
+      {
+        "row": 5,
+        "data": {
+          "parent": "LAB-LARGO",
+          "component": "LAB-M6",
+          "quantity": "4",
+          "unit": "Unidad",
+          "revision": "01"
+        },
+        "issues": []
+      },
+      {
+        "row": 6,
+        "data": {
+          "parent": "LAB-BASE",
+          "component": "LAB-CORTO",
+          "quantity": "2",
+          "unit": "Unidad",
+          "revision": "01"
+        },
+        "issues": []
+      },
+      {
+        "row": 7,
+        "data": {
+          "parent": "LAB-BASE",
+          "component": "LAB-LARGO",
+          "quantity": "1",
+          "unit": "Unidad",
+          "revision": "01"
+        },
+        "issues": []
+      },
+      {
+        "row": 8,
+        "data": {
+          "parent": "LAB-BASE",
+          "component": "LAB-M6",
+          "quantity": "1",
+          "unit": "Unidad",
+          "revision": "01"
+        },
+        "issues": []
+      }
+    ],
+    "Vinculaciones": [
+      {
+        "row": 2,
+        "data": {
+          "article": "LAB-CORTO",
+          "bomRevision": "01"
+        },
+        "issues": []
+      },
+      {
+        "row": 3,
+        "data": {
+          "article": "LAB-LARGO",
+          "bomRevision": "01"
+        },
+        "issues": []
+      },
+      {
+        "row": 4,
+        "data": {
+          "article": "LAB-BASE",
+          "process": "LAB-RUTA",
+          "routeRevision": "01",
+          "bomRevision": "01"
+        },
+        "issues": []
+      }
+    ]
+  },
+  "phaseCategory": "MEC",
+  "keep": [],
+  "revise": [],
+  "fingerprint": null
+}

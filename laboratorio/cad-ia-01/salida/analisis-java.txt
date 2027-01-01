@@ -1,0 +1,18 @@
+Centros:2 CREATE [] [] []
+Fases:2 CREATE [] [] []
+Fases:3 CREATE [] [] []
+Procesos:2 CREATE [] [] [Ruta propia de LAB-BASE: LAB-RUTA-LAB-BASE.]
+Operaciones:2 CREATE [] [] []
+Operaciones:3 CREATE [] [] []
+Materiales:2 CREATE [] [] []
+Materiales:3 CREATE [] [] []
+Materiales:4 CREATE [] [] []
+Materiales:5 CREATE [] [] []
+Materiales:6 CREATE [] [] []
+Materiales:7 CREATE [] [] []
+Materiales:8 CREATE [] [] [LAB-M6 también está dentro de LAB-CORTO: son dos necesidades y se suman.]
+Vinculaciones:2 REUSE [] [] [Solo lista de materiales: no se asigna ninguna ruta.]
+Vinculaciones:3 REUSE [] [] [Solo lista de materiales: no se asigna ninguna ruta.]
+Vinculaciones:4 CREATE [] [] []
+OK: 3 listas, 7 líneas, 1 ruta, 2 operaciones, 1 vínculo de ruta. Otras 2 filas solo vinculan lista.
+OK: falta LAB-M6 en catálogo y el analizador bloquea la propuesta.

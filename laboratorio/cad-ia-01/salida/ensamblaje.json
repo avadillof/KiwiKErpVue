@@ -1,0 +1,396 @@
+{
+  "version": 1,
+  "input": "solidworks-structured-export/tsv-v1",
+  "origin": "CAD_EXPORT",
+  "fingerprints": {
+    "structure": "a870a40bf793ec3b1e9cf7419f253d6a8e43aed66b6102ea593dce9e40316a30",
+    "properties": "ff35922fe6ffe7c66755235388defb47c5e1b9f731e3d8093bcd886f63a82923",
+    "inventory": "2df874e8d6e5f6422f96147b2cccb4396b16bab92da2624f7e2a3a6bcf87f6e8"
+  },
+  "tree": {
+    "id": "R",
+    "parent": null,
+    "file": "Bastidor.SLDASM",
+    "configuration": "Prueba",
+    "definition": "[\"bastidor.sldasm\",\"Prueba\"]",
+    "state": "included",
+    "quantity": 1,
+    "source": {
+      "document": "estructura.tsv",
+      "row": 2,
+      "propertyRow": 1
+    },
+    "reference": "BAST",
+    "children": [
+      {
+        "id": "A1",
+        "parent": "R",
+        "file": "Soporte.SLDASM",
+        "configuration": "Corto",
+        "definition": "[\"soporte.sldasm\",\"Corto\"]",
+        "state": "included",
+        "quantity": 1,
+        "source": {
+          "document": "estructura.tsv",
+          "row": 3,
+          "propertyRow": 2
+        },
+        "reference": "S-C",
+        "children": [
+          {
+            "id": "A1.1",
+            "parent": "A1",
+            "file": "Perfil.SLDPRT",
+            "configuration": "100",
+            "definition": "[\"perfil.sldprt\",\"100\"]",
+            "state": "included",
+            "quantity": 1,
+            "source": {
+              "document": "estructura.tsv",
+              "row": 6,
+              "propertyRow": 4
+            },
+            "reference": "P100",
+            "children": [],
+            "included": true,
+            "total": 1
+          },
+          {
+            "id": "A1.2",
+            "parent": "A1",
+            "file": "Fijacion.SLDPRT",
+            "configuration": "M6",
+            "definition": "[\"fijacion.sldprt\",\"M6\"]",
+            "state": "included",
+            "quantity": 2,
+            "source": {
+              "document": "estructura.tsv",
+              "row": 7,
+              "propertyRow": 6
+            },
+            "reference": "M6",
+            "children": [],
+            "included": true,
+            "total": 2
+          },
+          {
+            "id": "A1.3",
+            "parent": "A1",
+            "file": "Fijacion.SLDPRT",
+            "configuration": "M6",
+            "definition": "[\"fijacion.sldprt\",\"M6\"]",
+            "state": "included",
+            "quantity": 1,
+            "source": {
+              "document": "estructura.tsv",
+              "row": 8,
+              "propertyRow": 6
+            },
+            "reference": "M6",
+            "children": [],
+            "included": true,
+            "total": 1
+          }
+        ],
+        "included": true,
+        "total": 1
+      },
+      {
+        "id": "A2",
+        "parent": "R",
+        "file": "Soporte.SLDASM",
+        "configuration": "Corto",
+        "definition": "[\"soporte.sldasm\",\"Corto\"]",
+        "state": "included",
+        "quantity": 1,
+        "source": {
+          "document": "estructura.tsv",
+          "row": 4,
+          "propertyRow": 2
+        },
+        "reference": "S-C",
+        "children": [
+          {
+            "id": "A2.1",
+            "parent": "A2",
+            "file": "Perfil.SLDPRT",
+            "configuration": "100",
+            "definition": "[\"perfil.sldprt\",\"100\"]",
+            "state": "included",
+            "quantity": 1,
+            "source": {
+              "document": "estructura.tsv",
+              "row": 9,
+              "propertyRow": 4
+            },
+            "reference": "P100",
+            "children": [],
+            "included": true,
+            "total": 1
+          },
+          {
+            "id": "A2.2",
+            "parent": "A2",
+            "file": "Fijacion.SLDPRT",
+            "configuration": "M6",
+            "definition": "[\"fijacion.sldprt\",\"M6\"]",
+            "state": "included",
+            "quantity": 3,
+            "source": {
+              "document": "estructura.tsv",
+              "row": 10,
+              "propertyRow": 6
+            },
+            "reference": "M6",
+            "children": [],
+            "included": true,
+            "total": 3
+          }
+        ],
+        "included": true,
+        "total": 1
+      },
+      {
+        "id": "B",
+        "parent": "R",
+        "file": "Soporte.SLDASM",
+        "configuration": "Largo",
+        "definition": "[\"soporte.sldasm\",\"Largo\"]",
+        "state": "included",
+        "quantity": 1,
+        "source": {
+          "document": "estructura.tsv",
+          "row": 5,
+          "propertyRow": 3
+        },
+        "reference": "S-L",
+        "children": [
+          {
+            "id": "B.1",
+            "parent": "B",
+            "file": "Perfil.SLDPRT",
+            "configuration": "200",
+            "definition": "[\"perfil.sldprt\",\"200\"]",
+            "state": "included",
+            "quantity": 1,
+            "source": {
+              "document": "estructura.tsv",
+              "row": 11,
+              "propertyRow": 5
+            },
+            "reference": "P200",
+            "children": [],
+            "included": true,
+            "total": 1
+          },
+          {
+            "id": "B.2",
+            "parent": "B",
+            "file": "Fijacion.SLDPRT",
+            "configuration": "M6",
+            "definition": "[\"fijacion.sldprt\",\"M6\"]",
+            "state": "included",
+            "quantity": 4,
+            "source": {
+              "document": "estructura.tsv",
+              "row": 12,
+              "propertyRow": 6
+            },
+            "reference": "M6",
+            "children": [],
+            "included": true,
+            "total": 4
+          }
+        ],
+        "included": true,
+        "total": 1
+      },
+      {
+        "id": "R.1",
+        "parent": "R",
+        "file": "Fijacion.SLDPRT",
+        "configuration": "M6",
+        "definition": "[\"fijacion.sldprt\",\"M6\"]",
+        "state": "included",
+        "quantity": 1,
+        "source": {
+          "document": "estructura.tsv",
+          "row": 13,
+          "propertyRow": 6
+        },
+        "reference": "M6",
+        "children": [],
+        "included": true,
+        "total": 1
+      },
+      {
+        "id": "R.2",
+        "parent": "R",
+        "file": "Plantilla.SLDPRT",
+        "configuration": "Guia",
+        "definition": "[\"plantilla.sldprt\",\"Guia\"]",
+        "state": "excluded",
+        "quantity": 1,
+        "source": {
+          "document": "estructura.tsv",
+          "row": 14,
+          "propertyRow": 7
+        },
+        "reference": "GUIA",
+        "children": [],
+        "included": false,
+        "total": 0
+      },
+      {
+        "id": "R.3",
+        "parent": "R",
+        "file": "Perfil.SLDPRT",
+        "configuration": "200",
+        "definition": "[\"perfil.sldprt\",\"200\"]",
+        "state": "suppressed",
+        "quantity": 1,
+        "source": {
+          "document": "estructura.tsv",
+          "row": 15,
+          "propertyRow": 5
+        },
+        "reference": "P200",
+        "children": [],
+        "included": false,
+        "total": 0
+      }
+    ],
+    "included": true,
+    "total": 1
+  },
+  "properties": [
+    {
+      "file": "Bastidor.SLDASM",
+      "configuration": "Prueba",
+      "reference": "BAST",
+      "description": "Bastidor de demostración",
+      "revision": "A",
+      "properties": {
+        "Proyecto": "Laboratorio"
+      }
+    },
+    {
+      "file": "Soporte.SLDASM",
+      "configuration": "Corto",
+      "reference": "S-C",
+      "description": "Soporte corto",
+      "revision": "A"
+    },
+    {
+      "file": "Soporte.SLDASM",
+      "configuration": "Largo",
+      "reference": "S-L",
+      "description": "Soporte largo",
+      "revision": "A"
+    },
+    {
+      "file": "Perfil.SLDPRT",
+      "configuration": "100",
+      "reference": "P100",
+      "description": "Perfil corto",
+      "revision": "C",
+      "material": "Acero de ejemplo",
+      "length": {
+        "value": 100,
+        "unit": "mm"
+      },
+      "mass": {
+        "value": 320,
+        "unit": "g"
+      },
+      "volume": {
+        "value": 40,
+        "unit": "cm³"
+      }
+    },
+    {
+      "file": "Perfil.SLDPRT",
+      "configuration": "200",
+      "reference": "P200",
+      "description": "Perfil largo",
+      "revision": "B",
+      "length": {
+        "value": 200,
+        "unit": "mm"
+      }
+    },
+    {
+      "file": "Fijacion.SLDPRT",
+      "configuration": "M6",
+      "reference": "M6",
+      "description": "Tornillo M6",
+      "revision": "A"
+    },
+    {
+      "file": "Plantilla.SLDPRT",
+      "configuration": "Guia",
+      "reference": "GUIA",
+      "description": "Útil fuera de lista"
+    }
+  ],
+  "inventory": [
+    "Bastidor.SLDASM",
+    "Soporte.SLDASM",
+    "Perfil.SLDPRT",
+    "Fijacion.SLDPRT",
+    "Plantilla.SLDPRT"
+  ],
+  "issues": [],
+  "bom": [
+    {
+      "parent": "S-C",
+      "component": "P100",
+      "quantity": 1
+    },
+    {
+      "parent": "S-C",
+      "component": "M6",
+      "quantity": 3
+    },
+    {
+      "parent": "S-L",
+      "component": "P200",
+      "quantity": 1
+    },
+    {
+      "parent": "S-L",
+      "component": "M6",
+      "quantity": 4
+    },
+    {
+      "parent": "BAST",
+      "component": "S-C",
+      "quantity": 2
+    },
+    {
+      "parent": "BAST",
+      "component": "S-L",
+      "quantity": 1
+    },
+    {
+      "parent": "BAST",
+      "component": "M6",
+      "quantity": 1
+    }
+  ],
+  "totals": {
+    "BAST": 1,
+    "S-C": 2,
+    "P100": 2,
+    "M6": 11,
+    "S-L": 1,
+    "P200": 1
+  },
+  "pending": [
+    "Vínculos ERP y clases",
+    "Naturaleza física o fantasma",
+    "Suministro y materias primas",
+    "Rutas, tiempos y controles",
+    "Consumo por fase y trazabilidad"
+  ]
+}

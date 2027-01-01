@@ -1,0 +1,8918 @@
+{
+  "zip": "AG1NY202C400T16_RR.zip",
+  "sha256": "f3d2c905bc737ec7b0401f3c7bb2448d79d083a9a88fcec0726a09c16e78b5c5",
+  "inventario": [
+    {
+      "ref": "AG1NY202C400T16_RR",
+      "archivo": "AG1-T-M-400-400-NJ (Triple bidireccional) + Red. 081+8a1 - AG1NY202C400T16_RR (Proyecto TEDAGUA).SLDASM",
+      "bytes": 11855267,
+      "sha256": "7f14428932a9696bcd3df52fbfee9d5d892359b85f3f523e21046c51603525a8",
+      "firma": "fd40a41d00000004",
+      "copiaLocal": true,
+      "contenedor": "Sin firma inicial CFB ni ZIP",
+      "literal": {
+        ".sldprt": false,
+        ".sldasm": false,
+        ".slddrw": false,
+        ".step": false,
+        ".stp": false,
+        "AG1NY202C400T16_RR": false,
+        "SolidWorks": false,
+        "Configuration": false,
+        "Description": false,
+        "Material": false
+      }
+    },
+    {
+      "ref": "AG1NY203C400T16_RR",
+      "archivo": "AG1-T-M-400-400-NJ (Triple bidireccional) + Red. 081+8a1 + AUMA Sa 10.2 - AG1NY203C400T16_RR (Proyecto TEDAGUA).SLDASM",
+      "bytes": 11993294,
+      "sha256": "99b9ff1e1ba9a5c0ce40494980a6be56fc4f8fb697dfa53307a5b2b1c5497ec1",
+      "firma": "36c19dc100000004",
+      "copiaLocal": true,
+      "contenedor": "Sin firma inicial CFB ni ZIP",
+      "literal": {
+        ".sldprt": false,
+        ".sldasm": false,
+        ".slddrw": false,
+        ".step": false,
+        ".stp": false,
+        "AG1NY203C400T16_RR": false,
+        "SolidWorks": false,
+        "Configuration": false,
+        "Description": false,
+        "Material": false
+      }
+    },
+    {
+      "ref": "AG1NY203C400T16_RR",
+      "archivo": "AG1-T-M-400-400-NJ + Red. 081+8a1 + AUMA Sa 10.2 - AG1NY203C400T16_RR (Proyecto TEDAGUA).STEP",
+      "bytes": 27499163,
+      "sha256": "db14217c48a6d1f31579fd4ed0481df49735c524216672d3f76d56902a0eaab3",
+      "firma": "49534f2d31303330",
+      "copiaLocal": true
+    }
+  ],
+  "plantilla": "Plantilla_ingenieria_AG1NY202C400T16_RR_REV05.xlsx",
+  "hashPlantilla": "f359ebe8e6b00dc1120edca95a06f5698749c6a8825c29b00b15fbe95c905f8a",
+  "modelo": {
+    "raiz": "AG1NY202C400T16_RR",
+    "filas": [
+      {
+        "p": "AG1NY202C400T16_RR",
+        "c": "*AG4401FN",
+        "q": 1,
+        "ids": [
+          2
+        ],
+        "pos": "1",
+        "nivel": 1,
+        "padre": "AG1NY202C400T16_RR",
+        "nombre": "*AG4401FN",
+        "total": 1,
+        "tipo": "Con hijos",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "*AG4401FN"
+        ]
+      },
+      {
+        "p": "*AG4401FN",
+        "c": "AG4401FN",
+        "q": 1,
+        "ids": [
+          12
+        ],
+        "pos": "1.1",
+        "nivel": 2,
+        "padre": "*AG4401FN",
+        "nombre": "AG4401FN",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "*AG4401FN",
+          "AG4401FN"
+        ]
+      },
+      {
+        "p": "*AG4401FN",
+        "c": "AG45305X",
+        "q": 1,
+        "ids": [
+          13
+        ],
+        "pos": "1.2",
+        "nivel": 2,
+        "padre": "*AG4401FN",
+        "nombre": "AG45305X",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "*AG4401FN",
+          "AG45305X"
+        ]
+      },
+      {
+        "p": "*AG4401FN",
+        "c": "TAI 6-30",
+        "q": 4,
+        "ids": [
+          14
+        ],
+        "pos": "1.3",
+        "nivel": 2,
+        "padre": "*AG4401FN",
+        "nombre": "TAI 6-30",
+        "total": 4,
+        "tipo": "Terminal",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "*AG4401FN",
+          "TAI 6-30"
+        ]
+      },
+      {
+        "p": "AG1NY202C400T16_RR",
+        "c": "*AG4TB302F",
+        "q": 1,
+        "ids": [
+          3
+        ],
+        "pos": "2",
+        "nivel": 1,
+        "padre": "AG1NY202C400T16_RR",
+        "nombre": "*AG4TB302F",
+        "total": 1,
+        "tipo": "Con hijos",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "*AG4TB302F"
+        ]
+      },
+      {
+        "p": "*AG4TB302F",
+        "c": "AG4D302F1",
+        "q": 1,
+        "ids": [
+          15
+        ],
+        "pos": "2.1",
+        "nivel": 2,
+        "padre": "*AG4TB302F",
+        "nombre": "AG4D302F1",
+        "total": 1,
+        "tipo": "Con hijos",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "*AG4TB302F",
+          "AG4D302F1"
+        ]
+      },
+      {
+        "p": "AG4D302F1",
+        "c": "AG4302FBA",
+        "q": 1,
+        "ids": [
+          16
+        ],
+        "pos": "2.1.1",
+        "nivel": 3,
+        "padre": "AG4D302F1",
+        "nombre": "AG4302FBA",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "*AG4TB302F",
+          "AG4D302F1",
+          "AG4302FBA"
+        ]
+      },
+      {
+        "p": "*AG4TB302F",
+        "c": "AG4T302C",
+        "q": 1,
+        "ids": [
+          17
+        ],
+        "pos": "2.2",
+        "nivel": 2,
+        "padre": "*AG4TB302F",
+        "nombre": "AG4T302C",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "*AG4TB302F",
+          "AG4T302C"
+        ]
+      },
+      {
+        "p": "*AG4TB302F",
+        "c": "TAI 8-20",
+        "q": 21,
+        "ids": [
+          18
+        ],
+        "pos": "2.3",
+        "nivel": 2,
+        "padre": "*AG4TB302F",
+        "nombre": "TAI 8-20",
+        "total": 21,
+        "tipo": "Terminal",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "*AG4TB302F",
+          "TAI 8-20"
+        ]
+      },
+      {
+        "p": "AG1NY202C400T16_RR",
+        "c": "AR3T-400-300",
+        "q": 1,
+        "ids": [
+          4
+        ],
+        "pos": "3",
+        "nivel": 1,
+        "padre": "AG1NY202C400T16_RR",
+        "nombre": "AR3T-400-300",
+        "total": 1,
+        "tipo": "Con hijos",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "AR3T-400-300"
+        ]
+      },
+      {
+        "p": "AR3T-400-300",
+        "c": "CH-18-60",
+        "q": 2,
+        "ids": [
+          19
+        ],
+        "pos": "3.1",
+        "nivel": 2,
+        "padre": "AR3T-400-300",
+        "nombre": "CH-18-60",
+        "total": 2,
+        "tipo": "Terminal",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "AR3T-400-300",
+          "CH-18-60"
+        ]
+      },
+      {
+        "p": "AR3T-400-300",
+        "c": "PC-20-110",
+        "q": 2,
+        "ids": [
+          20
+        ],
+        "pos": "3.2",
+        "nivel": 2,
+        "padre": "AR3T-400-300",
+        "nombre": "PC-20-110",
+        "total": 2,
+        "tipo": "Terminal",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "AR3T-400-300",
+          "PC-20-110"
+        ]
+      },
+      {
+        "p": "AG1NY202C400T16_RR",
+        "c": "AT-400-300",
+        "q": 1,
+        "ids": [
+          5
+        ],
+        "pos": "4",
+        "nivel": 1,
+        "padre": "AG1NY202C400T16_RR",
+        "nombre": "AT-400-300",
+        "total": 1,
+        "tipo": "Con hijos",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "AT-400-300"
+        ]
+      },
+      {
+        "p": "AT-400-300",
+        "c": "A 10",
+        "q": 1,
+        "ids": [
+          21
+        ],
+        "pos": "4.1",
+        "nivel": 2,
+        "padre": "AT-400-300",
+        "nombre": "A 10",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "AT-400-300",
+          "A 10"
+        ]
+      },
+      {
+        "p": "AT-400-300",
+        "c": "AG430PT",
+        "q": 2,
+        "ids": [
+          22
+        ],
+        "pos": "4.2",
+        "nivel": 2,
+        "padre": "AT-400-300",
+        "nombre": "AG430PT",
+        "total": 2,
+        "tipo": "Terminal",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "AT-400-300",
+          "AG430PT"
+        ]
+      },
+      {
+        "p": "AT-400-300",
+        "c": "AG430SA2",
+        "q": 1,
+        "ids": [
+          23
+        ],
+        "pos": "4.3",
+        "nivel": 2,
+        "padre": "AT-400-300",
+        "nombre": "AG430SA2",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "AT-400-300",
+          "AG430SA2"
+        ]
+      },
+      {
+        "p": "AT-400-300",
+        "c": "AS-60",
+        "q": 1,
+        "ids": [
+          24
+        ],
+        "pos": "4.4",
+        "nivel": 2,
+        "padre": "AT-400-300",
+        "nombre": "AS-60",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "AT-400-300",
+          "AS-60"
+        ]
+      },
+      {
+        "p": "AT-400-300",
+        "c": "TAI 6-30",
+        "q": 4,
+        "ids": [
+          25
+        ],
+        "pos": "4.5",
+        "nivel": 2,
+        "padre": "AT-400-300",
+        "nombre": "TAI 6-30",
+        "total": 4,
+        "tipo": "Terminal",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "AT-400-300",
+          "TAI 6-30"
+        ]
+      },
+      {
+        "p": "AT-400-300",
+        "c": "TE 10-30",
+        "q": 1,
+        "ids": [
+          26
+        ],
+        "pos": "4.6",
+        "nivel": 2,
+        "padre": "AT-400-300",
+        "nombre": "TE 10-30",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "AT-400-300",
+          "TE 10-30"
+        ]
+      },
+      {
+        "p": "AG1NY202C400T16_RR",
+        "c": "E0T-400",
+        "q": 1,
+        "ids": [
+          6
+        ],
+        "pos": "5",
+        "nivel": 1,
+        "padre": "AG1NY202C400T16_RR",
+        "nombre": "E0T-400",
+        "total": 1,
+        "tipo": "Con hijos",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "E0T-400"
+        ]
+      },
+      {
+        "p": "E0T-400",
+        "c": "AG430SA1",
+        "q": 1,
+        "ids": [
+          27
+        ],
+        "pos": "5.1",
+        "nivel": 2,
+        "padre": "E0T-400",
+        "nombre": "AG430SA1",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "E0T-400",
+          "AG430SA1"
+        ]
+      },
+      {
+        "p": "E0T-400",
+        "c": "PAP 6560 P10",
+        "q": 2,
+        "ids": [
+          28
+        ],
+        "pos": "5.2",
+        "nivel": 2,
+        "padre": "E0T-400",
+        "nombre": "PAP 6560 P10",
+        "total": 2,
+        "tipo": "Terminal",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "E0T-400",
+          "PAP 6560 P10"
+        ]
+      },
+      {
+        "p": "E0T-400",
+        "c": "PAP 6570 P10",
+        "q": 2,
+        "ids": [
+          29
+        ],
+        "pos": "5.3",
+        "nivel": 2,
+        "padre": "E0T-400",
+        "nombre": "PAP 6570 P10",
+        "total": 2,
+        "tipo": "Terminal",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "E0T-400",
+          "PAP 6570 P10"
+        ]
+      },
+      {
+        "p": "E0T-400",
+        "c": "T 58-5,5",
+        "q": 2,
+        "ids": [
+          30
+        ],
+        "pos": "5.4",
+        "nivel": 2,
+        "padre": "E0T-400",
+        "nombre": "T 58-5,5",
+        "total": 2,
+        "tipo": "Terminal",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "E0T-400",
+          "T 58-5,5"
+        ]
+      },
+      {
+        "p": "E0T-400",
+        "c": "T 60-5",
+        "q": 5,
+        "ids": [
+          31
+        ],
+        "pos": "5.5",
+        "nivel": 2,
+        "padre": "E0T-400",
+        "nombre": "T 60-5",
+        "total": 5,
+        "tipo": "Terminal",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "E0T-400",
+          "T 60-5"
+        ]
+      },
+      {
+        "p": "AG1NY202C400T16_RR",
+        "c": "J1DT-400",
+        "q": 1,
+        "ids": [
+          7
+        ],
+        "pos": "6",
+        "nivel": 1,
+        "padre": "AG1NY202C400T16_RR",
+        "nombre": "J1DT-400",
+        "total": 1,
+        "tipo": "Con hijos",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "J1DT-400"
+        ]
+      },
+      {
+        "p": "J1DT-400",
+        "c": "AG4D3032",
+        "q": 1,
+        "ids": [
+          32
+        ],
+        "pos": "6.1",
+        "nivel": 2,
+        "padre": "J1DT-400",
+        "nombre": "AG4D3032",
+        "total": 1,
+        "tipo": "Con hijos",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "J1DT-400",
+          "AG4D3032"
+        ]
+      },
+      {
+        "p": "AG4D3032",
+        "c": "AG4D303S",
+        "q": 1,
+        "ids": [
+          33
+        ],
+        "pos": "6.1.1",
+        "nivel": 3,
+        "padre": "AG4D3032",
+        "nombre": "AG4D303S",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "J1DT-400",
+          "AG4D3032",
+          "AG4D303S"
+        ]
+      },
+      {
+        "p": "AG4D3032",
+        "c": "GOMA-3",
+        "q": 3,
+        "ids": [
+          34
+        ],
+        "pos": "6.1.2",
+        "nivel": 3,
+        "padre": "AG4D3032",
+        "nombre": "GOMA-3",
+        "total": 3,
+        "tipo": "Terminal",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "J1DT-400",
+          "AG4D3032",
+          "GOMA-3"
+        ]
+      },
+      {
+        "p": "J1DT-400",
+        "c": "AG4D308",
+        "q": 1,
+        "ids": [
+          35
+        ],
+        "pos": "6.2",
+        "nivel": 2,
+        "padre": "J1DT-400",
+        "nombre": "AG4D308",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "J1DT-400",
+          "AG4D308"
+        ]
+      },
+      {
+        "p": "J1DT-400",
+        "c": "TAI 8-20",
+        "q": 32,
+        "ids": [
+          36
+        ],
+        "pos": "6.3",
+        "nivel": 2,
+        "padre": "J1DT-400",
+        "nombre": "TAI 8-20",
+        "total": 32,
+        "tipo": "Terminal",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "J1DT-400",
+          "TAI 8-20"
+        ]
+      },
+      {
+        "p": "AG1NY202C400T16_RR",
+        "c": "PROT400400",
+        "q": 1,
+        "ids": [
+          8
+        ],
+        "pos": "7",
+        "nivel": 1,
+        "padre": "AG1NY202C400T16_RR",
+        "nombre": "PROT400400",
+        "total": 1,
+        "tipo": "Con hijos",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "PROT400400"
+        ]
+      },
+      {
+        "p": "PROT400400",
+        "c": "CP400400",
+        "q": 2,
+        "ids": [
+          37
+        ],
+        "pos": "7.1",
+        "nivel": 2,
+        "padre": "PROT400400",
+        "nombre": "CP400400",
+        "total": 2,
+        "tipo": "Terminal",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "PROT400400",
+          "CP400400"
+        ]
+      },
+      {
+        "p": "AG1NY202C400T16_RR",
+        "c": "R 081-F25-",
+        "q": 1,
+        "ids": [
+          9
+        ],
+        "pos": "8",
+        "nivel": 1,
+        "padre": "AG1NY202C400T16_RR",
+        "nombre": "R 081-F25-",
+        "total": 1,
+        "tipo": "Con hijos",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "R 081-F25-"
+        ]
+      },
+      {
+        "p": "R 081-F25-",
+        "c": "081-R32",
+        "q": 1,
+        "ids": [
+          38
+        ],
+        "pos": "8.1",
+        "nivel": 2,
+        "padre": "R 081-F25-",
+        "nombre": "081-R32",
+        "total": 1,
+        "tipo": "Con hijos",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "R 081-F25-",
+          "081-R32"
+        ]
+      },
+      {
+        "p": "081-R32",
+        "c": "081-R3",
+        "q": 1,
+        "ids": [
+          39
+        ],
+        "pos": "8.1.1",
+        "nivel": 3,
+        "padre": "081-R32",
+        "nombre": "081-R3",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "R 081-F25-",
+          "081-R32",
+          "081-R3"
+        ]
+      },
+      {
+        "p": "R 081-F25-",
+        "c": "CAS-60-90",
+        "q": 1,
+        "ids": [
+          40
+        ],
+        "pos": "8.2",
+        "nivel": 2,
+        "padre": "R 081-F25-",
+        "nombre": "CAS-60-90",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "R 081-F25-",
+          "CAS-60-90"
+        ]
+      },
+      {
+        "p": "R 081-F25-",
+        "c": "R 081-F25+8:1",
+        "q": 1,
+        "ids": [
+          41
+        ],
+        "pos": "8.3",
+        "nivel": 2,
+        "padre": "R 081-F25-",
+        "nombre": "R 081-F25+8:1",
+        "total": 1,
+        "tipo": "Con hijos",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "R 081-F25-",
+          "R 081-F25+8:1"
+        ]
+      },
+      {
+        "p": "R 081-F25+8:1",
+        "c": "07-R61",
+        "q": 1,
+        "ids": [
+          42
+        ],
+        "pos": "8.3.1",
+        "nivel": 3,
+        "padre": "R 081-F25+8:1",
+        "nombre": "07-R61",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "R 081-F25-",
+          "R 081-F25+8:1",
+          "07-R61"
+        ]
+      },
+      {
+        "p": "R 081-F25+8:1",
+        "c": "075-R70",
+        "q": 1,
+        "ids": [
+          43
+        ],
+        "pos": "8.3.2",
+        "nivel": 3,
+        "padre": "R 081-F25+8:1",
+        "nombre": "075-R70",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "R 081-F25-",
+          "R 081-F25+8:1",
+          "075-R70"
+        ]
+      },
+      {
+        "p": "R 081-F25+8:1",
+        "c": "081-C",
+        "q": 1,
+        "ids": [
+          44
+        ],
+        "pos": "8.3.3",
+        "nivel": 3,
+        "padre": "R 081-F25+8:1",
+        "nombre": "081-C",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "R 081-F25-",
+          "R 081-F25+8:1",
+          "081-C"
+        ]
+      },
+      {
+        "p": "R 081-F25+8:1",
+        "c": "081-R1N",
+        "q": 1,
+        "ids": [
+          45
+        ],
+        "pos": "8.3.4",
+        "nivel": 3,
+        "padre": "R 081-F25+8:1",
+        "nombre": "081-R1N",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "R 081-F25-",
+          "R 081-F25+8:1",
+          "081-R1N"
+        ]
+      },
+      {
+        "p": "R 081-F25+8:1",
+        "c": "081-R2",
+        "q": 1,
+        "ids": [
+          46
+        ],
+        "pos": "8.3.5",
+        "nivel": 3,
+        "padre": "R 081-F25+8:1",
+        "nombre": "081-R2",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "R 081-F25-",
+          "R 081-F25+8:1",
+          "081-R2"
+        ]
+      },
+      {
+        "p": "R 081-F25+8:1",
+        "c": "081-R24",
+        "q": 1,
+        "ids": [
+          47
+        ],
+        "pos": "8.3.6",
+        "nivel": 3,
+        "padre": "R 081-F25+8:1",
+        "nombre": "081-R24",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "R 081-F25-",
+          "R 081-F25+8:1",
+          "081-R24"
+        ]
+      },
+      {
+        "p": "R 081-F25+8:1",
+        "c": "081-R43",
+        "q": 1,
+        "ids": [
+          48
+        ],
+        "pos": "8.3.7",
+        "nivel": 3,
+        "padre": "R 081-F25+8:1",
+        "nombre": "081-R43",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "R 081-F25-",
+          "R 081-F25+8:1",
+          "081-R43"
+        ]
+      },
+      {
+        "p": "R 081-F25+8:1",
+        "c": "081-R52",
+        "q": 1,
+        "ids": [
+          49
+        ],
+        "pos": "8.3.8",
+        "nivel": 3,
+        "padre": "R 081-F25+8:1",
+        "nombre": "081-R52",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "R 081-F25-",
+          "R 081-F25+8:1",
+          "081-R52"
+        ]
+      },
+      {
+        "p": "R 081-F25+8:1",
+        "c": "081-R53",
+        "q": 1,
+        "ids": [
+          50
+        ],
+        "pos": "8.3.9",
+        "nivel": 3,
+        "padre": "R 081-F25+8:1",
+        "nombre": "081-R53",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "R 081-F25-",
+          "R 081-F25+8:1",
+          "081-R53"
+        ]
+      },
+      {
+        "p": "R 081-F25+8:1",
+        "c": "081-R53T",
+        "q": 1,
+        "ids": [
+          51
+        ],
+        "pos": "8.3.10",
+        "nivel": 3,
+        "padre": "R 081-F25+8:1",
+        "nombre": "081-R53T",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "R 081-F25-",
+          "R 081-F25+8:1",
+          "081-R53T"
+        ]
+      },
+      {
+        "p": "R 081-F25+8:1",
+        "c": "086-R511",
+        "q": 1,
+        "ids": [
+          52
+        ],
+        "pos": "8.3.11",
+        "nivel": 3,
+        "padre": "R 081-F25+8:1",
+        "nombre": "086-R511",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "R 081-F25-",
+          "R 081-F25+8:1",
+          "086-R511"
+        ]
+      },
+      {
+        "p": "R 081-F25+8:1",
+        "c": "086-R64",
+        "q": 1,
+        "ids": [
+          53
+        ],
+        "pos": "8.3.12",
+        "nivel": 3,
+        "padre": "R 081-F25+8:1",
+        "nombre": "086-R64",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "R 081-F25-",
+          "R 081-F25+8:1",
+          "086-R64"
+        ]
+      },
+      {
+        "p": "R 081-F25+8:1",
+        "c": "81-R7",
+        "q": 1,
+        "ids": [
+          54
+        ],
+        "pos": "8.3.13",
+        "nivel": 3,
+        "padre": "R 081-F25+8:1",
+        "nombre": "81-R7",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "R 081-F25-",
+          "R 081-F25+8:1",
+          "81-R7"
+        ]
+      },
+      {
+        "p": "R 081-F25+8:1",
+        "c": "81-R71",
+        "q": 1,
+        "ids": [
+          55
+        ],
+        "pos": "8.3.14",
+        "nivel": 3,
+        "padre": "R 081-F25+8:1",
+        "nombre": "81-R71",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "R 081-F25-",
+          "R 081-F25+8:1",
+          "81-R71"
+        ]
+      },
+      {
+        "p": "R 081-F25+8:1",
+        "c": "81-R723",
+        "q": 1,
+        "ids": [
+          56
+        ],
+        "pos": "8.3.15",
+        "nivel": 3,
+        "padre": "R 081-F25+8:1",
+        "nombre": "81-R723",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "R 081-F25-",
+          "R 081-F25+8:1",
+          "81-R723"
+        ]
+      },
+      {
+        "p": "R 081-F25+8:1",
+        "c": "81-R73",
+        "q": 1,
+        "ids": [
+          57
+        ],
+        "pos": "8.3.16",
+        "nivel": 3,
+        "padre": "R 081-F25+8:1",
+        "nombre": "81-R73",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "R 081-F25-",
+          "R 081-F25+8:1",
+          "81-R73"
+        ]
+      },
+      {
+        "p": "R 081-F25+8:1",
+        "c": "81-R74",
+        "q": 2,
+        "ids": [
+          58
+        ],
+        "pos": "8.3.17",
+        "nivel": 3,
+        "padre": "R 081-F25+8:1",
+        "nombre": "81-R74",
+        "total": 2,
+        "tipo": "Terminal",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "R 081-F25-",
+          "R 081-F25+8:1",
+          "81-R74"
+        ]
+      },
+      {
+        "p": "R 081-F25+8:1",
+        "c": "81-R76",
+        "q": 2,
+        "ids": [
+          59
+        ],
+        "pos": "8.3.18",
+        "nivel": 3,
+        "padre": "R 081-F25+8:1",
+        "nombre": "81-R76",
+        "total": 2,
+        "tipo": "Terminal",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "R 081-F25-",
+          "R 081-F25+8:1",
+          "81-R76"
+        ]
+      },
+      {
+        "p": "R 081-F25+8:1",
+        "c": "81-R771",
+        "q": 1,
+        "ids": [
+          60
+        ],
+        "pos": "8.3.19",
+        "nivel": 3,
+        "padre": "R 081-F25+8:1",
+        "nombre": "81-R771",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "R 081-F25-",
+          "R 081-F25+8:1",
+          "81-R771"
+        ]
+      },
+      {
+        "p": "R 081-F25+8:1",
+        "c": "81-R78",
+        "q": 2,
+        "ids": [
+          61
+        ],
+        "pos": "8.3.20",
+        "nivel": 3,
+        "padre": "R 081-F25+8:1",
+        "nombre": "81-R78",
+        "total": 2,
+        "tipo": "Terminal",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "R 081-F25-",
+          "R 081-F25+8:1",
+          "81-R78"
+        ]
+      },
+      {
+        "p": "R 081-F25+8:1",
+        "c": "81-R79",
+        "q": 2,
+        "ids": [
+          62
+        ],
+        "pos": "8.3.21",
+        "nivel": 3,
+        "padre": "R 081-F25+8:1",
+        "nombre": "81-R79",
+        "total": 2,
+        "tipo": "Terminal",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "R 081-F25-",
+          "R 081-F25+8:1",
+          "81-R79"
+        ]
+      },
+      {
+        "p": "R 081-F25+8:1",
+        "c": "A 10",
+        "q": 19,
+        "ids": [
+          63
+        ],
+        "pos": "8.3.22",
+        "nivel": 3,
+        "padre": "R 081-F25+8:1",
+        "nombre": "A 10",
+        "total": 19,
+        "tipo": "Terminal",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "R 081-F25-",
+          "R 081-F25+8:1",
+          "A 10"
+        ]
+      },
+      {
+        "p": "R 081-F25+8:1",
+        "c": "A 10-30",
+        "q": 1,
+        "ids": [
+          64
+        ],
+        "pos": "8.3.23",
+        "nivel": 3,
+        "padre": "R 081-F25+8:1",
+        "nombre": "A 10-30",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "R 081-F25-",
+          "R 081-F25+8:1",
+          "A 10-30"
+        ]
+      },
+      {
+        "p": "R 081-F25+8:1",
+        "c": "A 16",
+        "q": 8,
+        "ids": [
+          65
+        ],
+        "pos": "8.3.24",
+        "nivel": 3,
+        "padre": "R 081-F25+8:1",
+        "nombre": "A 16",
+        "total": 8,
+        "tipo": "Terminal",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "R 081-F25-",
+          "R 081-F25+8:1",
+          "A 16"
+        ]
+      },
+      {
+        "p": "R 081-F25+8:1",
+        "c": "AS-30",
+        "q": 1,
+        "ids": [
+          66
+        ],
+        "pos": "8.3.25",
+        "nivel": 3,
+        "padre": "R 081-F25+8:1",
+        "nombre": "AS-30",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "R 081-F25-",
+          "R 081-F25+8:1",
+          "AS-30"
+        ]
+      },
+      {
+        "p": "R 081-F25+8:1",
+        "c": "AS-35",
+        "q": 1,
+        "ids": [
+          67
+        ],
+        "pos": "8.3.26",
+        "nivel": 3,
+        "padre": "R 081-F25+8:1",
+        "nombre": "AS-35",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "R 081-F25-",
+          "R 081-F25+8:1",
+          "AS-35"
+        ]
+      },
+      {
+        "p": "R 081-F25+8:1",
+        "c": "CH-10-25",
+        "q": 4,
+        "ids": [
+          68
+        ],
+        "pos": "8.3.27",
+        "nivel": 3,
+        "padre": "R 081-F25+8:1",
+        "nombre": "CH-10-25",
+        "total": 4,
+        "tipo": "Terminal",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "R 081-F25-",
+          "R 081-F25+8:1",
+          "CH-10-25"
+        ]
+      },
+      {
+        "p": "R 081-F25+8:1",
+        "c": "CH-6-50",
+        "q": 1,
+        "ids": [
+          69
+        ],
+        "pos": "8.3.28",
+        "nivel": 3,
+        "padre": "R 081-F25+8:1",
+        "nombre": "CH-6-50",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "R 081-F25-",
+          "R 081-F25+8:1",
+          "CH-6-50"
+        ]
+      },
+      {
+        "p": "R 081-F25+8:1",
+        "c": "PAP 4530 P10",
+        "q": 1,
+        "ids": [
+          70
+        ],
+        "pos": "8.3.29",
+        "nivel": 3,
+        "padre": "R 081-F25+8:1",
+        "nombre": "PAP 4530 P10",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "R 081-F25-",
+          "R 081-F25+8:1",
+          "PAP 4530 P10"
+        ]
+      },
+      {
+        "p": "R 081-F25+8:1",
+        "c": "RA-35-62-18",
+        "q": 1,
+        "ids": [
+          71
+        ],
+        "pos": "8.3.30",
+        "nivel": 3,
+        "padre": "R 081-F25+8:1",
+        "nombre": "RA-35-62-18",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "R 081-F25-",
+          "R 081-F25+8:1",
+          "RA-35-62-18"
+        ]
+      },
+      {
+        "p": "R 081-F25+8:1",
+        "c": "RA-45-73-20",
+        "q": 1,
+        "ids": [
+          72
+        ],
+        "pos": "8.3.31",
+        "nivel": 3,
+        "padre": "R 081-F25+8:1",
+        "nombre": "RA-45-73-20",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "R 081-F25-",
+          "R 081-F25+8:1",
+          "RA-45-73-20"
+        ]
+      },
+      {
+        "p": "R 081-F25+8:1",
+        "c": "T 20",
+        "q": 2,
+        "ids": [
+          73
+        ],
+        "pos": "8.3.32",
+        "nivel": 3,
+        "padre": "R 081-F25+8:1",
+        "nombre": "T 20",
+        "total": 2,
+        "tipo": "Terminal",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "R 081-F25-",
+          "R 081-F25+8:1",
+          "T 20"
+        ]
+      },
+      {
+        "p": "R 081-F25+8:1",
+        "c": "T 34-3",
+        "q": 1,
+        "ids": [
+          74
+        ],
+        "pos": "8.3.33",
+        "nivel": 3,
+        "padre": "R 081-F25+8:1",
+        "nombre": "T 34-3",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "R 081-F25-",
+          "R 081-F25+8:1",
+          "T 34-3"
+        ]
+      },
+      {
+        "p": "R 081-F25+8:1",
+        "c": "T 45,5-2",
+        "q": 1,
+        "ids": [
+          75
+        ],
+        "pos": "8.3.34",
+        "nivel": 3,
+        "padre": "R 081-F25+8:1",
+        "nombre": "T 45,5-2",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "R 081-F25-",
+          "R 081-F25+8:1",
+          "T 45,5-2"
+        ]
+      },
+      {
+        "p": "R 081-F25+8:1",
+        "c": "T 45-3,5",
+        "q": 1,
+        "ids": [
+          76
+        ],
+        "pos": "8.3.35",
+        "nivel": 3,
+        "padre": "R 081-F25+8:1",
+        "nombre": "T 45-3,5",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "R 081-F25-",
+          "R 081-F25+8:1",
+          "T 45-3,5"
+        ]
+      },
+      {
+        "p": "R 081-F25+8:1",
+        "c": "T 62-2,5",
+        "q": 2,
+        "ids": [
+          77
+        ],
+        "pos": "8.3.36",
+        "nivel": 3,
+        "padre": "R 081-F25+8:1",
+        "nombre": "T 62-2,5",
+        "total": 2,
+        "tipo": "Terminal",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "R 081-F25-",
+          "R 081-F25+8:1",
+          "T 62-2,5"
+        ]
+      },
+      {
+        "p": "R 081-F25+8:1",
+        "c": "TAI 10-25",
+        "q": 6,
+        "ids": [
+          78
+        ],
+        "pos": "8.3.37",
+        "nivel": 3,
+        "padre": "R 081-F25+8:1",
+        "nombre": "TAI 10-25",
+        "total": 6,
+        "tipo": "Terminal",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "R 081-F25-",
+          "R 081-F25+8:1",
+          "TAI 10-25"
+        ]
+      },
+      {
+        "p": "R 081-F25+8:1",
+        "c": "TAI 6-12",
+        "q": 10,
+        "ids": [
+          79
+        ],
+        "pos": "8.3.38",
+        "nivel": 3,
+        "padre": "R 081-F25+8:1",
+        "nombre": "TAI 6-12",
+        "total": 10,
+        "tipo": "Terminal",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "R 081-F25-",
+          "R 081-F25+8:1",
+          "TAI 6-12"
+        ]
+      },
+      {
+        "p": "R 081-F25+8:1",
+        "c": "TAI 8-16",
+        "q": 8,
+        "ids": [
+          80
+        ],
+        "pos": "8.3.39",
+        "nivel": 3,
+        "padre": "R 081-F25+8:1",
+        "nombre": "TAI 8-16",
+        "total": 8,
+        "tipo": "Terminal",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "R 081-F25-",
+          "R 081-F25+8:1",
+          "TAI 8-16"
+        ]
+      },
+      {
+        "p": "R 081-F25+8:1",
+        "c": "TE 10-25",
+        "q": 7,
+        "ids": [
+          81
+        ],
+        "pos": "8.3.40",
+        "nivel": 3,
+        "padre": "R 081-F25+8:1",
+        "nombre": "TE 10-25",
+        "total": 7,
+        "tipo": "Terminal",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "R 081-F25-",
+          "R 081-F25+8:1",
+          "TE 10-25"
+        ]
+      },
+      {
+        "p": "R 081-F25+8:1",
+        "c": "TE 10-30",
+        "q": 7,
+        "ids": [
+          82
+        ],
+        "pos": "8.3.41",
+        "nivel": 3,
+        "padre": "R 081-F25+8:1",
+        "nombre": "TE 10-30",
+        "total": 7,
+        "tipo": "Terminal",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "R 081-F25-",
+          "R 081-F25+8:1",
+          "TE 10-30"
+        ]
+      },
+      {
+        "p": "R 081-F25+8:1",
+        "c": "TE 10-35",
+        "q": 6,
+        "ids": [
+          83
+        ],
+        "pos": "8.3.42",
+        "nivel": 3,
+        "padre": "R 081-F25+8:1",
+        "nombre": "TE 10-35",
+        "total": 6,
+        "tipo": "Terminal",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "R 081-F25-",
+          "R 081-F25+8:1",
+          "TE 10-35"
+        ]
+      },
+      {
+        "p": "R 081-F25+8:1",
+        "c": "TE 16-50",
+        "q": 8,
+        "ids": [
+          84
+        ],
+        "pos": "8.3.43",
+        "nivel": 3,
+        "padre": "R 081-F25+8:1",
+        "nombre": "TE 16-50",
+        "total": 8,
+        "tipo": "Terminal",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "R 081-F25-",
+          "R 081-F25+8:1",
+          "TE 16-50"
+        ]
+      },
+      {
+        "p": "R 081-F25+8:1",
+        "c": "TE 20-145-TR",
+        "q": 2,
+        "ids": [
+          85
+        ],
+        "pos": "8.3.44",
+        "nivel": 3,
+        "padre": "R 081-F25+8:1",
+        "nombre": "TE 20-145-TR",
+        "total": 2,
+        "tipo": "Terminal",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "R 081-F25-",
+          "R 081-F25+8:1",
+          "TE 20-145-TR"
+        ]
+      },
+      {
+        "p": "R 081-F25+8:1",
+        "c": "TOPEPRU1",
+        "q": 1,
+        "ids": [
+          86
+        ],
+        "pos": "8.3.45",
+        "nivel": 3,
+        "padre": "R 081-F25+8:1",
+        "nombre": "TOPEPRU1",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "R 081-F25-",
+          "R 081-F25+8:1",
+          "TOPEPRU1"
+        ]
+      },
+      {
+        "p": "R 081-F25+8:1",
+        "c": "V32020",
+        "q": 1,
+        "ids": [
+          87
+        ],
+        "pos": "8.3.46",
+        "nivel": 3,
+        "padre": "R 081-F25+8:1",
+        "nombre": "V32020",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "R 081-F25-",
+          "R 081-F25+8:1",
+          "V32020"
+        ]
+      },
+      {
+        "p": "AG1NY202C400T16_RR",
+        "c": "S7T-400",
+        "q": 1,
+        "ids": [
+          10
+        ],
+        "pos": "9",
+        "nivel": 1,
+        "padre": "AG1NY202C400T16_RR",
+        "nombre": "S7T-400",
+        "total": 1,
+        "tipo": "Con hijos",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "S7T-400"
+        ]
+      },
+      {
+        "p": "S7T-400",
+        "c": "AG4303",
+        "q": 1,
+        "ids": [
+          88
+        ],
+        "pos": "9.1",
+        "nivel": 2,
+        "padre": "S7T-400",
+        "nombre": "AG4303",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "S7T-400",
+          "AG4303"
+        ]
+      },
+      {
+        "p": "AG1NY202C400T16_RR",
+        "c": "TOR-ACOP-",
+        "q": 1,
+        "ids": [
+          11
+        ],
+        "pos": "10",
+        "nivel": 1,
+        "padre": "AG1NY202C400T16_RR",
+        "nombre": "TOR-ACOP-",
+        "total": 1,
+        "tipo": "Con hijos",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "TOR-ACOP-"
+        ]
+      },
+      {
+        "p": "TOR-ACOP-",
+        "c": "A 16",
+        "q": 8,
+        "ids": [
+          89
+        ],
+        "pos": "10.1",
+        "nivel": 2,
+        "padre": "TOR-ACOP-",
+        "nombre": "A 16",
+        "total": 8,
+        "tipo": "Terminal",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "TOR-ACOP-",
+          "A 16"
+        ]
+      },
+      {
+        "p": "TOR-ACOP-",
+        "c": "TE 16-45-TR",
+        "q": 8,
+        "ids": [
+          90
+        ],
+        "pos": "10.2",
+        "nivel": 2,
+        "padre": "TOR-ACOP-",
+        "nombre": "TE 16-45-TR",
+        "total": 8,
+        "tipo": "Terminal",
+        "ruta": [
+          "AG1NY202C400T16_RR",
+          "TOR-ACOP-",
+          "TE 16-45-TR"
+        ]
+      }
+    ],
+    "resumen": [
+      {
+        "id": "*AG4401FN",
+        "nombre": "*AG4401FN",
+        "total": 1,
+        "grupo": true
+      },
+      {
+        "id": "AG4401FN",
+        "nombre": "AG4401FN",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "AG45305X",
+        "nombre": "AG45305X",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "TAI 6-30",
+        "nombre": "TAI 6-30",
+        "total": 8,
+        "grupo": false
+      },
+      {
+        "id": "*AG4TB302F",
+        "nombre": "*AG4TB302F",
+        "total": 1,
+        "grupo": true
+      },
+      {
+        "id": "AG4D302F1",
+        "nombre": "AG4D302F1",
+        "total": 1,
+        "grupo": true
+      },
+      {
+        "id": "AG4302FBA",
+        "nombre": "AG4302FBA",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "AG4T302C",
+        "nombre": "AG4T302C",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "TAI 8-20",
+        "nombre": "TAI 8-20",
+        "total": 53,
+        "grupo": false
+      },
+      {
+        "id": "AR3T-400-300",
+        "nombre": "AR3T-400-300",
+        "total": 1,
+        "grupo": true
+      },
+      {
+        "id": "CH-18-60",
+        "nombre": "CH-18-60",
+        "total": 2,
+        "grupo": false
+      },
+      {
+        "id": "PC-20-110",
+        "nombre": "PC-20-110",
+        "total": 2,
+        "grupo": false
+      },
+      {
+        "id": "AT-400-300",
+        "nombre": "AT-400-300",
+        "total": 1,
+        "grupo": true
+      },
+      {
+        "id": "A 10",
+        "nombre": "A 10",
+        "total": 20,
+        "grupo": false
+      },
+      {
+        "id": "AG430PT",
+        "nombre": "AG430PT",
+        "total": 2,
+        "grupo": false
+      },
+      {
+        "id": "AG430SA2",
+        "nombre": "AG430SA2",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "AS-60",
+        "nombre": "AS-60",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "TE 10-30",
+        "nombre": "TE 10-30",
+        "total": 8,
+        "grupo": false
+      },
+      {
+        "id": "E0T-400",
+        "nombre": "E0T-400",
+        "total": 1,
+        "grupo": true
+      },
+      {
+        "id": "AG430SA1",
+        "nombre": "AG430SA1",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "PAP 6560 P10",
+        "nombre": "PAP 6560 P10",
+        "total": 2,
+        "grupo": false
+      },
+      {
+        "id": "PAP 6570 P10",
+        "nombre": "PAP 6570 P10",
+        "total": 2,
+        "grupo": false
+      },
+      {
+        "id": "T 58-5,5",
+        "nombre": "T 58-5,5",
+        "total": 2,
+        "grupo": false
+      },
+      {
+        "id": "T 60-5",
+        "nombre": "T 60-5",
+        "total": 5,
+        "grupo": false
+      },
+      {
+        "id": "J1DT-400",
+        "nombre": "J1DT-400",
+        "total": 1,
+        "grupo": true
+      },
+      {
+        "id": "AG4D3032",
+        "nombre": "AG4D3032",
+        "total": 1,
+        "grupo": true
+      },
+      {
+        "id": "AG4D303S",
+        "nombre": "AG4D303S",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "GOMA-3",
+        "nombre": "GOMA-3",
+        "total": 3,
+        "grupo": false
+      },
+      {
+        "id": "AG4D308",
+        "nombre": "AG4D308",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "PROT400400",
+        "nombre": "PROT400400",
+        "total": 1,
+        "grupo": true
+      },
+      {
+        "id": "CP400400",
+        "nombre": "CP400400",
+        "total": 2,
+        "grupo": false
+      },
+      {
+        "id": "R 081-F25-",
+        "nombre": "R 081-F25-",
+        "total": 1,
+        "grupo": true
+      },
+      {
+        "id": "081-R32",
+        "nombre": "081-R32",
+        "total": 1,
+        "grupo": true
+      },
+      {
+        "id": "081-R3",
+        "nombre": "081-R3",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "CAS-60-90",
+        "nombre": "CAS-60-90",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "R 081-F25+8:1",
+        "nombre": "R 081-F25+8:1",
+        "total": 1,
+        "grupo": true
+      },
+      {
+        "id": "07-R61",
+        "nombre": "07-R61",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "075-R70",
+        "nombre": "075-R70",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "081-C",
+        "nombre": "081-C",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "081-R1N",
+        "nombre": "081-R1N",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "081-R2",
+        "nombre": "081-R2",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "081-R24",
+        "nombre": "081-R24",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "081-R43",
+        "nombre": "081-R43",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "081-R52",
+        "nombre": "081-R52",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "081-R53",
+        "nombre": "081-R53",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "081-R53T",
+        "nombre": "081-R53T",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "086-R511",
+        "nombre": "086-R511",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "086-R64",
+        "nombre": "086-R64",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "81-R7",
+        "nombre": "81-R7",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "81-R71",
+        "nombre": "81-R71",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "81-R723",
+        "nombre": "81-R723",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "81-R73",
+        "nombre": "81-R73",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "81-R74",
+        "nombre": "81-R74",
+        "total": 2,
+        "grupo": false
+      },
+      {
+        "id": "81-R76",
+        "nombre": "81-R76",
+        "total": 2,
+        "grupo": false
+      },
+      {
+        "id": "81-R771",
+        "nombre": "81-R771",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "81-R78",
+        "nombre": "81-R78",
+        "total": 2,
+        "grupo": false
+      },
+      {
+        "id": "81-R79",
+        "nombre": "81-R79",
+        "total": 2,
+        "grupo": false
+      },
+      {
+        "id": "A 10-30",
+        "nombre": "A 10-30",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "A 16",
+        "nombre": "A 16",
+        "total": 16,
+        "grupo": false
+      },
+      {
+        "id": "AS-30",
+        "nombre": "AS-30",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "AS-35",
+        "nombre": "AS-35",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "CH-10-25",
+        "nombre": "CH-10-25",
+        "total": 4,
+        "grupo": false
+      },
+      {
+        "id": "CH-6-50",
+        "nombre": "CH-6-50",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "PAP 4530 P10",
+        "nombre": "PAP 4530 P10",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "RA-35-62-18",
+        "nombre": "RA-35-62-18",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "RA-45-73-20",
+        "nombre": "RA-45-73-20",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "T 20",
+        "nombre": "T 20",
+        "total": 2,
+        "grupo": false
+      },
+      {
+        "id": "T 34-3",
+        "nombre": "T 34-3",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "T 45,5-2",
+        "nombre": "T 45,5-2",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "T 45-3,5",
+        "nombre": "T 45-3,5",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "T 62-2,5",
+        "nombre": "T 62-2,5",
+        "total": 2,
+        "grupo": false
+      },
+      {
+        "id": "TAI 10-25",
+        "nombre": "TAI 10-25",
+        "total": 6,
+        "grupo": false
+      },
+      {
+        "id": "TAI 6-12",
+        "nombre": "TAI 6-12",
+        "total": 10,
+        "grupo": false
+      },
+      {
+        "id": "TAI 8-16",
+        "nombre": "TAI 8-16",
+        "total": 8,
+        "grupo": false
+      },
+      {
+        "id": "TE 10-25",
+        "nombre": "TE 10-25",
+        "total": 7,
+        "grupo": false
+      },
+      {
+        "id": "TE 10-35",
+        "nombre": "TE 10-35",
+        "total": 6,
+        "grupo": false
+      },
+      {
+        "id": "TE 16-50",
+        "nombre": "TE 16-50",
+        "total": 8,
+        "grupo": false
+      },
+      {
+        "id": "TE 20-145-TR",
+        "nombre": "TE 20-145-TR",
+        "total": 2,
+        "grupo": false
+      },
+      {
+        "id": "TOPEPRU1",
+        "nombre": "TOPEPRU1",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "V32020",
+        "nombre": "V32020",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "S7T-400",
+        "nombre": "S7T-400",
+        "total": 1,
+        "grupo": true
+      },
+      {
+        "id": "AG4303",
+        "nombre": "AG4303",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "TOR-ACOP-",
+        "nombre": "TOR-ACOP-",
+        "total": 1,
+        "grupo": true
+      },
+      {
+        "id": "TE 16-45-TR",
+        "nombre": "TE 16-45-TR",
+        "total": 8,
+        "grupo": false
+      }
+    ],
+    "terminales": 239
+  },
+  "cad": {
+    "raiz": "9152",
+    "filas": [
+      {
+        "p": "9152",
+        "c": "46722",
+        "q": 1,
+        "ids": [
+          "284683"
+        ],
+        "pos": "1",
+        "nivel": 1,
+        "padre": "AG1-T-M-400-400-NJ + Red. 081+8a1 + AUMA Sa 10.2 - AG1NY203C400T16_RR (Proyecto TEDAGUA)",
+        "nombre": "AG1-T-400-400-FN (Mar-fund) Bidireccional Eje Libre",
+        "total": 1,
+        "tipo": "Con hijos",
+        "ruta": [
+          "9152",
+          "46722"
+        ]
+      },
+      {
+        "p": "46722",
+        "c": "283898",
+        "q": 1,
+        "ids": [
+          "284824"
+        ],
+        "pos": "1.1",
+        "nivel": 2,
+        "padre": "AG1-T-400-400-FN (Mar-fund) Bidireccional Eje Libre",
+        "nombre": "AG-400-300-3",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "9152",
+          "46722",
+          "283898"
+        ]
+      },
+      {
+        "p": "46722",
+        "c": "281954",
+        "q": 1,
+        "ids": [
+          "284825"
+        ],
+        "pos": "1.2",
+        "nivel": 2,
+        "padre": "AG1-T-400-400-FN (Mar-fund) Bidireccional Eje Libre",
+        "nombre": "AG-400-300-SA1",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "9152",
+          "46722",
+          "281954"
+        ]
+      },
+      {
+        "p": "46722",
+        "c": "32065",
+        "q": 1,
+        "ids": [
+          "284826"
+        ],
+        "pos": "1.3",
+        "nivel": 2,
+        "padre": "AG1-T-400-400-FN (Mar-fund) Bidireccional Eje Libre",
+        "nombre": "AG-400-300-SA2",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "9152",
+          "46722",
+          "32065"
+        ]
+      },
+      {
+        "p": "46722",
+        "c": "171148",
+        "q": 8,
+        "ids": [
+          "284827",
+          "284829",
+          "284830",
+          "284831",
+          "284832",
+          "284833",
+          "284834",
+          "284835"
+        ],
+        "pos": "1.4",
+        "nivel": 2,
+        "padre": "AG1-T-400-400-FN (Mar-fund) Bidireccional Eje Libre",
+        "nombre": "Tornillos allen inoxidables (TAI)_TAI 6-30",
+        "total": 8,
+        "tipo": "Terminal",
+        "ruta": [
+          "9152",
+          "46722",
+          "171148"
+        ]
+      },
+      {
+        "p": "46722",
+        "c": "2253",
+        "q": 1,
+        "ids": [
+          "284828"
+        ],
+        "pos": "1.5",
+        "nivel": 2,
+        "padre": "AG1-T-400-400-FN (Mar-fund) Bidireccional Eje Libre",
+        "nombre": "AG-450-300-5X",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "9152",
+          "46722",
+          "2253"
+        ]
+      },
+      {
+        "p": "46722",
+        "c": "248469",
+        "q": 1,
+        "ids": [
+          "284836"
+        ],
+        "pos": "1.6",
+        "nivel": 2,
+        "padre": "AG1-T-400-400-FN (Mar-fund) Bidireccional Eje Libre",
+        "nombre": "Arandelas (A)_A 10",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "9152",
+          "46722",
+          "248469"
+        ]
+      },
+      {
+        "p": "46722",
+        "c": "157220",
+        "q": 1,
+        "ids": [
+          "284837"
+        ],
+        "pos": "1.7",
+        "nivel": 2,
+        "padre": "AG1-T-400-400-FN (Mar-fund) Bidireccional Eje Libre",
+        "nombre": "Tornillos hexagonales (TE)_TE 10-30",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "9152",
+          "46722",
+          "157220"
+        ]
+      },
+      {
+        "p": "46722",
+        "c": "178321",
+        "q": 1,
+        "ids": [
+          "284838"
+        ],
+        "pos": "1.8",
+        "nivel": 2,
+        "padre": "AG1-T-400-400-FN (Mar-fund) Bidireccional Eje Libre",
+        "nombre": "AG-400-300-PT",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "9152",
+          "46722",
+          "178321"
+        ]
+      },
+      {
+        "p": "46722",
+        "c": "238100",
+        "q": 1,
+        "ids": [
+          "284839"
+        ],
+        "pos": "1.9",
+        "nivel": 2,
+        "padre": "AG1-T-400-400-FN (Mar-fund) Bidireccional Eje Libre",
+        "nombre": "AS-60",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "9152",
+          "46722",
+          "238100"
+        ]
+      },
+      {
+        "p": "46722",
+        "c": "246885",
+        "q": 2,
+        "ids": [
+          "284840",
+          "284842"
+        ],
+        "pos": "1.10",
+        "nivel": 2,
+        "padre": "AG1-T-400-400-FN (Mar-fund) Bidireccional Eje Libre",
+        "nombre": "Casquillos (PAP)_PAP 6560 P10",
+        "total": 2,
+        "tipo": "Terminal",
+        "ruta": [
+          "9152",
+          "46722",
+          "246885"
+        ]
+      },
+      {
+        "p": "46722",
+        "c": "72671",
+        "q": 2,
+        "ids": [
+          "284841",
+          "284843"
+        ],
+        "pos": "1.11",
+        "nivel": 2,
+        "padre": "AG1-T-400-400-FN (Mar-fund) Bidireccional Eje Libre",
+        "nombre": "Casquillos (PAP)_PAP 6570 P10",
+        "total": 2,
+        "tipo": "Terminal",
+        "ruta": [
+          "9152",
+          "46722",
+          "72671"
+        ]
+      },
+      {
+        "p": "46722",
+        "c": "123721",
+        "q": 32,
+        "ids": [
+          "284844",
+          "284845",
+          "284846",
+          "284847",
+          "284848",
+          "284849",
+          "284850",
+          "284851",
+          "284852",
+          "284853",
+          "284854",
+          "284855",
+          "284856",
+          "284857",
+          "284858",
+          "284859",
+          "284860",
+          "284861",
+          "284862",
+          "284863",
+          "284864",
+          "284865",
+          "284866",
+          "284867",
+          "284868",
+          "284869",
+          "284870",
+          "284871",
+          "284872",
+          "284873",
+          "284874",
+          "284875"
+        ],
+        "pos": "1.12",
+        "nivel": 2,
+        "padre": "AG1-T-400-400-FN (Mar-fund) Bidireccional Eje Libre",
+        "nombre": "Tornillos allen inoxidables (TAI)_TAI 8-20",
+        "total": 32,
+        "tipo": "Terminal",
+        "ruta": [
+          "9152",
+          "46722",
+          "123721"
+        ]
+      },
+      {
+        "p": "46722",
+        "c": "197808",
+        "q": 2,
+        "ids": [
+          "284876",
+          "284877"
+        ],
+        "pos": "1.13",
+        "nivel": 2,
+        "padre": "AG1-T-400-400-FN (Mar-fund) Bidireccional Eje Libre",
+        "nombre": "Chavetas (CH)_CH-18-60",
+        "total": 2,
+        "tipo": "Terminal",
+        "ruta": [
+          "9152",
+          "46722",
+          "197808"
+        ]
+      },
+      {
+        "p": "46722",
+        "c": "7775",
+        "q": 1,
+        "ids": [
+          "284878"
+        ],
+        "pos": "1.14",
+        "nivel": 2,
+        "padre": "AG1-T-400-400-FN (Mar-fund) Bidireccional Eje Libre",
+        "nombre": "AG-400-400-1-FN",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "9152",
+          "46722",
+          "7775"
+        ]
+      },
+      {
+        "p": "46722",
+        "c": "92212",
+        "q": 1,
+        "ids": [
+          "284879"
+        ],
+        "pos": "1.15",
+        "nivel": 2,
+        "padre": "AG1-T-400-400-FN (Mar-fund) Bidireccional Eje Libre",
+        "nombre": "AG-400-D-300-8",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "9152",
+          "46722",
+          "92212"
+        ]
+      },
+      {
+        "p": "46722",
+        "c": "160746",
+        "q": 1,
+        "ids": [
+          "284880"
+        ],
+        "pos": "1.16",
+        "nivel": 2,
+        "padre": "AG1-T-400-400-FN (Mar-fund) Bidireccional Eje Libre",
+        "nombre": "AG-400-D-300-32",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "9152",
+          "46722",
+          "160746"
+        ]
+      },
+      {
+        "p": "46722",
+        "c": "247223",
+        "q": 1,
+        "ids": [
+          "284881"
+        ],
+        "pos": "1.17",
+        "nivel": 2,
+        "padre": "AG1-T-400-400-FN (Mar-fund) Bidireccional Eje Libre",
+        "nombre": "AG-400-T-300-2",
+        "total": 1,
+        "tipo": "Con hijos",
+        "ruta": [
+          "9152",
+          "46722",
+          "247223"
+        ]
+      },
+      {
+        "p": "247223",
+        "c": "224139",
+        "q": 1,
+        "ids": [
+          "284891"
+        ],
+        "pos": "1.17.1",
+        "nivel": 3,
+        "padre": "AG-400-T-300-2",
+        "nombre": "AG-400-D-300-2F1",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "9152",
+          "46722",
+          "247223",
+          "224139"
+        ]
+      },
+      {
+        "p": "247223",
+        "c": "145164",
+        "q": 1,
+        "ids": [
+          "284892"
+        ],
+        "pos": "1.17.2",
+        "nivel": 3,
+        "padre": "AG-400-T-300-2",
+        "nombre": "AG-400-T-300-2C",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "9152",
+          "46722",
+          "247223",
+          "145164"
+        ]
+      },
+      {
+        "p": "247223",
+        "c": "123721",
+        "q": 21,
+        "ids": [
+          "284893",
+          "284894",
+          "284895",
+          "284896",
+          "284897",
+          "284898",
+          "284899",
+          "284900",
+          "284901",
+          "284902",
+          "284903",
+          "284904",
+          "284905",
+          "284906",
+          "284907",
+          "284908",
+          "284909",
+          "284910",
+          "284911",
+          "284912",
+          "284913"
+        ],
+        "pos": "1.17.3",
+        "nivel": 3,
+        "padre": "AG-400-T-300-2",
+        "nombre": "Tornillos allen inoxidables (TAI)_TAI 8-20",
+        "total": 21,
+        "tipo": "Terminal",
+        "ruta": [
+          "9152",
+          "46722",
+          "247223",
+          "123721"
+        ]
+      },
+      {
+        "p": "46722",
+        "c": "57082",
+        "q": 2,
+        "ids": [
+          "284882",
+          "284883"
+        ],
+        "pos": "1.18",
+        "nivel": 2,
+        "padre": "AG1-T-400-400-FN (Mar-fund) Bidireccional Eje Libre",
+        "nombre": "PC-20-110",
+        "total": 2,
+        "tipo": "Terminal",
+        "ruta": [
+          "9152",
+          "46722",
+          "57082"
+        ]
+      },
+      {
+        "p": "46722",
+        "c": "108152",
+        "q": 4,
+        "ids": [
+          "284884",
+          "284885",
+          "284886",
+          "284887"
+        ],
+        "pos": "1.19",
+        "nivel": 2,
+        "padre": "AG1-T-400-400-FN (Mar-fund) Bidireccional Eje Libre",
+        "nombre": "Tóricas con cajas normalizadas (horizontales)_T 60-5",
+        "total": 4,
+        "tipo": "Terminal",
+        "ruta": [
+          "9152",
+          "46722",
+          "108152"
+        ]
+      },
+      {
+        "p": "46722",
+        "c": "192582",
+        "q": 1,
+        "ids": [
+          "284888"
+        ],
+        "pos": "1.20",
+        "nivel": 2,
+        "padre": "AG1-T-400-400-FN (Mar-fund) Bidireccional Eje Libre",
+        "nombre": "Tóricas con cajas normalizadas (verticales)_T 60-5",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "9152",
+          "46722",
+          "192582"
+        ]
+      },
+      {
+        "p": "46722",
+        "c": "80141",
+        "q": 2,
+        "ids": [
+          "284889",
+          "284890"
+        ],
+        "pos": "1.21",
+        "nivel": 2,
+        "padre": "AG1-T-400-400-FN (Mar-fund) Bidireccional Eje Libre",
+        "nombre": "Tóricas con cajas normalizadas (verticales)_T 58-5,5",
+        "total": 2,
+        "tipo": "Terminal",
+        "ruta": [
+          "9152",
+          "46722",
+          "80141"
+        ]
+      },
+      {
+        "p": "9152",
+        "c": "237511",
+        "q": 1,
+        "ids": [
+          "284684"
+        ],
+        "pos": "2",
+        "nivel": 1,
+        "padre": "AG1-T-M-400-400-NJ + Red. 081+8a1 + AUMA Sa 10.2 - AG1NY203C400T16_RR (Proyecto TEDAGUA)",
+        "nombre": "R-081-60-F25+81-F10",
+        "total": 1,
+        "tipo": "Con hijos",
+        "ruta": [
+          "9152",
+          "237511"
+        ]
+      },
+      {
+        "p": "237511",
+        "c": "62644",
+        "q": 1,
+        "ids": [
+          "284712"
+        ],
+        "pos": "2.1",
+        "nivel": 2,
+        "padre": "R-081-60-F25+81-F10",
+        "nombre": "07-R61",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "9152",
+          "237511",
+          "62644"
+        ]
+      },
+      {
+        "p": "237511",
+        "c": "190984",
+        "q": 1,
+        "ids": [
+          "284713"
+        ],
+        "pos": "2.2",
+        "nivel": 2,
+        "padre": "R-081-60-F25+81-F10",
+        "nombre": "075-R70",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "9152",
+          "237511",
+          "190984"
+        ]
+      },
+      {
+        "p": "237511",
+        "c": "271872",
+        "q": 1,
+        "ids": [
+          "284714"
+        ],
+        "pos": "2.3",
+        "nivel": 2,
+        "padre": "R-081-60-F25+81-F10",
+        "nombre": "081-C",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "9152",
+          "237511",
+          "271872"
+        ]
+      },
+      {
+        "p": "237511",
+        "c": "85393",
+        "q": 1,
+        "ids": [
+          "284715"
+        ],
+        "pos": "2.4",
+        "nivel": 2,
+        "padre": "R-081-60-F25+81-F10",
+        "nombre": "081-R1N",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "9152",
+          "237511",
+          "85393"
+        ]
+      },
+      {
+        "p": "237511",
+        "c": "45100",
+        "q": 1,
+        "ids": [
+          "284716"
+        ],
+        "pos": "2.5",
+        "nivel": 2,
+        "padre": "R-081-60-F25+81-F10",
+        "nombre": "081-R2",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "9152",
+          "237511",
+          "45100"
+        ]
+      },
+      {
+        "p": "237511",
+        "c": "87347",
+        "q": 1,
+        "ids": [
+          "284717"
+        ],
+        "pos": "2.6",
+        "nivel": 2,
+        "padre": "R-081-60-F25+81-F10",
+        "nombre": "081-R24",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "9152",
+          "237511",
+          "87347"
+        ]
+      },
+      {
+        "p": "237511",
+        "c": "66225",
+        "q": 1,
+        "ids": [
+          "284718"
+        ],
+        "pos": "2.7",
+        "nivel": 2,
+        "padre": "R-081-60-F25+81-F10",
+        "nombre": "081-R32",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "9152",
+          "237511",
+          "66225"
+        ]
+      },
+      {
+        "p": "237511",
+        "c": "228017",
+        "q": 1,
+        "ids": [
+          "284719"
+        ],
+        "pos": "2.8",
+        "nivel": 2,
+        "padre": "R-081-60-F25+81-F10",
+        "nombre": "081-R43",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "9152",
+          "237511",
+          "228017"
+        ]
+      },
+      {
+        "p": "237511",
+        "c": "189321",
+        "q": 1,
+        "ids": [
+          "284720"
+        ],
+        "pos": "2.9",
+        "nivel": 2,
+        "padre": "R-081-60-F25+81-F10",
+        "nombre": "081-R52",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "9152",
+          "237511",
+          "189321"
+        ]
+      },
+      {
+        "p": "237511",
+        "c": "133208",
+        "q": 1,
+        "ids": [
+          "284721"
+        ],
+        "pos": "2.10",
+        "nivel": 2,
+        "padre": "R-081-60-F25+81-F10",
+        "nombre": "081-R53",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "9152",
+          "237511",
+          "133208"
+        ]
+      },
+      {
+        "p": "237511",
+        "c": "103262",
+        "q": 1,
+        "ids": [
+          "284722"
+        ],
+        "pos": "2.11",
+        "nivel": 2,
+        "padre": "R-081-60-F25+81-F10",
+        "nombre": "081-R53T",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "9152",
+          "237511",
+          "103262"
+        ]
+      },
+      {
+        "p": "237511",
+        "c": "68197",
+        "q": 1,
+        "ids": [
+          "284723"
+        ],
+        "pos": "2.12",
+        "nivel": 2,
+        "padre": "R-081-60-F25+81-F10",
+        "nombre": "086-R511",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "9152",
+          "237511",
+          "68197"
+        ]
+      },
+      {
+        "p": "237511",
+        "c": "175418",
+        "q": 1,
+        "ids": [
+          "284724"
+        ],
+        "pos": "2.13",
+        "nivel": 2,
+        "padre": "R-081-60-F25+81-F10",
+        "nombre": "086-R64",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "9152",
+          "237511",
+          "175418"
+        ]
+      },
+      {
+        "p": "237511",
+        "c": "238773",
+        "q": 1,
+        "ids": [
+          "284725"
+        ],
+        "pos": "2.14",
+        "nivel": 2,
+        "padre": "R-081-60-F25+81-F10",
+        "nombre": "81-R7",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "9152",
+          "237511",
+          "238773"
+        ]
+      },
+      {
+        "p": "237511",
+        "c": "194928",
+        "q": 1,
+        "ids": [
+          "284726"
+        ],
+        "pos": "2.15",
+        "nivel": 2,
+        "padre": "R-081-60-F25+81-F10",
+        "nombre": "81-R71",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "9152",
+          "237511",
+          "194928"
+        ]
+      },
+      {
+        "p": "237511",
+        "c": "62977",
+        "q": 1,
+        "ids": [
+          "284727"
+        ],
+        "pos": "2.16",
+        "nivel": 2,
+        "padre": "R-081-60-F25+81-F10",
+        "nombre": "81-R723",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "9152",
+          "237511",
+          "62977"
+        ]
+      },
+      {
+        "p": "237511",
+        "c": "122762",
+        "q": 1,
+        "ids": [
+          "284728"
+        ],
+        "pos": "2.17",
+        "nivel": 2,
+        "padre": "R-081-60-F25+81-F10",
+        "nombre": "81-R73",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "9152",
+          "237511",
+          "122762"
+        ]
+      },
+      {
+        "p": "237511",
+        "c": "216011",
+        "q": 1,
+        "ids": [
+          "284729"
+        ],
+        "pos": "2.18",
+        "nivel": 2,
+        "padre": "R-081-60-F25+81-F10",
+        "nombre": "81-R74",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "9152",
+          "237511",
+          "216011"
+        ]
+      },
+      {
+        "p": "237511",
+        "c": "267073",
+        "q": 1,
+        "ids": [
+          "284730"
+        ],
+        "pos": "2.19",
+        "nivel": 2,
+        "padre": "R-081-60-F25+81-F10",
+        "nombre": "81-R741",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "9152",
+          "237511",
+          "267073"
+        ]
+      },
+      {
+        "p": "237511",
+        "c": "59390",
+        "q": 2,
+        "ids": [
+          "284731",
+          "284732"
+        ],
+        "pos": "2.20",
+        "nivel": 2,
+        "padre": "R-081-60-F25+81-F10",
+        "nombre": "81-R76",
+        "total": 2,
+        "tipo": "Terminal",
+        "ruta": [
+          "9152",
+          "237511",
+          "59390"
+        ]
+      },
+      {
+        "p": "237511",
+        "c": "210822",
+        "q": 1,
+        "ids": [
+          "284733"
+        ],
+        "pos": "2.21",
+        "nivel": 2,
+        "padre": "R-081-60-F25+81-F10",
+        "nombre": "81-R771",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "9152",
+          "237511",
+          "210822"
+        ]
+      },
+      {
+        "p": "237511",
+        "c": "235538",
+        "q": 2,
+        "ids": [
+          "284734",
+          "284735"
+        ],
+        "pos": "2.22",
+        "nivel": 2,
+        "padre": "R-081-60-F25+81-F10",
+        "nombre": "81-R78",
+        "total": 2,
+        "tipo": "Terminal",
+        "ruta": [
+          "9152",
+          "237511",
+          "235538"
+        ]
+      },
+      {
+        "p": "237511",
+        "c": "180923",
+        "q": 2,
+        "ids": [
+          "284736",
+          "284737"
+        ],
+        "pos": "2.23",
+        "nivel": 2,
+        "padre": "R-081-60-F25+81-F10",
+        "nombre": "81-R79",
+        "total": 2,
+        "tipo": "Terminal",
+        "ruta": [
+          "9152",
+          "237511",
+          "180923"
+        ]
+      },
+      {
+        "p": "237511",
+        "c": "248469",
+        "q": 19,
+        "ids": [
+          "284738",
+          "284739",
+          "284740",
+          "284741",
+          "284797",
+          "284798",
+          "284799",
+          "284800",
+          "284801",
+          "284802",
+          "284803",
+          "284804",
+          "284805",
+          "284806",
+          "284818",
+          "284819",
+          "284820",
+          "284821",
+          "284822"
+        ],
+        "pos": "2.24",
+        "nivel": 2,
+        "padre": "R-081-60-F25+81-F10",
+        "nombre": "Arandelas (A)_A 10",
+        "total": 19,
+        "tipo": "Terminal",
+        "ruta": [
+          "9152",
+          "237511",
+          "248469"
+        ]
+      },
+      {
+        "p": "237511",
+        "c": "31463",
+        "q": 1,
+        "ids": [
+          "284742"
+        ],
+        "pos": "2.25",
+        "nivel": 2,
+        "padre": "R-081-60-F25+81-F10",
+        "nombre": "Arandelas (A)_A 10 ANCHA",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "9152",
+          "237511",
+          "31463"
+        ]
+      },
+      {
+        "p": "237511",
+        "c": "27909",
+        "q": 1,
+        "ids": [
+          "284743"
+        ],
+        "pos": "2.26",
+        "nivel": 2,
+        "padre": "R-081-60-F25+81-F10",
+        "nombre": "AS-30",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "9152",
+          "237511",
+          "27909"
+        ]
+      },
+      {
+        "p": "237511",
+        "c": "212766",
+        "q": 1,
+        "ids": [
+          "284744"
+        ],
+        "pos": "2.27",
+        "nivel": 2,
+        "padre": "R-081-60-F25+81-F10",
+        "nombre": "AS-35",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "9152",
+          "237511",
+          "212766"
+        ]
+      },
+      {
+        "p": "237511",
+        "c": "56140",
+        "q": 1,
+        "ids": [
+          "284745"
+        ],
+        "pos": "2.28",
+        "nivel": 2,
+        "padre": "R-081-60-F25+81-F10",
+        "nombre": "Chavetas (CH)_CH-10-20",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "9152",
+          "237511",
+          "56140"
+        ]
+      },
+      {
+        "p": "237511",
+        "c": "35041",
+        "q": 2,
+        "ids": [
+          "284746",
+          "284747"
+        ],
+        "pos": "2.29",
+        "nivel": 2,
+        "padre": "R-081-60-F25+81-F10",
+        "nombre": "Chavetas (CH)_CH-10-30",
+        "total": 2,
+        "tipo": "Terminal",
+        "ruta": [
+          "9152",
+          "237511",
+          "35041"
+        ]
+      },
+      {
+        "p": "237511",
+        "c": "158235",
+        "q": 2,
+        "ids": [
+          "284748",
+          "284749"
+        ],
+        "pos": "2.30",
+        "nivel": 2,
+        "padre": "R-081-60-F25+81-F10",
+        "nombre": "Chavetas (CH)_CH-25-100",
+        "total": 2,
+        "tipo": "Terminal",
+        "ruta": [
+          "9152",
+          "237511",
+          "158235"
+        ]
+      },
+      {
+        "p": "237511",
+        "c": "26326",
+        "q": 1,
+        "ids": [
+          "284750"
+        ],
+        "pos": "2.31",
+        "nivel": 2,
+        "padre": "R-081-60-F25+81-F10",
+        "nombre": "Chavetas (CH)_CH-6-50",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "9152",
+          "237511",
+          "26326"
+        ]
+      },
+      {
+        "p": "237511",
+        "c": "177720",
+        "q": 1,
+        "ids": [
+          "284751"
+        ],
+        "pos": "2.32",
+        "nivel": 2,
+        "padre": "R-081-60-F25+81-F10",
+        "nombre": "Casquillos (PAP)_PAP 4530 P10",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "9152",
+          "237511",
+          "177720"
+        ]
+      },
+      {
+        "p": "237511",
+        "c": "58103",
+        "q": 1,
+        "ids": [
+          "284752"
+        ],
+        "pos": "2.33",
+        "nivel": 2,
+        "padre": "R-081-60-F25+81-F10",
+        "nombre": "RA-35-62-18",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "9152",
+          "237511",
+          "58103"
+        ]
+      },
+      {
+        "p": "237511",
+        "c": "24730",
+        "q": 1,
+        "ids": [
+          "284753"
+        ],
+        "pos": "2.34",
+        "nivel": 2,
+        "padre": "R-081-60-F25+81-F10",
+        "nombre": "RA-45-73-20",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "9152",
+          "237511",
+          "24730"
+        ]
+      },
+      {
+        "p": "237511",
+        "c": "195276",
+        "q": 2,
+        "ids": [
+          "284754",
+          "284755"
+        ],
+        "pos": "2.35",
+        "nivel": 2,
+        "padre": "R-081-60-F25+81-F10",
+        "nombre": "Tuerca (T)_M20",
+        "total": 2,
+        "tipo": "Terminal",
+        "ruta": [
+          "9152",
+          "237511",
+          "195276"
+        ]
+      },
+      {
+        "p": "237511",
+        "c": "198860",
+        "q": 1,
+        "ids": [
+          "284756"
+        ],
+        "pos": "2.36",
+        "nivel": 2,
+        "padre": "R-081-60-F25+81-F10",
+        "nombre": "T 34-3",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "9152",
+          "237511",
+          "198860"
+        ]
+      },
+      {
+        "p": "237511",
+        "c": "283331",
+        "q": 1,
+        "ids": [
+          "284757"
+        ],
+        "pos": "2.37",
+        "nivel": 2,
+        "padre": "R-081-60-F25+81-F10",
+        "nombre": "Tóricas con cajas normalizadas (horizontales)_T 45,5-2",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "9152",
+          "237511",
+          "283331"
+        ]
+      },
+      {
+        "p": "237511",
+        "c": "235560",
+        "q": 1,
+        "ids": [
+          "284758"
+        ],
+        "pos": "2.38",
+        "nivel": 2,
+        "padre": "R-081-60-F25+81-F10",
+        "nombre": "T 45-3,5",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "9152",
+          "237511",
+          "235560"
+        ]
+      },
+      {
+        "p": "237511",
+        "c": "52590",
+        "q": 1,
+        "ids": [
+          "284759"
+        ],
+        "pos": "2.39",
+        "nivel": 2,
+        "padre": "R-081-60-F25+81-F10",
+        "nombre": "Tóricas con cajas normalizadas (verticales)_T 62-2,5",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "9152",
+          "237511",
+          "52590"
+        ]
+      },
+      {
+        "p": "237511",
+        "c": "231973",
+        "q": 1,
+        "ids": [
+          "284760"
+        ],
+        "pos": "2.40",
+        "nivel": 2,
+        "padre": "R-081-60-F25+81-F10",
+        "nombre": "T 62-2,5",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "9152",
+          "237511",
+          "231973"
+        ]
+      },
+      {
+        "p": "237511",
+        "c": "94828",
+        "q": 7,
+        "ids": [
+          "284761",
+          "284762",
+          "284813",
+          "284814",
+          "284815",
+          "284816",
+          "284817"
+        ],
+        "pos": "2.41",
+        "nivel": 2,
+        "padre": "R-081-60-F25+81-F10",
+        "nombre": "Tornillos allen inoxidables (TAI)_TAI 10-25",
+        "total": 7,
+        "tipo": "Terminal",
+        "ruta": [
+          "9152",
+          "237511",
+          "94828"
+        ]
+      },
+      {
+        "p": "237511",
+        "c": "112737",
+        "q": 10,
+        "ids": [
+          "284763",
+          "284764",
+          "284765",
+          "284766",
+          "284767",
+          "284768",
+          "284769",
+          "284770",
+          "284771",
+          "284772"
+        ],
+        "pos": "2.42",
+        "nivel": 2,
+        "padre": "R-081-60-F25+81-F10",
+        "nombre": "Tornillos allen inoxidables (TAI)_TAI 6-12",
+        "total": 10,
+        "tipo": "Terminal",
+        "ruta": [
+          "9152",
+          "237511",
+          "112737"
+        ]
+      },
+      {
+        "p": "237511",
+        "c": "212798",
+        "q": 8,
+        "ids": [
+          "284773",
+          "284775",
+          "284776",
+          "284777",
+          "284778",
+          "284779",
+          "284780",
+          "284781"
+        ],
+        "pos": "2.43",
+        "nivel": 2,
+        "padre": "R-081-60-F25+81-F10",
+        "nombre": "Tornillos allen inoxidables (TAI)_TAI 8-16",
+        "total": 8,
+        "tipo": "Terminal",
+        "ruta": [
+          "9152",
+          "237511",
+          "212798"
+        ]
+      },
+      {
+        "p": "237511",
+        "c": "251497",
+        "q": 6,
+        "ids": [
+          "284774",
+          "284792",
+          "284793",
+          "284794",
+          "284795",
+          "284796"
+        ],
+        "pos": "2.44",
+        "nivel": 2,
+        "padre": "R-081-60-F25+81-F10",
+        "nombre": "Tornillos hexagonales (TE)_TE 10-25",
+        "total": 6,
+        "tipo": "Terminal",
+        "ruta": [
+          "9152",
+          "237511",
+          "251497"
+        ]
+      },
+      {
+        "p": "237511",
+        "c": "157220",
+        "q": 7,
+        "ids": [
+          "284782",
+          "284783",
+          "284807",
+          "284808",
+          "284809",
+          "284810",
+          "284811"
+        ],
+        "pos": "2.45",
+        "nivel": 2,
+        "padre": "R-081-60-F25+81-F10",
+        "nombre": "Tornillos hexagonales (TE)_TE 10-30",
+        "total": 7,
+        "tipo": "Terminal",
+        "ruta": [
+          "9152",
+          "237511",
+          "157220"
+        ]
+      },
+      {
+        "p": "237511",
+        "c": "263856",
+        "q": 6,
+        "ids": [
+          "284784",
+          "284785",
+          "284786",
+          "284787",
+          "284788",
+          "284789"
+        ],
+        "pos": "2.46",
+        "nivel": 2,
+        "padre": "R-081-60-F25+81-F10",
+        "nombre": "Tornillos hexagonales (TE)_TE 10-35",
+        "total": 6,
+        "tipo": "Terminal",
+        "ruta": [
+          "9152",
+          "237511",
+          "263856"
+        ]
+      },
+      {
+        "p": "237511",
+        "c": "86081",
+        "q": 2,
+        "ids": [
+          "284790",
+          "284791"
+        ],
+        "pos": "2.47",
+        "nivel": 2,
+        "padre": "R-081-60-F25+81-F10",
+        "nombre": "Tornillos hexagonales (TE)_TE 20-145",
+        "total": 2,
+        "tipo": "Terminal",
+        "ruta": [
+          "9152",
+          "237511",
+          "86081"
+        ]
+      },
+      {
+        "p": "237511",
+        "c": "225160",
+        "q": 1,
+        "ids": [
+          "284812"
+        ],
+        "pos": "2.48",
+        "nivel": 2,
+        "padre": "R-081-60-F25+81-F10",
+        "nombre": "TOPEPRU1",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "9152",
+          "237511",
+          "225160"
+        ]
+      },
+      {
+        "p": "237511",
+        "c": "177742",
+        "q": 1,
+        "ids": [
+          "284823"
+        ],
+        "pos": "2.49",
+        "nivel": 2,
+        "padre": "R-081-60-F25+81-F10",
+        "nombre": "CAS-60-90",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "9152",
+          "237511",
+          "177742"
+        ]
+      },
+      {
+        "p": "9152",
+        "c": "33444",
+        "q": 8,
+        "ids": [
+          "284685",
+          "284687",
+          "284688",
+          "284689",
+          "284690",
+          "284691",
+          "284692",
+          "284693"
+        ],
+        "pos": "3",
+        "nivel": 1,
+        "padre": "AG1-T-M-400-400-NJ + Red. 081+8a1 + AUMA Sa 10.2 - AG1NY203C400T16_RR (Proyecto TEDAGUA)",
+        "nombre": "Arandelas (A)_A 16",
+        "total": 8,
+        "tipo": "Terminal",
+        "ruta": [
+          "9152",
+          "33444"
+        ]
+      },
+      {
+        "p": "9152",
+        "c": "241122",
+        "q": 8,
+        "ids": [
+          "284686",
+          "284694",
+          "284695",
+          "284696",
+          "284697",
+          "284698",
+          "284699",
+          "284700"
+        ],
+        "pos": "4",
+        "nivel": 1,
+        "padre": "AG1-T-M-400-400-NJ + Red. 081+8a1 + AUMA Sa 10.2 - AG1NY203C400T16_RR (Proyecto TEDAGUA)",
+        "nombre": "Tornillos hexagonales (TE)_TE 16-45",
+        "total": 8,
+        "tipo": "Terminal",
+        "ruta": [
+          "9152",
+          "241122"
+        ]
+      },
+      {
+        "p": "9152",
+        "c": "195632",
+        "q": 1,
+        "ids": [
+          "284701"
+        ],
+        "pos": "5",
+        "nivel": 1,
+        "padre": "AG1-T-M-400-400-NJ + Red. 081+8a1 + AUMA Sa 10.2 - AG1NY203C400T16_RR (Proyecto TEDAGUA)",
+        "nombre": "SA(R)-AC2_10.2-3ph",
+        "total": 1,
+        "tipo": "Con hijos",
+        "ruta": [
+          "9152",
+          "195632"
+        ]
+      },
+      {
+        "p": "195632",
+        "c": "162132",
+        "q": 1,
+        "ids": [
+          "284702"
+        ],
+        "pos": "5.1",
+        "nivel": 2,
+        "padre": "SA(R)-AC2_10.2-3ph",
+        "nombre": "SA(R)-AC2_10.2-3ph.stp",
+        "total": 1,
+        "tipo": "Con hijos",
+        "ruta": [
+          "9152",
+          "195632",
+          "162132"
+        ]
+      },
+      {
+        "p": "162132",
+        "c": "65321",
+        "q": 1,
+        "ids": [
+          "284703"
+        ],
+        "pos": "5.1.1",
+        "nivel": 3,
+        "padre": "SA(R)-AC2_10.2-3ph.stp",
+        "nombre": "AC01.2-S.stp",
+        "total": 1,
+        "tipo": "Con hijos",
+        "ruta": [
+          "9152",
+          "195632",
+          "162132",
+          "65321"
+        ]
+      },
+      {
+        "p": "65321",
+        "c": "283354",
+        "q": 1,
+        "ids": [
+          "284708"
+        ],
+        "pos": "5.1.1.1",
+        "nivel": 4,
+        "padre": "AC01.2-S.stp",
+        "nombre": "UM0007.stp",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "9152",
+          "195632",
+          "162132",
+          "65321",
+          "283354"
+        ]
+      },
+      {
+        "p": "65321",
+        "c": "12368",
+        "q": 1,
+        "ids": [
+          "284709"
+        ],
+        "pos": "5.1.1.2",
+        "nivel": 4,
+        "padre": "AC01.2-S.stp",
+        "nombre": "UM0011.stp",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "9152",
+          "195632",
+          "162132",
+          "65321",
+          "12368"
+        ]
+      },
+      {
+        "p": "65321",
+        "c": "146189",
+        "q": 1,
+        "ids": [
+          "284710"
+        ],
+        "pos": "5.1.1.3",
+        "nivel": 4,
+        "padre": "AC01.2-S.stp",
+        "nombre": "UM0017.stp",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "9152",
+          "195632",
+          "162132",
+          "65321",
+          "146189"
+        ]
+      },
+      {
+        "p": "65321",
+        "c": "95161",
+        "q": 1,
+        "ids": [
+          "284711"
+        ],
+        "pos": "5.1.1.4",
+        "nivel": 4,
+        "padre": "AC01.2-S.stp",
+        "nombre": "UM0005.stp",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "9152",
+          "195632",
+          "162132",
+          "65321",
+          "95161"
+        ]
+      },
+      {
+        "p": "162132",
+        "c": "142651",
+        "q": 1,
+        "ids": [
+          "284704"
+        ],
+        "pos": "5.1.2",
+        "nivel": 3,
+        "padre": "SA(R)-AC2_10.2-3ph.stp",
+        "nombre": "UM0048.stp",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "9152",
+          "195632",
+          "162132",
+          "142651"
+        ]
+      },
+      {
+        "p": "162132",
+        "c": "56500",
+        "q": 1,
+        "ids": [
+          "284705"
+        ],
+        "pos": "5.1.3",
+        "nivel": 3,
+        "padre": "SA(R)-AC2_10.2-3ph.stp",
+        "nombre": "UM0049.stp",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "9152",
+          "195632",
+          "162132",
+          "56500"
+        ]
+      },
+      {
+        "p": "162132",
+        "c": "255393",
+        "q": 1,
+        "ids": [
+          "284706"
+        ],
+        "pos": "5.1.4",
+        "nivel": 3,
+        "padre": "SA(R)-AC2_10.2-3ph.stp",
+        "nombre": "UM0047.stp",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "9152",
+          "195632",
+          "162132",
+          "255393"
+        ]
+      },
+      {
+        "p": "162132",
+        "c": "225496",
+        "q": 1,
+        "ids": [
+          "284707"
+        ],
+        "pos": "5.1.5",
+        "nivel": 3,
+        "padre": "SA(R)-AC2_10.2-3ph.stp",
+        "nombre": "UM0045.stp",
+        "total": 1,
+        "tipo": "Terminal",
+        "ruta": [
+          "9152",
+          "195632",
+          "162132",
+          "225496"
+        ]
+      }
+    ],
+    "resumen": [
+      {
+        "id": "46722",
+        "nombre": "AG1-T-400-400-FN (Mar-fund) Bidireccional Eje Libre",
+        "total": 1,
+        "grupo": true
+      },
+      {
+        "id": "283898",
+        "nombre": "AG-400-300-3",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "281954",
+        "nombre": "AG-400-300-SA1",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "32065",
+        "nombre": "AG-400-300-SA2",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "171148",
+        "nombre": "Tornillos allen inoxidables (TAI)_TAI 6-30",
+        "total": 8,
+        "grupo": false
+      },
+      {
+        "id": "2253",
+        "nombre": "AG-450-300-5X",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "248469",
+        "nombre": "Arandelas (A)_A 10",
+        "total": 20,
+        "grupo": false
+      },
+      {
+        "id": "157220",
+        "nombre": "Tornillos hexagonales (TE)_TE 10-30",
+        "total": 8,
+        "grupo": false
+      },
+      {
+        "id": "178321",
+        "nombre": "AG-400-300-PT",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "238100",
+        "nombre": "AS-60",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "246885",
+        "nombre": "Casquillos (PAP)_PAP 6560 P10",
+        "total": 2,
+        "grupo": false
+      },
+      {
+        "id": "72671",
+        "nombre": "Casquillos (PAP)_PAP 6570 P10",
+        "total": 2,
+        "grupo": false
+      },
+      {
+        "id": "123721",
+        "nombre": "Tornillos allen inoxidables (TAI)_TAI 8-20",
+        "total": 53,
+        "grupo": false
+      },
+      {
+        "id": "197808",
+        "nombre": "Chavetas (CH)_CH-18-60",
+        "total": 2,
+        "grupo": false
+      },
+      {
+        "id": "7775",
+        "nombre": "AG-400-400-1-FN",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "92212",
+        "nombre": "AG-400-D-300-8",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "160746",
+        "nombre": "AG-400-D-300-32",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "247223",
+        "nombre": "AG-400-T-300-2",
+        "total": 1,
+        "grupo": true
+      },
+      {
+        "id": "224139",
+        "nombre": "AG-400-D-300-2F1",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "145164",
+        "nombre": "AG-400-T-300-2C",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "57082",
+        "nombre": "PC-20-110",
+        "total": 2,
+        "grupo": false
+      },
+      {
+        "id": "108152",
+        "nombre": "Tóricas con cajas normalizadas (horizontales)_T 60-5",
+        "total": 4,
+        "grupo": false
+      },
+      {
+        "id": "192582",
+        "nombre": "Tóricas con cajas normalizadas (verticales)_T 60-5",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "80141",
+        "nombre": "Tóricas con cajas normalizadas (verticales)_T 58-5,5",
+        "total": 2,
+        "grupo": false
+      },
+      {
+        "id": "237511",
+        "nombre": "R-081-60-F25+81-F10",
+        "total": 1,
+        "grupo": true
+      },
+      {
+        "id": "62644",
+        "nombre": "07-R61",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "190984",
+        "nombre": "075-R70",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "271872",
+        "nombre": "081-C",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "85393",
+        "nombre": "081-R1N",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "45100",
+        "nombre": "081-R2",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "87347",
+        "nombre": "081-R24",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "66225",
+        "nombre": "081-R32",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "228017",
+        "nombre": "081-R43",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "189321",
+        "nombre": "081-R52",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "133208",
+        "nombre": "081-R53",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "103262",
+        "nombre": "081-R53T",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "68197",
+        "nombre": "086-R511",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "175418",
+        "nombre": "086-R64",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "238773",
+        "nombre": "81-R7",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "194928",
+        "nombre": "81-R71",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "62977",
+        "nombre": "81-R723",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "122762",
+        "nombre": "81-R73",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "216011",
+        "nombre": "81-R74",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "267073",
+        "nombre": "81-R741",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "59390",
+        "nombre": "81-R76",
+        "total": 2,
+        "grupo": false
+      },
+      {
+        "id": "210822",
+        "nombre": "81-R771",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "235538",
+        "nombre": "81-R78",
+        "total": 2,
+        "grupo": false
+      },
+      {
+        "id": "180923",
+        "nombre": "81-R79",
+        "total": 2,
+        "grupo": false
+      },
+      {
+        "id": "31463",
+        "nombre": "Arandelas (A)_A 10 ANCHA",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "27909",
+        "nombre": "AS-30",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "212766",
+        "nombre": "AS-35",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "56140",
+        "nombre": "Chavetas (CH)_CH-10-20",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "35041",
+        "nombre": "Chavetas (CH)_CH-10-30",
+        "total": 2,
+        "grupo": false
+      },
+      {
+        "id": "158235",
+        "nombre": "Chavetas (CH)_CH-25-100",
+        "total": 2,
+        "grupo": false
+      },
+      {
+        "id": "26326",
+        "nombre": "Chavetas (CH)_CH-6-50",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "177720",
+        "nombre": "Casquillos (PAP)_PAP 4530 P10",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "58103",
+        "nombre": "RA-35-62-18",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "24730",
+        "nombre": "RA-45-73-20",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "195276",
+        "nombre": "Tuerca (T)_M20",
+        "total": 2,
+        "grupo": false
+      },
+      {
+        "id": "198860",
+        "nombre": "T 34-3",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "283331",
+        "nombre": "Tóricas con cajas normalizadas (horizontales)_T 45,5-2",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "235560",
+        "nombre": "T 45-3,5",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "52590",
+        "nombre": "Tóricas con cajas normalizadas (verticales)_T 62-2,5",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "231973",
+        "nombre": "T 62-2,5",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "94828",
+        "nombre": "Tornillos allen inoxidables (TAI)_TAI 10-25",
+        "total": 7,
+        "grupo": false
+      },
+      {
+        "id": "112737",
+        "nombre": "Tornillos allen inoxidables (TAI)_TAI 6-12",
+        "total": 10,
+        "grupo": false
+      },
+      {
+        "id": "212798",
+        "nombre": "Tornillos allen inoxidables (TAI)_TAI 8-16",
+        "total": 8,
+        "grupo": false
+      },
+      {
+        "id": "251497",
+        "nombre": "Tornillos hexagonales (TE)_TE 10-25",
+        "total": 6,
+        "grupo": false
+      },
+      {
+        "id": "263856",
+        "nombre": "Tornillos hexagonales (TE)_TE 10-35",
+        "total": 6,
+        "grupo": false
+      },
+      {
+        "id": "86081",
+        "nombre": "Tornillos hexagonales (TE)_TE 20-145",
+        "total": 2,
+        "grupo": false
+      },
+      {
+        "id": "225160",
+        "nombre": "TOPEPRU1",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "177742",
+        "nombre": "CAS-60-90",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "33444",
+        "nombre": "Arandelas (A)_A 16",
+        "total": 8,
+        "grupo": false
+      },
+      {
+        "id": "241122",
+        "nombre": "Tornillos hexagonales (TE)_TE 16-45",
+        "total": 8,
+        "grupo": false
+      },
+      {
+        "id": "195632",
+        "nombre": "SA(R)-AC2_10.2-3ph",
+        "total": 1,
+        "grupo": true
+      },
+      {
+        "id": "162132",
+        "nombre": "SA(R)-AC2_10.2-3ph.stp",
+        "total": 1,
+        "grupo": true
+      },
+      {
+        "id": "65321",
+        "nombre": "AC01.2-S.stp",
+        "total": 1,
+        "grupo": true
+      },
+      {
+        "id": "283354",
+        "nombre": "UM0007.stp",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "12368",
+        "nombre": "UM0011.stp",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "146189",
+        "nombre": "UM0017.stp",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "95161",
+        "nombre": "UM0005.stp",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "142651",
+        "nombre": "UM0048.stp",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "56500",
+        "nombre": "UM0049.stp",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "255393",
+        "nombre": "UM0047.stp",
+        "total": 1,
+        "grupo": false
+      },
+      {
+        "id": "225496",
+        "nombre": "UM0045.stp",
+        "total": 1,
+        "grupo": false
+      }
+    ],
+    "terminales": 225,
+    "cabecera": "ISO-10303-21;\r\nHEADER;\r\nFILE_DESCRIPTION (( 'STEP AP203' ),\r\n    '1' );\r\nFILE_NAME ('AG1-T-M-400-400-NJ + Red. 081+8a1 + AUMA Sa 10.2 - AG1NY203C400T16_RR (Proyecto TEDAGUA).STEP',\r\n    '2026-03-05T10:03:48',\r\n    ( '' ),\r\n    ( '' ),\r\n    'SwSTEP 2.0',\r\n    'SolidWorks 2022',\r\n    '' );\r\nFILE_SCHEMA (( 'CONFIG_CONTROL_DESIGN' ));\r\n",
+    "nodos": {
+      "2253": {
+        "form": "246052",
+        "definicion": "UNKNOWN",
+        "producto": "190816",
+        "formacion": "ANY",
+        "literal": "AG-450-300-5X",
+        "nombre": "AG-450-300-5X",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "281261"
+      },
+      "7775": {
+        "form": "153819",
+        "definicion": "UNKNOWN",
+        "producto": "128923",
+        "formacion": "ANY",
+        "literal": "AG-400-400-1-FN",
+        "nombre": "AG-400-400-1-FN",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "2242"
+      },
+      "9152": {
+        "form": "57617",
+        "definicion": "UNKNOWN",
+        "producto": "186564",
+        "formacion": "ANY",
+        "literal": "AG1-T-M-400-400-NJ + Red. 081+8a1 + AUMA Sa 10.2 - AG1NY203C400T16_RR (Proyecto TEDAGUA)",
+        "nombre": "AG1-T-M-400-400-NJ + Red. 081+8a1 + AUMA Sa 10.2 - AG1NY203C400T16_RR (Proyecto TEDAGUA)",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "123212"
+      },
+      "12368": {
+        "form": "232683",
+        "definicion": "UNKNOWN",
+        "producto": "227882",
+        "formacion": "ANY",
+        "literal": "UM0011.stp",
+        "nombre": "UM0011.stp",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "263605"
+      },
+      "24730": {
+        "form": "196743",
+        "definicion": "UNKNOWN",
+        "producto": "212901",
+        "formacion": "ANY",
+        "literal": "RA-45-73-20",
+        "nombre": "RA-45-73-20",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "189582"
+      },
+      "26326": {
+        "form": "155454",
+        "definicion": "UNKNOWN",
+        "producto": "95455",
+        "formacion": "ANY",
+        "literal": "Chavetas (CH)_CH-6-50",
+        "nombre": "Chavetas (CH)_CH-6-50",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "71944"
+      },
+      "27909": {
+        "form": "238217",
+        "definicion": "UNKNOWN",
+        "producto": "125596",
+        "formacion": "ANY",
+        "literal": "AS-30",
+        "nombre": "AS-30",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "211496"
+      },
+      "31463": {
+        "form": "258791",
+        "definicion": "UNKNOWN",
+        "producto": "256561",
+        "formacion": "ANY",
+        "literal": "Arandelas (A)_A 10 ANCHA",
+        "nombre": "Arandelas (A)_A 10 ANCHA",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "239234"
+      },
+      "32065": {
+        "form": "117609",
+        "definicion": "UNKNOWN",
+        "producto": "262257",
+        "formacion": "ANY",
+        "literal": "AG-400-300-SA2",
+        "nombre": "AG-400-300-SA2",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "55106"
+      },
+      "33444": {
+        "form": "237218",
+        "definicion": "UNKNOWN",
+        "producto": "80956",
+        "formacion": "ANY",
+        "literal": "Arandelas (A)_A 16",
+        "nombre": "Arandelas (A)_A 16",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "92129"
+      },
+      "35041": {
+        "form": "86598",
+        "definicion": "UNKNOWN",
+        "producto": "38252",
+        "formacion": "ANY",
+        "literal": "Chavetas (CH)_CH-10-30",
+        "nombre": "Chavetas (CH)_CH-10-30",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "13138"
+      },
+      "45100": {
+        "form": "268648",
+        "definicion": "UNKNOWN",
+        "producto": "110614",
+        "formacion": "ANY",
+        "literal": "081-R2",
+        "nombre": "081-R2",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "93778"
+      },
+      "46722": {
+        "form": "29281",
+        "definicion": "UNKNOWN",
+        "producto": "167813",
+        "formacion": "ANY",
+        "literal": "AG1-T-400-400-FN (Mar-fund) Bidireccional Eje Libre",
+        "nombre": "AG1-T-400-400-FN (Mar-fund) Bidireccional Eje Libre",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "121526"
+      },
+      "52590": {
+        "form": "86200",
+        "definicion": "UNKNOWN",
+        "producto": "28848",
+        "formacion": "ANY",
+        "literal": "T\\X2\\00f3\\X0\\ricas con cajas normalizadas (verticales)_T 62-2,5",
+        "nombre": "Tóricas con cajas normalizadas (verticales)_T 62-2,5",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "186227"
+      },
+      "56140": {
+        "form": "178657",
+        "definicion": "UNKNOWN",
+        "producto": "169226",
+        "formacion": "ANY",
+        "literal": "Chavetas (CH)_CH-10-20",
+        "nombre": "Chavetas (CH)_CH-10-20",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "62702"
+      },
+      "56500": {
+        "form": "34841",
+        "definicion": "UNKNOWN",
+        "producto": "111331",
+        "formacion": "ANY",
+        "literal": "UM0049.stp",
+        "nombre": "UM0049.stp",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "283773"
+      },
+      "57082": {
+        "form": "190331",
+        "definicion": "UNKNOWN",
+        "producto": "16275",
+        "formacion": "ANY",
+        "literal": "PC-20-110",
+        "nombre": "PC-20-110",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "152679"
+      },
+      "58103": {
+        "form": "251814",
+        "definicion": "UNKNOWN",
+        "producto": "118491",
+        "formacion": "ANY",
+        "literal": "RA-35-62-18",
+        "nombre": "RA-35-62-18",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "110615"
+      },
+      "59390": {
+        "form": "5936",
+        "definicion": "UNKNOWN",
+        "producto": "205842",
+        "formacion": "ANY",
+        "literal": "81-R76",
+        "nombre": "81-R76",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "81136"
+      },
+      "62644": {
+        "form": "24628",
+        "definicion": "UNKNOWN",
+        "producto": "36822",
+        "formacion": "ANY",
+        "literal": "07-R61",
+        "nombre": "07-R61",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "119847"
+      },
+      "62977": {
+        "form": "245266",
+        "definicion": "UNKNOWN",
+        "producto": "72461",
+        "formacion": "ANY",
+        "literal": "81-R723",
+        "nombre": "81-R723",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "270300"
+      },
+      "65321": {
+        "form": "223291",
+        "definicion": "UNKNOWN",
+        "producto": "70037",
+        "formacion": "ANY",
+        "literal": "AC01.2-S.stp",
+        "nombre": "AC01.2-S.stp",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "8090"
+      },
+      "66225": {
+        "form": "208874",
+        "definicion": "UNKNOWN",
+        "producto": "170189",
+        "formacion": "ANY",
+        "literal": "081-R32",
+        "nombre": "081-R32",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "229951"
+      },
+      "68197": {
+        "form": "240738",
+        "definicion": "UNKNOWN",
+        "producto": "146223",
+        "formacion": "ANY",
+        "literal": "086-R511",
+        "nombre": "086-R511",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "191297"
+      },
+      "72671": {
+        "form": "163213",
+        "definicion": "UNKNOWN",
+        "producto": "358",
+        "formacion": "ANY",
+        "literal": "Casquillos (PAP)_PAP 6570 P10",
+        "nombre": "Casquillos (PAP)_PAP 6570 P10",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "44215"
+      },
+      "80141": {
+        "form": "162624",
+        "definicion": "UNKNOWN",
+        "producto": "232136",
+        "formacion": "ANY",
+        "literal": "T\\X2\\00f3\\X0\\ricas con cajas normalizadas (verticales)_T 58-5,5",
+        "nombre": "Tóricas con cajas normalizadas (verticales)_T 58-5,5",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "51742"
+      },
+      "85393": {
+        "form": "203743",
+        "definicion": "UNKNOWN",
+        "producto": "278154",
+        "formacion": "ANY",
+        "literal": "081-R1N",
+        "nombre": "081-R1N",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "14827"
+      },
+      "86081": {
+        "form": "99530",
+        "definicion": "UNKNOWN",
+        "producto": "37344",
+        "formacion": "ANY",
+        "literal": "Tornillos hexagonales (TE)_TE 20-145",
+        "nombre": "Tornillos hexagonales (TE)_TE 20-145",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "234148"
+      },
+      "87347": {
+        "form": "130186",
+        "definicion": "UNKNOWN",
+        "producto": "57483",
+        "formacion": "ANY",
+        "literal": "081-R24",
+        "nombre": "081-R24",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "161887"
+      },
+      "92212": {
+        "form": "241136",
+        "definicion": "UNKNOWN",
+        "producto": "82838",
+        "formacion": "ANY",
+        "literal": "AG-400-D-300-8",
+        "nombre": "AG-400-D-300-8",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "228261"
+      },
+      "94828": {
+        "form": "127318",
+        "definicion": "UNKNOWN",
+        "producto": "57970",
+        "formacion": "ANY",
+        "literal": "Tornillos allen inoxidables (TAI)_TAI 10-25",
+        "nombre": "Tornillos allen inoxidables (TAI)_TAI 10-25",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "138371"
+      },
+      "95161": {
+        "form": "67139",
+        "definicion": "UNKNOWN",
+        "producto": "26422",
+        "formacion": "ANY",
+        "literal": "UM0005.stp",
+        "nombre": "UM0005.stp",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "224915"
+      },
+      "103262": {
+        "form": "167144",
+        "definicion": "UNKNOWN",
+        "producto": "58897",
+        "formacion": "ANY",
+        "literal": "081-R53T",
+        "nombre": "081-R53T",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "277860"
+      },
+      "108152": {
+        "form": "245447",
+        "definicion": "UNKNOWN",
+        "producto": "103523",
+        "formacion": "ANY",
+        "literal": "T\\X2\\00f3\\X0\\ricas con cajas normalizadas (horizontales)_T 60-5",
+        "nombre": "Tóricas con cajas normalizadas (horizontales)_T 60-5",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "178710"
+      },
+      "112737": {
+        "form": "109009",
+        "definicion": "UNKNOWN",
+        "producto": "258001",
+        "formacion": "ANY",
+        "literal": "Tornillos allen inoxidables (TAI)_TAI 6-12",
+        "nombre": "Tornillos allen inoxidables (TAI)_TAI 6-12",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "19044"
+      },
+      "122762": {
+        "form": "1624",
+        "definicion": "UNKNOWN",
+        "producto": "231160",
+        "formacion": "ANY",
+        "literal": "81-R73",
+        "nombre": "81-R73",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "171130"
+      },
+      "123721": {
+        "form": "62144",
+        "definicion": "UNKNOWN",
+        "producto": "234507",
+        "formacion": "ANY",
+        "literal": "Tornillos allen inoxidables (TAI)_TAI 8-20",
+        "nombre": "Tornillos allen inoxidables (TAI)_TAI 8-20",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "22416"
+      },
+      "133208": {
+        "form": "222656",
+        "definicion": "UNKNOWN",
+        "producto": "97843",
+        "formacion": "ANY",
+        "literal": "081-R53",
+        "nombre": "081-R53",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "73584"
+      },
+      "142651": {
+        "form": "2658",
+        "definicion": "UNKNOWN",
+        "producto": "201062",
+        "formacion": "ANY",
+        "literal": "UM0048.stp",
+        "nombre": "UM0048.stp",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "9796"
+      },
+      "145164": {
+        "form": "25028",
+        "definicion": "UNKNOWN",
+        "producto": "105881",
+        "formacion": "ANY",
+        "literal": "AG-400-T-300-2C",
+        "nombre": "AG-400-T-300-2C",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "132511"
+      },
+      "146189": {
+        "form": "67321",
+        "definicion": "UNKNOWN",
+        "producto": "271531",
+        "formacion": "ANY",
+        "literal": "UM0017.stp",
+        "nombre": "UM0017.stp",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "48406"
+      },
+      "157220": {
+        "form": "34593",
+        "definicion": "UNKNOWN",
+        "producto": "41562",
+        "formacion": "ANY",
+        "literal": "Tornillos hexagonales (TE)_TE 10-30",
+        "nombre": "Tornillos hexagonales (TE)_TE 10-30",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "103034"
+      },
+      "158235": {
+        "form": "127917",
+        "definicion": "UNKNOWN",
+        "producto": "51810",
+        "formacion": "ANY",
+        "literal": "Chavetas (CH)_CH-25-100",
+        "nombre": "Chavetas (CH)_CH-25-100",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "42517"
+      },
+      "160746": {
+        "form": "15969",
+        "definicion": "UNKNOWN",
+        "producto": "18633",
+        "formacion": "ANY",
+        "literal": "AG-400-D-300-32",
+        "nombre": "AG-400-D-300-32",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "240950"
+      },
+      "162132": {
+        "form": "126507",
+        "definicion": "UNKNOWN",
+        "producto": "209615",
+        "formacion": "ANY",
+        "literal": "SA(R)-AC2_10.2-3ph.stp",
+        "nombre": "SA(R)-AC2_10.2-3ph.stp",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "68599"
+      },
+      "171148": {
+        "form": "172474",
+        "definicion": "UNKNOWN",
+        "producto": "108265",
+        "formacion": "ANY",
+        "literal": "Tornillos allen inoxidables (TAI)_TAI 6-30",
+        "nombre": "Tornillos allen inoxidables (TAI)_TAI 6-30",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "84535"
+      },
+      "175418": {
+        "form": "268254",
+        "definicion": "UNKNOWN",
+        "producto": "31176",
+        "formacion": "ANY",
+        "literal": "086-R64",
+        "nombre": "086-R64",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "150986"
+      },
+      "177720": {
+        "form": "113933",
+        "definicion": "UNKNOWN",
+        "producto": "93122",
+        "formacion": "ANY",
+        "literal": "Casquillos (PAP)_PAP 4530 P10",
+        "nombre": "Casquillos (PAP)_PAP 4530 P10",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "101342"
+      },
+      "177742": {
+        "form": "274177",
+        "definicion": "UNKNOWN",
+        "producto": "147680",
+        "formacion": "ANY",
+        "literal": "CAS-60-90",
+        "nombre": "CAS-60-90",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "125734"
+      },
+      "178321": {
+        "form": "282613",
+        "definicion": "UNKNOWN",
+        "producto": "64596",
+        "formacion": "ANY",
+        "literal": "AG-400-300-PT",
+        "nombre": "AG-400-300-PT",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "257711"
+      },
+      "180923": {
+        "form": "15145",
+        "definicion": "UNKNOWN",
+        "producto": "120858",
+        "formacion": "ANY",
+        "literal": "81-R79",
+        "nombre": "81-R79",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "279552"
+      },
+      "189321": {
+        "form": "6544",
+        "definicion": "UNKNOWN",
+        "producto": "208187",
+        "formacion": "ANY",
+        "literal": "081-R52",
+        "nombre": "081-R52",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "53411"
+      },
+      "190984": {
+        "form": "281770",
+        "definicion": "UNKNOWN",
+        "producto": "59855",
+        "formacion": "ANY",
+        "literal": "075-R70",
+        "nombre": "075-R70",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "149298"
+      },
+      "192582": {
+        "form": "84316",
+        "definicion": "UNKNOWN",
+        "producto": "43946",
+        "formacion": "ANY",
+        "literal": "T\\X2\\00f3\\X0\\ricas con cajas normalizadas (verticales)_T 60-5",
+        "nombre": "Tóricas con cajas normalizadas (verticales)_T 60-5",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "268651"
+      },
+      "194928": {
+        "form": "15565",
+        "definicion": "UNKNOWN",
+        "producto": "187505",
+        "formacion": "ANY",
+        "literal": "81-R71",
+        "nombre": "81-R71",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "180375"
+      },
+      "195276": {
+        "form": "173709",
+        "definicion": "UNKNOWN",
+        "producto": "233550",
+        "formacion": "ANY",
+        "literal": "Tuerca (T)_M20",
+        "nombre": "Tuerca (T)_M20",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "130826"
+      },
+      "195632": {
+        "form": "108210",
+        "definicion": "UNKNOWN",
+        "producto": "262969",
+        "formacion": "ANY",
+        "literal": "SA(R)-AC2_10.2-3ph",
+        "nombre": "SA(R)-AC2_10.2-3ph",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "187889"
+      },
+      "197808": {
+        "form": "89466",
+        "definicion": "UNKNOWN",
+        "producto": "85234",
+        "formacion": "ANY",
+        "literal": "Chavetas (CH)_CH-18-60",
+        "nombre": "Chavetas (CH)_CH-18-60",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "259416"
+      },
+      "198860": {
+        "form": "196549",
+        "definicion": "UNKNOWN",
+        "producto": "81882",
+        "formacion": "ANY",
+        "literal": "T 34-3",
+        "nombre": "T 34-3",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "248461"
+      },
+      "210822": {
+        "form": "125460",
+        "definicion": "UNKNOWN",
+        "producto": "56531",
+        "formacion": "ANY",
+        "literal": "81-R771",
+        "nombre": "81-R771",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "82839"
+      },
+      "212766": {
+        "form": "247465",
+        "definicion": "UNKNOWN",
+        "producto": "8218",
+        "formacion": "ANY",
+        "literal": "AS-35",
+        "nombre": "AS-35",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "112306"
+      },
+      "212798": {
+        "form": "72197",
+        "definicion": "UNKNOWN",
+        "producto": "104007",
+        "formacion": "ANY",
+        "literal": "Tornillos allen inoxidables (TAI)_TAI 8-16",
+        "nombre": "Tornillos allen inoxidables (TAI)_TAI 8-16",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "88738"
+      },
+      "216011": {
+        "form": "185416",
+        "definicion": "UNKNOWN",
+        "producto": "77135",
+        "formacion": "ANY",
+        "literal": "81-R74",
+        "nombre": "81-R74",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "250166"
+      },
+      "224139": {
+        "form": "20290",
+        "definicion": "UNKNOWN",
+        "producto": "282898",
+        "formacion": "ANY",
+        "literal": "AG-400-D-300-2F1",
+        "nombre": "AG-400-D-300-2F1",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "90442"
+      },
+      "225160": {
+        "form": "44484",
+        "definicion": "UNKNOWN",
+        "producto": "191322",
+        "formacion": "ANY",
+        "literal": "TOPEPRU1",
+        "nombre": "TOPEPRU1",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "254326"
+      },
+      "225496": {
+        "form": "273570",
+        "definicion": "UNKNOWN",
+        "producto": "34975",
+        "formacion": "ANY",
+        "literal": "UM0045.stp",
+        "nombre": "UM0045.stp",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "145897"
+      },
+      "228017": {
+        "form": "15791",
+        "definicion": "UNKNOWN",
+        "producto": "235926",
+        "formacion": "ANY",
+        "literal": "081-R43",
+        "nombre": "081-R43",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "24093"
+      },
+      "231973": {
+        "form": "205786",
+        "definicion": "UNKNOWN",
+        "producto": "270088",
+        "formacion": "ANY",
+        "literal": "T 62-2,5",
+        "nombre": "T 62-2,5",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "79448"
+      },
+      "235538": {
+        "form": "245070",
+        "definicion": "UNKNOWN",
+        "producto": "249478",
+        "formacion": "ANY",
+        "literal": "81-R78",
+        "nombre": "81-R78",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "198906"
+      },
+      "235560": {
+        "form": "113748",
+        "definicion": "UNKNOWN",
+        "producto": "228822",
+        "formacion": "ANY",
+        "literal": "T 45-3,5",
+        "nombre": "T 45-3,5",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "77742"
+      },
+      "237511": {
+        "form": "113328",
+        "definicion": "UNKNOWN",
+        "producto": "60359",
+        "formacion": "ANY",
+        "literal": "R-081-60-F25+81-F10",
+        "nombre": "R-081-60-F25+81-F10",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "197191"
+      },
+      "238100": {
+        "form": "213753",
+        "definicion": "UNKNOWN",
+        "producto": "280506",
+        "formacion": "ANY",
+        "literal": "AS-60",
+        "nombre": "AS-60",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "60995"
+      },
+      "238773": {
+        "form": "56796",
+        "definicion": "UNKNOWN",
+        "producto": "12954",
+        "formacion": "ANY",
+        "literal": "81-R7",
+        "nombre": "81-R7",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "140046"
+      },
+      "241122": {
+        "form": "62575",
+        "definicion": "UNKNOWN",
+        "producto": "132026",
+        "formacion": "ANY",
+        "literal": "Tornillos hexagonales (TE)_TE 16-45",
+        "nombre": "Tornillos hexagonales (TE)_TE 16-45",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "169424"
+      },
+      "246885": {
+        "form": "98904",
+        "definicion": "UNKNOWN",
+        "producto": "39219",
+        "formacion": "ANY",
+        "literal": "Casquillos (PAP)_PAP 6560 P10",
+        "nombre": "Casquillos (PAP)_PAP 6560 P10",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "200625"
+      },
+      "247223": {
+        "form": "33976",
+        "definicion": "UNKNOWN",
+        "producto": "213842",
+        "formacion": "ANY",
+        "literal": "AG-400-T-300-2",
+        "nombre": "AG-400-T-300-2",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "33257"
+      },
+      "248469": {
+        "form": "80576",
+        "definicion": "UNKNOWN",
+        "producto": "13873",
+        "formacion": "ANY",
+        "literal": "Arandelas (A)_A 10",
+        "nombre": "Arandelas (A)_A 10",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "31590"
+      },
+      "251497": {
+        "form": "168770",
+        "definicion": "UNKNOWN",
+        "producto": "168322",
+        "formacion": "ANY",
+        "literal": "Tornillos hexagonales (TE)_TE 10-25",
+        "nombre": "Tornillos hexagonales (TE)_TE 10-25",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "235862"
+      },
+      "255393": {
+        "form": "232471",
+        "definicion": "UNKNOWN",
+        "producto": "129627",
+        "formacion": "ANY",
+        "literal": "UM0047.stp",
+        "nombre": "UM0047.stp",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "39149"
+      },
+      "263856": {
+        "form": "155066",
+        "definicion": "UNKNOWN",
+        "producto": "16739",
+        "formacion": "ANY",
+        "literal": "Tornillos hexagonales (TE)_TE 10-35",
+        "nombre": "Tornillos hexagonales (TE)_TE 10-35",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "66904"
+      },
+      "267073": {
+        "form": "277235",
+        "definicion": "UNKNOWN",
+        "producto": "10591",
+        "formacion": "ANY",
+        "literal": "81-R741",
+        "nombre": "81-R741",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "3925"
+      },
+      "271872": {
+        "form": "181335",
+        "definicion": "UNKNOWN",
+        "producto": "193197",
+        "formacion": "ANY",
+        "literal": "081-C",
+        "nombre": "081-C",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "237543"
+      },
+      "281954": {
+        "form": "7345",
+        "definicion": "UNKNOWN",
+        "producto": "174925",
+        "formacion": "ANY",
+        "literal": "AG-400-300-SA1",
+        "nombre": "AG-400-300-SA1",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "25783"
+      },
+      "283331": {
+        "form": "279275",
+        "definicion": "UNKNOWN",
+        "producto": "274837",
+        "formacion": "ANY",
+        "literal": "T\\X2\\00f3\\X0\\ricas con cajas normalizadas (horizontales)_T 45,5-2",
+        "nombre": "Tóricas con cajas normalizadas (horizontales)_T 45,5-2",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "96257"
+      },
+      "283354": {
+        "form": "227941",
+        "definicion": "UNKNOWN",
+        "producto": "65320",
+        "formacion": "ANY",
+        "literal": "UM0007.stp",
+        "nombre": "UM0007.stp",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "182057"
+      },
+      "283898": {
+        "form": "260194",
+        "definicion": "UNKNOWN",
+        "producto": "87593",
+        "formacion": "ANY",
+        "literal": "AG-400-300-3",
+        "nombre": "AG-400-300-3",
+        "descripcion": "",
+        "categoria": "detail",
+        "representacion": "76954"
+      }
+    },
+    "enlaces": [
+      {
+        "p": "9152",
+        "c": "46722",
+        "id": "284683",
+        "uso": "NAUO1",
+        "q": 1,
+        "forma": "197948",
+        "contexto": "62581"
+      },
+      {
+        "p": "9152",
+        "c": "237511",
+        "id": "284684",
+        "uso": "NAUO2",
+        "q": 1,
+        "forma": "248675",
+        "contexto": "215131"
+      },
+      {
+        "p": "9152",
+        "c": "33444",
+        "id": "284685",
+        "uso": "NAUO3",
+        "q": 1,
+        "forma": "163716",
+        "contexto": "63988"
+      },
+      {
+        "p": "9152",
+        "c": "241122",
+        "id": "284686",
+        "uso": "NAUO4",
+        "q": 1,
+        "forma": "51003",
+        "contexto": "84150"
+      },
+      {
+        "p": "9152",
+        "c": "33444",
+        "id": "284687",
+        "uso": "NAUO5",
+        "q": 1,
+        "forma": "274022",
+        "contexto": "210501"
+      },
+      {
+        "p": "9152",
+        "c": "33444",
+        "id": "284688",
+        "uso": "NAUO6",
+        "q": 1,
+        "forma": "202692",
+        "contexto": "236354"
+      },
+      {
+        "p": "9152",
+        "c": "33444",
+        "id": "284689",
+        "uso": "NAUO7",
+        "q": 1,
+        "forma": "159015",
+        "contexto": "233504"
+      },
+      {
+        "p": "9152",
+        "c": "33444",
+        "id": "284690",
+        "uso": "NAUO8",
+        "q": 1,
+        "forma": "55705",
+        "contexto": "69299"
+      },
+      {
+        "p": "9152",
+        "c": "33444",
+        "id": "284691",
+        "uso": "NAUO9",
+        "q": 1,
+        "forma": "136039",
+        "contexto": "263627"
+      },
+      {
+        "p": "9152",
+        "c": "33444",
+        "id": "284692",
+        "uso": "NAUO10",
+        "q": 1,
+        "forma": "92320",
+        "contexto": "89439"
+      },
+      {
+        "p": "9152",
+        "c": "33444",
+        "id": "284693",
+        "uso": "NAUO11",
+        "q": 1,
+        "forma": "200351",
+        "contexto": "152840"
+      },
+      {
+        "p": "9152",
+        "c": "241122",
+        "id": "284694",
+        "uso": "NAUO12",
+        "q": 1,
+        "forma": "166070",
+        "contexto": "120939"
+      },
+      {
+        "p": "9152",
+        "c": "241122",
+        "id": "284695",
+        "uso": "NAUO13",
+        "q": 1,
+        "forma": "243986",
+        "contexto": "269287"
+      },
+      {
+        "p": "9152",
+        "c": "241122",
+        "id": "284696",
+        "uso": "NAUO14",
+        "q": 1,
+        "forma": "223341",
+        "contexto": "31742"
+      },
+      {
+        "p": "9152",
+        "c": "241122",
+        "id": "284697",
+        "uso": "NAUO15",
+        "q": 1,
+        "forma": "205030",
+        "contexto": "184296"
+      },
+      {
+        "p": "9152",
+        "c": "241122",
+        "id": "284698",
+        "uso": "NAUO16",
+        "q": 1,
+        "forma": "269329",
+        "contexto": "237433"
+      },
+      {
+        "p": "9152",
+        "c": "241122",
+        "id": "284699",
+        "uso": "NAUO17",
+        "q": 1,
+        "forma": "7429",
+        "contexto": "83397"
+      },
+      {
+        "p": "9152",
+        "c": "241122",
+        "id": "284700",
+        "uso": "NAUO18",
+        "q": 1,
+        "forma": "12143",
+        "contexto": "40230"
+      },
+      {
+        "p": "9152",
+        "c": "195632",
+        "id": "284701",
+        "uso": "NAUO19",
+        "q": 1,
+        "forma": "225676",
+        "contexto": "58979"
+      },
+      {
+        "p": "195632",
+        "c": "162132",
+        "id": "284702",
+        "uso": "NAUO20",
+        "q": 1,
+        "forma": "181994",
+        "contexto": "43071"
+      },
+      {
+        "p": "162132",
+        "c": "65321",
+        "id": "284703",
+        "uso": "NAUO21",
+        "q": 1,
+        "forma": "271668",
+        "contexto": "113545"
+      },
+      {
+        "p": "162132",
+        "c": "142651",
+        "id": "284704",
+        "uso": "NAUO22",
+        "q": 1,
+        "forma": "232732",
+        "contexto": "84840"
+      },
+      {
+        "p": "162132",
+        "c": "56500",
+        "id": "284705",
+        "uso": "NAUO23",
+        "q": 1,
+        "forma": "48669",
+        "contexto": "199967"
+      },
+      {
+        "p": "162132",
+        "c": "255393",
+        "id": "284706",
+        "uso": "NAUO24",
+        "q": 1,
+        "forma": "161347",
+        "contexto": "270319"
+      },
+      {
+        "p": "162132",
+        "c": "225496",
+        "id": "284707",
+        "uso": "NAUO25",
+        "q": 1,
+        "forma": "117702",
+        "contexto": "185366"
+      },
+      {
+        "p": "65321",
+        "c": "283354",
+        "id": "284708",
+        "uso": "NAUO26",
+        "q": 1,
+        "forma": "32725",
+        "contexto": "51554"
+      },
+      {
+        "p": "65321",
+        "c": "12368",
+        "id": "284709",
+        "uso": "NAUO27",
+        "q": 1,
+        "forma": "2712",
+        "contexto": "208417"
+      },
+      {
+        "p": "65321",
+        "c": "146189",
+        "id": "284710",
+        "uso": "NAUO28",
+        "q": 1,
+        "forma": "122405",
+        "contexto": "170881"
+      },
+      {
+        "p": "65321",
+        "c": "95161",
+        "id": "284711",
+        "uso": "NAUO29",
+        "q": 1,
+        "forma": "138369",
+        "contexto": "235666"
+      },
+      {
+        "p": "237511",
+        "c": "62644",
+        "id": "284712",
+        "uso": "NAUO30",
+        "q": 1,
+        "forma": "5068",
+        "contexto": "123441"
+      },
+      {
+        "p": "237511",
+        "c": "190984",
+        "id": "284713",
+        "uso": "NAUO31",
+        "q": 1,
+        "forma": "246345",
+        "contexto": "21240"
+      },
+      {
+        "p": "237511",
+        "c": "271872",
+        "id": "284714",
+        "uso": "NAUO32",
+        "q": 1,
+        "forma": "156690",
+        "contexto": "283124"
+      },
+      {
+        "p": "237511",
+        "c": "85393",
+        "id": "284715",
+        "uso": "NAUO33",
+        "q": 1,
+        "forma": "115339",
+        "contexto": "221182"
+      },
+      {
+        "p": "237511",
+        "c": "45100",
+        "id": "284716",
+        "uso": "NAUO34",
+        "q": 1,
+        "forma": "71665",
+        "contexto": "127726"
+      },
+      {
+        "p": "237511",
+        "c": "87347",
+        "id": "284717",
+        "uso": "NAUO35",
+        "q": 1,
+        "forma": "266987",
+        "contexto": "91595"
+      },
+      {
+        "p": "237511",
+        "c": "66225",
+        "id": "284718",
+        "uso": "NAUO36",
+        "q": 1,
+        "forma": "78695",
+        "contexto": "116024"
+      },
+      {
+        "p": "237511",
+        "c": "228017",
+        "id": "284719",
+        "uso": "NAUO37",
+        "q": 1,
+        "forma": "35094",
+        "contexto": "162045"
+      },
+      {
+        "p": "237511",
+        "c": "189321",
+        "id": "284720",
+        "uso": "NAUO38",
+        "q": 1,
+        "forma": "179668",
+        "contexto": "247016"
+      },
+      {
+        "p": "237511",
+        "c": "133208",
+        "id": "284721",
+        "uso": "NAUO39",
+        "q": 1,
+        "forma": "74004",
+        "contexto": "259413"
+      },
+      {
+        "p": "237511",
+        "c": "103262",
+        "id": "284722",
+        "uso": "NAUO40",
+        "q": 1,
+        "forma": "112984",
+        "contexto": "39217"
+      },
+      {
+        "p": "237511",
+        "c": "68197",
+        "id": "284723",
+        "uso": "NAUO41",
+        "q": 1,
+        "forma": "76358",
+        "contexto": "239229"
+      },
+      {
+        "p": "237511",
+        "c": "175418",
+        "id": "284724",
+        "uso": "NAUO42",
+        "q": 1,
+        "forma": "253384",
+        "contexto": "89487"
+      },
+      {
+        "p": "237511",
+        "c": "238773",
+        "id": "284725",
+        "uso": "NAUO43",
+        "q": 1,
+        "forma": "230367",
+        "contexto": "47730"
+      },
+      {
+        "p": "237511",
+        "c": "194928",
+        "id": "284726",
+        "uso": "NAUO44",
+        "q": 1,
+        "forma": "30386",
+        "contexto": "90908"
+      },
+      {
+        "p": "237511",
+        "c": "62977",
+        "id": "284727",
+        "uso": "NAUO45",
+        "q": 1,
+        "forma": "228006",
+        "contexto": "154299"
+      },
+      {
+        "p": "237511",
+        "c": "122762",
+        "id": "284728",
+        "uso": "NAUO46",
+        "q": 1,
+        "forma": "28038",
+        "contexto": "74937"
+      },
+      {
+        "p": "237511",
+        "c": "216011",
+        "id": "284729",
+        "uso": "NAUO47",
+        "q": 1,
+        "forma": "9794",
+        "contexto": "207385"
+      },
+      {
+        "p": "237511",
+        "c": "267073",
+        "id": "284730",
+        "uso": "NAUO48",
+        "q": 1,
+        "forma": "94657",
+        "contexto": "230364"
+      },
+      {
+        "p": "237511",
+        "c": "59390",
+        "id": "284731",
+        "uso": "NAUO49",
+        "q": 1,
+        "forma": "184336",
+        "contexto": "208796"
+      },
+      {
+        "p": "237511",
+        "c": "59390",
+        "id": "284732",
+        "uso": "NAUO50",
+        "q": 1,
+        "forma": "140739",
+        "contexto": "260479"
+      },
+      {
+        "p": "237511",
+        "c": "210822",
+        "id": "284733",
+        "uso": "NAUO51",
+        "q": 1,
+        "forma": "143068",
+        "contexto": "145411"
+      },
+      {
+        "p": "237511",
+        "c": "235538",
+        "id": "284734",
+        "uso": "NAUO52",
+        "q": 1,
+        "forma": "186697",
+        "contexto": "148269"
+      },
+      {
+        "p": "237511",
+        "c": "235538",
+        "id": "284735",
+        "uso": "NAUO53",
+        "q": 1,
+        "forma": "97017",
+        "contexto": "105044"
+      },
+      {
+        "p": "237511",
+        "c": "180923",
+        "id": "284736",
+        "uso": "NAUO54",
+        "q": 1,
+        "forma": "207388",
+        "contexto": "112156"
+      },
+      {
+        "p": "237511",
+        "c": "180923",
+        "id": "284737",
+        "uso": "NAUO55",
+        "q": 1,
+        "forma": "53351",
+        "contexto": "22995"
+      },
+      {
+        "p": "237511",
+        "c": "248469",
+        "id": "284738",
+        "uso": "NAUO56",
+        "q": 1,
+        "forma": "251033",
+        "contexto": "195706"
+      },
+      {
+        "p": "237511",
+        "c": "248469",
+        "id": "284739",
+        "uso": "NAUO57",
+        "q": 1,
+        "forma": "120043",
+        "contexto": "54421"
+      },
+      {
+        "p": "237511",
+        "c": "248469",
+        "id": "284740",
+        "uso": "NAUO58",
+        "q": 1,
+        "forma": "209737",
+        "contexto": "99044"
+      },
+      {
+        "p": "237511",
+        "c": "248469",
+        "id": "284741",
+        "uso": "NAUO59",
+        "q": 1,
+        "forma": "99393",
+        "contexto": "93383"
+      },
+      {
+        "p": "237511",
+        "c": "31463",
+        "id": "284742",
+        "uso": "NAUO60",
+        "q": 1,
+        "forma": "276371",
+        "contexto": "250231"
+      },
+      {
+        "p": "237511",
+        "c": "27909",
+        "id": "284743",
+        "uso": "NAUO61",
+        "q": 1,
+        "forma": "69339",
+        "contexto": "84526"
+      },
+      {
+        "p": "237511",
+        "c": "212766",
+        "id": "284744",
+        "uso": "NAUO62",
+        "q": 1,
+        "forma": "133675",
+        "contexto": "257296"
+      },
+      {
+        "p": "237511",
+        "c": "56140",
+        "id": "284745",
+        "uso": "NAUO63",
+        "q": 1,
+        "forma": "89989",
+        "contexto": "34272"
+      },
+      {
+        "p": "237511",
+        "c": "35041",
+        "id": "284746",
+        "uso": "NAUO64",
+        "q": 1,
+        "forma": "46315",
+        "contexto": "145075"
+      },
+      {
+        "p": "237511",
+        "c": "35041",
+        "id": "284747",
+        "uso": "NAUO65",
+        "q": 1,
+        "forma": "25719",
+        "contexto": "284561"
+      },
+      {
+        "p": "237511",
+        "c": "158235",
+        "id": "284748",
+        "uso": "NAUO66",
+        "q": 1,
+        "forma": "212089",
+        "contexto": "19843"
+      },
+      {
+        "p": "237511",
+        "c": "158235",
+        "id": "284749",
+        "uso": "NAUO67",
+        "q": 1,
+        "forma": "221565",
+        "contexto": "134864"
+      },
+      {
+        "p": "237511",
+        "c": "26326",
+        "id": "284750",
+        "uso": "NAUO68",
+        "q": 1,
+        "forma": "14485",
+        "contexto": "262988"
+      },
+      {
+        "p": "237511",
+        "c": "177720",
+        "id": "284751",
+        "uso": "NAUO69",
+        "q": 1,
+        "forma": "58091",
+        "contexto": "159266"
+      },
+      {
+        "p": "237511",
+        "c": "58103",
+        "id": "284752",
+        "uso": "NAUO70",
+        "q": 1,
+        "forma": "173161",
+        "contexto": "141899"
+      },
+      {
+        "p": "237511",
+        "c": "24730",
+        "id": "284753",
+        "uso": "NAUO71",
+        "q": 1,
+        "forma": "3316",
+        "contexto": "114661"
+      },
+      {
+        "p": "237511",
+        "c": "195276",
+        "id": "284754",
+        "uso": "NAUO72",
+        "q": 1,
+        "forma": "147814",
+        "contexto": "79898"
+      },
+      {
+        "p": "237511",
+        "c": "195276",
+        "id": "284755",
+        "uso": "NAUO73",
+        "q": 1,
+        "forma": "134276",
+        "contexto": "121719"
+      },
+      {
+        "p": "237511",
+        "c": "198860",
+        "id": "284756",
+        "uso": "NAUO74",
+        "q": 1,
+        "forma": "265238",
+        "contexto": "55492"
+      },
+      {
+        "p": "237511",
+        "c": "283331",
+        "id": "284757",
+        "uso": "NAUO75",
+        "q": 1,
+        "forma": "37442",
+        "contexto": "213765"
+      },
+      {
+        "p": "237511",
+        "c": "235560",
+        "id": "284758",
+        "uso": "NAUO76",
+        "q": 1,
+        "forma": "196198",
+        "contexto": "84191"
+      },
+      {
+        "p": "237511",
+        "c": "52590",
+        "id": "284759",
+        "uso": "NAUO77",
+        "q": 1,
+        "forma": "131923",
+        "contexto": "196446"
+      },
+      {
+        "p": "237511",
+        "c": "231973",
+        "id": "284760",
+        "uso": "NAUO78",
+        "q": 1,
+        "forma": "283492",
+        "contexto": "111482"
+      },
+      {
+        "p": "237511",
+        "c": "94828",
+        "id": "284761",
+        "uso": "NAUO79",
+        "q": 1,
+        "forma": "239846",
+        "contexto": "151851"
+      },
+      {
+        "p": "237511",
+        "c": "94828",
+        "id": "284762",
+        "uso": "NAUO80",
+        "q": 1,
+        "forma": "104121",
+        "contexto": "96933"
+      },
+      {
+        "p": "237511",
+        "c": "112737",
+        "id": "284763",
+        "uso": "NAUO81",
+        "q": 1,
+        "forma": "255747",
+        "contexto": "245322"
+      },
+      {
+        "p": "237511",
+        "c": "112737",
+        "id": "284764",
+        "uso": "NAUO82",
+        "q": 1,
+        "forma": "168419",
+        "contexto": "115720"
+      },
+      {
+        "p": "237511",
+        "c": "112737",
+        "id": "284765",
+        "uso": "NAUO83",
+        "q": 1,
+        "forma": "90570",
+        "contexto": "134526"
+      },
+      {
+        "p": "237511",
+        "c": "112737",
+        "id": "284766",
+        "uso": "NAUO84",
+        "q": 1,
+        "forma": "154930",
+        "contexto": "124228"
+      },
+      {
+        "p": "237511",
+        "c": "112737",
+        "id": "284767",
+        "uso": "NAUO85",
+        "q": 1,
+        "forma": "193807",
+        "contexto": "145814"
+      },
+      {
+        "p": "237511",
+        "c": "112737",
+        "id": "284768",
+        "uso": "NAUO86",
+        "q": 1,
+        "forma": "111221",
+        "contexto": "230754"
+      },
+      {
+        "p": "237511",
+        "c": "112737",
+        "id": "284769",
+        "uso": "NAUO87",
+        "q": 1,
+        "forma": "67568",
+        "contexto": "253776"
+      },
+      {
+        "p": "237511",
+        "c": "112737",
+        "id": "284770",
+        "uso": "NAUO88",
+        "q": 1,
+        "forma": "189057",
+        "contexto": "175924"
+      },
+      {
+        "p": "237511",
+        "c": "112737",
+        "id": "284771",
+        "uso": "NAUO89",
+        "q": 1,
+        "forma": "262867",
+        "contexto": "128505"
+      },
+      {
+        "p": "237511",
+        "c": "112737",
+        "id": "284772",
+        "uso": "NAUO90",
+        "q": 1,
+        "forma": "214441",
+        "contexto": "242150"
+      },
+      {
+        "p": "237511",
+        "c": "212798",
+        "id": "284773",
+        "uso": "NAUO91",
+        "q": 1,
+        "forma": "23958",
+        "contexto": "227248"
+      },
+      {
+        "p": "237511",
+        "c": "251497",
+        "id": "284774",
+        "uso": "NAUO92",
+        "q": 1,
+        "forma": "39802",
+        "contexto": "140905"
+      },
+      {
+        "p": "237511",
+        "c": "212798",
+        "id": "284775",
+        "uso": "NAUO93",
+        "q": 1,
+        "forma": "88194",
+        "contexto": "253082"
+      },
+      {
+        "p": "237511",
+        "c": "212798",
+        "id": "284776",
+        "uso": "NAUO94",
+        "q": 1,
+        "forma": "177913",
+        "contexto": "162474"
+      },
+      {
+        "p": "237511",
+        "c": "212798",
+        "id": "284777",
+        "uso": "NAUO95",
+        "q": 1,
+        "forma": "44530",
+        "contexto": "166686"
+      },
+      {
+        "p": "237511",
+        "c": "212798",
+        "id": "284778",
+        "uso": "NAUO96",
+        "q": 1,
+        "forma": "46919",
+        "contexto": "41381"
+      },
+      {
+        "p": "237511",
+        "c": "212798",
+        "id": "284779",
+        "uso": "NAUO97",
+        "q": 1,
+        "forma": "60458",
+        "contexto": "193978"
+      },
+      {
+        "p": "237511",
+        "c": "212798",
+        "id": "284780",
+        "uso": "NAUO98",
+        "q": 1,
+        "forma": "145416",
+        "contexto": "191117"
+      },
+      {
+        "p": "237511",
+        "c": "212798",
+        "id": "284781",
+        "uso": "NAUO99",
+        "q": 1,
+        "forma": "191425",
+        "contexto": "67287"
+      },
+      {
+        "p": "237511",
+        "c": "157220",
+        "id": "284782",
+        "uso": "NAUO100",
+        "q": 1,
+        "forma": "152525",
+        "contexto": "219832"
+      },
+      {
+        "p": "237511",
+        "c": "157220",
+        "id": "284783",
+        "uso": "NAUO101",
+        "q": 1,
+        "forma": "108878",
+        "contexto": "47083"
+      },
+      {
+        "p": "237511",
+        "c": "263856",
+        "id": "284784",
+        "uso": "NAUO102",
+        "q": 1,
+        "forma": "19251",
+        "contexto": "240010"
+      },
+      {
+        "p": "237511",
+        "c": "263856",
+        "id": "284785",
+        "uso": "NAUO103",
+        "q": 1,
+        "forma": "65202",
+        "contexto": "74298"
+      },
+      {
+        "p": "237511",
+        "c": "263856",
+        "id": "284786",
+        "uso": "NAUO104",
+        "q": 1,
+        "forma": "101753",
+        "contexto": "31142"
+      },
+      {
+        "p": "237511",
+        "c": "263856",
+        "id": "284787",
+        "uso": "NAUO105",
+        "q": 1,
+        "forma": "260482",
+        "contexto": "252738"
+      },
+      {
+        "p": "237511",
+        "c": "263856",
+        "id": "284788",
+        "uso": "NAUO106",
+        "q": 1,
+        "forma": "237471",
+        "contexto": "209570"
+      },
+      {
+        "p": "237511",
+        "c": "263856",
+        "id": "284789",
+        "uso": "NAUO107",
+        "q": 1,
+        "forma": "16865",
+        "contexto": "146190"
+      },
+      {
+        "p": "237511",
+        "c": "86081",
+        "id": "284790",
+        "uso": "NAUO108",
+        "q": 1,
+        "forma": "42172",
+        "contexto": "39640"
+      },
+      {
+        "p": "237511",
+        "c": "86081",
+        "id": "284791",
+        "uso": "NAUO109",
+        "q": 1,
+        "forma": "170795",
+        "contexto": "259860"
+      },
+      {
+        "p": "237511",
+        "c": "251497",
+        "id": "284792",
+        "uso": "NAUO110",
+        "q": 1,
+        "forma": "124785",
+        "contexto": "173466"
+      },
+      {
+        "p": "237511",
+        "c": "251497",
+        "id": "284793",
+        "uso": "NAUO111",
+        "q": 1,
+        "forma": "106466",
+        "contexto": "128889"
+      },
+      {
+        "p": "237511",
+        "c": "251497",
+        "id": "284794",
+        "uso": "NAUO112",
+        "q": 1,
+        "forma": "960",
+        "contexto": "218090"
+      },
+      {
+        "p": "237511",
+        "c": "251497",
+        "id": "284795",
+        "uso": "NAUO113",
+        "q": 1,
+        "forma": "81072",
+        "contexto": "171624"
+      },
+      {
+        "p": "237511",
+        "c": "251497",
+        "id": "284796",
+        "uso": "NAUO114",
+        "q": 1,
+        "forma": "278737",
+        "contexto": "127056"
+      },
+      {
+        "p": "237511",
+        "c": "248469",
+        "id": "284797",
+        "uso": "NAUO115",
+        "q": 1,
+        "forma": "127166",
+        "contexto": "83806"
+      },
+      {
+        "p": "237511",
+        "c": "248469",
+        "id": "284798",
+        "uso": "NAUO116",
+        "q": 1,
+        "forma": "216833",
+        "contexto": "196078"
+      },
+      {
+        "p": "237511",
+        "c": "248469",
+        "id": "284799",
+        "uso": "NAUO117",
+        "q": 1,
+        "forma": "150182",
+        "contexto": "112525"
+      },
+      {
+        "p": "237511",
+        "c": "248469",
+        "id": "284800",
+        "uso": "NAUO118",
+        "q": 1,
+        "forma": "21603",
+        "contexto": "140867"
+      },
+      {
+        "p": "237511",
+        "c": "248469",
+        "id": "284801",
+        "uso": "NAUO119",
+        "q": 1,
+        "forma": "258121",
+        "contexto": "221938"
+      },
+      {
+        "p": "237511",
+        "c": "248469",
+        "id": "284802",
+        "uso": "NAUO120",
+        "q": 1,
+        "forma": "219195",
+        "contexto": "220494"
+      },
+      {
+        "p": "237511",
+        "c": "248469",
+        "id": "284803",
+        "uso": "NAUO121",
+        "q": 1,
+        "forma": "281121",
+        "contexto": "254454"
+      },
+      {
+        "p": "237511",
+        "c": "248469",
+        "id": "284804",
+        "uso": "NAUO122",
+        "q": 1,
+        "forma": "242227",
+        "contexto": "15568"
+      },
+      {
+        "p": "237511",
+        "c": "248469",
+        "id": "284805",
+        "uso": "NAUO123",
+        "q": 1,
+        "forma": "235107",
+        "contexto": "209871"
+      },
+      {
+        "p": "237511",
+        "c": "248469",
+        "id": "284806",
+        "uso": "NAUO124",
+        "q": 1,
+        "forma": "198549",
+        "contexto": "142265"
+      },
+      {
+        "p": "237511",
+        "c": "157220",
+        "id": "284807",
+        "uso": "NAUO125",
+        "q": 1,
+        "forma": "83437",
+        "contexto": "196792"
+      },
+      {
+        "p": "237511",
+        "c": "157220",
+        "id": "284808",
+        "uso": "NAUO126",
+        "q": 1,
+        "forma": "62829",
+        "contexto": "21280"
+      },
+      {
+        "p": "237511",
+        "c": "157220",
+        "id": "284809",
+        "uso": "NAUO127",
+        "q": 1,
+        "forma": "129514",
+        "contexto": "18423"
+      },
+      {
+        "p": "237511",
+        "c": "157220",
+        "id": "284810",
+        "uso": "NAUO128",
+        "q": 1,
+        "forma": "85849",
+        "contexto": "157883"
+      },
+      {
+        "p": "237511",
+        "c": "157220",
+        "id": "284811",
+        "uso": "NAUO129",
+        "q": 1,
+        "forma": "175519",
+        "contexto": "28298"
+      },
+      {
+        "p": "237511",
+        "c": "225160",
+        "id": "284812",
+        "uso": "NAUO130",
+        "q": 1,
+        "forma": "159606",
+        "contexto": "74258"
+      },
+      {
+        "p": "237511",
+        "c": "94828",
+        "id": "284813",
+        "uso": "NAUO131",
+        "q": 1,
+        "forma": "102368",
+        "contexto": "265844"
+      },
+      {
+        "p": "237511",
+        "c": "94828",
+        "id": "284814",
+        "uso": "NAUO132",
+        "q": 1,
+        "forma": "74599",
+        "contexto": "231089"
+      },
+      {
+        "p": "237511",
+        "c": "94828",
+        "id": "284815",
+        "uso": "NAUO133",
+        "q": 1,
+        "forma": "182600",
+        "contexto": "140516"
+      },
+      {
+        "p": "237511",
+        "c": "94828",
+        "id": "284816",
+        "uso": "NAUO134",
+        "q": 1,
+        "forma": "166649",
+        "contexto": "12397"
+      },
+      {
+        "p": "237511",
+        "c": "94828",
+        "id": "284817",
+        "uso": "NAUO135",
+        "q": 1,
+        "forma": "97618",
+        "contexto": "118882"
+      },
+      {
+        "p": "237511",
+        "c": "248469",
+        "id": "284818",
+        "uso": "NAUO136",
+        "q": 1,
+        "forma": "118296",
+        "contexto": "261226"
+      },
+      {
+        "p": "237511",
+        "c": "248469",
+        "id": "284819",
+        "uso": "NAUO137",
+        "q": 1,
+        "forma": "223938",
+        "contexto": "216616"
+      },
+      {
+        "p": "237511",
+        "c": "248469",
+        "id": "284820",
+        "uso": "NAUO138",
+        "q": 1,
+        "forma": "226259",
+        "contexto": "151856"
+      },
+      {
+        "p": "237511",
+        "c": "248469",
+        "id": "284821",
+        "uso": "NAUO139",
+        "q": 1,
+        "forma": "30980",
+        "contexto": "258387"
+      },
+      {
+        "p": "237511",
+        "c": "248469",
+        "id": "284822",
+        "uso": "NAUO140",
+        "q": 1,
+        "forma": "274616",
+        "contexto": "179102"
+      },
+      {
+        "p": "237511",
+        "c": "177742",
+        "id": "284823",
+        "uso": "NAUO141",
+        "q": 1,
+        "forma": "120631",
+        "contexto": "117145"
+      },
+      {
+        "p": "46722",
+        "c": "283898",
+        "id": "284824",
+        "uso": "NAUO142",
+        "q": 1,
+        "forma": "269906",
+        "contexto": "158940"
+      },
+      {
+        "p": "46722",
+        "c": "281954",
+        "id": "284825",
+        "uso": "NAUO143",
+        "q": 1,
+        "forma": "138972",
+        "contexto": "183324"
+      },
+      {
+        "p": "46722",
+        "c": "32065",
+        "id": "284826",
+        "uso": "NAUO144",
+        "q": 1,
+        "forma": "123008",
+        "contexto": "55167"
+      },
+      {
+        "p": "46722",
+        "c": "171148",
+        "id": "284827",
+        "uso": "NAUO145",
+        "q": 1,
+        "forma": "53950",
+        "contexto": "143006"
+      },
+      {
+        "p": "46722",
+        "c": "2253",
+        "id": "284828",
+        "uso": "NAUO146",
+        "q": 1,
+        "forma": "203272",
+        "contexto": "33595"
+      },
+      {
+        "p": "46722",
+        "c": "171148",
+        "id": "284829",
+        "uso": "NAUO147",
+        "q": 1,
+        "forma": "95250",
+        "contexto": "236469"
+      },
+      {
+        "p": "46722",
+        "c": "171148",
+        "id": "284830",
+        "uso": "NAUO148",
+        "q": 1,
+        "forma": "272264",
+        "contexto": "194691"
+      },
+      {
+        "p": "46722",
+        "c": "171148",
+        "id": "284831",
+        "uso": "NAUO149",
+        "q": 1,
+        "forma": "161963",
+        "contexto": "191829"
+      },
+      {
+        "p": "46722",
+        "c": "171148",
+        "id": "284832",
+        "uso": "NAUO150",
+        "q": 1,
+        "forma": "35675",
+        "contexto": "62297"
+      },
+      {
+        "p": "46722",
+        "c": "171148",
+        "id": "284833",
+        "uso": "NAUO151",
+        "q": 1,
+        "forma": "267582",
+        "contexto": "113983"
+      },
+      {
+        "p": "46722",
+        "c": "171148",
+        "id": "284834",
+        "uso": "NAUO152",
+        "q": 1,
+        "forma": "115940",
+        "contexto": "201800"
+      },
+      {
+        "p": "46722",
+        "c": "171148",
+        "id": "284835",
+        "uso": "NAUO153",
+        "q": 1,
+        "forma": "249267",
+        "contexto": "158621"
+      },
+      {
+        "p": "46722",
+        "c": "248469",
+        "id": "284836",
+        "uso": "NAUO154",
+        "q": 1,
+        "forma": "5661",
+        "contexto": "181591"
+      },
+      {
+        "p": "46722",
+        "c": "157220",
+        "id": "284837",
+        "uso": "NAUO155",
+        "q": 1,
+        "forma": "51596",
+        "contexto": "275013"
+      },
+      {
+        "p": "46722",
+        "c": "178321",
+        "id": "284838",
+        "uso": "NAUO156",
+        "q": 1,
+        "forma": "189642",
+        "contexto": "273619"
+      },
+      {
+        "p": "46722",
+        "c": "238100",
+        "id": "284839",
+        "uso": "NAUO157",
+        "q": 1,
+        "forma": "12734",
+        "contexto": "53409"
+      },
+      {
+        "p": "46722",
+        "c": "246885",
+        "id": "284840",
+        "uso": "NAUO158",
+        "q": 1,
+        "forma": "8028",
+        "contexto": "63360"
+      },
+      {
+        "p": "46722",
+        "c": "72671",
+        "id": "284841",
+        "uso": "NAUO159",
+        "q": 1,
+        "forma": "205624",
+        "contexto": "238947"
+      },
+      {
+        "p": "46722",
+        "c": "246885",
+        "id": "284842",
+        "uso": "NAUO160",
+        "q": 1,
+        "forma": "79311",
+        "contexto": "172756"
+      },
+      {
+        "p": "46722",
+        "c": "72671",
+        "id": "284843",
+        "uso": "NAUO161",
+        "q": 1,
+        "forma": "228607",
+        "contexto": "36077"
+      },
+      {
+        "p": "46722",
+        "c": "123721",
+        "id": "284844",
+        "uso": "NAUO162",
+        "q": 1,
+        "forma": "164310",
+        "contexto": "92044"
+      },
+      {
+        "p": "46722",
+        "c": "123721",
+        "id": "284845",
+        "uso": "NAUO163",
+        "q": 1,
+        "forma": "246942",
+        "contexto": "90637"
+      },
+      {
+        "p": "46722",
+        "c": "123721",
+        "id": "284846",
+        "uso": "NAUO164",
+        "q": 1,
+        "forma": "184936",
+        "contexto": "89185"
+      },
+      {
+        "p": "46722",
+        "c": "123721",
+        "id": "284847",
+        "uso": "NAUO165",
+        "q": 1,
+        "forma": "141329",
+        "contexto": "112219"
+      },
+      {
+        "p": "46722",
+        "c": "123721",
+        "id": "284848",
+        "uso": "NAUO166",
+        "q": 1,
+        "forma": "10383",
+        "contexto": "71862"
+      },
+      {
+        "p": "46722",
+        "c": "123721",
+        "id": "284849",
+        "uso": "NAUO167",
+        "q": 1,
+        "forma": "33327",
+        "contexto": "54493"
+      },
+      {
+        "p": "46722",
+        "c": "123721",
+        "id": "284850",
+        "uso": "NAUO168",
+        "q": 1,
+        "forma": "136625",
+        "contexto": "163906"
+      },
+      {
+        "p": "46722",
+        "c": "123721",
+        "id": "284851",
+        "uso": "NAUO169",
+        "q": 1,
+        "forma": "251647",
+        "contexto": "273282"
+      },
+      {
+        "p": "46722",
+        "c": "123721",
+        "id": "284852",
+        "uso": "NAUO170",
+        "q": 1,
+        "forma": "210333",
+        "contexto": "14205"
+      },
+      {
+        "p": "46722",
+        "c": "123721",
+        "id": "284853",
+        "uso": "NAUO171",
+        "q": 1,
+        "forma": "276964",
+        "contexto": "196511"
+      },
+      {
+        "p": "46722",
+        "c": "123721",
+        "id": "284854",
+        "uso": "NAUO172",
+        "q": 1,
+        "forma": "56313",
+        "contexto": "174896"
+      },
+      {
+        "p": "46722",
+        "c": "123721",
+        "id": "284855",
+        "uso": "NAUO173",
+        "q": 1,
+        "forma": "207998",
+        "contexto": "212743"
+      },
+      {
+        "p": "46722",
+        "c": "123721",
+        "id": "284856",
+        "uso": "NAUO174",
+        "q": 1,
+        "forma": "233343",
+        "contexto": "222360"
+      },
+      {
+        "p": "46722",
+        "c": "123721",
+        "id": "284857",
+        "uso": "NAUO175",
+        "q": 1,
+        "forma": "146018",
+        "contexto": "158989"
+      },
+      {
+        "p": "46722",
+        "c": "123721",
+        "id": "284858",
+        "uso": "NAUO176",
+        "q": 1,
+        "forma": "58681",
+        "contexto": "115776"
+      },
+      {
+        "p": "46722",
+        "c": "123721",
+        "id": "284859",
+        "uso": "NAUO177",
+        "q": 1,
+        "forma": "76948",
+        "contexto": "14934"
+      },
+      {
+        "p": "46722",
+        "c": "123721",
+        "id": "284860",
+        "uso": "NAUO178",
+        "q": 1,
+        "forma": "230964",
+        "contexto": "32220"
+      },
+      {
+        "p": "46722",
+        "c": "123721",
+        "id": "284861",
+        "uso": "NAUO179",
+        "q": 1,
+        "forma": "187297",
+        "contexto": "96986"
+      },
+      {
+        "p": "46722",
+        "c": "123721",
+        "id": "284862",
+        "uso": "NAUO180",
+        "q": 1,
+        "forma": "113583",
+        "contexto": "120015"
+      },
+      {
+        "p": "46722",
+        "c": "123721",
+        "id": "284863",
+        "uso": "NAUO181",
+        "q": 1,
+        "forma": "143647",
+        "contexto": "104093"
+      },
+      {
+        "p": "46722",
+        "c": "123721",
+        "id": "284864",
+        "uso": "NAUO182",
+        "q": 1,
+        "forma": "72254",
+        "contexto": "235076"
+      },
+      {
+        "p": "46722",
+        "c": "123721",
+        "id": "284865",
+        "uso": "NAUO183",
+        "q": 1,
+        "forma": "99981",
+        "contexto": "260937"
+      },
+      {
+        "p": "46722",
+        "c": "123721",
+        "id": "284866",
+        "uso": "NAUO184",
+        "q": 1,
+        "forma": "244592",
+        "contexto": "217762"
+      },
+      {
+        "p": "46722",
+        "c": "123721",
+        "id": "284867",
+        "uso": "NAUO185",
+        "q": 1,
+        "forma": "253976",
+        "contexto": "132820"
+      },
+      {
+        "p": "46722",
+        "c": "123721",
+        "id": "284868",
+        "uso": "NAUO186",
+        "q": 1,
+        "forma": "200959",
+        "contexto": "111194"
+      },
+      {
+        "p": "46722",
+        "c": "123721",
+        "id": "284869",
+        "uso": "NAUO187",
+        "q": 1,
+        "forma": "157280",
+        "contexto": "44982"
+      },
+      {
+        "p": "46722",
+        "c": "123721",
+        "id": "284870",
+        "uso": "NAUO188",
+        "q": 1,
+        "forma": "69940",
+        "contexto": "134248"
+      },
+      {
+        "p": "46722",
+        "c": "123721",
+        "id": "284871",
+        "uso": "NAUO189",
+        "q": 1,
+        "forma": "28632",
+        "contexto": "10353"
+      },
+      {
+        "p": "46722",
+        "c": "123721",
+        "id": "284872",
+        "uso": "NAUO190",
+        "q": 1,
+        "forma": "26307",
+        "contexto": "141301"
+      },
+      {
+        "p": "46722",
+        "c": "123721",
+        "id": "284873",
+        "uso": "NAUO191",
+        "q": 1,
+        "forma": "180238",
+        "contexto": "230467"
+      },
+      {
+        "p": "46722",
+        "c": "123721",
+        "id": "284874",
+        "uso": "NAUO192",
+        "q": 1,
+        "forma": "92928",
+        "contexto": "283610"
+      },
+      {
+        "p": "46722",
+        "c": "123721",
+        "id": "284875",
+        "uso": "NAUO193",
+        "q": 1,
+        "forma": "49251",
+        "contexto": "43231"
+      },
+      {
+        "p": "46722",
+        "c": "197808",
+        "id": "284876",
+        "uso": "NAUO194",
+        "q": 1,
+        "forma": "169019",
+        "contexto": "80705"
+      },
+      {
+        "p": "46722",
+        "c": "197808",
+        "id": "284877",
+        "uso": "NAUO195",
+        "q": 1,
+        "forma": "47520",
+        "contexto": "62004"
+      },
+      {
+        "p": "46722",
+        "c": "7775",
+        "id": "284878",
+        "uso": "NAUO196",
+        "q": 1,
+        "forma": "261096",
+        "contexto": "220246"
+      },
+      {
+        "p": "46722",
+        "c": "92212",
+        "id": "284879",
+        "uso": "NAUO197",
+        "q": 1,
+        "forma": "107095",
+        "contexto": "46090"
+      },
+      {
+        "p": "46722",
+        "c": "160746",
+        "id": "284880",
+        "uso": "NAUO198",
+        "q": 1,
+        "forma": "17468",
+        "contexto": "135332"
+      },
+      {
+        "p": "46722",
+        "c": "247223",
+        "id": "284881",
+        "uso": "NAUO199",
+        "q": 1,
+        "forma": "81668",
+        "contexto": "24543"
+      },
+      {
+        "p": "46722",
+        "c": "57082",
+        "id": "284882",
+        "uso": "NAUO200",
+        "q": 1,
+        "forma": "258721",
+        "contexto": "185530"
+      },
+      {
+        "p": "46722",
+        "c": "57082",
+        "id": "284883",
+        "uso": "NAUO201",
+        "q": 1,
+        "forma": "38043",
+        "contexto": "94904"
+      },
+      {
+        "p": "46722",
+        "c": "108152",
+        "id": "284884",
+        "uso": "NAUO202",
+        "q": 1,
+        "forma": "217441",
+        "contexto": "161131"
+      },
+      {
+        "p": "46722",
+        "c": "108152",
+        "id": "284885",
+        "uso": "NAUO203",
+        "q": 1,
+        "forma": "61064",
+        "contexto": "271906"
+      },
+      {
+        "p": "46722",
+        "c": "108152",
+        "id": "284886",
+        "uso": "NAUO204",
+        "q": 1,
+        "forma": "171399",
+        "contexto": "238650"
+      },
+      {
+        "p": "46722",
+        "c": "108152",
+        "id": "284887",
+        "uso": "NAUO205",
+        "q": 1,
+        "forma": "150776",
+        "contexto": "37220"
+      },
+      {
+        "p": "46722",
+        "c": "192582",
+        "id": "284888",
+        "uso": "NAUO206",
+        "q": 1,
+        "forma": "63432",
+        "contexto": "14266"
+      },
+      {
+        "p": "46722",
+        "c": "80141",
+        "id": "284889",
+        "uso": "NAUO207",
+        "q": 1,
+        "forma": "176143",
+        "contexto": "132156"
+      },
+      {
+        "p": "46722",
+        "c": "80141",
+        "id": "284890",
+        "uso": "NAUO208",
+        "q": 1,
+        "forma": "215057",
+        "contexto": "242944"
+      },
+      {
+        "p": "247223",
+        "c": "224139",
+        "id": "284891",
+        "uso": "NAUO209",
+        "q": 1,
+        "forma": "132506",
+        "contexto": "5439"
+      },
+      {
+        "p": "247223",
+        "c": "145164",
+        "id": "284892",
+        "uso": "NAUO210",
+        "q": 1,
+        "forma": "40415",
+        "contexto": "152309"
+      },
+      {
+        "p": "247223",
+        "c": "123721",
+        "id": "284893",
+        "uso": "NAUO211",
+        "q": 1,
+        "forma": "19845",
+        "contexto": "159383"
+      },
+      {
+        "p": "247223",
+        "c": "123721",
+        "id": "284894",
+        "uso": "NAUO212",
+        "q": 1,
+        "forma": "24569",
+        "contexto": "75789"
+      },
+      {
+        "p": "247223",
+        "c": "123721",
+        "id": "284895",
+        "uso": "NAUO213",
+        "q": 1,
+        "forma": "279344",
+        "contexto": "9692"
+      },
+      {
+        "p": "247223",
+        "c": "123721",
+        "id": "284896",
+        "uso": "NAUO214",
+        "q": 1,
+        "forma": "281728",
+        "contexto": "12506"
+      },
+      {
+        "p": "247223",
+        "c": "123721",
+        "id": "284897",
+        "uso": "NAUO215",
+        "q": 1,
+        "forma": "130134",
+        "contexto": "144860"
+      },
+      {
+        "p": "247223",
+        "c": "123721",
+        "id": "284898",
+        "uso": "NAUO216",
+        "q": 1,
+        "forma": "1544",
+        "contexto": "255653"
+      },
+      {
+        "p": "247223",
+        "c": "123721",
+        "id": "284899",
+        "uso": "NAUO217",
+        "q": 1,
+        "forma": "245193",
+        "contexto": "104497"
+      },
+      {
+        "p": "247223",
+        "c": "123721",
+        "id": "284900",
+        "uso": "NAUO218",
+        "q": 1,
+        "forma": "173759",
+        "contexto": "254226"
+      },
+      {
+        "p": "247223",
+        "c": "123721",
+        "id": "284901",
+        "uso": "NAUO219",
+        "q": 1,
+        "forma": "86454",
+        "contexto": "130385"
+      },
+      {
+        "p": "247223",
+        "c": "123721",
+        "id": "284902",
+        "uso": "NAUO220",
+        "q": 1,
+        "forma": "235706",
+        "contexto": "239746"
+      },
+      {
+        "p": "247223",
+        "c": "123721",
+        "id": "284903",
+        "uso": "NAUO221",
+        "q": 1,
+        "forma": "148411",
+        "contexto": "46824"
+      },
+      {
+        "p": "247223",
+        "c": "123721",
+        "id": "284904",
+        "uso": "NAUO222",
+        "q": 1,
+        "forma": "22210",
+        "contexto": "169844"
+      },
+      {
+        "p": "247223",
+        "c": "123721",
+        "id": "284905",
+        "uso": "NAUO223",
+        "q": 1,
+        "forma": "125391",
+        "contexto": "257654"
+      },
+      {
+        "p": "247223",
+        "c": "123721",
+        "id": "284906",
+        "uso": "NAUO224",
+        "q": 1,
+        "forma": "201547",
+        "contexto": "190008"
+      },
+      {
+        "p": "247223",
+        "c": "123721",
+        "id": "284907",
+        "uso": "NAUO225",
+        "q": 1,
+        "forma": "263455",
+        "contexto": "80605"
+      },
+      {
+        "p": "247223",
+        "c": "123721",
+        "id": "284908",
+        "uso": "NAUO226",
+        "q": 1,
+        "forma": "109467",
+        "contexto": "130961"
+      },
+      {
+        "p": "247223",
+        "c": "123721",
+        "id": "284909",
+        "uso": "NAUO227",
+        "q": 1,
+        "forma": "242830",
+        "contexto": "109332"
+      },
+      {
+        "p": "247223",
+        "c": "123721",
+        "id": "284910",
+        "uso": "NAUO228",
+        "q": 1,
+        "forma": "192039",
+        "contexto": "3"
+      },
+      {
+        "p": "247223",
+        "c": "123721",
+        "id": "284911",
+        "uso": "NAUO229",
+        "q": 1,
+        "forma": "127764",
+        "contexto": "273231"
+      },
+      {
+        "p": "247223",
+        "c": "123721",
+        "id": "284912",
+        "uso": "NAUO230",
+        "q": 1,
+        "forma": "3918",
+        "contexto": "202825"
+      },
+      {
+        "p": "247223",
+        "c": "123721",
+        "id": "284913",
+        "uso": "NAUO231",
+        "q": 1,
+        "forma": "42771",
+        "contexto": "97632"
+      }
+    ],
+    "tipos": {
+      "DIRECTION": 30454,
+      "ORIENTED_EDGE": 32994,
+      "EDGE_CURVE": 16495,
+      "CONTEXT_DEPENDENT_SHAPE_REPRESENTATION": 231,
+      "CARTESIAN_POINT": 117737,
+      "CC_DESIGN_DATE_AND_TIME_ASSIGNMENT": 403,
+      "CIRCLE": 6000,
+      "LINE": 6668,
+      "VECTOR": 6668,
+      "TOROIDAL_SURFACE": 209,
+      "AXIS2_PLACEMENT_3D": 11893,
+      "VERTEX_POINT": 10654,
+      "CC_DESIGN_SECURITY_CLASSIFICATION": 317,
+      "CYLINDRICAL_SURFACE": 2865,
+      "ADVANCED_FACE": 6421,
+      "EDGE_LOOP": 7345,
+      "PERSON_AND_ORGANIZATION": 919,
+      "DATE_AND_TIME": 892,
+      "B_SPLINE_CURVE_WITH_KNOTS": 3695,
+      "CC_DESIGN_APPROVAL": 489,
+      "DATE_TIME_ROLE": 403,
+      "FACE_OUTER_BOUND": 6419,
+      "SHAPE_REPRESENTATION_RELATIONSHIP": 79,
+      "PERSON": 232,
+      "CONICAL_SURFACE": 953,
+      "LOCAL_TIME": 892,
+      "PLANE": 1599,
+      "CC_DESIGN_PERSON_AND_ORGANIZATION_ASSIGNMENT": 661,
+      "APPROVAL_DATE_TIME": 489,
+      "SECURITY_CLASSIFICATION_LEVEL": 317,
+      "MANIFOLD_SOLID_BREP": 83,
+      "UNCERTAINTY_MEASURE_WITH_UNIT": 86,
+      "APPROVAL_ROLE": 489,
+      "PRODUCT": 86,
+      "B_SPLINE_SURFACE_WITH_KNOTS": 512,
+      "FACE_BOUND": 924,
+      "CALENDAR_DATE": 892,
+      "COORDINATED_UNIVERSAL_TIME_OFFSET": 892,
+      "ORGANIZATION": 232,
+      "PERSON_AND_ORGANIZATION_ROLE": 661,
+      "APPROVAL_STATUS": 489,
+      "APPLICATION_CONTEXT": 172,
+      "PRODUCT_DEFINITION_SHAPE": 317,
+      "MECHANICAL_CONTEXT": 86,
+      "APPROVAL_PERSON_ORGANIZATION": 489,
+      "SECURITY_CLASSIFICATION": 317,
+      "APPROVAL": 489,
+      "PRODUCT_DEFINITION_FORMATION_WITH_SPECIFIED_SOURCE": 86,
+      "SHAPE_REPRESENTATION": 86,
+      "PRODUCT_DEFINITION": 86,
+      "APPLICATION_PROTOCOL_DEFINITION": 172,
+      "DESIGN_CONTEXT": 86,
+      "CLOSED_SHELL": 83,
+      "ITEM_DEFINED_TRANSFORMATION": 231,
+      "PRODUCT_RELATED_PRODUCT_CATEGORY": 86,
+      "ADVANCED_BREP_SHAPE_REPRESENTATION": 79,
+      "SHAPE_DEFINITION_REPRESENTATION": 86,
+      "SPHERICAL_SURFACE": 27,
+      "NEXT_ASSEMBLY_USAGE_OCCURRENCE": 231
+    }
+  },
+  "comparacion": [
+    [
+      "*AG4401FN",
+      1,
+      "Con hijos",
+      null,
+      null,
+      null,
+      "Sin correspondencia directa",
+      "Pendiente"
+    ],
+    [
+      "AG4401FN",
+      1,
+      "Terminal",
+      null,
+      null,
+      null,
+      "Sin correspondencia directa",
+      "Pendiente"
+    ],
+    [
+      "AG45305X",
+      1,
+      "Terminal",
+      null,
+      null,
+      null,
+      "Sin correspondencia directa",
+      "Pendiente"
+    ],
+    [
+      "TAI 6-30",
+      8,
+      "Terminal",
+      "Tornillos allen inoxidables (TAI)_TAI 6-30",
+      8,
+      "171148",
+      "Sufijo candidato",
+      "Mismo total"
+    ],
+    [
+      "*AG4TB302F",
+      1,
+      "Con hijos",
+      null,
+      null,
+      null,
+      "Sin correspondencia directa",
+      "Pendiente"
+    ],
+    [
+      "AG4D302F1",
+      1,
+      "Con hijos",
+      null,
+      null,
+      null,
+      "Sin correspondencia directa",
+      "Pendiente"
+    ],
+    [
+      "AG4302FBA",
+      1,
+      "Terminal",
+      null,
+      null,
+      null,
+      "Sin correspondencia directa",
+      "Pendiente"
+    ],
+    [
+      "AG4T302C",
+      1,
+      "Terminal",
+      null,
+      null,
+      null,
+      "Sin correspondencia directa",
+      "Pendiente"
+    ],
+    [
+      "TAI 8-20",
+      53,
+      "Terminal",
+      "Tornillos allen inoxidables (TAI)_TAI 8-20",
+      53,
+      "123721",
+      "Sufijo candidato",
+      "Mismo total"
+    ],
+    [
+      "AR3T-400-300",
+      1,
+      "Con hijos",
+      null,
+      null,
+      null,
+      "Sin correspondencia directa",
+      "Pendiente"
+    ],
+    [
+      "CH-18-60",
+      2,
+      "Terminal",
+      "Chavetas (CH)_CH-18-60",
+      2,
+      "197808",
+      "Sufijo candidato",
+      "Mismo total"
+    ],
+    [
+      "PC-20-110",
+      2,
+      "Terminal",
+      "PC-20-110",
+      2,
+      "57082",
+      "Literal",
+      "Mismo total"
+    ],
+    [
+      "AT-400-300",
+      1,
+      "Con hijos",
+      null,
+      null,
+      null,
+      "Sin correspondencia directa",
+      "Pendiente"
+    ],
+    [
+      "A 10",
+      20,
+      "Terminal",
+      "Arandelas (A)_A 10",
+      20,
+      "248469",
+      "Sufijo candidato",
+      "Mismo total"
+    ],
+    [
+      "AG430PT",
+      2,
+      "Terminal",
+      null,
+      null,
+      null,
+      "Sin correspondencia directa",
+      "Pendiente"
+    ],
+    [
+      "AG430SA2",
+      1,
+      "Terminal",
+      null,
+      null,
+      null,
+      "Sin correspondencia directa",
+      "Pendiente"
+    ],
+    [
+      "AS-60",
+      1,
+      "Terminal",
+      "AS-60",
+      1,
+      "238100",
+      "Literal",
+      "Mismo total"
+    ],
+    [
+      "TE 10-30",
+      8,
+      "Terminal",
+      "Tornillos hexagonales (TE)_TE 10-30",
+      8,
+      "157220",
+      "Sufijo candidato",
+      "Mismo total"
+    ],
+    [
+      "E0T-400",
+      1,
+      "Con hijos",
+      null,
+      null,
+      null,
+      "Sin correspondencia directa",
+      "Pendiente"
+    ],
+    [
+      "AG430SA1",
+      1,
+      "Terminal",
+      null,
+      null,
+      null,
+      "Sin correspondencia directa",
+      "Pendiente"
+    ],
+    [
+      "PAP 6560 P10",
+      2,
+      "Terminal",
+      "Casquillos (PAP)_PAP 6560 P10",
+      2,
+      "246885",
+      "Sufijo candidato",
+      "Mismo total"
+    ],
+    [
+      "PAP 6570 P10",
+      2,
+      "Terminal",
+      "Casquillos (PAP)_PAP 6570 P10",
+      2,
+      "72671",
+      "Sufijo candidato",
+      "Mismo total"
+    ],
+    [
+      "T 58-5,5",
+      2,
+      "Terminal",
+      "Tóricas con cajas normalizadas (verticales)_T 58-5,5",
+      2,
+      "80141",
+      "Sufijo candidato",
+      "Mismo total"
+    ],
+    [
+      "T 60-5",
+      5,
+      "Terminal",
+      "Tóricas con cajas normalizadas (horizontales)_T 60-5",
+      4,
+      "108152",
+      "Sufijo candidato",
+      "Ambigua · sin fusionar"
+    ],
+    [
+      "T 60-5",
+      5,
+      "Terminal",
+      "Tóricas con cajas normalizadas (verticales)_T 60-5",
+      1,
+      "192582",
+      "Sufijo candidato",
+      "Ambigua · sin fusionar"
+    ],
+    [
+      "J1DT-400",
+      1,
+      "Con hijos",
+      null,
+      null,
+      null,
+      "Sin correspondencia directa",
+      "Pendiente"
+    ],
+    [
+      "AG4D3032",
+      1,
+      "Con hijos",
+      null,
+      null,
+      null,
+      "Sin correspondencia directa",
+      "Pendiente"
+    ],
+    [
+      "AG4D303S",
+      1,
+      "Terminal",
+      null,
+      null,
+      null,
+      "Sin correspondencia directa",
+      "Pendiente"
+    ],
+    [
+      "GOMA-3",
+      3,
+      "Terminal",
+      null,
+      null,
+      null,
+      "Sin correspondencia directa",
+      "Pendiente"
+    ],
+    [
+      "AG4D308",
+      1,
+      "Terminal",
+      null,
+      null,
+      null,
+      "Sin correspondencia directa",
+      "Pendiente"
+    ],
+    [
+      "PROT400400",
+      1,
+      "Con hijos",
+      null,
+      null,
+      null,
+      "Sin correspondencia directa",
+      "Pendiente"
+    ],
+    [
+      "CP400400",
+      2,
+      "Terminal",
+      null,
+      null,
+      null,
+      "Sin correspondencia directa",
+      "Pendiente"
+    ],
+    [
+      "R 081-F25-",
+      1,
+      "Con hijos",
+      null,
+      null,
+      null,
+      "Sin correspondencia directa",
+      "Pendiente"
+    ],
+    [
+      "081-R32",
+      1,
+      "Con hijos",
+      "081-R32",
+      1,
+      "66225",
+      "Literal",
+      "Mismo total"
+    ],
+    [
+      "081-R3",
+      1,
+      "Terminal",
+      null,
+      null,
+      null,
+      "Sin correspondencia directa",
+      "Pendiente"
+    ],
+    [
+      "CAS-60-90",
+      1,
+      "Terminal",
+      "CAS-60-90",
+      1,
+      "177742",
+      "Literal",
+      "Mismo total"
+    ],
+    [
+      "R 081-F25+8:1",
+      1,
+      "Con hijos",
+      null,
+      null,
+      null,
+      "Sin correspondencia directa",
+      "Pendiente"
+    ],
+    [
+      "07-R61",
+      1,
+      "Terminal",
+      "07-R61",
+      1,
+      "62644",
+      "Literal",
+      "Mismo total"
+    ],
+    [
+      "075-R70",
+      1,
+      "Terminal",
+      "075-R70",
+      1,
+      "190984",
+      "Literal",
+      "Mismo total"
+    ],
+    [
+      "081-C",
+      1,
+      "Terminal",
+      "081-C",
+      1,
+      "271872",
+      "Literal",
+      "Mismo total"
+    ],
+    [
+      "081-R1N",
+      1,
+      "Terminal",
+      "081-R1N",
+      1,
+      "85393",
+      "Literal",
+      "Mismo total"
+    ],
+    [
+      "081-R2",
+      1,
+      "Terminal",
+      "081-R2",
+      1,
+      "45100",
+      "Literal",
+      "Mismo total"
+    ],
+    [
+      "081-R24",
+      1,
+      "Terminal",
+      "081-R24",
+      1,
+      "87347",
+      "Literal",
+      "Mismo total"
+    ],
+    [
+      "081-R43",
+      1,
+      "Terminal",
+      "081-R43",
+      1,
+      "228017",
+      "Literal",
+      "Mismo total"
+    ],
+    [
+      "081-R52",
+      1,
+      "Terminal",
+      "081-R52",
+      1,
+      "189321",
+      "Literal",
+      "Mismo total"
+    ],
+    [
+      "081-R53",
+      1,
+      "Terminal",
+      "081-R53",
+      1,
+      "133208",
+      "Literal",
+      "Mismo total"
+    ],
+    [
+      "081-R53T",
+      1,
+      "Terminal",
+      "081-R53T",
+      1,
+      "103262",
+      "Literal",
+      "Mismo total"
+    ],
+    [
+      "086-R511",
+      1,
+      "Terminal",
+      "086-R511",
+      1,
+      "68197",
+      "Literal",
+      "Mismo total"
+    ],
+    [
+      "086-R64",
+      1,
+      "Terminal",
+      "086-R64",
+      1,
+      "175418",
+      "Literal",
+      "Mismo total"
+    ],
+    [
+      "81-R7",
+      1,
+      "Terminal",
+      "81-R7",
+      1,
+      "238773",
+      "Literal",
+      "Mismo total"
+    ],
+    [
+      "81-R71",
+      1,
+      "Terminal",
+      "81-R71",
+      1,
+      "194928",
+      "Literal",
+      "Mismo total"
+    ],
+    [
+      "81-R723",
+      1,
+      "Terminal",
+      "81-R723",
+      1,
+      "62977",
+      "Literal",
+      "Mismo total"
+    ],
+    [
+      "81-R73",
+      1,
+      "Terminal",
+      "81-R73",
+      1,
+      "122762",
+      "Literal",
+      "Mismo total"
+    ],
+    [
+      "81-R74",
+      2,
+      "Terminal",
+      "81-R74",
+      1,
+      "216011",
+      "Literal",
+      "Revisar cantidad"
+    ],
+    [
+      "81-R76",
+      2,
+      "Terminal",
+      "81-R76",
+      2,
+      "59390",
+      "Literal",
+      "Mismo total"
+    ],
+    [
+      "81-R771",
+      1,
+      "Terminal",
+      "81-R771",
+      1,
+      "210822",
+      "Literal",
+      "Mismo total"
+    ],
+    [
+      "81-R78",
+      2,
+      "Terminal",
+      "81-R78",
+      2,
+      "235538",
+      "Literal",
+      "Mismo total"
+    ],
+    [
+      "81-R79",
+      2,
+      "Terminal",
+      "81-R79",
+      2,
+      "180923",
+      "Literal",
+      "Mismo total"
+    ],
+    [
+      "A 10-30",
+      1,
+      "Terminal",
+      null,
+      null,
+      null,
+      "Sin correspondencia directa",
+      "Pendiente"
+    ],
+    [
+      "A 16",
+      16,
+      "Terminal",
+      "Arandelas (A)_A 16",
+      8,
+      "33444",
+      "Sufijo candidato",
+      "Revisar cantidad"
+    ],
+    [
+      "AS-30",
+      1,
+      "Terminal",
+      "AS-30",
+      1,
+      "27909",
+      "Literal",
+      "Mismo total"
+    ],
+    [
+      "AS-35",
+      1,
+      "Terminal",
+      "AS-35",
+      1,
+      "212766",
+      "Literal",
+      "Mismo total"
+    ],
+    [
+      "CH-10-25",
+      4,
+      "Terminal",
+      null,
+      null,
+      null,
+      "Sin correspondencia directa",
+      "Pendiente"
+    ],
+    [
+      "CH-6-50",
+      1,
+      "Terminal",
+      "Chavetas (CH)_CH-6-50",
+      1,
+      "26326",
+      "Sufijo candidato",
+      "Mismo total"
+    ],
+    [
+      "PAP 4530 P10",
+      1,
+      "Terminal",
+      "Casquillos (PAP)_PAP 4530 P10",
+      1,
+      "177720",
+      "Sufijo candidato",
+      "Mismo total"
+    ],
+    [
+      "RA-35-62-18",
+      1,
+      "Terminal",
+      "RA-35-62-18",
+      1,
+      "58103",
+      "Literal",
+      "Mismo total"
+    ],
+    [
+      "RA-45-73-20",
+      1,
+      "Terminal",
+      "RA-45-73-20",
+      1,
+      "24730",
+      "Literal",
+      "Mismo total"
+    ],
+    [
+      "T 20",
+      2,
+      "Terminal",
+      null,
+      null,
+      null,
+      "Sin correspondencia directa",
+      "Pendiente"
+    ],
+    [
+      "T 34-3",
+      1,
+      "Terminal",
+      "T 34-3",
+      1,
+      "198860",
+      "Literal",
+      "Mismo total"
+    ],
+    [
+      "T 45,5-2",
+      1,
+      "Terminal",
+      "Tóricas con cajas normalizadas (horizontales)_T 45,5-2",
+      1,
+      "283331",
+      "Sufijo candidato",
+      "Mismo total"
+    ],
+    [
+      "T 45-3,5",
+      1,
+      "Terminal",
+      "T 45-3,5",
+      1,
+      "235560",
+      "Literal",
+      "Mismo total"
+    ],
+    [
+      "T 62-2,5",
+      2,
+      "Terminal",
+      "Tóricas con cajas normalizadas (verticales)_T 62-2,5",
+      1,
+      "52590",
+      "Sufijo candidato",
+      "Ambigua · sin fusionar"
+    ],
+    [
+      "T 62-2,5",
+      2,
+      "Terminal",
+      "T 62-2,5",
+      1,
+      "231973",
+      "Literal",
+      "Ambigua · sin fusionar"
+    ],
+    [
+      "TAI 10-25",
+      6,
+      "Terminal",
+      "Tornillos allen inoxidables (TAI)_TAI 10-25",
+      7,
+      "94828",
+      "Sufijo candidato",
+      "Revisar cantidad"
+    ],
+    [
+      "TAI 6-12",
+      10,
+      "Terminal",
+      "Tornillos allen inoxidables (TAI)_TAI 6-12",
+      10,
+      "112737",
+      "Sufijo candidato",
+      "Mismo total"
+    ],
+    [
+      "TAI 8-16",
+      8,
+      "Terminal",
+      "Tornillos allen inoxidables (TAI)_TAI 8-16",
+      8,
+      "212798",
+      "Sufijo candidato",
+      "Mismo total"
+    ],
+    [
+      "TE 10-25",
+      7,
+      "Terminal",
+      "Tornillos hexagonales (TE)_TE 10-25",
+      6,
+      "251497",
+      "Sufijo candidato",
+      "Revisar cantidad"
+    ],
+    [
+      "TE 10-35",
+      6,
+      "Terminal",
+      "Tornillos hexagonales (TE)_TE 10-35",
+      6,
+      "263856",
+      "Sufijo candidato",
+      "Mismo total"
+    ],
+    [
+      "TE 16-50",
+      8,
+      "Terminal",
+      null,
+      null,
+      null,
+      "Sin correspondencia directa",
+      "Pendiente"
+    ],
+    [
+      "TE 20-145-TR",
+      2,
+      "Terminal",
+      null,
+      null,
+      null,
+      "Sin correspondencia directa",
+      "Pendiente"
+    ],
+    [
+      "TOPEPRU1",
+      1,
+      "Terminal",
+      "TOPEPRU1",
+      1,
+      "225160",
+      "Literal",
+      "Mismo total"
+    ],
+    [
+      "V32020",
+      1,
+      "Terminal",
+      null,
+      null,
+      null,
+      "Sin correspondencia directa",
+      "Pendiente"
+    ],
+    [
+      "S7T-400",
+      1,
+      "Con hijos",
+      null,
+      null,
+      null,
+      "Sin correspondencia directa",
+      "Pendiente"
+    ],
+    [
+      "AG4303",
+      1,
+      "Terminal",
+      null,
+      null,
+      null,
+      "Sin correspondencia directa",
+      "Pendiente"
+    ],
+    [
+      "TOR-ACOP-",
+      1,
+      "Con hijos",
+      null,
+      null,
+      null,
+      "Sin correspondencia directa",
+      "Pendiente"
+    ],
+    [
+      "TE 16-45-TR",
+      8,
+      "Terminal",
+      null,
+      null,
+      null,
+      "Sin correspondencia directa",
+      "Pendiente"
+    ],
+    [
+      null,
+      null,
+      null,
+      "AG1-T-400-400-FN (Mar-fund) Bidireccional Eje Libre",
+      1,
+      "46722",
+      "Solo etiqueta STEP",
+      "Pendiente"
+    ],
+    [
+      null,
+      null,
+      null,
+      "AG-400-300-3",
+      1,
+      "283898",
+      "Solo etiqueta STEP",
+      "Pendiente"
+    ],
+    [
+      null,
+      null,
+      null,
+      "AG-400-300-SA1",
+      1,
+      "281954",
+      "Solo etiqueta STEP",
+      "Pendiente"
+    ],
+    [
+      null,
+      null,
+      null,
+      "AG-400-300-SA2",
+      1,
+      "32065",
+      "Solo etiqueta STEP",
+      "Pendiente"
+    ],
+    [
+      null,
+      null,
+      null,
+      "AG-450-300-5X",
+      1,
+      "2253",
+      "Solo etiqueta STEP",
+      "Pendiente"
+    ],
+    [
+      null,
+      null,
+      null,
+      "AG-400-300-PT",
+      1,
+      "178321",
+      "Solo etiqueta STEP",
+      "Pendiente"
+    ],
+    [
+      null,
+      null,
+      null,
+      "AG-400-400-1-FN",
+      1,
+      "7775",
+      "Solo etiqueta STEP",
+      "Pendiente"
+    ],
+    [
+      null,
+      null,
+      null,
+      "AG-400-D-300-8",
+      1,
+      "92212",
+      "Solo etiqueta STEP",
+      "Pendiente"
+    ],
+    [
+      null,
+      null,
+      null,
+      "AG-400-D-300-32",
+      1,
+      "160746",
+      "Solo etiqueta STEP",
+      "Pendiente"
+    ],
+    [
+      null,
+      null,
+      null,
+      "AG-400-T-300-2",
+      1,
+      "247223",
+      "Solo etiqueta STEP",
+      "Pendiente"
+    ],
+    [
+      null,
+      null,
+      null,
+      "AG-400-D-300-2F1",
+      1,
+      "224139",
+      "Solo etiqueta STEP",
+      "Pendiente"
+    ],
+    [
+      null,
+      null,
+      null,
+      "AG-400-T-300-2C",
+      1,
+      "145164",
+      "Solo etiqueta STEP",
+      "Pendiente"
+    ],
+    [
+      null,
+      null,
+      null,
+      "R-081-60-F25+81-F10",
+      1,
+      "237511",
+      "Solo etiqueta STEP",
+      "Pendiente"
+    ],
+    [
+      null,
+      null,
+      null,
+      "81-R741",
+      1,
+      "267073",
+      "Solo etiqueta STEP",
+      "Pendiente"
+    ],
+    [
+      null,
+      null,
+      null,
+      "Arandelas (A)_A 10 ANCHA",
+      1,
+      "31463",
+      "Solo etiqueta STEP",
+      "Pendiente"
+    ],
+    [
+      null,
+      null,
+      null,
+      "Chavetas (CH)_CH-10-20",
+      1,
+      "56140",
+      "Solo etiqueta STEP",
+      "Pendiente"
+    ],
+    [
+      null,
+      null,
+      null,
+      "Chavetas (CH)_CH-10-30",
+      2,
+      "35041",
+      "Solo etiqueta STEP",
+      "Pendiente"
+    ],
+    [
+      null,
+      null,
+      null,
+      "Chavetas (CH)_CH-25-100",
+      2,
+      "158235",
+      "Solo etiqueta STEP",
+      "Pendiente"
+    ],
+    [
+      null,
+      null,
+      null,
+      "Tuerca (T)_M20",
+      2,
+      "195276",
+      "Solo etiqueta STEP",
+      "Pendiente"
+    ],
+    [
+      null,
+      null,
+      null,
+      "Tornillos hexagonales (TE)_TE 20-145",
+      2,
+      "86081",
+      "Solo etiqueta STEP",
+      "Pendiente"
+    ],
+    [
+      null,
+      null,
+      null,
+      "Tornillos hexagonales (TE)_TE 16-45",
+      8,
+      "241122",
+      "Solo etiqueta STEP",
+      "Pendiente"
+    ],
+    [
+      null,
+      null,
+      null,
+      "SA(R)-AC2_10.2-3ph",
+      1,
+      "195632",
+      "Solo etiqueta STEP",
+      "Pendiente"
+    ],
+    [
+      null,
+      null,
+      null,
+      "SA(R)-AC2_10.2-3ph.stp",
+      1,
+      "162132",
+      "Solo etiqueta STEP",
+      "Pendiente"
+    ],
+    [
+      null,
+      null,
+      null,
+      "AC01.2-S.stp",
+      1,
+      "65321",
+      "Solo etiqueta STEP",
+      "Pendiente"
+    ],
+    [
+      null,
+      null,
+      null,
+      "UM0007.stp",
+      1,
+      "283354",
+      "Solo etiqueta STEP",
+      "Pendiente"
+    ],
+    [
+      null,
+      null,
+      null,
+      "UM0011.stp",
+      1,
+      "12368",
+      "Solo etiqueta STEP",
+      "Pendiente"
+    ],
+    [
+      null,
+      null,
+      null,
+      "UM0017.stp",
+      1,
+      "146189",
+      "Solo etiqueta STEP",
+      "Pendiente"
+    ],
+    [
+      null,
+      null,
+      null,
+      "UM0005.stp",
+      1,
+      "95161",
+      "Solo etiqueta STEP",
+      "Pendiente"
+    ],
+    [
+      null,
+      null,
+      null,
+      "UM0048.stp",
+      1,
+      "142651",
+      "Solo etiqueta STEP",
+      "Pendiente"
+    ],
+    [
+      null,
+      null,
+      null,
+      "UM0049.stp",
+      1,
+      "56500",
+      "Solo etiqueta STEP",
+      "Pendiente"
+    ],
+    [
+      null,
+      null,
+      null,
+      "UM0047.stp",
+      1,
+      "255393",
+      "Solo etiqueta STEP",
+      "Pendiente"
+    ],
+    [
+      null,
+      null,
+      null,
+      "UM0045.stp",
+      1,
+      "225496",
+      "Solo etiqueta STEP",
+      "Pendiente"
+    ]
+  ]
+}

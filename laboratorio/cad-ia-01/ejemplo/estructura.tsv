@@ -1,0 +1,15 @@
+id	parent	file	configuration	quantity	state
+R		Bastidor.SLDASM	Prueba	1	included
+A1	R	Soporte.SLDASM	Corto	1	included
+A2	R	Soporte.SLDASM	Corto	1	included
+B	R	Soporte.SLDASM	Largo	1	included
+A1.1	A1	Perfil.SLDPRT	100	1	included
+A1.2	A1	Fijacion.SLDPRT	M6	2	included
+A1.3	A1	Fijacion.SLDPRT	M6	1	included
+A2.1	A2	Perfil.SLDPRT	100	1	included
+A2.2	A2	Fijacion.SLDPRT	M6	3	included
+B.1	B	Perfil.SLDPRT	200	1	included
+B.2	B	Fijacion.SLDPRT	M6	4	included
+R.1	R	Fijacion.SLDPRT	M6	1	included
+R.2	R	Plantilla.SLDPRT	Guia	1	excluded
+R.3	R	Perfil.SLDPRT	200	1	suppressed
