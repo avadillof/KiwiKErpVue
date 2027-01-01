@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {existsSync,readFileSync} from 'node:fs'
+import {readFileSync} from 'node:fs'
 import {createHash} from 'node:crypto'
 import JSZip from 'jszip'
 import {leerSTEP} from '../../src/views/Fabricacion/Cad/arbol.mjs'
@@ -90,9 +90,9 @@ test('Añadir a mano el STEP de una pieza no cambia el conjunto ni su lista',()=
   assert.equal(s.docs.length,2)
 })
 
-// El paquete de 14 archivos, generado con el mismo programa que el ZIP de prueba. CAD_PORTAMINAS=<ruta> lo repite con el ZIP original.
-const ZIP=process.env.CAD_PORTAMINAS||new URL('./portaminas-opencascade.zip',import.meta.url)
-test('Portaminas: un conjunto, seis piezas de una unidad y todos sus archivos',{skip:!existsSync(ZIP)&&'Falta el ZIP'},async()=>{
+// El ZIP original del usuario, sin adaptar.
+const ZIP=new URL('./CAD-IA-Pruebas-Portaminas.zip',import.meta.url)
+test('Portaminas: un conjunto, seis piezas de una unidad y todos sus archivos',async()=>{
   const PIEZAS=['QA-LAPIZ-MINA','QA-PM-CLIP','QA-PM-CUERPO','QA-PM-MUELLE','QA-PM-PULSADOR','QA-PM-PUNTA']
   const zip=await JSZip.loadAsync(readFileSync(ZIP)),files=[]
   for(const f of Object.values(zip.files))if(!f.dir){
