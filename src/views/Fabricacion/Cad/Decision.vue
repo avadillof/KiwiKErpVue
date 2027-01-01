@@ -166,7 +166,7 @@ const FloatField=(props,{slots})=>h('div',{class:'field'},[h('span',{class:'name
 FloatField.props=['label']
 </script>
 <style scoped>
-.decision{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:16px;grid-template-rows:minmax(0,1fr);height:clamp(330px,calc(100dvh - 258px),640px);overflow-wrap:anywhere}
+.decision{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:16px;grid-template-rows:minmax(0,1fr);min-height:0;height:clamp(330px,calc(100dvh - 258px),640px);overflow-wrap:anywhere}
 /* Altura fija: al buscar o elegir un artículo cambia lo de dentro, no el tamaño del diálogo. */
 .side-a{display:grid;align-content:start;gap:12px;min-width:0;overflow:auto;scrollbar-width:thin}
 .side-a h4{display:flex;align-items:center;gap:9px;margin:0;padding:10px 2px;font-size:14px;color:#213342}
