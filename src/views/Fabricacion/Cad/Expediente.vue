@@ -273,6 +273,26 @@ async function ingestExcel(doc){
 function receive(ev){
   const batch=Array.from(ev.target.files)
   ev.target.value=''
+  take(batch)
+}
+// Soltar archivos en cualquier parte de la pantalla es lo mismo que elegirlos.
+const dragging=ref(false)
+let over=0
+const carries=ev=>ev.dataTransfer?.types.includes('Files')
+function dragIn(ev){if(carries(ev)){over++;dragging.value=!busy.value}}
+function dragOut(ev){if(carries(ev)&&--over<=0){over=0;dragging.value=false}}
+function drop(ev){
+  over=0
+  dragging.value=false
+  if(busy.value)return
+  if([...ev.dataTransfer.items].some(i=>i.webkitGetAsEntry?.()?.isDirectory)){
+    notice.value='Una carpeta no se puede soltar entera. Comprímela en un ZIP o suelta sus archivos.'
+    return
+  }
+  const batch=Array.from(ev.dataTransfer.files)
+  if(batch.length){notice.value='';take(batch)}
+}
+function take(batch){
   if(batch.some(f=>/\.zip$/i.test(f.name))){
     docsOpen.value=false
     scan(batch)
@@ -428,7 +448,7 @@ function download(){
 }
 </script>
 <template>
-<main class="cad-work">
+<main class="cad-work" :class="{dragging}" @dragenter.prevent="dragIn" @dragover.prevent @dragleave="dragOut" @drop.prevent="drop">
   <section class="cad-header">
     <div class="logo"><i class="pi pi-sitemap"></i></div>
     <div class="cad-title"><small>Fabricación / Ingeniería de producto</small><h1>Asistente CAD</h1><p>Montajes en 3D, estructura del diseño y comparación con los artículos de la empresa.</p></div>
@@ -437,24 +457,30 @@ function download(){
       <Button label="Inicio" icon="pi pi-home" severity="secondary" text @click="router.push({name:'Dashboard'})"/>
     </div>
   </section>
-  <div class="brand">
+  <div v-show="s||intake" class="brand">
     <Select v-if="sessions.length" v-model="index" :options="sessions.map((v,i)=>({label:v.label,value:i}))" optionLabel="label" optionValue="value" aria-label="Expediente" size="small" :disabled="busy" class="which"/>
-    <Button v-if="s" label="Nuevo" icon="pi pi-folder-plus" severity="secondary" text size="small" title="Nuevo expediente" :disabled="busy" @click="openFiles(false)"/>
+    <Button v-if="s" label="Nuevo" icon="pi pi-folder-plus" severity="secondary" text size="small" title="Crear otro expediente a mano" :disabled="busy" @click="openFiles(false)"/>
     <Tag severity="secondary" value="Propuesta" icon="pi pi-lock" title="Nada cambia en KiwiKERP hasta que Ingeniería confirme los borradores en Revisión"/>
     <span class="grow"></span>
     <input type="file" ref="zipPicker" hidden multiple accept=".zip,.sldasm,.sldprt,.slddrw,.step,.stp,.pdf,.jpg,.png,.xlsx,.txt,.csv" @change="receive">
-    <Button label="Cargar ZIP o archivos" icon="pi pi-folder-open" outlined size="small" :disabled="busy" @click="zipPicker.click()"/>
+    <Button v-if="s" label="Cargar ZIP o archivos" icon="pi pi-folder-open" outlined size="small" :disabled="busy" @click="zipPicker.click()"/>
     <Button v-if="intake" label="Revisar paquete" text size="small" :disabled="busy" @click="showBatch=true"/>
-    <Button label="Visor 3D" icon="pi pi-box" outlined size="small" :disabled="!stepSource||busy" @click="show3D=true"/>
+    <Button v-if="s" label="Visor 3D" icon="pi pi-box" outlined size="small" :disabled="!stepSource||busy" @click="show3D=true"/>
     <Button v-if="s" label="Añadir documentos" icon="pi pi-plus" size="small" :disabled="!s||busy" @click="openFiles(true)"/>
   </div>
   <p v-if="error" role="alert">{{error}}</p>
-  <article v-if="!s" class="pad">
-    <h2>Empieza cargando un ZIP o sus archivos</h2>
-    <p>Para ver el montaje hace falta un STEP. Todo se queda en esta pantalla: al salir se cierra.</p>
-    <Button outlined label="Nuevo expediente" icon="pi pi-folder-plus" :disabled="busy" @click="openFiles(false)"/>
-    <p role="status">{{notice}}</p>
-  </article>
+  <section v-if="!s" class="start">
+    <div class="drop">
+      <span class="stack" aria-hidden="true"><i class="pi pi-file-pdf"></i><i class="pi pi-box"></i><i class="pi pi-sitemap"></i></span>
+      <h2>{{dragging?'Suelta para revisar el paquete':'Arrastra aquí el ZIP del conjunto'}}</h2>
+      <p>o todos sus archivos a la vez. El asistente reconoce el conjunto, sus piezas y sus planos.</p>
+      <Button label="Cargar ZIP o archivos" icon="pi pi-folder-open" :disabled="busy" @click="zipPicker.click()"/>
+      <ul aria-label="Archivos admitidos"><li class="need">STEP<small>Montaje y vista 3D</small></li><li>SolidWorks<small>Inventario</small></li><li>PDF e imágenes<small>Planos</small></li><li>Excel<small>Lista de materiales</small></li></ul>
+    </div>
+    <p v-if="notice" role="alert">{{notice}}</p>
+    <div class="byhand"><span>¿Quieres poner tú la referencia y la revisión?</span><Button label="Crear a mano" icon="pi pi-pencil" text size="small" :disabled="busy" @click="openFiles(false)"/>
+      <small>Nada se guarda hasta que lo apliques: al salir de la pantalla, se cierra.</small></div>
+  </section>
   <template v-if="s">
   <nav><button v-for="(title,i) in pages" :key="title" :disabled="!s.cad&&i>0" :class="{on:step===i}" @click="goto(i)">
     <i :class="'pi pi-'+icons[i]"></i>{{title}}</button></nav>
@@ -585,7 +611,7 @@ function download(){
     <Visor v-if="show3D && s" :document="stepSource" :cad="s.cad" :chosen="chosen" @choose="choose"/>
     <template #footer><div class="dialog-footer"><div class="kiwik-separator"></div><div><Button text severity="secondary" label="Cerrar" @click="show3D=false"/></div></div></template>
   </Dialog>
-  <Dialog appendTo="self" v-model:visible="docsOpen" modal class="kiwik-dialog" :draggable="false" :closable="!busy" :header="add?'Añadir documentación':'Nuevo expediente'" :style="{width:'620px',maxWidth:'95vw'}">
+  <Dialog appendTo="self" v-model:visible="docsOpen" modal class="kiwik-dialog" :draggable="false" :closable="!busy" :header="add?'Añadir documentación':'Crear expediente a mano'" :style="{width:'620px',maxWidth:'95vw'}">
     <p>Una variante, configuración y revisión por expediente. Cada estructura distinta se revisa por separado.</p>
     <div class="cad-form">
       <FloatLabel variant="on" class="all"><InputText id="cad-ref-code" v-model.trim="refCode" :disabled="add" fluid/><label for="cad-ref-code">Referencia de la raíz *</label></FloatLabel>
@@ -651,6 +677,23 @@ nav button.on:not(.p-button),nav button.on:not(.p-button):hover{background:#edf5
 article{overflow:auto}
 .ok{--tone:#1b7a4c;--soft:#e5f4ea;--bar:#2f9e63}.exact{--tone:#775a00;--soft:#fff7d1;--bar:#e5c234}.maybe{--tone:#a35a00;--soft:#fff0d9;--bar:#e88400}.bad{--tone:#b33530;--soft:#fdeae8;--bar:#d64540}.fresh{--tone:#7040b4;--soft:#f1eafb;--bar:#9060d6}.none{--tone:#66788a;--soft:#eef1f4;--bar:#9aa8b5}
 .out{--tone:#66788a;--soft:#eef1f4;--bar:#c3ccd4}
+.start{display:grid;gap:14px}
+.drop{display:grid;justify-items:center;gap:6px;padding:clamp(30px,7vh,74px) 20px;border:2px dashed #c3d69a;border-radius:16px;background:#fff;text-align:center;transition:background .15s,border-color .15s}
+.drop h2{font-size:22px;color:#213342}
+.drop p{margin:0 0 14px;max-width:56ch}
+.drop ul{display:flex;flex-wrap:wrap;justify-content:center;gap:8px 26px;margin:26px 0 0;padding:0;list-style:none;font-weight:600;font-size:13px;color:#3c5163}
+.drop li{position:relative;padding-left:15px;text-align:left}
+.drop li::before{content:"";position:absolute;left:0;top:6px;width:7px;height:7px;border-radius:50%;background:#c5d0c0}
+.drop .need::before{background:#8fb00a}
+.stack{display:flex;align-items:flex-end;margin-bottom:12px}
+.stack i{display:grid;place-items:center;width:52px;height:60px;border-radius:11px;background:#fdeae8;color:#cf3d36;font-size:22px;transform:rotate(-9deg) translate(13px,3px)}
+.stack i:nth-child(2){z-index:1;width:62px;height:72px;background:linear-gradient(135deg,#b1d70e,#719808);color:#fff;font-size:28px;transform:none;box-shadow:0 8px 18px rgba(113,152,8,.25)}
+.stack i:nth-child(3){background:#e6f0fb;color:#2f7fd1;transform:rotate(9deg) translate(-13px,3px)}
+.byhand{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 8px;color:#465970}
+.byhand small{flex-basis:100%;text-align:center}
+:scope.dragging .drop{border-color:#8fb00a;border-style:solid;background:#f5fae6}
+:scope.dragging::after{content:"";position:fixed;inset:0;z-index:5;border:3px solid #9cc10a;pointer-events:none}
+@media(prefers-reduced-motion:reduce){.drop{transition:none}}
 .nothing{display:grid;justify-items:center;align-content:center;gap:10px;height:100%;margin:0;padding:30px;text-align:center}
 .nothing i{font-size:20px;color:#9cb35a}
 .workspace{height:clamp(440px,calc(100dvh - 215px),1100px);border:0;background:none}
