@@ -69,8 +69,8 @@
         </button>
         <button v-if="cadVisible && canReadCad()" class="app-card" type="button" @click="router.push({ name: 'AsistenteCad' })">
           <span class="app-card-icon orders"><i class="pi pi-box"></i></span>
-          <span class="app-card-copy"><strong>Asistente CAD</strong><small>Revisa montajes en 3D y compara su estructura con los artículos de la empresa.</small></span>
-          <i class="pi pi-chevron-right"></i>
+          <span class="app-card-copy"><strong>Asistente CAD</strong><small>Revisa montajes en 3D y compara su estructura con los artículos de la empresa.</small><span><i class="pi pi-check"></i> Visor 3D <i class="pi pi-check"></i> Solo consulta</span></span>
+          <i class="pi pi-angle-right card-arrow"></i>
         </button>
         <button v-if="securityStore.hasPermission(PERM.TECHNICAL_SHEETS_VIEW)" class="app-card" type="button" @click="router.push({ name: 'FabricacionFichasTecnicas' })">
           <span class="app-card-icon orders"><i class="pi pi-file-pdf"></i></span>
