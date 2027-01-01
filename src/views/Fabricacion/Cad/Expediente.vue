@@ -946,6 +946,7 @@ function download(){
 .cad-nav{display:flex;align-items:center;gap:3px}
 button,input,select{font:inherit;color:inherit}
 button:not(.p-button){border:none;background:none;cursor:pointer;display:inline-flex;align-items:center;gap:8px;padding:5px 8px;border-radius:6px}
+button.p-inputnumber-button{display:flex;align-items:center;justify-content:center;padding:0;border-radius:0}
 button:disabled{opacity:.52;cursor:default}
 button:not(:disabled):hover{background:#eff6e2;color:#435807}
 :focus-visible{outline:2px solid #759704;outline-offset:-2px}
