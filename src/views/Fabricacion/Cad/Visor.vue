@@ -318,13 +318,13 @@ onBeforeUnmount(()=>{
   <p>Arrastra para girar · Rueda para acercar · Botón derecho para desplazar. La vista no modifica la BOM ni asigna referencias.</p>
 </template>
 <style scoped>
-.view3d{height:clamp(280px,62dvh,970px);position:relative;background:radial-gradient(ellipse at 48% 40%,#fff,#e3edea);overflow:hidden;border:1px solid #d5e0d7;border-radius:12px}
+.view3d{height:clamp(280px,52dvh,970px);position:relative;background:radial-gradient(ellipse at 48% 40%,#fff,#e3edea);overflow:hidden;border:1px solid #d5e0d7;border-radius:12px}
 .message3d{position:absolute;inset:0;display:grid;place-content:center;text-align:center;padding:25px;overflow-wrap:anywhere;justify-items:center;gap:10px}
 .message3d i{font-size:38px;color:#719500}
 .view3d strong{position:absolute;left:14px;bottom:14px;background:#fffffff0;padding:7px 12px;border-radius:6px;max-width:90%;overflow-wrap:anywhere;pointer-events:none}
 
 .assembly.loaded{display:grid;grid-template-columns:minmax(275px,29%) minmax(0,1fr);gap:10px}
-.browser{display:flex;flex-direction:column;min-height:0;height:clamp(280px,62dvh,970px);padding:11px;border:1px solid #d5e0d7;border-radius:12px}
+.browser{display:flex;flex-direction:column;min-height:0;height:clamp(280px,52dvh,970px);padding:11px;border:1px solid #d5e0d7;border-radius:12px}
 .browser input{margin:8px 0}
 .branch-list{overflow:auto;min-height:0}
 .branch-list>div{display:flex;align-items:center;border-bottom:1px solid #edf2e8}

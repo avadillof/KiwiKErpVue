@@ -4,7 +4,10 @@ const Visor=defineAsyncComponent(()=>import('./Visor.vue'))
 const show3D=ref(false)
 import {clasificar,isStep} from './lotes.mjs'
 import Button from 'primevue/button'
+import Checkbox from 'primevue/checkbox'
 import Dialog from 'primevue/dialog'
+import FloatLabel from 'primevue/floatlabel'
+import InputText from 'primevue/inputtext'
 import Tag from 'primevue/tag'
 import Ramas from './Ramas.vue'
 import {modes,prepare,proyecto,cantidades,actions} from './modelo.mjs'
@@ -66,6 +69,7 @@ const current=computed(()=>defs.value.filter(a=>plan.value.active.has(a.id)))
 const uses=computed(()=>s.value.cad.filas.filter(f=>f.c===chosen.value))
 
 const detail=computed(()=>plan.value.lines.filter(l=>l.component===chosen.value))
+const docPicker=ref()
 const docsOpen=ref(false),add=ref(false),files=ref([]),busy=ref(false),notice=ref('')
 const refCode=ref(''),config=ref(''),rev=ref(''),accept=ref(false)
 const calculating=false,error=ref('')
@@ -318,9 +322,15 @@ function download(){
 </script>
 <template>
 <main class="cad-work">
-  <Button text icon="pi pi-arrow-left" label="Fabricación" @click="router.push({name:'Fabricacion'})"/>
-  <div class="brand"><div class="logo"><i class="pi pi-sitemap"></i></div>
-    <div><small>KiwiKERP / Fabricación / Ingeniería</small><h1>Asistente CAD</h1></div>
+  <section class="cad-header">
+    <div class="logo"><i class="pi pi-sitemap"></i></div>
+    <div class="cad-title"><small>Fabricación / Ingeniería de producto</small><h1>Asistente CAD</h1><p>Montajes en 3D, estructura del diseño y comparación con los artículos de la empresa.</p></div>
+    <div class="cad-nav" role="navigation" aria-label="Navegación">
+      <Button label="Fabricación" icon="pi pi-arrow-left" severity="secondary" text @click="router.push({name:'Fabricacion'})"/>
+      <Button label="Inicio" icon="pi pi-home" severity="secondary" text @click="router.push({name:'Dashboard'})"/>
+    </div>
+  </section>
+  <div class="brand">
     <Tag severity="secondary" value="Solo consulta y propuesta" icon="pi pi-lock"/>
     <span class="grow"></span>
     <input type="file" ref="zipPicker" hidden multiple accept=".zip,.sldasm,.sldprt,.slddrw,.step,.stp,.pdf,.jpg,.png,.xlsx,.txt,.csv" @change="receive">
@@ -513,13 +523,13 @@ function download(){
           </td>
           <td><div v-for="l in a.lines" :key="l.component">{{s.nodes.get(l.component).name}} · {{l.from}} → {{l.quantity}} {{l.unit||'sin unidad'}}</div></td>
         </tr></tbody></table>
-      <footer><label class="inline"><input type="checkbox" v-model="checked">He revisado el borrador y sus pendientes</label>
+      <footer><label class="inline"><Checkbox v-model="checked" binary/>He revisado el borrador y sus pendientes</label>
         <Button label="Descargar borrador JSON" outlined icon="pi pi-download" :disabled="!checked||!calc" @click="download"/>
         <Button disabled label="Aplicar en KiwiKERP" icon="pi pi-lock"/></footer>
     </article>
   </template>
   </template>
-  <Dialog appendTo="self" v-model:visible="showBatch" modal header="Revisar paquete CAD" :closable="!busy" :draggable="false" :style="{width:'1160px',maxWidth:'97vw'}">
+  <Dialog appendTo="self" v-model:visible="showBatch" modal class="kiwik-dialog" header="Revisar paquete CAD" :closable="!busy" :draggable="false" :style="{width:'1160px',maxWidth:'97vw'}">
     <div class="bar">
       <strong role="status">{{batchNote}}</strong><span class="grow"></span>
       <Button v-if="busy" label="Cancelar lectura" @click="cancelScan"/>
@@ -553,8 +563,8 @@ function download(){
           </select>
         </label>
       </template>
-      <label class="inline"><input type="checkbox" v-model="openOnly">Solo sin vincular</label>
-      <label v-if="unlinked.length" class="inline"><input type="checkbox" v-model="usingTarget">Revisar anexos sin vincular para «{{s.label}}»</label>
+      <label class="inline"><Checkbox v-model="openOnly" binary/>Solo sin vincular</label>
+      <label v-if="unlinked.length" class="inline"><Checkbox v-model="usingTarget" binary/>Revisar anexos sin vincular para «{{s.label}}»</label>
       <div class="inventory">
         <div v-for="d in filesToShow" :key="d.uid">
           <div><b>{{d.path}}</b><small>{{d.note}}</small><small :title="d.hash">SHA-256 · {{d.hash.slice(0,16)}}… {{d.original?' · Existe en '+d.original:''}}</small></div>
@@ -564,28 +574,37 @@ function download(){
             </select>
             <strong v-else>{{d.repeat?'Duplicado':'Origen de conjunto'}}</strong>
             <small v-if="d.warning">{{d.warning}}</small>
-            <label v-if="usingTarget&&!d.binding&&!d.repeat&&!d.isRoot&&!isStep(d)&&!d.warning?.includes('incompatible')" class="inline"><input type="checkbox" v-model="d.manual">Adjuntar al expediente abierto</label>
+            <label v-if="usingTarget&&!d.binding&&!d.repeat&&!d.isRoot&&!isStep(d)&&!d.warning?.includes('incompatible')" class="inline"><Checkbox v-model="d.manual" binary/>Adjuntar al expediente abierto</label>
           </div>
         </div>
       </div>
       <p>{{intake.docs.filter(d=>d.type==='sldprt').length}} SLDPRT. Se compara por nombre y estructura STEP. Referencias y versiones nativas pendientes de lector autorizado.</p>
     </template>
-    <template #footer><Button text :disabled="busy" label="Cerrar" @click="showBatch=false"/>
+    <template #footer><div class="dialog-footer"><div class="kiwik-separator"></div><div><Button text severity="secondary" :disabled="busy" label="Cerrar" @click="showBatch=false"/>
       <Button v-if="usingTarget" label="Incorporar anexos marcados" :disabled="busy||!unlinked.some(d=>d.manual)" @click="appendEvidence"/>
       <Button outlined label="Analizar conjunto" :disabled="!selectedProduct||busy" @click="confirmBatch(false)"/>
       <Button label="Abrir en 3D" icon="pi pi-box" :disabled="!selectedProduct?.step||busy" @click="confirmBatch(true)"/>
-    </template>
+    </div></div></template>
   </Dialog>
-  <Dialog appendTo="self" v-model:visible="show3D" modal header="Visor 3D" :style="{width:'95vw',maxWidth:'1620px'}" :draggable="false">
+  <Dialog appendTo="self" v-model:visible="show3D" modal class="kiwik-dialog" header="Visor 3D" :style="{width:'95vw',maxWidth:'1620px'}" :draggable="false">
     <Visor v-if="show3D && s" :document="stepSource" :cad="s.cad" :chosen="chosen" @choose="choose"/>
+    <template #footer><div class="dialog-footer"><div class="kiwik-separator"></div><div><Button text severity="secondary" label="Cerrar" @click="show3D=false"/></div></div></template>
   </Dialog>
-  <Dialog appendTo="self" v-model:visible="docsOpen" modal :closable="!busy" :header="add?'Añadir documentación':'Nuevo expediente'" :style="{width:'620px',maxWidth:'95vw'}">
+  <Dialog appendTo="self" v-model:visible="docsOpen" modal class="kiwik-dialog" :draggable="false" :closable="!busy" :header="add?'Añadir documentación':'Nuevo expediente'" :style="{width:'620px',maxWidth:'95vw'}">
     <p>Una variante, configuración y revisión por expediente. Cada estructura distinta se revisa por separado.</p>
-    <label>Referencia de la raíz<input :disabled="add" v-model.trim="refCode"></label>
-    <div class="fields"><label>Configuración<input :disabled="add" v-model.trim="config" placeholder="Desconocida"></label><label>Revisión<input :disabled="add" v-model.trim="rev" placeholder="Desconocida"></label></div>
-    <label>ZIP, STEP, SLDASM, SLDPRT, XLSX o anexos técnicos<input type="file" multiple @change="receive"></label>
-    <label class="inline"><input type="checkbox" v-model="accept">He comprobado que los documentos pertenecen a este expediente.</label>
-    <template #footer><Button text label="Cancelar" :disabled="busy" @click="docsOpen=false"/><Button label="Leer en local" :loading="busy" :disabled="!refCode||!accept||!files.length" @click="ingest"/></template>
+    <div class="cad-form">
+      <FloatLabel variant="on" class="all"><InputText id="cad-ref-code" v-model.trim="refCode" :disabled="add" fluid/><label for="cad-ref-code">Referencia de la raíz *</label></FloatLabel>
+      <FloatLabel variant="on"><InputText id="cad-config" v-model.trim="config" :disabled="add" fluid/><label for="cad-config">Configuración, si se conoce</label></FloatLabel>
+      <FloatLabel variant="on"><InputText id="cad-rev" v-model.trim="rev" :disabled="add" fluid/><label for="cad-rev">Revisión, si se conoce</label></FloatLabel>
+      <div class="cad-files all">
+        <span><b>Archivos *</b><small v-if="!files.length">ZIP, STEP, SLDASM, SLDPRT, XLSX o anexos técnicos.</small>
+          <small v-for="(f,i) in files" :key="i+f.name" class="cad-file"><i class="pi pi-file" aria-hidden="true"></i>{{f.name}}<Button type="button" icon="pi pi-times" text rounded size="small" severity="secondary" :aria-label="'Quitar '+f.name" :disabled="busy" @click="files=files.filter((_,k)=>k!==i)"/></small></span>
+        <Button type="button" :label="files.length?'Cambiar':'Elegir archivos'" icon="pi pi-paperclip" size="small" outlined :disabled="busy" @click="docPicker.click()"/>
+        <input ref="docPicker" type="file" multiple hidden @change="receive">
+      </div>
+      <label class="inline all" for="cad-accept"><Checkbox v-model="accept" inputId="cad-accept" binary/>He comprobado que los documentos pertenecen a este expediente.</label>
+    </div>
+    <template #footer><div class="dialog-footer"><div class="kiwik-separator"></div><div><Button text severity="secondary" label="Cancelar" :disabled="busy" @click="docsOpen=false"/><Button label="Leer en local" icon="pi pi-check" :loading="busy" :disabled="!refCode||!accept||!files.length" @click="ingest"/></div></div></template>
   </Dialog>
 </main>
 </template>
@@ -593,13 +612,22 @@ function download(){
 @scope (.cad-work) {
 *{box-sizing:border-box}
 :scope{margin:0;background:#f5f8f6;color:#152842;font:14px/1.45 "Segoe UI",sans-serif;--p-form-field-padding-y:.5rem;--p-button-padding-y:.54rem;--p-button-label-font-weight:600;--p-button-primary-background:#9cc10a;--p-button-primary-color:#253000}
-:scope{max-width:1980px;margin:auto;padding:16px 1.6vw 32px}
+:scope{display:flex;flex-direction:column;gap:14px;width:100%;min-height:calc(100dvh - 66px);padding:18px 16px 72px}
+:scope>*{flex-shrink:0}
+:scope>.bar,:scope>p,:scope>small,:scope>.summary{margin-block:0}
+.cad-header{position:relative;isolation:isolate;overflow:hidden;display:flex;align-items:center;gap:14px;margin-bottom:4px;padding:15px 20px;border:1px solid #e3e8d2;border-radius:15px;background:#fff;box-shadow:0 6px 18px rgba(31,41,55,.055)}
+.cad-header::after{content:"";position:absolute;z-index:-1;width:300px;height:300px;right:20px;top:50%;transform:translateY(-50%);background:url('/logos/logo512.png') center/contain no-repeat;filter:grayscale(1);opacity:.075;pointer-events:none}
+.cad-title{flex:1;min-width:0}
+.cad-title small{color:#6b7585;font-size:.8rem;font-weight:700}
+.cad-title h1{margin:3px 0 2px;color:#202939;font-size:1.38rem;letter-spacing:0}
+.cad-title p{margin:0;color:#6b7585;font-size:.92rem}
+.cad-nav{display:flex;align-items:center;gap:3px}
 button,input,select{font:inherit;color:inherit}
 button:not(.p-button){border:none;background:none;cursor:pointer;display:inline-flex;align-items:center;gap:8px;padding:5px 8px;border-radius:6px}
 button:disabled{opacity:.52;cursor:default}
 button:not(:disabled):hover{background:#eff6e2;color:#435807}
 :focus-visible{outline:2px solid #759704;outline-offset:-2px}
-select,input:not([type=checkbox]){background:white;border:1px solid #ced8d6;border-radius:7px;min-width:0;max-width:100%;padding:8px 10px;color:#213342}
+select,input:not([type=checkbox],.p-inputtext){background:white;border:1px solid #ced8d6;border-radius:7px;min-width:0;max-width:100%;padding:8px 10px;color:#213342}
 input[type=checkbox]{accent-color:#779400}
 small{font-size:12px;color:#576c81;font-weight:400;display:block}
 h1,h2,h3,p{margin:0}
@@ -610,8 +638,8 @@ p{margin:9px 0;color:#465970}
 a{display:block;color:#567300;margin:15px 0}
 .brand,.bar,nav,header,.summary,footer,.document{display:flex;align-items:center;gap:12px}
 .brand,article,nav,.summary{background:white;border:1px solid #dce5d2;border-radius:13px;box-shadow:0 3px 12px #29412505;min-width:0}
-.brand{padding:16px 21px;flex-wrap:wrap}
-.logo,header>i{background:linear-gradient(145deg,#aace12,#729301);color:white;display:grid;place-items:center;width:45px;height:45px;border-radius:12px;box-shadow:0 4px 11px #73980d2b}
+.brand{padding:12px 20px;flex-wrap:wrap}
+.logo,header>i{background:linear-gradient(135deg,#b1d70e,#719808);color:white;display:grid;place-items:center;flex:0 0 auto;width:50px;height:50px;border-radius:13px;box-shadow:0 7px 15px rgba(113,152,8,.22)}
 .logo i{font-size:21px}
 .bar{margin:11px 0;flex-wrap:wrap}
 .bar select{font-weight:600}
@@ -620,7 +648,7 @@ a{display:block;color:#567300;margin:15px 0}
 nav{padding:6px;gap:4px;overflow:auto}
 nav button:not(.p-button){white-space:nowrap;flex:1;justify-content:center;padding:11px 13px;font-weight:600;color:#4f6277}
 .on,nav button.on:hover{background:#edf5d7;color:#364800;box-shadow:inset 0 0 0 1px #d4e5ac}
-.summary{padding:14px 0;margin-top:12px;display:grid;grid-template-columns:2fr repeat(4,1fr)}
+.summary{padding:14px 0;display:grid;grid-template-columns:2fr repeat(4,1fr)}
 .summary div{padding:0 20px;border-left:1px solid #e6ebdf}
 .summary div:first-child{border:0}
 .summary h2{margin-top:3px;color:#274632;overflow-wrap:anywhere}
@@ -655,14 +683,20 @@ header button i,.line button>i{font-size:12px}
 aside,[role=alert]{padding:11px 12px;margin:12px 0;border-radius:8px;background:#eff6e2;color:#3b5409;font-size:13px}
 [role=alert]{background:#fff1d9;color:#903c0d}
 hr{border:none;border-top:1px solid #e1e9dd;margin:17px 0}
-label{display:flex;flex-direction:column;font-size:13px;font-weight:600;margin:11px 0 6px;gap:5px}
-label input,label select{width:100%;font-weight:400}
-label.inline{flex-direction:row;align-items:center}
+label:not([for^=cad-]){display:flex;flex-direction:column;font-size:13px;font-weight:600;margin:11px 0 6px;gap:5px}
+label input:not(.p-checkbox-input),label select{width:100%;font-weight:400}
+label.inline{display:flex!important;font-size:13px;font-weight:600;flex-direction:row;align-items:center;gap:9px}
 label.inline input{width:auto}
 summary{cursor:pointer;color:#436808;font-weight:600;margin:10px 0}
 .document{border-bottom:1px solid #e6ebdf;padding:14px 0;align-items:flex-start}
 .document>div{flex:1;min-width:0}
 .document>i{color:#70900b}
+.cad-form{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px}
+.cad-form .all{grid-column:1/-1}
+.cad-form label.inline{margin:0}
+.cad-files{display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px dashed var(--p-content-border-color);border-radius:10px}
+.cad-files>span{flex:1;min-width:0;overflow-wrap:anywhere}
+.cad-file{display:flex;align-items:center;gap:7px}
 .fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:4px 20px;margin-bottom:15px}
 table{width:100%;text-align:left;border-collapse:collapse;font-size:13px;margin:12px 0}
 th,td{border-bottom:1px solid #e4ecdb;padding:10px 12px;vertical-align:top}
@@ -677,6 +711,7 @@ footer{justify-content:flex-end;position:sticky;bottom:0;background:white;paddin
 @media(max-width:680px){
   .workspace{display:flex;flex-direction:column}.tree,.catalog{height:330px}.summary div{padding:0 10px}
   .brand{padding:10px}.brand .grow{display:none}.bar{gap:4px}
+  :scope{padding:12px 10px 66px}.cad-header{align-items:flex-start;padding:12px}.cad-title p,.cad-nav .p-button-label{display:none}
 }
 .productsR{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(345px,100%),1fr));gap:10px;margin:12px 0}
 .productsR button:not(.p-button){align-items:flex-start;text-align:left;border:1px solid #d5e0dc;padding:13px 15px;overflow-wrap:anywhere}
