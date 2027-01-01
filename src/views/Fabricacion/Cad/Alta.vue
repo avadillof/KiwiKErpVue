@@ -55,7 +55,7 @@ const makes=computed(()=>['MAKE','SUBCONTRACT','PHANTOM'].includes(n.value.mode)
   </div>
 </template>
 <style scoped>
-.new{display:grid;gap:10px;padding:13px;border:1px solid #dfd0f3;border-radius:9px;background:#fcfaff}
+.new{display:grid;gap:10px}
 .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(140px,100%),1fr));gap:10px}
 .entry{min-width:0}
 .entry label{display:block;margin:0 0 4px;font-size:12px;font-weight:600;color:#576c81}

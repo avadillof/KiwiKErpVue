@@ -5,7 +5,7 @@ import {referencia} from './articulos.mjs'
 import Marca from './Marca.vue'
 import {SITUACION as looks,MODO,familia} from './aspecto.mjs'
 const props=defineProps(['session','plan','cad','query','hits','narrowed','chosen','matches','states'])
-const emit=defineEmits(['choose'])
+const emit=defineEmits(['choose','open','menu'])
 const collapsed=ref(new Set())
 const s=computed(()=>props.session)
 const tree=computed(()=>{
@@ -66,12 +66,13 @@ watch(()=>props.chosen,reveal,{flush:'post'})
           <i :class="!narrowed&&collapsed.has(r.key)?'pi pi-angle-right':'pi pi-angle-down'"></i>
         </button>
         <span v-else class="space"></span>
-        <button class="pick" :title="r.label+', '+looks[states.get(r.id)].label.toLowerCase()" @click="emit('choose',r.id)">
+        <button class="pick" :title="r.label+', '+looks[states.get(r.id)].label.toLowerCase()" @click="emit('choose',r.id)" @dblclick="emit('open',r.id)">
           <Marca :state="states.get(r.id)"/>
           <span><b>{{r.main}}</b><small v-if="r.sub">{{r.sub}}</small></span>
         </button>
         <span v-if="!cad" class="mode" :class="'m-'+r.n.mode">{{MODO[r.n.mode]}}</span>
         <strong>{{r.q}}</strong>
+        <Button icon="pi pi-ellipsis-v" text rounded size="small" severity="secondary" class="dots" :aria-label="'Acciones de '+r.label" aria-haspopup="true" @click="emit('menu',$event,r.id)"/>
       </div>
       <p v-if="!visible.length" class="pad">Ninguna pieza coincide.</p>
     </div>
@@ -84,6 +85,7 @@ watch(()=>props.chosen,reveal,{flush:'post'})
 .pick>span:last-child{flex:1;min-width:0;overflow:hidden}
 .pick b,.pick small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .line>strong{min-width:30px;text-align:right;font-variant-numeric:tabular-nums}
+.dots{flex:0 0 28px;width:28px;height:28px}
 .context{opacity:.55}
 .mode{flex:0 0 auto;padding:2px 8px;border-radius:6px;background:#eef1f4;color:#4a5c6d;font-size:12px;font-weight:600}
 .m-MAKE{background:#eaf3d2;color:#4b6400}

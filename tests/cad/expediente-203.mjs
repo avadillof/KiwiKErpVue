@@ -169,10 +169,14 @@ try{
   assert.equal(await page.locator('.catalog .line').count(),86)
   assert.deepEqual(await Promise.all(['exacto','posible','conflicto','nada'].map(k=>page.locator(`.compare03 [data-state=${k}] b`).innerText().then(Number))),[53,14,5,14])
   await main.nth(1).click()
-  const selector=page.locator('.inspector .p-select').first()
-  const supply=async label=>{await selector.click();await page.getByRole('option',{name:label,exact:true}).click()}
+  const selector=page.getByRole('dialog').getByRole('combobox',{name:'Suministro'})
+  const supply=async label=>{
+    await click('Decidir')
+    await selector.click();await page.getByRole('option',{name:label,exact:true}).click()
+    await page.getByRole('dialog').getByRole('button',{name:'Guardar',exact:true}).click()
+  }
   await click('AUMA')
-  assert.match(await selector.innerText(),/Comprado/)
+  assert.match(await page.locator('.picked-piece .how').innerText(),/Comprado/)
   const summary=page.locator('.summary')
   assert.match(await summary.innerText(),/218 uds/)
   for(const step of [3,4,5,1])await main.nth(step).click()
