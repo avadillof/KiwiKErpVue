@@ -28,10 +28,15 @@ auth.portalSession='session-test'
 window.logoutCad=()=>auth.portalSession=''
 window.reads=[]
 axios.defaults.adapter=async req=>{
-  if(req.method!=='get'||req.data||req.headers['X-Portal-Session']!=='session-test')throw Error('Petición inesperada')
+  // Lo único que puede enviar es la vista previa, que no escribe.
+  const preview=req.method==='post'&&req.url.endsWith('/WebManufacturingCad/proposals/preview')
+  if(!preview&&(req.method!=='get'||req.data)||req.headers['X-Portal-Session']!=='session-test')throw Error('Petición inesperada')
   const url=new URL(req.url,location.origin)
   window.reads.push(url.pathname)
   if(url.pathname.endsWith('/WebManufacturingCad/access'))return {data:location.search!=='?disabled'}
+  if(url.pathname.endsWith('/WebManufacturingCad/coverage'))return {data:{total:window.rows.length,active:window.rows.length,deleted:[]}}
+  if(url.pathname.endsWith('/WebManufacturingCad/options'))return {data:{technicalClasses:[],technicalAttributes:[],units:[],productCategories:[],categoryTypes:[]}}
+  if(preview||url.pathname.endsWith('/WebManufacturingCad/proposals'))throw Error('Sin Back en esta prueba')
   if(!url.pathname.endsWith('/WebManufacturingCad/catalog'))throw Error('Destino incorrecto')
   const page=req.params.page
   const rows=window.rows
@@ -91,7 +96,7 @@ try{
   assert.equal(await entries.count(),2)
   assert.equal(await page.locator('.inventory>div').count(),15)
 
-  assert.equal(await page.locator('[role=dialog] aside').count(),1)
+  assert.equal(await page.locator('[role=dialog] .relation').count(),1)
   await entries.first().click()
   const open=()=>click('Abrir en 3D')
   const canvas=page.locator('.view3d canvas')

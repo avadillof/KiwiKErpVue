@@ -1,7 +1,7 @@
 import { arbol, leerSTEP } from './arbol.mjs'
 
 export const modes={MAKE:'Fabricado',BUY:'Comprado',PHANTOM:'Fantasma',SUBCONTRACT:'Subcontratado',UNKNOWN:'Pendiente'}
-export const actions=['Pendiente','Reutilizar','Proponer alta','Cambiar configuración','Nueva revisión']
+export const actions=['Pendiente','Reutilizar','Proponer alta','Excluir']
 export function prepare(cad,ref){
   const root=cad.raiz
   // Solo sugerir el suministro cuando el montaje identifica al fabricante
@@ -15,34 +15,22 @@ export function prepare(cad,ref){
     nodes.set(id,{id,name,group,mode:id===purchased?'BUY':id===root||group?'MAKE':'UNKNOWN',
       action:'Pendiente',code:'',unit:n.unit||'',rev:n.rev||'',material:'',reason:'',tracking:'',quality:'',
       route:'',phase:'',center:'',setup:'',minutes:'',depends:'',prepare:'',consume:'',control:'',
-      config:'',nature:'',supply:'',properties:'',link:null,classification:'',ack:false,revision:'',description:name})
+      config:'',nature:'',supply:'',properties:'',link:null,classification:'',ack:false,revision:'',description:name,
+      discarded:[],list:null,listRevision:'',alta:{classId:null,uomId:null,values:{}}})
   }
   return {cad,ref,root,nodes,docs:[],edits:{},auma:purchased}
 }
 export function proyecto(s){
-  const active=new Set([s.root]), seen=new Set(), lines=[],rows=[],issues=[],codes=new Set()
+  const active=new Set([s.root]), seen=new Set(), lines=[],rows=[],issues=[]
+  // Lo que Ingeniería tiene que decidir: sin lo excluido ni lo que cuelga solo de una lista que se conserva.
+  const decide=new Set([s.root]), excluded=new Set()
   const ids=new Map()
   function register(n){
     const i=ids.size+1
     ids.set(n.id,i)
-    const code=n.code.trim().toUpperCase()
-    const old=s.catalog?.rows.find(a=>a.id===n.link)
-    if(!n.action || n.action==='Pendiente') issues.push(n.name+' · conciliación pendiente')
-    if(n.mode==='UNKNOWN') issues.push(n.name+' · suministro pendiente')
-    if(n.action!=='Pendiente'){
-      if(n.mode==='MAKE' && n.group && ['Reutilizar','Cambiar configuración'].includes(n.action)) issues.push(n.name+' · una lista nueva sobre un conjunto existente necesita decisión de revisión')
-      if(!code || !/^[A-Z0-9._+ -]{1,50}$/.test(code) || codes.has(code)) issues.push(n.name+' · código duplicado o incorrecto')
-      if((n.action==='Proponer alta')===!!old) issues.push(n.name+' · revisar existencia del artículo')
-      if(old && n.action==='Reutilizar' && old.supply!==n.supply) issues.push(n.name+' · cambiar configuración requiere otra decisión')
-      if(old && !n.ack) issues.push(n.name+' · confirmar diferencias del catálogo')
-      if(n.action==='Nueva revisión' && (!n.revision || n.revision===old?.rev)) issues.push(n.name+' · falta otra revisión')
-      if(!n.unit || n.unit!=='Unidad') issues.push(n.name+' · verificar unidad sin convertir')
-      if(!n.classification || !n.reason) issues.push(n.name+' · falta clasificación o justificación')
-      if(old && n.action!=='Cambiar configuración' && (n.unit!==old.unit))
-        issues.push(n.name+' · cambio de maestro incompatible')
-      codes.add(code)
-    }
-    return code && /^[A-Z0-9._+ -]{1,50}$/.test(code) && n.action!=='Pendiente'?code:'CAD-'+i
+    // Códigos, unidades y datos de las fichas los comprueba el Back con los artículos de verdad.
+    if(n.mode==='UNKNOWN'&&n.action==='Proponer alta') issues.push(n.name+' · suministro pendiente')
+    return n.code.trim()&&n.action!=='Pendiente'?n.code.trim():'CAD-'+i
   }
   const root=s.nodes.get(s.root)
   if(root.mode!=='MAKE') issues.push('Revisar el suministro de la raíz')
@@ -52,7 +40,13 @@ export function proyecto(s){
     if(!active.has(l.p)||!['MAKE','PHANTOM'].includes(parent.mode)) continue
     const key=l.p+':'+l.c
     const n=s.nodes.get(l.c)
+    const pending=decide.has(l.p)&&parent.list!=='KEEP'
+    if(n.action==='Excluir'){
+      if(pending)excluded.add(l.c)
+      continue
+    }
     active.add(l.c)
+    if(pending)decide.add(l.c)
     if(seen.has(key)) continue
     seen.add(key)
     const q=s.edits[key]??l.q
@@ -62,7 +56,7 @@ export function proyecto(s){
     lines.push({parent:l.p,component:l.c,quantity:q,from:l.q,unit:n.unit,ids:l.ids})
     rows.push([ids.get(n.id),n.mode==='UNKNOWN'?'BUY':n.mode,code,ids.get(l.p),q,parent.revision||'Propuesta'])
   }
-  return {active,lines,rows,issues,ids}
+  return {active,decide,excluded,lines,rows,issues,ids}
 }
 
 // Las definiciones se deduplican por padre y definición, nunca por descripción.

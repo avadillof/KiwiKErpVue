@@ -150,7 +150,7 @@ const router = useRouter();
 const auth = useAuthStore();
 const cadVisible = ref(false);
 onMounted(async () => {
-  cadVisible.value = await cadAccess();
+  cadVisible.value = (await cadAccess()) === true;
 });
 const securityStore = useSecurityStore();
 const stats = reactive({ manufacturingProducts: null as number | null, productsWithBom: null as number | null, activeBoms: null as number | null, draftBoms: null as number | null });

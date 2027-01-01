@@ -12,10 +12,14 @@ import InputNumber from 'primevue/inputnumber'
 import InputText from 'primevue/inputtext'
 import Menu from 'primevue/menu'
 import Select from 'primevue/select'
+import Textarea from 'primevue/textarea'
+import Alta from './Alta.vue'
+import {reutilizar} from './propuesta.mjs'
+import {referencia} from './articulos.mjs'
 import {MODO,resumir} from './aspecto.mjs'
 /** Lo que decide Ingeniería sobre una definición del diseño. Solo cambia el borrador de esta pantalla. */
-const props=defineProps(['node','cat','result','state','look','enabled','session','uses','lines','need','open'])
-const emit=defineEmits(['update:open','process'])
+const props=defineProps(['node','cat','result','state','look','enabled','excluded','session','uses','lines','need','open','options'])
+const emit=defineEmits(['update:open','process','fill'])
 const n=computed(()=>props.node),item=computed(()=>props.result.item),origin=computed(()=>props.session.cad.nodos[n.value.id])
 const find=ref(''),searching=ref(false),box=ref(),more=ref()
 const items=computed(()=>props.cat.rows.filter(a=>(a.code+' '+a.description).toLowerCase().includes(find.value.toLowerCase())).slice(0,40))
@@ -27,13 +31,25 @@ const sides=computed(()=>[
 ])
 const attrs=computed(()=>(item.value?.attrs||[]).map((a,i)=>({name:a.attributeName||a.name||a.label||'Atributo '+(a.attributeId??i+1),value:a.value??a.displayValue??'—'})))
 const chosen=computed(()=>!!item.value&&n.value.link===item.value.id)
-const other=computed(()=>['Cambiar configuración','Nueva revisión'].includes(n.value.action)?n.value.action:'')
-const extra=computed(()=>['Cambiar configuración','Nueva revisión'].map(a=>({label:a,icon:a==='Nueva revisión'?'pi pi-history':'pi pi-sliders-h',disabled:!item.value,command:()=>select(item.value,a)})))
+const incompatible=computed(()=>/Incompatibilidad en/.test(props.result.why))
+const extra=computed(()=>[
+  {label:'Descartar este artículo',icon:'pi pi-times',disabled:!item.value||n.value.action==='Proponer alta',command:discard},
+  {label:'Excluir: no es material',icon:'pi pi-ban',disabled:n.value.id===props.session.root,command:()=>select(null,'Excluir')}
+])
 function select(row,action){
-  Object.assign(n.value,{link:row?.id??null,code:row?.code||'',ack:false,revision:'',action})
+  Object.assign(n.value,{link:null,ack:false,revision:'',action,list:null})
+  if(action!=='Proponer alta')n.value.code=''
+  else if(!n.value.code)n.value.code=referencia(n.value).slice(0,45)
+  if(row)reutilizar(n.value,row)
   searching.value=false
   find.value=''
 }
+/** Este artículo no es: no se vuelve a proponer para esta pieza. */
+function discard(){
+  n.value.discarded.push(item.value.id)
+  select(null,'Pendiente')
+}
+function recover(){n.value.discarded=[]}
 function search(){
   searching.value=!searching.value
   if(searching.value)nextTick(()=>box.value?.$el?.focus())
@@ -45,20 +61,25 @@ const HOW={BUY:'Se compra completo, sin desglosar.',MAKE:'Lleva su propia lista 
   <div class="decision">
     <div class="proposal" :class="look.tone">
       <p class="state"><i :class="look.icon"></i><b>{{cat.rows.length||state==='alta'?look.label:'Sin catálogo'}}</b>
-        <template v-if="enabled&&item"><Button icon="pi pi-ellipsis-v" size="small" text rounded severity="secondary" aria-label="Más decisiones" aria-haspopup="true" @click="more.toggle($event)"/><Menu ref="more" :model="extra" popup appendTo="body"/></template></p>
+        <template v-if="enabled"><Button icon="pi pi-ellipsis-v" size="small" text rounded severity="secondary" aria-label="Más decisiones" aria-haspopup="true" @click="more.toggle($event)"/><Menu ref="more" :model="extra" popup appendTo="body"/></template></p>
       <template v-if="state==='alta'"><strong>{{n.code||'Sin código todavía'}}</strong><span>{{n.description}}</span></template>
       <template v-else-if="item"><strong>{{item.code}}</strong><span>{{item.description}}</span></template>
       <template v-else-if="result.excluded"><strong class="struck">{{result.excluded}}</strong></template>
-      <p class="why">{{resumir(state,result)}}<template v-if="other"> Decisión: {{other.toLowerCase()}}.</template></p>
+      <p class="why">{{resumir(state,result)}}</p>
     </div>
 
-    <template v-if="enabled">
+    <template v-if="excluded">
+      <div class="actions"><Button label="Volver a incluir" icon="pi pi-undo" size="small" outlined @click="select(null,'Pendiente')"/></div>
+      <FloatField label="Por qué se excluye"><Textarea v-model="n.reason" rows="2" autoResize aria-label="Por qué se excluye" fluid/></FloatField>
+    </template>
+    <template v-else-if="enabled">
       <div class="actions" role="group" aria-label="Decisión de Ingeniería">
-        <Button v-if="item&&state!=='alta'" :label="chosen?'Elegido':'Confirmar'" icon="pi pi-check" size="small" :disabled="chosen&&!other" @click="select(item,'Reutilizar')"/>
+        <Button v-if="item&&state!=='alta'" :label="chosen?'Elegido':'Confirmar'" icon="pi pi-check" size="small" :disabled="chosen||incompatible" @click="select(item,'Reutilizar')"/>
         <Button label="Buscar otro" icon="pi pi-search" size="small" outlined :disabled="!cat.rows.length" :aria-expanded="searching" @click="search"/>
         <Button label="Proponer alta" icon="pi pi-plus" size="small" outlined :disabled="n.action==='Proponer alta'" @click="select(null,'Proponer alta')"/>
         <Button label="Dejar pendiente" icon="pi pi-clock" size="small" text severity="secondary" :disabled="n.action==='Pendiente'" @click="select(null,'Pendiente')"/>
       </div>
+      <p v-if="n.discarded.length" class="gone">{{n.discarded.length===1?'1 artículo descartado':n.discarded.length+' artículos descartados'}} para esta pieza.<Button label="Recuperar" size="small" text @click="recover"/></p>
       <div v-if="searching" class="finding">
         <IconField><InputIcon class="pi pi-search"/><InputText ref="box" type="search" v-model.trim="find" placeholder="Código o descripción" aria-label="Buscar en KiwiKERP" fluid/></IconField>
         <div v-if="find" class="results">
@@ -66,10 +87,13 @@ const HOW={BUY:'Se compra completo, sin desglosar.',MAKE:'Lleva su propia lista 
           <small v-if="!items.length">Ningún artículo coincide.</small>
         </div>
       </div>
-      <FloatField v-if="n.action==='Proponer alta'" label="Código propuesto"><InputText v-model.trim="n.code" aria-label="Código propuesto" fluid/></FloatField>
-      <FloatField v-if="n.action==='Nueva revisión'" label="Revisión propuesta"><InputText v-model.trim="n.revision" aria-label="Revisión propuesta" fluid/></FloatField>
+      <Alta v-if="n.action==='Proponer alta'" :node="n" :cat="cat" :options="options" @fill="emit('fill')"/>
+      <div v-if="n.action!=='Pendiente'" class="settle">
+        <label v-if="chosen" class="check"><Checkbox v-model="n.ack" binary/>He contrastado los datos técnicos</label>
+        <FloatField label="Justificación"><Textarea v-model="n.reason" rows="2" autoResize placeholder="Plano, ficha o comprobación en la que te basas" aria-label="Justificación" fluid/></FloatField>
+      </div>
     </template>
-    <p v-else class="closed"><i class="pi pi-lock"></i>Va dentro de algo que se compra o se encarga completo: no hay que decidir nada.</p>
+    <p v-else class="closed"><i class="pi pi-lock"></i>Va dentro de algo que se compra, se encarga completo o conserva su lista: no hay que decidir nada.</p>
 
     <Accordion :value="open" multiple @update:value="v=>emit('update:open',v)">
       <AccordionPanel v-if="enabled" value="supply">
@@ -82,6 +106,7 @@ const HOW={BUY:'Se compra completo, sin desglosar.',MAKE:'Lleva su propia lista 
             <InputNumber :modelValue="l.quantity" :min="1" :useGrouping="false" fluid :aria-label="'Cantidad en '+session.nodes.get(l.parent).name" @update:modelValue="v=>{if(v)session.edits[l.parent+':'+l.component]=v}"/>
             <small v-if="l.from!==l.quantity" class="changed">El diseño dice {{l.from}}. Explícalo en la justificación.</small>
           </FloatField>
+          <Button label="Ficha de proceso y calidad" icon="pi pi-arrow-right" size="small" text @click="emit('process')"/>
         </AccordionContent>
       </AccordionPanel>
       <AccordionPanel value="tech">
@@ -91,19 +116,10 @@ const HOW={BUY:'Se compra completo, sin desglosar.',MAKE:'Lleva su propia lista 
             <thead><tr><th></th><th>Diseño</th><th>KiwiKERP</th></tr></thead>
             <tbody><tr v-for="[label,cad,erp] in sides" :key="label" :class="{differs:cad&&erp&&cad!==erp}"><th scope="row">{{label}}</th><td>{{cad||'—'}}</td><td>{{erp||'—'}}</td></tr></tbody>
           </table>
-          <label v-if="enabled&&chosen" class="check"><Checkbox v-model="n.ack" binary/>He contrastado los datos técnicos</label>
           <details v-if="enabled"><summary>Completar los datos del diseño</summary>
             <FloatField v-for="(label,k) in {unit:'Unidad',rev:'Revisión',config:'Configuración',nature:'Naturaleza',supply:'Suministro',material:'Material',properties:'Atributos técnicos'}" :key="k" :label="label"><InputText v-model.trim="n[k]" :aria-label="label" fluid @update:modelValue="n.ack=false"/></FloatField>
           </details>
           <p class="hint">{{result.why}}</p>
-        </AccordionContent>
-      </AccordionPanel>
-      <AccordionPanel v-if="enabled" value="reason">
-        <AccordionHeader><span class="head"><i class="pi pi-comment"></i>Descripción y justificación<small>{{n.reason?'Escrita':'Falta'}}</small></span></AccordionHeader>
-        <AccordionContent>
-          <FloatField label="Descripción"><InputText v-model="n.description" aria-label="Descripción" fluid @update:modelValue="n.ack=false"/></FloatField>
-          <FloatField label="Justificación y fuente"><InputText v-model="n.reason" aria-label="Justificación y fuente" fluid @update:modelValue="n.ack=false"/></FloatField>
-          <Button label="Clasificación y ruta" icon="pi pi-arrow-right" size="small" outlined @click="emit('process')"/>
         </AccordionContent>
       </AccordionPanel>
       <AccordionPanel v-if="item" value="erp">
@@ -169,7 +185,9 @@ FloatField.props=['label']
 .sides td{color:#213342}
 .sides thead th{font-size:12px}
 .sides .differs td{color:#b33530;font-weight:600}
-.check{display:flex;flex-direction:row;align-items:center;gap:9px;margin:0 0 12px}
+.check{display:flex;flex-direction:row;align-items:center;gap:9px;margin:0}
+.settle{display:grid;gap:10px;padding:12px 13px 2px;border:1px solid #e1e9d8;border-radius:9px;background:#fbfcf8}
+.gone{display:flex;align-items:center;gap:4px;margin:-6px 0 0;font-size:13px}
 dl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:0;font-size:13px}
 dt{color:#576c81}dd{margin:0;text-align:right}
 .uses{list-style:none;margin:12px 0 0;padding:0}

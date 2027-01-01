@@ -3,7 +3,7 @@ import {computed,ref,watch,onMounted} from 'vue'
 import {allKeys} from '../../../services/Fabricacion/bomTree.ts'
 import {referencia} from './articulos.mjs'
 import {SITUACION as looks,MODO,familia} from './aspecto.mjs'
-const props=defineProps(['session','plan','cad','query','filter','chosen','matches','states'])
+const props=defineProps(['session','plan','cad','query','hits','narrowed','chosen','matches','states'])
 const emit=defineEmits(['choose'])
 const collapsed=ref(new Set())
 const s=computed(()=>props.session)
@@ -23,15 +23,13 @@ const tree=computed(()=>{
   return root
 })
 /** Con una búsqueda o un filtro se ve lo que coincide y, atenuado, el camino hasta ello. */
-const narrowed=computed(()=>!!props.query.trim()||!!props.filter)
 const visible=computed(()=>{
-  const text=props.query.trim().toLowerCase()
   function add(row){
     const n=s.value.nodes.get(row.id),item=props.matches.get(row.id).item,ref=row.id===s.value.root?s.value.ref:referencia(n)
     const code=props.cad?'':n.action==='Proponer alta'?n.code:item?.code
     const extra=props.cad?(row.id===s.value.root?'':familia(n.name)):code?(item&&n.action!=='Proponer alta'?item.description:'Del diseño '+ref):''
-    const hit=(!props.filter||props.states.get(row.id)===props.filter)&&(!text||[row.label,n.name,n.code,item?.code,item?.description].join(' ').toLowerCase().includes(text))
-    const below=narrowed.value||!collapsed.value.has(row.key)?row.children.flatMap(add):[]
+    const hit=!props.narrowed||props.hits.has(row.id)
+    const below=props.narrowed||!collapsed.value.has(row.key)?row.children.flatMap(add):[]
     return hit||below.length?[{...row,n,hit,main:code||ref,sub:extra},...below]:[]
   }
   return add(tree.value)

@@ -70,3 +70,53 @@ test('Nombres, contenedores y referencias STEP no fiables',async()=>{
   const bomb=await new JSZip().file('b.txt','a'.repeat(500000)).generateAsync({type:'arraybuffer',compression:'DEFLATE'})
   await assert.rejects(check(bomb))
 })
+
+// ---- CAD-IA-05
+import {propuesta,fiables,reutilizar} from '../../src/views/Fabricacion/Cad/propuesta.mjs'
+import {situacion,coincide} from '../../src/views/Fabricacion/Cad/aspecto.mjs'
+const shop=(...rows)=>importar({complete:true,totalElements:rows.length,deleted:[{code:'Rama',description:'Vieja'}],products:rows.map((r,i)=>({pkid:i+1,active:true,uom:'Ud',supplyStrategy:'BUY',boms:[],...r}))},'')
+test('Propuesta: una línea por padre y componente, y lo de dentro de lo comprado queda como información',()=>{
+  const s=draft(),cat=shop({code:'Parte',description:'Una parte'})
+  s.nodes.get('2').mode='BUY'
+  const sent=propuesta(s,conciliar(s,cat))
+  assert.equal(sent.lines.length,4)
+  assert.deepEqual(sent.lines.find(l=>l.parent==='2'),{parent:'2',component:'3',quantity:3,original:3})
+  assert.ok(!('articles' in s)&&sent.articles.every(a=>a.decision==='PENDING'))
+})
+test('Coincidencia exacta: solo se confirma con contraste y justificación; lo descartado no vuelve',()=>{
+  const s=draft(),cat=shop({code:'Parte',description:'Una parte'}),n=s.nodes.get('3')
+  const state=()=>situacion(n,conciliar(s,cat).get('3'))
+  assert.equal(state(),'exacto')
+  assert.deepEqual(fiables(s,proyecto(s),conciliar(s,cat)).map(a=>a.id),['3'])
+  reutilizar(n,cat.rows[0])
+  assert.equal(state(),'exacto')
+  reutilizar(n,cat.rows[0],'Plano B')
+  assert.equal(state(),'confirmado')
+  assert.equal(n.mode,'BUY')
+  Object.assign(n,{action:'Pendiente',link:null,ack:false,discarded:[1]})
+  assert.equal(state(),'nada')
+})
+test('Un código eliminado no es un artículo inexistente',()=>{
+  const s=draft()
+  assert.match(conciliar(s,shop({code:'Otra',description:'x'})).get('4').why,/eliminado/)
+  assert.match(conciliar(s,importar({products:[{pkid:1,code:'Otra',active:true}]},'')).get('4').why,/parcial/)
+})
+test('Excluir saca de las listas y conservar una lista evita decidir su contenido, sin cambiar las unidades',()=>{
+  const s=draft()
+  const before=cantidades(proyecto(s)).needs
+  s.nodes.get('2').list='KEEP'
+  s.nodes.get('4').list='KEEP'
+  const kept=proyecto(s)
+  assert.ok(!kept.decide.has('3')&&kept.active.has('3'))
+  assert.deepEqual(cantidades(kept).needs,before)
+  Object.assign(s.nodes.get('4'),{action:'Excluir'})
+  const out=proyecto(s)
+  assert.ok(out.excluded.has('4')&&!out.active.has('4'))
+  assert.equal(cantidades(out).needs[out.ids.get('3')],3)
+})
+test('Búsqueda y filtro: el mismo criterio para los árboles y el panel',()=>{
+  const s=draft(),m=conciliar(s,shop({code:'Parte',description:'Casquillo'})).get('3'),n=s.nodes.get('3')
+  assert.ok(coincide(n,m,'exacto','exacto','CASQUILLO'))
+  assert.ok(!coincide(n,m,'exacto','nada',''))
+  assert.ok(!coincide(n,m,'exacto','','tornillo'))
+})

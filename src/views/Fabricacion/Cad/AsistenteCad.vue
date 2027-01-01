@@ -23,7 +23,8 @@ async function verify() {
   checking.value = true
   const ok = await cadAccess(request.signal)
   if (request.signal.aborted) return
-  granted.value = ok
+  // Sin respuesta se conserva lo abierto, con sus decisiones: el Back vuelve a comprobar el permiso en cada petición.
+  if (ok !== undefined) granted.value = ok
   checking.value = false
 }
 

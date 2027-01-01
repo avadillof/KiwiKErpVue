@@ -13,15 +13,20 @@ import InputText from 'primevue/inputtext'
 import Select from 'primevue/select'
 import Tag from 'primevue/tag'
 import Ramas from './Ramas.vue'
-import {modes,prepare,proyecto,cantidades,actions} from './modelo.mjs'
+import {modes,prepare,proyecto,cantidades} from './modelo.mjs'
 import {conciliar,vacio,importar,referencia} from './articulos.mjs'
 import Decision from './Decision.vue'
 import Proceso from './Proceso.vue'
-import {SITUACION,MODO,situacion} from './aspecto.mjs'
+import Aplicar from './Aplicar.vue'
+import Paquete from './Paquete.vue'
+import Masiva from './Masiva.vue'
+import {propuesta,fiables} from './propuesta.mjs'
+import {SITUACION,MODO,situacion,coincide} from './aspecto.mjs'
 import Splitter from 'primevue/splitter'
 import SplitterPanel from 'primevue/splitterpanel'
-import { readCadProducts } from './consulta'
-import { useRouter } from 'vue-router'
+import { readCadProducts, cadOptions } from './consulta'
+import { useRouter, onBeforeRouteLeave } from 'vue-router'
+import { useConfirm } from 'primevue/useconfirm'
 import { onBeforeUnmount, shallowRef } from 'vue'
 const router=useRouter()
 const cat=shallowRef(vacio)
@@ -31,10 +36,10 @@ const refresh=async()=>{
   if(loadingCatalog.value)return
   loadingCatalog.value=true
   try{
-    const products=await readCadProducts(lifetime.signal)
+    const {products,...cover}=await readCadProducts(lifetime.signal)
     if(lifetime.signal.aborted)return
     cat.value=products.length
-      ? importar({origin:'Empresa de la sesión',date:new Date().toLocaleDateString('es-ES'),products},'')
+      ? importar({origin:'Empresa de la sesión',date:new Date().toLocaleDateString('es-ES'),products,...cover},'')
       : {...vacio,origin:'Catálogo vacío de la sesión'}
   }catch{
     cat.value=vacio
@@ -49,7 +54,7 @@ onBeforeUnmount(()=>{
   cat.value=vacio
 })
 const matches=computed(()=>s.value?.cad?conciliar(s.value,cat.value):new Map())
-const pending=computed(()=>current.value.filter(a=>matches.value.get(a.id).state!==0))
+const pending=computed(()=>current.value.filter(a=>plan.value.decide.has(a.id)&&a.action!=='Proponer alta'&&matches.value.get(a.id).state!==0))
 /** Situación de cada definición, para los contadores, los colores y los filtros. */
 const states=computed(()=>new Map(defs.value.map(a=>[a.id,situacion(a,matches.value.get(a.id))])))
 const totales=computed(()=>Object.fromEntries(Object.keys(SITUACION).map(k=>[k,defs.value.filter(a=>states.value.get(a.id)===k).length])))
@@ -57,8 +62,6 @@ const mark=ref('')
 /** Filtra los dos árboles o la lista y elige la primera que cumple. */
 function filtrar(k){
   mark.value=mark.value===k?'':k
-  const first=mark.value&&states.value.get(chosen.value)!==k&&defs.value.find(a=>states.value.get(a.id)===k)
-  if(first)choose(first.id)
 }
 const sections=ref(['supply'])
 const KIND=[['Montaje en uso',d=>d.name===s.value.source||d.tree],['SolidWorks',d=>/^sld/.test(d.type)],['Otros STEP',d=>/^(step|stp)$/.test(d.type)],['Planos y documentos',()=>true]]
@@ -89,6 +92,7 @@ const n=computed(()=>s.value?.nodes?.get(s.value.selected))
 const plan=computed(()=>s.value?.cad?proyecto({...s.value,catalog:cat.value}):null)
 const chosen=computed(()=>n.value?.id)
 const active=computed(()=>plan.value?.active.has(chosen.value))
+const decidable=computed(()=>plan.value?.decide.has(chosen.value))
 const defs=computed(()=>s.value?.cad?[...s.value.nodes.values()]:[])
 const current=computed(()=>defs.value.filter(a=>plan.value.active.has(a.id)))
 
@@ -107,7 +111,10 @@ function goto(i){
   step.value=i
   filter.value='Todas'
 }
-function choose(id){s.value.selected=id}
+function choose(id){
+  s.value.selected=id
+  pinned.value=id
+}
 function openFiles(existing){
   add.value=existing
   refCode.value=existing?s.value.ref:''
@@ -116,11 +123,10 @@ function openFiles(existing){
   accept.value=false;files.value=[];notice.value='';docsOpen.value=true
 }
 const intake=ref(null),packageFiles=ref([]),batchNote=ref(''),projectKey=ref(''),linkTo=ref(-1)
-const zipPicker=ref(),showBatch=ref(false),openOnly=ref(false)
+const zipPicker=ref(),showBatch=ref(false)
 const decisions=ref({}),reviewLinks=ref({})
 const stepSource=computed(()=>s.value?.docs.find(d=>isStep(d)&&d.file))
 const selectedProduct=computed(()=>intake.value?.products.find(p=>p.id===projectKey.value))
-const filesToShow=computed(()=>intake.value?.docs.filter(d=>!openOnly.value||!d.binding))
 const unlinked=computed(()=>intake.value?.docs.filter(d=>!d.binding&&!d.repeat)||[])
 let scanner=null
 const usingTarget=ref(false)
@@ -337,17 +343,73 @@ const snapshot=computed(()=>JSON.stringify({ref:s.value?.ref,config:s.value?.con
   purpose:'BORRADOR LOCAL · SIN AUTORIZACIÓN DE APLICACIÓN',
   evidence:s.value?.docs.map(({file,assembly,...doc})=>doc),related:s.value?.references,proposal:proposals.value,issues:blockers.value,erpWrites:0},null,2))
 
-const checked=ref(false)
-watch(snapshot,()=>{checked.value=false})
-const list=computed(()=>defs.value.filter(a=>
-  (!mark.value||states.value.get(a.id)===mark.value)&&
-  (a.name+' '+a.code+' '+(matches.value.get(a.id).item?.code||'')+' '+(matches.value.get(a.id).item?.description||'')).toLowerCase().includes(query.value.toLowerCase())))
+/** Lo que se ve con el filtro y la búsqueda. La pieza elegida se queda a la vista aunque una decisión la saque del filtro, hasta elegir otra o cambiarlo. */
+const pinned=ref('')
+const hits=computed(()=>new Set(defs.value.filter(a=>a.id===pinned.value||coincide(a,matches.value.get(a.id),states.value.get(a.id),mark.value,query.value)).map(a=>a.id)))
+const narrowed=computed(()=>!!mark.value||!!query.value.trim())
+const list=computed(()=>defs.value.filter(a=>hits.value.has(a.id)))
+// Al filtrar o buscar, el panel de la derecha pasa a lo primero que se ve; si no se ve nada, se vacía.
+watch([mark,query],()=>{
+  pinned.value=''
+  if(narrowed.value&&s.value?.cad&&!hits.value.has(chosen.value)&&list.value.length)choose((list.value.find(a=>plan.value.decide.has(a.id))||list.value[0]).id)
+})
+const nothing=computed(()=>narrowed.value&&!list.value.length)
+
+// Las decisiones viven en esta pantalla: antes de salir se avisa.
+const confirmation=useConfirm()
+const decided=computed(()=>sessions.value.some(v=>v.nodes&&[...v.nodes.values()].some(a=>a.action!=='Pendiente')))
+const warn=e=>{if(decided.value)e.preventDefault()}
+onMounted(()=>addEventListener('beforeunload',warn))
+onBeforeUnmount(()=>removeEventListener('beforeunload',warn))
+onBeforeRouteLeave(()=>!decided.value||new Promise(resolve=>confirmation.require({
+  header:'Salir del Asistente CAD',message:'Se pierden las decisiones que no hayas aplicado. Lo ya creado en KiwiKERP se queda.',icon:'pi pi-exclamation-triangle',
+  acceptLabel:'Salir',rejectLabel:'Seguir aquí',rejectProps:{severity:'secondary',text:true},accept:()=>resolve(true),reject:()=>resolve(false),onHide:()=>resolve(false)
+})))
+
+// ---- De la propuesta a KiwiKERP
+const options=ref(null),kind=ref({category:null,type:null}),bulk=ref(false)
+async function loadOptions(){
+  try{
+    options.value=await cadOptions(lifetime.signal)
+    // Solo se propone el tipo cuando no hay otro posible.
+    const storable=options.value.productCategories.filter(c=>c.storable)
+    if(storable.length===1){
+      const types=options.value.categoryTypes.filter(t=>t.parentId===storable[0].id)
+      kind.value={category:storable[0].id,type:types.length===1?types[0].id:null}
+    }
+  }catch{options.value=null}
+}
+onMounted(loadOptions)
+const payload=computed(()=>propuesta(s.value,matches.value,kind.value))
+const reliable=computed(()=>plan.value?fiables(s.value,plan.value,matches.value):[])
+/** Clase, unidad y trazabilidad de esta alta, en las demás que las tengan vacías. */
+function fillNew(){
+  const from=n.value
+  for(const a of defs.value)if(a!==from&&a.action==='Proponer alta'){
+    if(!a.alta.classId&&from.alta.classId){a.alta.classId=from.alta.classId;a.classification=from.classification}
+    a.alta.uomId??=from.alta.uomId
+    if(!a.tracking)a.tracking=from.tracking
+  }
+}
+function go({id,step}){
+  mark.value='';query.value=''
+  choose(id)
+  goto(step)
+}
+/** Lo creado ya es un artículo de KiwiKERP: se reutiliza, para que repetir no proponga crearlo otra vez. */
+async function applied(result){
+  for(const a of result.articles){
+    const node=s.value.nodes.get(a.id)
+    if(node)Object.assign(node,{action:'Reutilizar',link:a.productId,code:a.code,ack:true})
+  }
+  await refresh()
+}
 function download(){
-  if(!checked.value || !calc.value) return
+  if(!calc.value) return
   const url=URL.createObjectURL(new Blob([snapshot.value],{type:'application/json'}))
   const a=document.createElement('a')
   a.href=url
-  a.download='CAD-IA-04-borrador.json'
+  a.download='CAD-propuesta-'+s.value.ref.replace(/[^\w.-]+/g,'_')+'.json'
   a.click()
   setTimeout(()=>URL.revokeObjectURL(url),2000)
 }
@@ -365,7 +427,7 @@ function download(){
   <div class="brand">
     <Select v-if="sessions.length" v-model="index" :options="sessions.map((v,i)=>({label:v.label,value:i}))" optionLabel="label" optionValue="value" aria-label="Expediente" size="small" :disabled="busy" class="which"/>
     <Button v-if="s" label="Nuevo" icon="pi pi-folder-plus" severity="secondary" text size="small" title="Nuevo expediente" :disabled="busy" @click="openFiles(false)"/>
-    <Tag severity="secondary" value="Solo consulta" icon="pi pi-lock" title="Consulta y propuesta: no cambia nada en KiwiKERP"/>
+    <Tag severity="secondary" value="Propuesta" icon="pi pi-lock" title="Nada cambia en KiwiKERP hasta que Ingeniería confirme los borradores en Revisión"/>
     <span class="grow"></span>
     <input type="file" ref="zipPicker" hidden multiple accept=".zip,.sldasm,.sldprt,.slddrw,.step,.stp,.pdf,.jpg,.png,.xlsx,.txt,.csv" @change="receive">
     <Button label="Cargar ZIP o archivos" icon="pi pi-folder-open" outlined size="small" :disabled="busy" @click="zipPicker.click()"/>
@@ -445,17 +507,18 @@ function download(){
       <div class="meter" aria-hidden="true"><i v-for="(v,k) in SITUACION" :key="k" :class="v.tone" :style="{flexGrow:totales[k]}" v-show="totales[k]"></i></div>
       <div class="compare03" role="group" aria-label="Filtrar por situación">
         <button :aria-pressed="!mark" @click="mark=''">Todas <b>{{defs.length}}</b></button>
-        <button v-for="(v,k) in SITUACION" :key="k" :data-state="k" :class="v.tone" :aria-pressed="mark===k" :disabled="!totales[k]&&mark!==k" :title="v.help" @click="filtrar(k)"><i :class="v.icon"></i>{{v.label}} <b>{{totales[k]}}</b></button>
+        <button v-for="(v,k) in SITUACION" :key="k" :data-state="k" :class="v.tone" :aria-pressed="mark===k" :disabled="!totales[k]&&mark!==k" :title="v.help" v-show="k!=='excluido'||totales[k]" @click="filtrar(k)"><i :class="v.icon"></i>{{v.label}} <b>{{totales[k]}}</b></button>
         <span class="grow"></span>
         <small v-if="!cat.rows.length">{{cat.origin}}</small>
-        <Button text rounded size="small" severity="secondary" icon="pi pi-refresh" :title="'Actualizar catálogo: '+cat.rows.length+' artículos, leído el '+(cat.date||'—')" aria-label="Actualizar catálogo" :loading="loadingCatalog" @click="refresh"/>
+        <Button text rounded size="small" severity="secondary" icon="pi pi-refresh" :title="cat.complete?'Catálogo completo: '+cat.rows.length+' artículos, leído el '+cat.date+'. Actualizar':'Catálogo sin leer. Actualizar'" aria-label="Actualizar catálogo" :loading="loadingCatalog" @click="refresh"/>
+        <Button v-if="reliable.length" :label="'Revisar '+reliable.length+' exactas'" icon="pi pi-list-check" outlined size="small" @click="bulk=true"/>
         <Button v-if="s.auma" label="AUMA" icon="pi pi-bolt" outlined size="small" @click="mark='';query='';goto(1);choose(s.auma)"/>
         <IconField class="finder"><InputIcon class="pi pi-search"/><InputText type="search" v-model="query" size="small" placeholder="Buscar pieza o artículo" aria-label="Buscar componente" fluid/></IconField>
       </div>
     </section>
     <Splitter v-if="step===1||step===2" :key="step" class="workspace" :stateKey="'kiwik.cad.paneles.'+step" stateStorage="local">
-      <SplitterPanel v-if="step===1" :size="35" :minSize="18"><Ramas :key="index+'-cad'" :cad="true" :matches="matches" :states="states" :filter="mark" :session="s" :plan="plan" :chosen="chosen" :query="query" @choose="choose"/></SplitterPanel>
-      <SplitterPanel v-if="step===1" :size="37" :minSize="20"><Ramas :key="index+'-erp'" :cad="false" :matches="matches" :states="states" :filter="mark" :session="s" :plan="plan" :chosen="chosen" :query="query" @choose="choose"/></SplitterPanel>
+      <SplitterPanel v-if="step===1" :size="35" :minSize="18"><Ramas :key="index+'-cad'" :cad="true" :matches="matches" :states="states" :hits="hits" :narrowed="narrowed" :session="s" :plan="plan" :chosen="chosen" :query="query" @choose="choose"/></SplitterPanel>
+      <SplitterPanel v-if="step===1" :size="37" :minSize="20"><Ramas :key="index+'-erp'" :cad="false" :matches="matches" :states="states" :hits="hits" :narrowed="narrowed" :session="s" :plan="plan" :chosen="chosen" :query="query" @choose="choose"/></SplitterPanel>
       <SplitterPanel v-if="step===2" :size="70" :minSize="40"><article class="catalog">
         <div class="columns match"><span>En el diseño</span><span></span><span>En KiwiKERP</span><span>Uds.</span></div>
         <div class="rows"><button v-for="item in list" :key="item.id" :class="['line','match',{selected:item.id===chosen,inside:!plan.active.has(item.id)}]" :title="matches.get(item.id).why" @click="choose(item.id)">
@@ -468,10 +531,10 @@ function download(){
           <strong>{{unidades.get(item.id)||0}}</strong>
         </button><p v-if="!list.length" class="pad">Ninguna referencia coincide.</p></div>
       </article></SplitterPanel>
-      <SplitterPanel :size="step===1?28:30" :minSize="20"><article class="inspector">
+      <SplitterPanel :size="step===1?28:30" :minSize="20"><article v-if="nothing" class="inspector"><p class="nothing"><i class="pi pi-search"></i>Ninguna pieza coincide. Cambia la búsqueda o el filtro.</p></article><article v-else class="inspector">
         <header><i class="pi pi-sliders-h"></i><div><small>Decisión de Ingeniería</small><h3 :title="n.name">{{chosen===s.root?s.ref:referencia(n)}}</h3></div></header>
         <section class="pad" :key="chosen">
-          <Decision v-model:open="sections" :node="n" :cat="cat" :result="matches.get(chosen)" :state="states.get(chosen)" :look="SITUACION[states.get(chosen)]" :enabled="active" :session="s" :uses="uses" :lines="detail" :need="chosen===s.root?1:calc?calc.needs[plan.ids.get(chosen)]??0:'…'" @process="goto(3)"/>
+          <Decision v-model:open="sections" :node="n" :cat="cat" :result="matches.get(chosen)" :state="states.get(chosen)" :look="SITUACION[states.get(chosen)]" :enabled="decidable" :excluded="plan.excluded.has(chosen)" :options="options" @fill="fillNew" :session="s" :uses="uses" :lines="detail" :need="chosen===s.root?1:calc?calc.needs[plan.ids.get(chosen)]??0:'…'" @process="goto(3)"/>
         </section>
       </article></SplitterPanel>
     </Splitter>
@@ -487,78 +550,18 @@ function download(){
           <td>{{s.cad.filas.filter(l=>l.c===a.id&&plan.active.has(l.p)&&['MAKE','PHANTOM'].includes(s.nodes.get(l.p).mode)).map(l=>l.total).join(' + ')}}</td>
         </tr></tbody></table>
     </article>
-    <article v-if="step===5" class="pad">
-      <h2>Revisión de la propuesta</h2>
-      <p>Aplicación bloqueada. Revisión de listas, maestros y rutas pendiente de autorización independiente. Los códigos de simulación LAB no constituyen altas.</p>
-      <p>Cero escrituras. Contraste de catálogo y cálculo provisional de materiales. Toda lista nueva sería un borrador. Publicación, órdenes y pedidos deshabilitados.</p>
-      <div class="bar"><Tag v-for="v in actions" :key="v" :value="v+' · '+current.filter(a=>a.action===v).length" severity="secondary"/></div>
-      <details><summary>{{blockers.length}} comprobaciones pendientes</summary><p v-for="(b,i) in blockers" :key="i">{{b}}</p></details>
-      <table><thead><tr><th>Referencia</th><th>Decisión</th><th>Actual → propuesta</th><th>Lista directa · por unidad</th></tr></thead>
-        <tbody><tr v-for="a in proposals" :key="a.id">
-          <td><button @click="goto(2);choose(a.id)">{{a.name}}</button></td>
-          <td>{{a.action}} · {{a.action==='Pendiente'?'Sin vincular':a.code}}</td>
-          <td>{{a.prior?.supply||'—'}} → {{modes[a.mode]}}<small v-if="a.revision">Revisión {{a.revision}}</small>
-            <details><summary>Ver campos</summary><pre>{{a}}</pre></details>
-          </td>
-          <td><div v-for="l in a.lines" :key="l.component">{{s.nodes.get(l.component).name}} · {{l.from}} → {{l.quantity}} {{l.unit||'sin unidad'}}</div></td>
-        </tr></tbody></table>
-      <footer><label class="inline"><Checkbox v-model="checked" binary/>He revisado el borrador y sus pendientes</label>
-        <Button label="Descargar borrador JSON" outlined icon="pi pi-download" :disabled="!checked||!calc" @click="download"/>
-        <Button disabled label="Aplicar en KiwiKERP" icon="pi pi-lock"/></footer>
-    </article>
+    <Aplicar v-if="step===5" :key="index" :session="s" :payload="payload" :options="options" v-model:kind="kind" @go="go" @applied="applied" @download="download"/>
   </template>
   </template>
+  <Masiva v-if="n" v-model:visible="bulk" :nodes="reliable" :matches="matches" :units="unidades" :session="s"/>
   <Dialog appendTo="self" v-model:visible="showBatch" modal class="kiwik-dialog" header="Revisar paquete CAD" :closable="!busy" :draggable="false" :style="{width:'1160px',maxWidth:'97vw'}">
-    <div class="bar">
-      <strong role="status">{{batchNote}}</strong><span class="grow"></span>
-      <Button v-if="busy" label="Cancelar lectura" @click="cancelScan"/>
-      <Button v-else label="Completar paquete" outlined icon="pi pi-plus" @click="zipPicker.click()"/>
+    <div class="package">
+      <small role="status"><i :class="busy?'pi pi-spin pi-spinner':'pi pi-info-circle'"></i>{{batchNote}}</small><span class="grow"></span>
+      <Button v-if="busy" label="Cancelar lectura" size="small" outlined @click="cancelScan"/>
+      <Button v-else label="Completar paquete" outlined size="small" icon="pi pi-plus" @click="zipPicker.click()"/>
     </div>
-    <template v-if="intake&&!busy">
-      <aside v-if="!intake.products.length">Sin ensamblaje confirmado. Añade el conjunto o vincula los documentos revisados al expediente abierto.</aside>
-      <p>{{intake.docs.length}} archivos · {{intake.products.length}} conjuntos candidatos · {{unlinked.length}} sin vincular · {{intake.docs.filter(d=>d.repeat||d.original).length}} huellas repetidas. Selecciona un conjunto y confirma sus anexos.</p>
-      <div class="productsR">
-        <button v-for="p in intake.products" :key="p.id" :class="{on:projectKey===p.id}" @click="selectProduct(p)">
-          <i class="pi pi-box"></i><div><h3>{{p.code}}</h3>
-            <small>{{p.name}}</small>
-            <b>{{p.step?.note||'Solo nativo'}} · {{linked(p).length}} documentos</b>
-            <small v-if="p.existing">SHA-256 idéntico · {{p.existing}} · se conservan decisiones</small>
-
-            <small v-if="p.ambiguity||p.step?.warning">Verificar revisión y configuración antes de unir</small>
-          </div>
-        </button>
-      </div>
-      <aside v-for="r in intake.suggestions" :key="r.from+r.to">
-        Posible subconjunto · {{intake.products.find(p=>p.id===r.to).code}} en {{intake.products.find(p=>p.id===r.from).code}} por «{{r.match}}».
-        <select aria-label="Revisar relación" v-model="reviewLinks[r.from+r.to]"><option :value="undefined">Por revisar</option><option>Confirmada como evidencia</option><option>Descartada</option></select>
-        No crea artículos ni añade otra línea de materiales.
-      </aside>
-      <template v-if="selectedProduct">
-        <p v-for="w in selectedProduct.missing" :key="w">{{w}}</p>
-        <label>Destino del conjunto
-          <select v-model="linkTo" aria-label="Destino del conjunto">
-            <option :value="-1">Nuevo expediente independiente</option>
-            <option v-for="(v,i) in sessions" :key="i" :value="i" :disabled="!canUse(v,selectedProduct)">{{v.label}}</option>
-          </select>
-        </label>
-      </template>
-      <label class="inline"><Checkbox v-model="openOnly" binary/>Solo sin vincular</label>
-      <label v-if="unlinked.length" class="inline"><Checkbox v-model="usingTarget" binary/>Revisar anexos sin vincular para «{{s.label}}»</label>
-      <div class="inventory">
-        <div v-for="d in filesToShow" :key="d.uid">
-          <div><b>{{d.path}}</b><small>{{d.note}}</small><small :title="d.hash">SHA-256 · {{d.hash.slice(0,16)}}… {{d.original?' · Existe en '+d.original:''}}</small></div>
-          <div>
-            <select v-if="!d.isRoot&&!d.repeat" v-model="d.binding" @change="assign(d)" :aria-label="'Vincular '+d.name">
-              <option value="">Sin vincular</option><option v-for="p in intake.products" :key="p.id" :value="p.id">{{p.code}} · {{p.id.slice(0,6)}}</option>
-            </select>
-            <strong v-else>{{d.repeat?'Duplicado':'Origen de conjunto'}}</strong>
-            <small v-if="d.warning">{{d.warning}}</small>
-            <label v-if="usingTarget&&!d.binding&&!d.repeat&&!d.isRoot&&!isStep(d)&&!d.warning?.includes('incompatible')" class="inline"><Checkbox v-model="d.manual" binary/>Adjuntar al expediente abierto</label>
-          </div>
-        </div>
-      </div>
-      <p>{{intake.docs.filter(d=>d.type==='sldprt').length}} SLDPRT. Se compara por nombre y estructura STEP. Referencias y versiones nativas pendientes de lector autorizado.</p>
-    </template>
+    <Paquete v-if="intake&&!busy" :intake="intake" :unlinked="unlinked" :product="selectedProduct" :sessions="sessions" :session="s" :canUse="canUse" :links="reviewLinks" :weight="weight"
+      v-model:project="projectKey" v-model:target="linkTo" v-model:attaching="usingTarget" @select="selectProduct" @assign="assign"/>
     <template #footer><div class="dialog-footer"><div class="kiwik-separator"></div><div><Button text severity="secondary" :disabled="busy" label="Cerrar" @click="showBatch=false"/>
       <Button v-if="usingTarget" label="Incorporar anexos marcados" :disabled="busy||!unlinked.some(d=>d.manual)" @click="appendEvidence"/>
       <Button outlined label="Analizar conjunto" :disabled="!selectedProduct||busy" @click="confirmBatch(false)"/>
@@ -634,6 +637,9 @@ nav button.on:not(.p-button),nav button.on:not(.p-button):hover{background:#edf5
 .summary h2 small{display:inline}
 article{overflow:auto}
 .ok{--tone:#1b7a4c;--soft:#e5f4ea;--bar:#2f9e63}.exact{--tone:#1f62a8;--soft:#e6f0fb;--bar:#2f7fd1}.maybe{--tone:#a35a00;--soft:#fff0d9;--bar:#e88400}.bad{--tone:#b33530;--soft:#fdeae8;--bar:#d64540}.fresh{--tone:#7040b4;--soft:#f1eafb;--bar:#9060d6}.none{--tone:#66788a;--soft:#eef1f4;--bar:#9aa8b5}
+.out{--tone:#66788a;--soft:#eef1f4;--bar:#c3ccd4}
+.nothing{display:grid;justify-items:center;align-content:center;gap:10px;height:100%;margin:0;padding:30px;text-align:center}
+.nothing i{font-size:20px;color:#9cb35a}
 .workspace{height:clamp(440px,calc(100dvh - 215px),1100px);border:0;background:none}
 .workspace .p-splitterpanel{overflow:hidden;min-width:0}
 .workspace .p-splitterpanel>article{width:100%;height:100%}
@@ -674,6 +680,8 @@ label input:not(.p-checkbox-input),label select{width:100%;font-weight:400}
 label.inline{display:flex!important;font-size:13px;font-weight:600;flex-direction:row;align-items:center;gap:9px}
 label.inline input{width:auto}
 summary{cursor:pointer;color:#436808;font-weight:600;margin:10px 0}
+.package{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.package small{display:flex;align-items:center;gap:7px}
 .which{max-width:min(420px,100%)}
 .sources{display:grid;grid-template-columns:minmax(0,1fr) minmax(290px,350px);overflow:hidden}
 .files{min-width:0;display:flex;flex-direction:column}
@@ -723,16 +731,6 @@ footer{justify-content:flex-end;position:sticky;bottom:0;background:white;paddin
   .brand{padding:10px}.brand .grow{display:none}.bar{gap:4px}
   :scope{padding:12px 10px 84px}.cad-header{align-items:flex-start;padding:12px}.cad-title p,.cad-nav .p-button-label{display:none}
 }
-.productsR{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(345px,100%),1fr));gap:10px;margin:12px 0}
-.productsR button:not(.p-button){align-items:flex-start;text-align:left;border:1px solid #d5e0dc;padding:13px 15px;overflow-wrap:anywhere}
-.productsR button.on{background:#f1f8de;color:#324804;border-color:#94b509}
-.productsR small,.productsR b,.inventory small{display:block;font-size:12px;margin:4px 0}
-.productsR i{font-size:21px;color:#719400;margin-top:3px}
-.inventory{overflow:auto;max-height:34vh;border:1px solid #dae4dc;border-radius:10px}
-.inventory>div{display:grid;grid-template-columns:1fr minmax(185px,32%);gap:10px;padding:8px 13px;border-bottom:1px solid #e6eced;overflow-wrap:anywhere}
-.inventory select{width:100%}
-.inventory>div>div+div small{color:#965d07}
-@media(max-width:620px){.inventory>div{grid-template-columns:1fr}}
 }
 </style>
 <style scoped>

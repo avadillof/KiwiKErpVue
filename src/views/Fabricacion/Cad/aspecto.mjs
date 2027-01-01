@@ -5,9 +5,11 @@ export const SITUACION={
   posible:{tone:'maybe',icon:'pi pi-question-circle',label:'Posible',help:'Hay un artículo que puede ser el mismo'},
   conflicto:{tone:'bad',icon:'pi pi-times-circle',label:'Conflicto',help:'Se parece a un artículo, pero no es el mismo'},
   alta:{tone:'fresh',icon:'pi pi-plus-circle',label:'Alta propuesta',help:'Ingeniería propone crearlo. Todavía no existe'},
-  nada:{tone:'none',icon:'pi pi-minus-circle',label:'Sin identificar',help:'Ningún artículo coincide'}
+  nada:{tone:'none',icon:'pi pi-minus-circle',label:'Sin identificar',help:'Ningún artículo coincide'},
+  excluido:{tone:'out',icon:'pi pi-ban',label:'Excluido',help:'Ingeniería ha decidido que no es material'}
 }
 export function situacion(n,m){
+  if(n.action==='Excluir')return 'excluido'
   if(n.action==='Proponer alta')return 'alta'
   if(m.state===0)return 'confirmado'
   if(m.bucket==='Conflicto'||/Incompatibilidad en/.test(m.why))return 'conflicto'
@@ -19,9 +21,15 @@ export function familia(name){
   const at=name.lastIndexOf(')_')
   return at<0?'':name.slice(0,at+1)
 }
+/** Lo que se busca de una pieza: lo mismo en los dos árboles, en el catálogo y en el panel de la derecha. */
+export function coincide(n,m,state,filter,query){
+  const text=query.trim().toLowerCase()
+  return (!filter||state===filter)&&(!text||[n.name,n.code,n.description,m.item?.code,m.item?.description].join(' ').toLowerCase().includes(text))
+}
 /** El motivo, en una frase corta. El texto completo se conserva en los detalles. */
 export function resumir(key,m){
   const missing=/Verificar ([^·]+?)(?: ·|$)/.exec(m.why)?.[1],wrong=/Incompatibilidad en ([^·]+?)(?: ·|$)/.exec(m.why)?.[1]
+  if(key==='excluido')return 'No es material: no entra en ninguna lista.'
   if(wrong)return 'No coincide: '+wrong+'.'
   if(key==='alta')return 'Se propone crearlo como artículo nuevo.'
   if(key==='confirmado')return 'Datos técnicos contrastados por Ingeniería.'

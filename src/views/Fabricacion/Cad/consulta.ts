@@ -11,8 +11,35 @@ export function canReadCad() {
       .every(code => security.hasPermission(code))
 }
 
-// Solo GET al destino ERP configurado. No se transmite el expediente, sus nombres ni sus huellas.
-export async function cadAccess(signal?: AbortSignal) {
+/** Una petición del asistente: con la sesión con la que empezó y solo mientras siga teniendo acceso. */
+async function call<T>(method: 'get' | 'post', path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+  const auth = useAuthStore()
+  const session = auth.portalSession
+  if (!canReadCad() || signal?.aborted) throw Error('Acceso interrumpido')
+  const config = { ...auth.portalRequestConfig(), signal, timeout: 120000 }
+  const url = backendUrl('/WebManufacturingCad' + path)
+  const { data } = method === 'get' ? await axios.get(url, config) : await axios.post(url, body, config)
+  if (session !== auth.portalSession || auth.sessionExpired || !canReadCad() || signal?.aborted) throw Error('Acceso interrumpido')
+  return data
+}
+
+export const cadOptions = (signal?: AbortSignal) => call<Record<string, any[]>>('get', '/options', undefined, signal)
+export const cadHistory = (reference: string, signal?: AbortSignal) => call<any[]>('get', '/proposals?reference=' + encodeURIComponent(reference), undefined, signal)
+/** Solo lee: qué se reutilizaría, qué se crearía y qué falta. */
+export const previewCad = (proposal: object, signal?: AbortSignal) => call<Record<string, any>>('post', '/proposals/preview', proposal, signal)
+/** Todo o nada, en borrador. Con la misma clave no se repite. */
+export const applyCad = (proposal: object, fingerprint: string, requestKey: string) => call<Record<string, any>>('post', '/proposals/apply', { ...proposal, fingerprint, requestKey })
+/** El motivo que da el Back, o la revisión nueva si los datos han cambiado. */
+export function cadProblem(e: any): { message: string; review?: any } {
+  const data = e?.response?.data
+  if (data?.review) return { message: data.message, review: data.review }
+  if (typeof data === 'string' && data && data.length < 600 && !data.startsWith('<')) return { message: data }
+  return { message: e?.response?.status === 403 ? 'No tienes permiso para hacerlo.' : e?.response ? 'KiwiKERP no ha podido hacerlo. No se ha guardado nada.' : 'No hay respuesta de KiwiKERP. Comprueba la conexión y vuelve a intentarlo.' }
+}
+
+// Solo lectura. El expediente no se transmite hasta que Ingeniería comprueba su propuesta.
+/** `undefined` si no se ha podido preguntar: un corte de red no es una retirada de permisos. */
+export async function cadAccess(signal?: AbortSignal): Promise<boolean | undefined> {
   try {
     const auth = useAuthStore()
     if (!canReadCad() || auth.loginAccess !== 'erp') return false
@@ -21,8 +48,8 @@ export async function cadAccess(signal?: AbortSignal) {
       ...auth.portalRequestConfig(), signal, timeout: 8000, validateStatus: status => [200, 403, 404].includes(status)
     })
     return data === true && session === auth.portalSession && !auth.sessionExpired && canReadCad()
-  } catch {
-    return false
+  } catch (e: any) {
+    return e?.response || signal?.aborted ? false : undefined
   }
 }
 
@@ -30,19 +57,24 @@ export async function readCadProducts(signal: AbortSignal) {
   const auth = useAuthStore()
   const session = auth.portalSession
   const products = []
+  // Cuántos hay de verdad: si al acabar no cuadra, el catálogo está incompleto y no se da nada por inexistente.
+  const coverage = await call<{ total: number; active: number; deleted: { code: string; description: string }[] }>('get', '/coverage', undefined, signal)
   let total: number | undefined
-  for (let page = 0; page < 100; page++) {
+  for (let page = 0; page < 500; page++) {
     if (!canReadCad() || session !== auth.portalSession || signal.aborted) throw Error('Acceso interrumpido')
     const {data} = await axios.get(backendUrl('/WebManufacturingCad/catalog'), {
       ...auth.portalRequestConfig(), params: {page}, signal, timeout: 30000
     })
     if (session !== auth.portalSession || auth.sessionExpired || !canReadCad() || signal.aborted ||
         data?.page !== page || !Array.isArray(data.products) || !Number.isSafeInteger(data.totalElements) ||
-        data.totalElements < 0 || data.totalElements > 10000 || (total !== undefined && total !== data.totalElements))
+        data.totalElements < 0 || data.totalElements > 50000 || (total !== undefined && total !== data.totalElements))
       throw Error('Acceso o paginación del catálogo inválidos')
     total = data.totalElements
     products.push(...data.products)
-    if (products.length === total) return products
+    if (products.length === total) {
+      if (coverage.total !== total) throw Error('El catálogo ha cambiado durante la lectura')
+      return { products, totalElements: total, complete: true, active: coverage.active, deleted: coverage.deleted }
+    }
     if (!data.products.length || products.length > data.totalElements) break
   }
   throw Error('Catálogo incompleto')

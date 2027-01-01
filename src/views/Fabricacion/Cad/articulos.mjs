@@ -16,7 +16,7 @@ export function importar(data,hash){
       attrs,config:clean(p.configuration),rev:clean(p.revision),active:p.active,
       revisions:p.revisions??[],bom:p.boms??[],process:clean(p.manufacturingProcessLabel)}
   })
-  return {origin:data.origin,date:data.date,hash,rows,coverage:data.coverage?.catalogue,complete:data.complete===true&&data.totalElements===rows.length}
+  return {origin:data.origin,date:data.date,hash,rows,coverage:data.coverage?.catalogue,deleted:new Map((data.deleted||[]).map(d=>[key(d.code),d])),complete:data.complete===true&&data.totalElements===rows.length}
 }
 export function referencia(n){
   const literal=clean(n.name)
@@ -35,6 +35,8 @@ export function identificar(n,cat){
   if(!known(ref)||/\.stp$|\.step$/i.test(ref)&&!item)return result(3,'Confirmar referencia del fichero en Ingeniería.')
   if(!item){
     if(!cat.complete)return result(3,'Sin coincidencia en la muestra parcial. Falta cobertura.')
+    const gone=cat.deleted?.get(key(ref))
+    if(gone)return result(3,'El código '+gone.code+' existe en KiwiKERP, pero está eliminado. No se puede repetir en un alta.')
     return result(3,'Sin código exacto. Buscar equivalencias o proponer alta.')
   }
   if(n.action==='Proponer alta')return result(3,'Hay candidato. Resolver antes del alta.')
@@ -46,8 +48,10 @@ export function identificar(n,cat){
   const missing=labels.filter((_,i)=>!known(orig[i])||!known(erp[i]))
   const reason=item.code===ref?'Código exacto':selected?'Selección manual · código diferente':'Diferencia de mayúsculas'
   if(conflicts.length)return result(3,reason+' · Incompatibilidad en '+conflicts.join(', '))
-  if(missing.length)return result(3,reason+' · Verificar '+missing.join(', '))
   if(!item.description)return result(3,'Falta descripción del artículo')
+  // Confirmado es una decisión escrita: este artículo, con los datos contrastados y su porqué.
+  if(n.action==='Reutilizar'&&selected&&n.ack&&clean(n.reason))return result(0,reason+' · Contrastado por Ingeniería')
+  if(missing.length)return result(3,reason+' · Verificar '+missing.join(', '))
   if(item.code!==ref||!n.ack||n.action!=='Reutilizar')return result(1,reason+' · Confirmar equivalencia en Ingeniería')
   return result(0,'Código y datos técnicos compatibles revisados por Ingeniería')
 }
@@ -69,9 +73,12 @@ function contraste(n,cat){
   if(['CH-10-20','CH-10-30'].includes(ref))return ['CH-10-25','Longitud distinta de 25',true]
   if(ref==='CH-25-100')return ['CH-20-100','Ancho distinto de 20',true]
 }
-export function conciliar(s,cat){
+export function conciliar(s,all){
   const out=new Map()
   for(const n of s.nodes.values()){
+    // Lo descartado por Ingeniería no se vuelve a proponer para esta pieza.
+    const gone=n.discarded||[]
+    const cat=gone.length?{...all,rows:all.rows.filter(r=>!gone.includes(r.id))}:all
     const m=identificar(n,cat)
     m.bucket='Sin resolver'
     if(m.item?.code===referencia(n))m.bucket='Código exacto'
@@ -88,6 +95,7 @@ export function conciliar(s,cat){
       }
     }
     if(m.bucket==='Código exacto')m.why+=' · Revisar '+m.item.description
+    if(gone.length&&!m.item&&!m.excluded)m.why='Descartado '+all.rows.filter(r=>gone.includes(r.id)).map(r=>r.code).join(', ')+' · Buscar otro o proponer alta.'
     if(m.excluded)m.why='Descartado '+m.excluded+' · '+m.why
     out.set(n.id,m)
   }

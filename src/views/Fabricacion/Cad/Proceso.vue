@@ -115,7 +115,7 @@ function advance(){
                 <div v-for="f in g.fields" :key="f.key" class="entry">
                   <label :for="'cad-'+f.key">{{f.label}}</label>
                   <InputNumber v-if="f.time" :inputId="'cad-'+f.key" :modelValue="n[f.key]===''?null:Number(n[f.key])" :min="0" :maxFractionDigits="2" locale="es-ES" suffix=" min" placeholder="0 min" fluid @update:modelValue="v=>n[f.key]=v??''"/>
-                  <Select v-else-if="f.options" :labelId="'cad-'+f.key" :inputId="'cad-'+f.key" :modelValue="n[f.key]||null" :options="f.options" editable :placeholder="f.hint" :aria-label="f.label" fluid @update:modelValue="v=>n[f.key]=v??''"/>
+                  <Select v-else-if="f.options" :labelId="'cad-'+f.key" :modelValue="n[f.key]||null" :options="f.options" showClear :placeholder="f.hint" :aria-label="f.label" fluid @update:modelValue="v=>n[f.key]=v??''"/>
                   <InputText v-else :id="'cad-'+f.key" v-model="n[f.key]" :placeholder="f.hint" fluid/>
                 </div>
               </div>
