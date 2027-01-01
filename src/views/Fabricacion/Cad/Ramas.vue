@@ -1,8 +1,9 @@
 <script setup>
 import {computed,ref,watch,onMounted} from 'vue'
-import {treeLook,allKeys} from '../../../services/Fabricacion/bomTree.ts'
-import {modes} from './modelo.mjs'
-const props=defineProps(['session','plan','cad','query','chosen','matches'])
+import {allKeys} from '../../../services/Fabricacion/bomTree.ts'
+import {referencia} from './articulos.mjs'
+import {SITUACION as looks,MODO,familia} from './aspecto.mjs'
+const props=defineProps(['session','plan','cad','query','filter','chosen','matches','states'])
 const emit=defineEmits(['choose'])
 const collapsed=ref(new Set())
 const s=computed(()=>props.session)
@@ -21,17 +22,19 @@ const tree=computed(()=>{
   }
   return root
 })
+/** Con una búsqueda o un filtro se ve lo que coincide y, atenuado, el camino hasta ello. */
+const narrowed=computed(()=>!!props.query.trim()||!!props.filter)
 const visible=computed(()=>{
-  const list=[]
+  const text=props.query.trim().toLowerCase()
   function add(row){
-    const n=s.value.nodes.get(row.id)
-    const match=(row.label+' '+n.name+' '+n.code).toLowerCase().includes(props.query.trim().toLowerCase())
-    if(match) list.push({...row,n,icon:props.cad?(n.group?'pi pi-folder':'pi pi-box'):
-      treeLook({data:{nature:n.mode==='PHANTOM'?'PHANTOM':n.group?'ASSEMBLY':'MATERIAL',process:n.mode==='MAKE'?n.route:''},children:row.children}).icon})
-    if(props.query || !collapsed.value.has(row.key)) row.children.forEach(add)
+    const n=s.value.nodes.get(row.id),item=props.matches.get(row.id).item,ref=row.id===s.value.root?s.value.ref:referencia(n)
+    const code=props.cad?'':n.action==='Proponer alta'?n.code:item?.code
+    const extra=props.cad?(row.id===s.value.root?'':familia(n.name)):code?(item&&n.action!=='Proponer alta'?item.description:'Del diseño '+ref):''
+    const hit=(!props.filter||props.states.get(row.id)===props.filter)&&(!text||[row.label,n.name,n.code,item?.code,item?.description].join(' ').toLowerCase().includes(text))
+    const below=narrowed.value||!collapsed.value.has(row.key)?row.children.flatMap(add):[]
+    return hit||below.length?[{...row,n,hit,main:code||ref,sub:extra},...below]:[]
   }
-  add(tree.value)
-  return list
+  return add(tree.value)
 })
 function toggle(k){
   if(collapsed.value.has(k)) collapsed.value.delete(k)
@@ -53,30 +56,41 @@ watch(()=>props.chosen,reveal,{flush:'post'})
   <article class="tree">
     <header>
       <i :class="cad?'pi pi-sitemap':'pi pi-cog'"></i>
-      <div><h3>{{cad?'Estructura CAD':'Fabricación KiwiKERP'}}</h3>
-        <small>{{cad?session.source:'Propuesta · '+plan.lines.length+' líneas directas'}}</small>
-      </div>
-      <button title="Expandir todo" @click="collapsed.clear()"><i class="pi pi-plus"></i></button>
-      <button title="Plegar ramas" @click="collapsed=new Set(Object.keys(allKeys([tree])).filter(Boolean))"><i class="pi pi-minus"></i></button>
+      <div><h3>{{cad?'Diseño CAD':'Propuesta de fabricación'}}</h3></div>
+      <button title="Expandir todo" aria-label="Expandir todo" @click="collapsed.clear()"><i class="pi pi-angle-double-down"></i></button>
+      <button title="Contraer todo" aria-label="Contraer todo" @click="collapsed=new Set(Object.keys(allKeys([tree])).filter(Boolean))"><i class="pi pi-angle-double-up"></i></button>
     </header>
-    <div class="columns"><span>{{cad?'Definición de origen':'Artículo / suministro'}}</span>Por padre</div>
     <div ref="body" class="rows">
-      <div v-for="r in visible" :key="r.key" :style="{paddingLeft:(8+r.level*16)+'px'}"
-        :class="['line',{selected:r.id===chosen, muted:cad&&!plan.active.has(r.id)}]">
-        <button v-if="r.children.length" :aria-expanded="!collapsed.has(r.key)" @click="toggle(r.key)" :aria-label="'Desplegar o plegar '+r.label">
-          <i :class="collapsed.has(r.key)?'pi pi-chevron-right':'pi pi-chevron-down'"></i>
+      <div v-for="r in visible" :key="r.key" :style="{paddingLeft:(6+r.level*15)+'px'}"
+        :class="['line',looks[states.get(r.id)].tone,{selected:r.id===chosen,muted:cad&&!plan.active.has(r.id),context:!r.hit}]">
+        <button v-if="r.children.length" class="fold" :aria-expanded="narrowed||!collapsed.has(r.key)" :disabled="narrowed" @click="toggle(r.key)" :aria-label="'Desplegar o plegar '+r.label">
+          <i :class="!narrowed&&collapsed.has(r.key)?'pi pi-angle-right':'pi pi-angle-down'"></i>
         </button>
         <span v-else class="space"></span>
-        <button class="pick" :title="r.label" @click="emit('choose',r.id)">
-          <i :class="r.icon"></i><span><b>{{r.label}}</b>
-            <small v-if="cad">#{{r.id}} {{r.key?' · '+r.key:' · Raíz'}}</small>
-            <small v-else :class="r.n.mode">{{modes[r.n.mode]}} {{r.n.action==='Pendiente'?' · Por revisar':''}}</small>
-            <small v-if="matches" :style="{color:matches.get(r.id).color}">{{matches.get(r.id).label}} · {{matches.get(r.id).item?.code||'Sin vínculo'}}</small>
-          </span>
+        <button class="pick" :title="r.label+', '+looks[states.get(r.id)].label.toLowerCase()" @click="emit('choose',r.id)">
+          <i :class="[looks[states.get(r.id)].icon,'state']" :aria-label="looks[states.get(r.id)].label"></i>
+          <span><b>{{r.main}}</b><small v-if="r.sub">{{r.sub}}</small></span>
         </button>
-        <strong>× {{r.q}}</strong>
+        <span v-if="!cad" class="mode" :class="'m-'+r.n.mode">{{MODO[r.n.mode]}}</span>
+        <strong>{{r.q}}</strong>
       </div>
-      <p v-if="!visible.length" class="pad">Sin resultados en esta estructura.</p>
+      <p v-if="!visible.length" class="pad">Ninguna pieza coincide.</p>
     </div>
   </article>
 </template>
+<style scoped>
+.line{min-height:40px;padding-top:3px;padding-bottom:3px}
+.fold{width:28px;justify-content:center;padding:5px 0!important}
+.pick{min-width:0;flex:1;gap:9px}
+.pick>span{flex:1;min-width:0;overflow:hidden}
+.pick b,.pick small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.line .pick .state{color:var(--bar);font-size:15px}
+.line>strong{min-width:30px;text-align:right;font-variant-numeric:tabular-nums}
+.context{opacity:.55}
+.mode{flex:0 0 auto;padding:2px 8px;border-radius:6px;background:#eef1f4;color:#4a5c6d;font-size:12px;font-weight:600}
+.m-MAKE{background:#eaf3d2;color:#4b6400}
+.m-BUY{background:#e2eefb;color:#1d568f}
+.m-PHANTOM{background:#f0e9fb;color:#6a41ad}
+.m-SUBCONTRACT{background:#e0f3f1;color:#146b64}
+.m-UNKNOWN{background:none;color:#617081;font-weight:400}
+</style>

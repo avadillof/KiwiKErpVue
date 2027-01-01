@@ -13,8 +13,11 @@ import InputText from 'primevue/inputtext'
 import Tag from 'primevue/tag'
 import Ramas from './Ramas.vue'
 import {modes,prepare,proyecto,cantidades,actions} from './modelo.mjs'
-import {estados,colores,conciliar,vacio,importar,referencia} from './articulos.mjs'
-import Articulo from './Articulo.vue'
+import {conciliar,vacio,importar,referencia} from './articulos.mjs'
+import Decision from './Decision.vue'
+import {SITUACION,MODO,situacion} from './aspecto.mjs'
+import Splitter from 'primevue/splitter'
+import SplitterPanel from 'primevue/splitterpanel'
 import { readCadProducts } from './consulta'
 import { useRouter } from 'vue-router'
 import { onBeforeUnmount, shallowRef } from 'vue'
@@ -44,26 +47,24 @@ onBeforeUnmount(()=>{
   cat.value=vacio
 })
 const matches=computed(()=>s.value?.cad?conciliar(s.value,cat.value):new Map())
-const estado=a=>matches.value.get(a.id).label
 const pending=computed(()=>current.value.filter(a=>matches.value.get(a.id).state!==0))
-const grupos=['Código exacto','Candidato','Conflicto','Sin resolver']
-const aspecto={
-  'Código exacto':{tone:'ok',icon:'pi pi-check-circle',label:'Mismo código',help:'Hay un artículo con ese mismo código'},
-  Candidato:{tone:'maybe',icon:'pi pi-question-circle',label:'Parecido',help:'Hay un artículo que puede ser el mismo: compruébalo'},
-  Conflicto:{tone:'bad',icon:'pi pi-times-circle',label:'No es el mismo',help:'Se parece, pero es otra variante o medida'},
-  'Sin resolver':{tone:'none',icon:'pi pi-minus-circle',label:'No está',help:'Ningún artículo coincide'}}
+/** Situación de cada definición, para los contadores, los colores y los filtros. */
+const states=computed(()=>new Map(defs.value.map(a=>[a.id,situacion(a,matches.value.get(a.id))])))
+const totales=computed(()=>Object.fromEntries(Object.keys(SITUACION).map(k=>[k,defs.value.filter(a=>states.value.get(a.id)===k).length])))
+const mark=ref('')
+/** Filtra los dos árboles o la lista y elige la primera que cumple. */
+function filtrar(k){
+  mark.value=mark.value===k?'':k
+  const first=mark.value&&states.value.get(chosen.value)!==k&&defs.value.find(a=>states.value.get(a.id)===k)
+  if(first)choose(first.id)
+}
+const sections=ref(['supply'])
 /** Unidades de cada definición en un montaje completo. */
 const unidades=computed(()=>{
   const out=new Map([[s.value.root,1]])
   for(const f of s.value.cad.filas)out.set(f.c,(out.get(f.c)||0)+f.total)
   return out
 })
-const totales=computed(()=>grupos.map(g=>defs.value.filter(a=>matches.value.get(a.id).bucket===g).length))
-function filtrar(g){
-  goto(2)
-  filter.value=g
-  if(list.value.length)choose(list.value[0].id)
-}
 import {read,attach} from './entrada.js'
 
 const pages=['Documentos','Estructuras','Catálogo','Proceso y calidad','Necesidades','Revisión']
@@ -86,7 +87,12 @@ const docPicker=ref()
 const docsOpen=ref(false),add=ref(false),files=ref([]),busy=ref(false),notice=ref('')
 const refCode=ref(''),config=ref(''),rev=ref(''),accept=ref(false)
 const calculating=false,error=ref('')
-function goto(i){step.value=i;query.value='';filter.value='Todas'}
+function goto(i){
+  // De Estructuras a Catálogo, y al revés, se sigue viendo lo mismo.
+  if(!(i>0&&i<3&&step.value>0&&step.value<3)){query.value='';mark.value=''}
+  step.value=i
+  filter.value='Todas'
+}
 function choose(id){s.value.selected=id}
 function openFiles(existing){
   add.value=existing
@@ -321,8 +327,8 @@ const snapshot=computed(()=>JSON.stringify({ref:s.value?.ref,config:s.value?.con
 const checked=ref(false)
 watch(snapshot,()=>{checked.value=false})
 const list=computed(()=>defs.value.filter(a=>
-  (filter.value==='Todas'||matches.value.get(a.id).bucket===filter.value||estado(a)===filter.value||(filter.value==='Activas'&&plan.value.active.has(a.id))) &&
-  (a.name+' '+a.code+' '+(matches.value.get(a.id).item?.code||'')).toLowerCase().includes(query.value.toLowerCase())))
+  (!mark.value||states.value.get(a.id)===mark.value)&&
+  (a.name+' '+a.code+' '+(matches.value.get(a.id).item?.code||'')+' '+(matches.value.get(a.id).item?.description||'')).toLowerCase().includes(query.value.toLowerCase())))
 function download(){
   if(!checked.value || !calc.value) return
   const url=URL.createObjectURL(new Blob([snapshot.value],{type:'application/json'}))
@@ -364,7 +370,7 @@ function download(){
   <div class="bar">
     <select aria-label="Expediente" v-model="index" :disabled="busy"><option v-for="(v,i) in sessions" :key="i" :value="i">{{v.label}}</option></select>
     <Button label="Nuevo expediente" icon="pi pi-folder-plus" severity="secondary" text @click="openFiles(false)" :disabled="busy"/>
-    <span class="grow"></span><small>Identificación local · Solo lectura ERP</small>
+    <span class="grow"></span>
   </div>
   <nav><button v-for="(title,i) in pages" :key="title" :disabled="!s.cad&&i>0" :class="{on:step===i}" @click="goto(i)">
     <i :class="'pi pi-'+icons[i]"></i>{{title}}</button></nav>
@@ -407,92 +413,45 @@ function download(){
       <small v-if="s.config||s.revision">{{[s.config,s.revision&&'Rev. '+s.revision].filter(Boolean).join(', ')}}</small></div>
       <div title="Todas las posiciones del montaje"><small>Posiciones</small><h2>{{s.cad.enlaces.length}}</h2></div>
       <div title="Artículos distintos de la propuesta, sin lo que va dentro de un suministro cerrado"><small>Artículos</small><h2>{{current.length}} <small>/ {{defs.length}}</small></h2></div>
-      <div title="Falta que Ingeniería confirme su artículo"><small>Por validar</small><h2>{{pending.length}}</h2></div>
+      <div title="Falta que Ingeniería confirme su artículo y sus datos"><small>Por validar</small><h2>{{pending.length}}</h2></div>
       <div title="Piezas que se compran o se encargan para una unidad"><small>Piezas por unidad</small>
         <h2>{{needs.filter(x=>!x.a.group||['BUY','SUBCONTRACT'].includes(x.a.mode)).reduce((k,x)=>k+x.q,0)}} uds.</h2>
       </div>
     </section>
-    <div v-if="step<=2" class="bar search">
-      <Button v-if="s.auma" label="AUMA" icon="pi pi-bolt" outlined @click="goto(1);choose(s.auma)"/>
-      <IconField class="finder"><InputIcon class="pi pi-search"/><InputText type="search" v-model="query" placeholder="Buscar referencia o código" aria-label="Buscar componente" fluid/></IconField>
-      <select v-if="step===2&&!cat.rows.length" v-model="filter" aria-label="Estado"><option v-for="x in ['Todas','Activas',...grupos,...estados]" :key="x">{{x}}</option></select>
-      <span class="grow"></span>
-      <template v-if="step===2">
-        <small :title="'Leído el '+(cat.date||'—')+'. Que el código coincida no acredita stock ni datos técnicos.'">{{cat.rows.length?cat.rows.length+' artículos en KiwiKERP':cat.origin}}</small>
-        <Button text rounded severity="secondary" icon="pi pi-refresh" title="Actualizar catálogo" aria-label="Actualizar catálogo" :loading="loadingCatalog" @click="refresh"/>
-      </template>
-    </div>
-    <div v-if="step<=2 && !cat.rows.length" class="bar">
-      <button v-for="(label,i) in estados" :key="label" :style="{color:colores[i]}" @click="goto(2);filter=label">{{label}} · {{defs.filter(a=>matches.get(a.id).state===i).length}}</button>
-      <small>Definiciones CAD con raíz · Stock pendiente de MRP</small>
-
-    </div>
-    <div v-if="step===1||step===2" class="workspace">
-      <template v-if="step===1">
-        <Ramas v-for="cad in [true,false]" :key="index+'-'+cad" :matches="matches" :cad="cad" :session="s" :plan="plan" :chosen="chosen" :query="query" @choose="choose"/>
-      </template>
-      <article v-else class="catalog">
-        <template v-if="cat.rows.length">
-          <div class="meter" aria-hidden="true"><i v-for="(g,i) in grupos" :key="g" :class="aspecto[g].tone" :style="{flexGrow:totales[i]}" v-show="totales[i]"></i></div>
-          <div class="compare03" role="group" aria-label="Filtrar por situación">
-            <button :aria-pressed="filter==='Todas'" @click="goto(2)">Todas <b>{{defs.length}}</b></button>
-            <button v-for="(g,i) in grupos" :key="g" :class="aspecto[g].tone" :aria-pressed="filter===g" :title="aspecto[g].help" @click="filtrar(g)"><i :class="aspecto[g].icon"></i>{{aspecto[g].label}} <b>{{totales[i]}}</b></button>
-            <button :aria-pressed="filter==='Activas'" title="Sin lo que va dentro de un suministro cerrado" @click="filter='Activas'">En la propuesta <b>{{current.length}}</b></button>
-          </div>
-        </template>
+    <section v-if="step<=2" class="situation">
+      <div class="meter" aria-hidden="true"><i v-for="(v,k) in SITUACION" :key="k" :class="v.tone" :style="{flexGrow:totales[k]}" v-show="totales[k]"></i></div>
+      <div class="compare03" role="group" aria-label="Filtrar por situación">
+        <button :aria-pressed="!mark" @click="mark=''">Todas <b>{{defs.length}}</b></button>
+        <button v-for="(v,k) in SITUACION" :key="k" :data-state="k" :class="v.tone" :aria-pressed="mark===k" :disabled="!totales[k]&&mark!==k" :title="v.help" @click="filtrar(k)"><i :class="v.icon"></i>{{v.label}} <b>{{totales[k]}}</b></button>
+        <span class="grow"></span>
+        <small v-if="!cat.rows.length">{{cat.origin}}</small>
+        <Button text rounded size="small" severity="secondary" icon="pi pi-refresh" :title="'Actualizar catálogo: '+cat.rows.length+' artículos, leído el '+(cat.date||'—')" aria-label="Actualizar catálogo" :loading="loadingCatalog" @click="refresh"/>
+        <Button v-if="s.auma" label="AUMA" icon="pi pi-bolt" outlined size="small" @click="mark='';query='';goto(1);choose(s.auma)"/>
+        <IconField class="finder"><InputIcon class="pi pi-search"/><InputText type="search" v-model="query" size="small" placeholder="Buscar pieza o artículo" aria-label="Buscar componente" fluid/></IconField>
+      </div>
+    </section>
+    <Splitter v-if="step===1||step===2" :key="step" class="workspace" :stateKey="'kiwik.cad.paneles.'+step" stateStorage="local">
+      <SplitterPanel v-if="step===1" :size="35" :minSize="18"><Ramas :key="index+'-cad'" :cad="true" :matches="matches" :states="states" :filter="mark" :session="s" :plan="plan" :chosen="chosen" :query="query" @choose="choose"/></SplitterPanel>
+      <SplitterPanel v-if="step===1" :size="37" :minSize="20"><Ramas :key="index+'-erp'" :cad="false" :matches="matches" :states="states" :filter="mark" :session="s" :plan="plan" :chosen="chosen" :query="query" @choose="choose"/></SplitterPanel>
+      <SplitterPanel v-if="step===2" :size="70" :minSize="40"><article class="catalog">
         <div class="columns match"><span>En el diseño</span><span></span><span>En KiwiKERP</span><span>Uds.</span></div>
         <div class="rows"><button v-for="item in list" :key="item.id" :class="['line','match',{selected:item.id===chosen,inside:!plan.active.has(item.id)}]" :title="matches.get(item.id).why" @click="choose(item.id)">
           <span><b>{{item.id===s.root?item.name:referencia(item)}}</b><small v-if="!plan.active.has(item.id)">Dentro de un suministro cerrado</small></span>
-          <i :class="[aspecto[matches.get(item.id).bucket].icon,aspecto[matches.get(item.id).bucket].tone]" :aria-label="cat.rows.length?aspecto[matches.get(item.id).bucket].label:estado(item)"></i>
-          <span v-if="matches.get(item.id).item"><b>{{matches.get(item.id).item.code}}</b><small>{{matches.get(item.id).item.description}}</small></span>
+          <i :class="[SITUACION[states.get(item.id)].icon,SITUACION[states.get(item.id)].tone]" :aria-label="SITUACION[states.get(item.id)].label"></i>
+          <span v-if="states.get(item.id)==='alta'"><b>{{item.code||'Sin código todavía'}}</b><small>Artículo nuevo</small></span>
+          <span v-else-if="matches.get(item.id).item"><b>{{matches.get(item.id).item.code}}</b><small>{{matches.get(item.id).item.description}}</small></span>
           <span v-else-if="matches.get(item.id).excluded"><b class="struck">{{matches.get(item.id).excluded}}</b><small>{{matches.get(item.id).why.split(' · ').pop()}}</small></span>
           <span v-else class="empty">{{cat.rows.length?'Sin artículo':'Sin catálogo'}}</span>
           <strong>{{unidades.get(item.id)||0}}</strong>
         </button><p v-if="!list.length" class="pad">Ninguna referencia coincide.</p></div>
-      </article>
-      <article class="inspector" :key="chosen">
-        <header><i class="pi pi-sliders-h"></i><div><h3 :title="n.name+' · '+s.source+' · Def. #'+chosen">{{n.name}}</h3></div></header>
-        <section class="pad">
-
-          <Articulo :node="n" :cat="cat" :result="matches.get(chosen)" :look="aspecto[matches.get(chosen).bucket]" :enabled="active"/>
-          <details><summary>Dónde va <span class="n">{{uses.length}}</span></summary>
-            <p v-if="s.cad.nodos[chosen].descripcion">{{s.cad.nodos[chosen].descripcion}}</p>
-            <ul class="uses"><li v-for="l in uses" :key="l.pos" :title="'Usos '+l.ids.join(', ')"><code>{{l.pos}}</code><span>{{l.padre}}</span><b>× {{l.q}}</b></li></ul>
-          </details>
-          <template v-if="active">
-            <label>Suministro propuesto
-              <select aria-label="Suministro" v-model="n.mode" @change="n.ack=false">
-                <option v-for="(label,key) in modes" :value="key" :key="key" :disabled="chosen===s.root?key!=='MAKE':!n.group&&key==='PHANTOM'">{{label}}</option>
-              </select>
-            </label>
-            <small v-if="chosen===s.auma">AUMA · Compra del actuador completo sugerida por la designación del montaje. Confirmar con Ingeniería.</small>
-            <aside>{{({BUY:'Se compra completo. Los interiores quedan en CAD.',MAKE:'Lista propia y ruta por definir. Se desglosan sus materiales.',PHANTOM:'Se despliega en el padre, sin stock, ruta ni OF propia.',SUBCONTRACT:'Entrega completa del proveedor. Material cedido pendiente de acordar.',UNKNOWN:'La simulación trata esta rama como terminal pendiente.'})[n.mode]}}
-              <br><strong>{{calc?calc.needs[plan.ids.get(chosen)]??0:'…'}}</strong> uds. físicas por raíz · Decisión provisional
-              <template v-if="n.group"><br>{{s.cad.filas.filter(f=>f.p===chosen).length}} líneas por padre en CAD · {{plan.lines.filter(l=>l.parent===chosen).length}} en la propuesta</template>
-            </aside>
-            <label v-for="l in detail" :key="l.parent">Cantidad por {{s.nodes.get(l.parent).name}} · origen {{l.from}}
-              <small v-if="l.from!==l.quantity" role="alert">Cambio manual de {{l.from}} a {{l.quantity}}. Justificar antes de revisar.</small>
-              <input type="number" min="1" step="1" :value="l.quantity" @change="s.edits[l.parent+':'+l.component]=Number($event.target.value)">
-            </label>
-            <hr>
-
-
-
-
-
-
-
-
-
-
-            <label v-if="n.action==='Nueva revisión'">Revisión propuesta<input v-model.trim="n.revision"></label>
-            <label v-for="(label,k) in {description:'Descripción de propuesta',unit:'Unidad propuesta',material:'Material o propiedad',reason:'Justificación y fuente'}" :key="k">{{label}}<input v-model="n[k]" @input="n.ack=false"></label>
-            <Button label="Clasificación y ruta" icon="pi pi-arrow-right" @click="goto(3)"/>
-          </template>
-          <aside v-else>Componente interno de un suministro cerrado. Sus decisiones se conservan fuera de la propuesta.</aside>
+      </article></SplitterPanel>
+      <SplitterPanel :size="step===1?28:30" :minSize="20"><article class="inspector">
+        <header><i class="pi pi-sliders-h"></i><div><small>Decisión de Ingeniería</small><h3 :title="n.name">{{chosen===s.root?s.ref:referencia(n)}}</h3></div></header>
+        <section class="pad" :key="chosen">
+          <Decision v-model:open="sections" :node="n" :cat="cat" :result="matches.get(chosen)" :state="states.get(chosen)" :look="SITUACION[states.get(chosen)]" :enabled="active" :session="s" :uses="uses" :lines="detail" :need="chosen===s.root?1:calc?calc.needs[plan.ids.get(chosen)]??0:'…'" @process="goto(3)"/>
         </section>
-      </article>
-    </div>
+      </article></SplitterPanel>
+    </Splitter>
     <article v-if="step===3" class="pad">
       <h2>Ficha técnica y proceso</h2>
       <select aria-label="Artículo técnico" :value="active?chosen:''" @change="choose($event.target.value)"><option disabled value="">Selecciona un artículo</option><option v-for="v in current" :value="v.id" :key="v.id">{{v.name}}</option></select>
@@ -625,7 +584,7 @@ function download(){
 @scope (.cad-work) {
 *{box-sizing:border-box}
 :scope{margin:0;background:#f5f8f6;color:#152842;font:14px/1.45 "Segoe UI",sans-serif;--p-form-field-padding-y:.5rem;--p-button-padding-y:.54rem;--p-button-label-font-weight:600;--p-button-primary-background:#9cc10a;--p-button-primary-color:#253000}
-:scope{display:flex;flex-direction:column;gap:14px;width:100%;min-height:calc(100dvh - 66px);padding:18px 16px 72px}
+:scope{display:flex;flex-direction:column;gap:14px;width:100%;min-height:calc(100dvh - 66px);padding:18px 16px 84px}
 :scope>*{flex-shrink:0}
 :scope>.bar,:scope>p,:scope>small,:scope>.summary{margin-block:0}
 .cad-header{position:relative;isolation:isolate;overflow:hidden;display:flex;align-items:center;gap:14px;margin-bottom:4px;padding:15px 20px;border:1px solid #e3e8d2;border-radius:15px;background:#fff;box-shadow:0 6px 18px rgba(31,41,55,.055)}
@@ -667,10 +626,16 @@ nav button:not(.p-button){white-space:nowrap;flex:1;justify-content:center;paddi
 .summary h2{margin-top:3px;color:#274632;overflow-wrap:anywhere}
 .summary h2 small{display:inline}
 article{overflow:auto}
-.workspace{display:grid;grid-template-columns:1fr 1fr minmax(315px,.73fr);gap:13px;height:clamp(485px,calc(100dvh - 335px),990px)}
+.ok{--tone:#1b7a4c;--soft:#e5f4ea;--bar:#2f9e63}.exact{--tone:#1f62a8;--soft:#e6f0fb;--bar:#2f7fd1}.maybe{--tone:#a35a00;--soft:#fff0d9;--bar:#e88400}.bad{--tone:#b33530;--soft:#fdeae8;--bar:#d64540}.fresh{--tone:#7040b4;--soft:#f1eafb;--bar:#9060d6}.none{--tone:#66788a;--soft:#eef1f4;--bar:#9aa8b5}
+.workspace{height:clamp(440px,calc(100dvh - 215px),1100px);border:0;background:none}
+.workspace .p-splitterpanel{overflow:hidden;min-width:0}
+.workspace .p-splitterpanel>article{width:100%;height:100%}
+.workspace .p-splitter-gutter{flex:0 0 13px!important;background:none}
+.workspace .p-splitter-gutter-handle{width:4px;height:38px;border-radius:3px;background:#c5d2b4}
+.workspace .p-splitter-gutter:hover .p-splitter-gutter-handle{background:#8fb00a}
 .tree,.catalog,.inspector{display:flex;flex-direction:column;overflow:hidden}
 .catalog{grid-column:span 2}
-header{padding:14px;border-bottom:1px solid #e5ecde;min-height:70px}
+header{padding:9px 12px;border-bottom:1px solid #e5ecde;min-height:54px}
 header>i.pi{display:grid}
 header>i{width:34px;height:34px;flex-shrink:0;background:#edf5d7;color:#546a13;box-shadow:none;border-radius:9px}
 header>div{flex:1;overflow:hidden}
@@ -679,7 +644,7 @@ header button:not(.p-button){padding:4px}
 header button i,.line button>i{font-size:12px}
 .columns{display:flex;justify-content:space-between;font-size:12px;color:#637381;background:#f7faf4;font-weight:600;padding:7px 15px}
 .rows,.inspector section{overflow:auto;min-height:0;scrollbar-color:#b4c5ac transparent;scrollbar-width:thin}
-.line{display:flex;align-items:center;width:100%;text-align:left;min-height:53px;padding:4px 13px;border-bottom:1px solid #edf1ec;gap:4px}
+.line{display:flex;align-items:center;width:100%;text-align:left;min-height:42px;padding:4px 13px;border-bottom:1px solid #edf1ec;gap:4px}
 .line.selected{background:#f0f7df;box-shadow:inset 4px 0 #92b800;color:#263900}
 .line:hover{background:#f6f9ee}
 .line .pick{min-width:0;flex:1;gap:9px}
@@ -719,13 +684,13 @@ td button:not(.p-button){font-weight:600;text-align:left;padding:0}
 pre{max-width:340px;white-space:pre-wrap;overflow-wrap:anywhere}
 footer{justify-content:flex-end;position:sticky;bottom:0;background:white;padding:13px;border-top:1px solid #9cc10a}
 @media(max-width:1050px){
-  .workspace{grid-template-columns:1fr 1fr;height:auto}.tree,.catalog{height:470px}.inspector{grid-column:1/-1}
+  .workspace{flex-wrap:wrap;gap:13px;height:auto}.workspace .p-splitter-gutter{display:none}.workspace .p-splitterpanel{flex:1 1 42%!important}.workspace .p-splitterpanel:last-child{flex-basis:100%!important}.tree,.catalog{height:470px!important}
   .summary{grid-template-columns:repeat(2,1fr)}.summary div:first-child{grid-column:1/-1}
 }
 @media(max-width:680px){
-  .workspace{display:flex;flex-direction:column}.tree,.catalog{height:330px}.summary div{padding:0 10px}
+  .workspace .p-splitterpanel{flex-basis:100%!important}.tree,.catalog{height:330px!important}.summary div{padding:0 10px}
   .brand{padding:10px}.brand .grow{display:none}.bar{gap:4px}
-  :scope{padding:12px 10px 66px}.cad-header{align-items:flex-start;padding:12px}.cad-title p,.cad-nav .p-button-label{display:none}
+  :scope{padding:12px 10px 84px}.cad-header{align-items:flex-start;padding:12px}.cad-title p,.cad-nav .p-button-label{display:none}
 }
 .productsR{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(345px,100%),1fr));gap:10px;margin:12px 0}
 .productsR button:not(.p-button){align-items:flex-start;text-align:left;border:1px solid #d5e0dc;padding:13px 15px;overflow-wrap:anywhere}
@@ -740,27 +705,22 @@ footer{justify-content:flex-end;position:sticky;bottom:0;background:white;paddin
 }
 </style>
 <style scoped>
-.ok{--tone:#1b7a4c;--soft:#e5f4ea}.maybe{--tone:#945c00;--soft:#fff1d6}.bad{--tone:#b33530;--soft:#fdeae8}.none{--tone:#5b6d7e;--soft:#eef1f4}
-.meter{display:flex;gap:2px;height:8px;margin:16px 16px 0;flex-shrink:0}
-.meter i{flex-basis:4px;background:var(--tone);border-radius:3px}
-.compare03{display:flex;flex-wrap:wrap;gap:6px;padding:12px 14px}
-.compare03 button,.compare03 button:not(:disabled):hover{padding:6px 11px;gap:6px;background:var(--soft,#f1f5ee);color:var(--tone,#4f6277);border-radius:999px;font-weight:600;font-size:13px}
-.compare03 button[aria-pressed=true]{box-shadow:inset 0 0 0 1.5px currentColor}
+.situation{background:#fff;border:1px solid #dce5d2;border-radius:13px;box-shadow:0 3px 12px #29412505}
+.meter{display:flex;gap:2px;height:6px;margin:13px 16px 0}
+.meter i{flex-basis:4px;background:var(--bar);border-radius:3px}
+.compare03{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:11px 14px}
+.compare03 button:not(.p-button),.compare03 button:not(.p-button):not(:disabled):hover{padding:6px 11px;gap:6px;background:var(--soft,#f1f5ee);color:var(--tone,#4f6277);border-radius:999px;font-weight:600;font-size:13px}
+.compare03 button:not(.p-button)[aria-pressed=true]{box-shadow:inset 0 0 0 1.5px currentColor}
 .match{display:grid!important;grid-template-columns:minmax(0,1fr) 22px minmax(0,1.25fr) 46px;gap:12px!important;align-items:center}
 .columns.match{padding:7px 16px}
 .match>:last-child{text-align:right}
 .line.match{min-height:46px;padding:7px 16px}
 .line.match b,.line.match small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.line.match>i{color:var(--tone);font-size:16px}
+.line.match>i{color:var(--bar);font-size:16px}
 .line.match>strong{font-variant-numeric:tabular-nums}
 .line.inside>span:first-child b{font-weight:400}
 .struck{text-decoration:line-through;color:#617081}
 .empty{color:#617081;font-size:13px}
-.finder{width:min(410px,100%)}
+.finder{width:min(270px,100%)}
 .inspector header h3{margin:0;overflow-wrap:anywhere}
-.n{font-weight:400;color:#576c81;margin-left:4px}
-.uses{list-style:none;margin:0;padding:0}
-.uses li{display:flex;gap:9px;padding:6px 0;border-bottom:1px solid #edf1ec;font-size:13px}
-.uses span{flex:1;min-width:0;overflow-wrap:anywhere}
-.uses code{color:#576c81}
 </style>

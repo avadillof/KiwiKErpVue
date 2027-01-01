@@ -1,0 +1,31 @@
+// Cómo se enseña el resultado de la conciliación. No decide nada: las reglas están en articulos.mjs.
+export const SITUACION={
+  confirmado:{tone:'ok',icon:'pi pi-check-circle',label:'Confirmado',help:'Artículo elegido y datos técnicos contrastados'},
+  exacto:{tone:'exact',icon:'pi pi-equals',label:'Código exacto',help:'Hay un artículo con el mismo código. Falta validarlo técnicamente'},
+  posible:{tone:'maybe',icon:'pi pi-question-circle',label:'Posible',help:'Hay un artículo que puede ser el mismo'},
+  conflicto:{tone:'bad',icon:'pi pi-times-circle',label:'Conflicto',help:'Se parece a un artículo, pero no es el mismo'},
+  alta:{tone:'fresh',icon:'pi pi-plus-circle',label:'Alta propuesta',help:'Ingeniería propone crearlo. Todavía no existe'},
+  nada:{tone:'none',icon:'pi pi-minus-circle',label:'Sin identificar',help:'Ningún artículo coincide'}
+}
+export function situacion(n,m){
+  if(n.action==='Proponer alta')return 'alta'
+  if(m.state===0)return 'confirmado'
+  if(m.bucket==='Conflicto'||/Incompatibilidad en/.test(m.why))return 'conflicto'
+  return m.bucket==='Código exacto'?'exacto':m.bucket==='Candidato'?'posible':'nada'
+}
+export const MODO={MAKE:'Fabricado',BUY:'Comprado',PHANTOM:'Fantasma',SUBCONTRACT:'Subcontratado',UNKNOWN:'Por definir'}
+/** «Chavetas (CH)_CH-6-50» lleva la familia delante de la referencia. */
+export function familia(name){
+  const at=name.lastIndexOf(')_')
+  return at<0?'':name.slice(0,at+1)
+}
+/** El motivo, en una frase corta. El texto completo se conserva en los detalles. */
+export function resumir(key,m){
+  const missing=/Verificar ([^·]+?)(?: ·|$)/.exec(m.why)?.[1],wrong=/Incompatibilidad en ([^·]+?)(?: ·|$)/.exec(m.why)?.[1]
+  if(wrong)return 'No coincide: '+wrong+'.'
+  if(key==='alta')return 'Se propone crearlo como artículo nuevo.'
+  if(key==='confirmado')return 'Datos técnicos contrastados por Ingeniería.'
+  if(key==='exacto')return 'El código coincide. Falta validar los datos técnicos.'
+  if(missing)return 'Falta validar los datos técnicos.'
+  return m.why.replace(/^Descartado \S+ · /,'').replace(/ · /g,': ').replace(/\.?$/,'.')
+}
