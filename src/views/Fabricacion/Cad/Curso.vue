@@ -1,0 +1,93 @@
+<script setup>
+import {computed,onMounted,ref,watch} from 'vue'
+import Button from 'primevue/button'
+import Column from 'primevue/column'
+import DataTable from 'primevue/datatable'
+import IconField from 'primevue/iconfield'
+import InputIcon from 'primevue/inputicon'
+import InputText from 'primevue/inputtext'
+import Menu from 'primevue/menu'
+import Message from 'primevue/message'
+import SelectButton from 'primevue/selectbutton'
+import Skeleton from 'primevue/skeleton'
+import Tag from 'primevue/tag'
+import {archiveDossier,cadProblem,listDossiers} from './consulta'
+/** Expedientes guardados: los de todo el equipo de Ingeniería, con lo que les falta. */
+const props=defineProps(['opening'])
+const emit=defineEmits(['open','count'])
+const rows=ref(null),problem=ref(''),find=ref(''),archived=ref(false),menu=ref(),picked=ref(null)
+const VIEWS=[{label:'En curso',value:false},{label:'Archivados',value:true}]
+let turn=0
+async function load(){
+  const mine=++turn
+  rows.value=null
+  problem.value=''
+  try{
+    const list=await listDossiers(archived.value)
+    if(mine!==turn)return
+    rows.value=list
+    if(!archived.value)emit('count',list.length)
+  }catch(e){if(mine===turn){rows.value=[];problem.value=cadProblem(e).message}}
+}
+onMounted(load)
+watch(archived,load)
+const shown=computed(()=>{const t=find.value.toLowerCase();return (rows.value||[]).filter(r=>!t||[r.reference,r.configuration,r.revision,r.sourceName,r.updatedBy].join(' ').toLowerCase().includes(t))})
+const STATUS={OPEN:['En curso','info'],APPLIED:['Borradores creados','success'],ARCHIVED:['Archivado','secondary']}
+const day=v=>{
+  const d=new Date(v),today=new Date(),hour=d.toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'})
+  return d.toDateString()===today.toDateString()?'Hoy, '+hour:d.toLocaleDateString('es-ES')+', '+hour
+}
+const done=r=>r.total?Math.round((r.total-r.pending)*100/r.total):0
+const items=computed(()=>[
+  {label:'Abrir',icon:'pi pi-folder-open',command:()=>emit('open',picked.value)},
+  archived.value?{label:'Recuperar',icon:'pi pi-replay',command:()=>move(false)}:{label:'Archivar',icon:'pi pi-box',command:()=>move(true)}
+])
+async function move(to){
+  try{await archiveDossier(picked.value.id,to);await load()}catch(e){problem.value=cadProblem(e).message}
+}
+function options(ev,r){picked.value=r;menu.value.toggle(ev)}
+defineExpose({load})
+</script>
+<template>
+  <section v-show="rows===null||rows.length||archived||problem" class="saved">
+    <header><i class="pi pi-folder"></i><h3>Expedientes</h3>
+      <SelectButton v-model="archived" :options="VIEWS" optionLabel="label" optionValue="value" dataKey="value" :allowEmpty="false" size="small" aria-label="Qué expedientes ver"/>
+      <span class="grow"></span>
+      <IconField class="find"><InputIcon class="pi pi-search"/><InputText type="search" v-model.trim="find" size="small" placeholder="Referencia, archivo o persona" aria-label="Buscar expediente" fluid/></IconField>
+      <Button icon="pi pi-refresh" text rounded size="small" severity="secondary" aria-label="Actualizar expedientes" @click="load"/></header>
+    <Message v-if="problem" severity="error" class="note">{{problem}}</Message>
+    <div v-if="rows===null" class="waiting"><Skeleton v-for="i in 3" :key="i" height="44px"/></div>
+    <DataTable v-else :value="shown" dataKey="id" size="small" scrollable scrollHeight="340px" rowHover @rowClick="e=>!props.opening&&emit('open',e.data)">
+      <template #empty>{{find?'Ningún expediente coincide.':archived?'No hay expedientes archivados.':'No hay expedientes en curso.'}}</template>
+      <Column header="Referencia" field="reference" sortable><template #body="{data}"><button class="name" :disabled="!!props.opening" @click.stop="emit('open',data)"><b>{{data.reference}}</b></button><small>{{[data.configuration,data.revision&&'Rev. '+data.revision,data.sourceName].filter(Boolean).join(', ')}}</small></template></Column>
+      <Column header="Decidido" style="width:210px"><template #body="{data}"><div v-if="data.total" class="done" :title="'Quedan '+data.pending+' de '+data.total"><span class="track"><i :style="{width:done(data)+'%'}"></i></span><small>{{data.total-data.pending}} de {{data.total}}</small></div><small v-else>Sin estructura</small></template></Column>
+      <Column header="Estado" style="width:170px"><template #body="{data}"><Tag :value="STATUS[data.status][0]" :severity="STATUS[data.status][1]"/></template></Column>
+      <Column header="Último cambio" field="updatedAt" sortable style="width:190px"><template #body="{data}">{{day(data.updatedAt)}}<small>{{data.updatedBy}}</small></template></Column>
+      <Column style="width:52px"><template #body="{data}"><i v-if="props.opening===data.id" class="pi pi-spin pi-spinner" role="status" aria-label="Abriendo"></i><Button v-else icon="pi pi-ellipsis-v" text rounded size="small" severity="secondary" :aria-label="'Acciones de '+data.reference" aria-haspopup="true" @click.stop="options($event,data)"/></template></Column>
+    </DataTable>
+    <Menu ref="menu" :model="items" popup appendTo="body"/>
+  </section>
+</template>
+<style scoped>
+.saved{border:1px solid #dce5d2;border-radius:16px;background:#fff;overflow:hidden}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:11px;padding:11px 16px;border-bottom:1px solid #e5ecde}
+header>i{color:#719400;font-size:17px}
+h3{margin:0;font-size:16px;color:#213342}
+header :deep(.p-selectbutton){flex:none;display:flex;padding:3px;border:0;border-radius:9px;background:#eef2ea}
+header :deep(.p-togglebutton){padding:0;border:0;border-radius:7px;background:none;box-shadow:none}
+header :deep(.p-togglebutton-content){gap:7px;padding:5px 12px;border-radius:7px;background:none;box-shadow:none;color:#4f6277;font-weight:600;font-size:13px}
+header :deep(.p-togglebutton-checked .p-togglebutton-content){background:#9cc10a;color:#253000}
+.find{flex:0 1 290px}
+.grow{flex:1}
+.note{margin:12px 16px}
+.waiting{display:grid;gap:8px;padding:14px 16px}
+.saved :deep(.p-datatable-table){margin:0}
+.saved :deep(tbody tr){cursor:pointer}
+.saved :deep(td){vertical-align:middle;padding:8px 16px}.saved :deep(th){padding:8px 16px}
+.saved :deep(td small){display:block;color:#617081}
+.name{padding:0!important;background:none!important;text-align:left}
+.done{display:flex;align-items:center;gap:10px}
+.done small{white-space:nowrap}
+.track{flex:1;height:7px;border-radius:4px;background:#e8ede2;overflow:hidden}
+.track i{display:block;height:100%;background:#8fb800}
+</style>

@@ -17,16 +17,15 @@ async function scan(path,bytes){
   if(bytes.length>limits.one||!bytes.length)throw Error('Tamaño de documento incorrecto')
   const name=path.split('/').pop()
   const hash=await sha(bytes)
-  const doc={path,name,type,hash,size:bytes.length,note:'Anexo pasivo · contenido sin ejecutar'}
+  // El original viaja con su inventario: se guarda con el expediente para poder retomarlo.
+  const doc={path,name,type,hash,size:bytes.length,note:'Anexo pasivo · contenido sin ejecutar',file:new File([bytes],name)}
   const head=new TextDecoder('latin1').decode(bytes.subarray(0,100))
   if(/^MZ|^#!|^\s*<(?:script|html|svg|!doctype)/i.test(head))throw Error('Contenido no admitido')
   if(['step','stp'].includes(type)){
     Object.assign(doc,inspect(bytes))
-    doc.file=new File([bytes],name)
   }else if(type==='xlsx'){
     // El lector de Ingeniería lo abrirá en otra tarea aislada tras la selección.
     if(!head.startsWith('PK'))throw Error('Excel inválido')
-    doc.file=new File([bytes],name)
     doc.note='Libro · verificar estructura y revisión al incorporar'
   }else if(type.startsWith('sld')){
     nativeHeader(bytes)

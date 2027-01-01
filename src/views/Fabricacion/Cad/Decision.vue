@@ -21,7 +21,7 @@ import {referencia} from './articulos.mjs'
 import {MODO,resumir} from './aspecto.mjs'
 /** Lo que decide Ingeniería sobre una definición del diseño. Solo cambia el borrador de esta pantalla. */
 const props=defineProps(['node','cat','result','state','look','enabled','excluded','session','uses','lines','need','options'])
-const emit=defineEmits(['process','fill'])
+const emit=defineEmits(['process','fill','sheet'])
 const n=computed(()=>props.node),item=computed(()=>props.result.item),origin=computed(()=>props.session.cad.nodos[n.value.id])
 const find=ref(''),searching=ref(false),box=ref(),more=ref()
 const items=computed(()=>props.cat.rows.filter(a=>(a.code+' '+a.description).toLowerCase().includes(find.value.toLowerCase())).slice(0,40))
@@ -35,6 +35,7 @@ const attrs=computed(()=>(item.value?.attrs||[]).map((a,i)=>({name:a.attributeNa
 const chosen=computed(()=>!!item.value&&n.value.link===item.value.id)
 const incompatible=computed(()=>/Incompatibilidad en/.test(props.result.why))
 const extra=computed(()=>[
+  {label:'Abrir ficha del artículo',icon:'pi pi-tag',disabled:!item.value,command:()=>emit('sheet',item.value.id)},
   {label:'Descartar este artículo',icon:'pi pi-times',disabled:!item.value||n.value.action==='Proponer alta',command:discard},
   {label:'Excluir: no es material',icon:'pi pi-ban',disabled:n.value.id===props.session.root,command:()=>select(null,'Excluir')}
 ])

@@ -12,13 +12,14 @@ export function canReadCad() {
 }
 
 /** Una petición del asistente: con la sesión con la que empezó y solo mientras siga teniendo acceso. */
-async function call<T>(method: 'get' | 'post', path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+async function call<T>(method: 'get' | 'post' | 'put', path: string, body?: unknown, signal?: AbortSignal, extra: object = {}): Promise<T> {
   const auth = useAuthStore()
   const session = auth.portalSession
   if (!canReadCad() || signal?.aborted) throw Error('Acceso interrumpido')
-  const config = { ...auth.portalRequestConfig(), signal, timeout: 120000 }
+  const base = auth.portalRequestConfig(), more = extra as { headers?: object }
+  const config = { ...base, signal, timeout: 120000, ...extra, headers: { ...base.headers, ...more.headers } }
   const url = backendUrl('/WebManufacturingCad' + path)
-  const { data } = method === 'get' ? await axios.get(url, config) : await axios.post(url, body, config)
+  const { data } = method === 'get' ? await axios.get(url, config) : await axios[method](url, body, config)
   if (session !== auth.portalSession || auth.sessionExpired || !canReadCad() || signal?.aborted) throw Error('Acceso interrumpido')
   return data
 }
@@ -28,7 +29,16 @@ export const cadHistory = (reference: string, signal?: AbortSignal) => call<any[
 /** Solo lee: qué se reutilizaría, qué se crearía y qué falta. */
 export const previewCad = (proposal: object, signal?: AbortSignal) => call<Record<string, any>>('post', '/proposals/preview', proposal, signal)
 /** Todo o nada, en borrador. Con la misma clave no se repite. */
-export const applyCad = (proposal: object, fingerprint: string, requestKey: string) => call<Record<string, any>>('post', '/proposals/apply', { ...proposal, fingerprint, requestKey })
+export const applyCad = (proposal: object, fingerprint: string, requestKey: string, dossier?: number) => call<Record<string, any>>('post', '/proposals/apply' + (dossier ? '?dossier=' + dossier : ''), { ...proposal, fingerprint, requestKey })
+// ---- Expedientes a medias. Guardar no crea nada en KiwiKERP.
+export const listDossiers = (archived: boolean, signal?: AbortSignal) => call<any[]>('get', '/dossiers?archived=' + archived, undefined, signal)
+export const openDossier = (id: number, signal?: AbortSignal) => call<Record<string, any>>('get', '/dossiers/' + id, undefined, signal)
+export const saveDossier = (id: number | undefined, body: object) => id ? call<Record<string, any>>('put', '/dossiers/' + id, body) : call<Record<string, any>>('post', '/dossiers', body)
+export const archiveDossier = (id: number, archived: boolean) => call<Record<string, any>>('post', `/dossiers/${id}/archive?archived=${archived}`)
+/** El original, ya comprimido. Puede tardar: son archivos de decenas de MB. */
+export const storeFile = (id: number, hash: string, name: string, packed: Blob, signal?: AbortSignal) =>
+  call<object>('put', `/dossiers/${id}/files/${hash}?name=${encodeURIComponent(name)}`, packed, signal, { timeout: 900000, headers: { 'Content-Type': 'application/octet-stream' } })
+export const readFile = (id: number, hash: string, signal?: AbortSignal) => call<Blob>('get', `/dossiers/${id}/files/${hash}`, undefined, signal, { timeout: 900000, responseType: 'blob' })
 /** El motivo que da el Back, o la revisión nueva si los datos han cambiado. */
 export function cadProblem(e: any): { message: string; review?: any } {
   const data = e?.response?.data

@@ -75,7 +75,7 @@ async function apply(){
   saving.value=true
   refused.value=''
   try{
-    const r=await applyCad(JSON.parse(sent.value),review.value.fingerprint,key)
+    const r=await applyCad(JSON.parse(sent.value),review.value.fingerprint,key,props.session.remote?.id)
     confirming.value=false
     done.value=r
     history()
@@ -171,7 +171,7 @@ const day=v=>new Date(v).toLocaleString('es-ES',{dateStyle:'short',timeStyle:'sh
         </template>
       </div>
       <div class="end">
-        <Button label="Descargar borrador" icon="pi pi-download" text severity="secondary" size="small" @click="emit('download')"/>
+        <Button label="Descargar copia" icon="pi pi-download" text severity="secondary" size="small" @click="emit('download')"/>
         <span class="grow"></span>
         <small>{{why}}</small>
         <Button label="Crear borradores en KiwiKERP" icon="pi pi-check" :disabled="!ready" @click="ask"/>
