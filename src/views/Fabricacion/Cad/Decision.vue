@@ -166,7 +166,7 @@ const FloatField=(props,{slots})=>h('div',{class:'field'},[h('span',{class:'name
 FloatField.props=['label']
 </script>
 <style scoped>
-.decision{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:16px;height:clamp(330px,calc(100dvh - 240px),640px);overflow-wrap:anywhere}
+.decision{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:16px;grid-template-rows:minmax(0,1fr);height:clamp(330px,calc(100dvh - 258px),640px);overflow-wrap:anywhere}
 /* Altura fija: al buscar o elegir un artículo cambia lo de dentro, no el tamaño del diálogo. */
 .side-a{display:grid;align-content:start;gap:12px;min-width:0;overflow:auto;scrollbar-width:thin}
 .side-a h4{display:flex;align-items:center;gap:9px;margin:0;padding:10px 2px;font-size:14px;color:#213342}
@@ -178,7 +178,7 @@ FloatField.props=['label']
 .side-b :deep(.p-tablist-active-bar){height:3px;background:#8fb800}
 .pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr));gap:0 14px;align-items:end}
 .lacking{display:flex;align-items:center;gap:7px;margin:0 0 9px;font-size:13px;color:#945c00}
-@media(max-width:820px){.decision{grid-template-columns:minmax(0,1fr);height:auto;min-height:580px;align-content:start}.side-a{overflow:visible}}
+@media(max-width:820px){.decision{grid-template-columns:minmax(0,1fr);grid-template-rows:none;height:auto;min-height:580px;align-content:start}.side-a{overflow:visible}}
 .proposal{display:grid;gap:3px;padding:13px 14px;border-left:4px solid var(--tone);border-radius:9px;background:var(--soft)}
 .proposal p{margin:0}
 .proposal .state{display:flex;align-items:center;gap:7px;color:var(--tone);font-size:13px}
