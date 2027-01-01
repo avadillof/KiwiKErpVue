@@ -18,7 +18,15 @@ const ready=ref(false)
 let renderer,controls,observer,worker,timer
 let radius=1,generation=0
 
-function render(){ renderer?.render(scene,camera) }
+function render(){
+  if(!renderer)return
+  // Planos de corte ceñidos al montaje: con un rango enorme, las caras que se tocan parpadean y se manchan.
+  const d=camera.position.length()
+  camera.near=Math.max(d-1.2*radius,radius*.002)
+  camera.far=d+1.2*radius
+  camera.updateProjectionMatrix()
+  renderer.render(scene,camera)
+}
 function clear(){
   rows.value=[]
   focus.value='root'
@@ -27,7 +35,7 @@ function clear(){
   search.value=''
   info.value=false
   for(const item of parts.children){
-    for(const line of item.children){line.geometry.dispose();if(line.material!==silhouette)line.material.dispose()}
+    for(const line of item.children){line.geometry.dispose();if(line.material!==silhouette&&line.material!==through)line.material.dispose()}
     item.geometry.dispose()
     item.material.dispose()
   }
@@ -36,20 +44,35 @@ function clear(){
   count.value=0
   render()
 }
-function fit(direction,selected=false){
+function fit(direction,selected=false,smooth=true){
   const pos=direction?new T.Vector3(...direction):camera.position.clone().sub(controls.target)
   const angle=Math.atan(Math.min(1,camera.aspect)*Math.tan(camera.fov*Math.PI/360))
   const sphere=boxOf(parts.children.filter(m=>m.visible&&(!selected||includes(m.userData.key,focus.value)))).getBoundingSphere(new T.Sphere())
   if(sphere.radius<=0)return
-  controls.target.copy(sphere.center)
-  camera.position.copy(pos.normalize().multiplyScalar(1.12*sphere.radius/Math.sin(angle))).add(sphere.center)
-  camera.near=radius/10000
-  camera.far=radius*300
+  // De una pieza pequeña se deja ver también lo que la rodea.
+  const reach=selected&&focus.value!=='root'?Math.min(Math.max(sphere.radius*1.8,radius*.07),Math.max(sphere.radius,radius)):sphere.radius
   controls.minDistance=radius*.02
   controls.maxDistance=radius*120
-  camera.updateProjectionMatrix()
-  controls.update()
-  render()
+  travel(sphere.center,pos.normalize().multiplyScalar(1.12*reach/Math.sin(angle)).add(sphere.center),smooth)
+}
+let trip=0
+/** Lleva la cámara hasta allí. Si alguien mueve el montaje mientras tanto, manda quien lo mueve. */
+function travel(target,position,smooth){
+  cancelAnimationFrame(trip)
+  const fromT=controls.target.clone(),fromP=camera.position.clone(),start=performance.now()
+  const go=k=>{
+    controls.target.lerpVectors(fromT,target,k)
+    camera.position.lerpVectors(fromP,position,k)
+    controls.update()
+    render()
+  }
+  if(!smooth||matchMedia('(prefers-reduced-motion: reduce)').matches)return go(1)
+  const next=now=>{
+    const k=Math.min(1,(now-start)/480)
+    go(k<.5?4*k**3:1-(2-2*k)**3/2)
+    if(k<1)trip=requestAnimationFrame(next)
+  }
+  trip=requestAnimationFrame(next)
 }
 const props=defineProps(['document','cad','chosen'])
 const emit=defineEmits(['choose'])
@@ -92,8 +115,10 @@ function explain(raw){
   const lost=/Unresolved Reference\D*(\d+)/i.exec(raw)
   return {raw,text:lost?'El archivo STEP trae '+lost[1]+' referencias internas sin resolver. El resto del montaje se ve igual.':raw.replace(/[*]{2,}/g,'').trim()}
 }
-const silhouette=new T.ShaderMaterial({side:T.BackSide,uniforms:{pixel:{value:new T.Vector2(.002,.002)}},
-  vertexShader:'uniform vec2 pixel;void main(){vec4 p=projectionMatrix*modelViewMatrix*vec4(position,1.);vec2 n=(projectionMatrix*vec4(normalMatrix*normal,0.)).xy;float l=length(n);if(l>0.)p.xy+=n/l*pixel*p.w;gl_Position=p;}',
+const through=new T.MeshBasicMaterial({color:0x9cc10a,transparent:true,opacity:.3,depthTest:false,depthWrite:false})
+// Se dibuja un poco por detrás: así solo asoma en el borde, y no entre dos caras que se tocan.
+const silhouette=new T.ShaderMaterial({side:T.BackSide,uniforms:{pixel:{value:new T.Vector2(.002,.002)},back:{value:0}},
+  vertexShader:'uniform vec2 pixel;uniform float back;void main(){vec4 e=modelViewMatrix*vec4(position,1.);e.xyz*=1.+back/max(length(e.xyz),.0001);vec4 p=projectionMatrix*e;vec2 n=(projectionMatrix*vec4(normalMatrix*normal,0.)).xy;float l=length(n);if(l>0.)p.xy+=n/l*pixel*p.w;gl_Position=p;}',
   fragmentShader:'void main(){gl_FragColor=vec4(.08,.1,.11,1.);}'})
 let starting=0,down
 function boxOf(items){
@@ -111,6 +136,10 @@ function highlight(){
     m.material.color.copy(tint.value?m.userData.tint:m.userData.color)
     m.material.emissive.setHex(bright?0x415000:0)
     if(bright)m.material.color.setHex(0xb7e513)
+    // Lo elegido se adivina también a través de lo que lo tapa.
+    let ghost=m.children.find(c=>c.material===through)
+    if(bright&&!ghost){ghost=new T.Mesh(m.geometry,through);ghost.renderOrder=9;m.add(ghost)}
+    if(ghost)ghost.visible=bright
   }
   render()
 }
@@ -127,6 +156,7 @@ function selectRow(key,fromPick=false){
     nextTick(()=>listBox.value?.querySelector('[aria-current=true]')?.scrollIntoView({block:'nearest'}))
   }
   highlight()
+  if(!fromPick&&r.amount)fit(null,true)
 }
 function reset(){
   hidden.value.clear()
@@ -201,6 +231,7 @@ function show(data,assembly){
   if(!Number.isFinite(sphere.radius)||sphere.radius<=0) throw Error('Dimensiones inválidas')
   parts.position.copy(sphere.center).negate()
   radius=sphere.radius
+  silhouette.uniforms.back.value=radius*.012
   size.value=box.getSize(new T.Vector3()).toArray().map(q=>q.toLocaleString('es-ES',{maximumFractionDigits:0})).join(' × ')+' mm'
   rows.value=nodes
   folds.value=new Set(nodes.filter(r=>r.level>0&&r.uses.length).map(r=>r.key))
@@ -210,8 +241,8 @@ function show(data,assembly){
     ['Sin vincular',unmatched.length],['Posiciones sin geometría',pending],['Mallas vacías',data.empty]].filter(([,v])=>v)
   notes.value=data.messages.map(explain)
   details.value=((performance.now()-starting)/1000).toFixed(1).replace('.',',')+' s, '+(data.bytes/1048576).toFixed(1).replace('.',',')+' MB'
-  selectRow('root')
-  fit(directions.Isométrica)
+  selectRow('root',true)
+  fit(directions.Isométrica,false,false)
   if(assembly&&props.chosen){
     const hits=nodes.filter(r=>r.id===props.chosen)
     if(hits.length===1 && hits[0].amount)selectRow(hits[0].key,true)
@@ -267,7 +298,7 @@ async function load(file,assembly=null){
 }
 function toggle(){
   wire.value=!wire.value
-  parts.children.forEach(p=>{p.material.wireframe=wire.value;p.children.forEach(e=>{e.visible=!wire.value})})
+  parts.children.forEach(p=>{p.material.wireframe=wire.value;p.children.forEach(e=>{if(e.material!==through)e.visible=!wire.value})})
   render()
 }
 onMounted(()=>{
@@ -293,8 +324,10 @@ onMounted(()=>{
       render()
     })
     observer.observe(host.value)
-    renderer.domElement.addEventListener('pointerdown',e=>{down=[e.clientX,e.clientY]})
+    renderer.domElement.addEventListener('pointerdown',e=>{cancelAnimationFrame(trip);down=[e.clientX,e.clientY]})
+    renderer.domElement.addEventListener('wheel',()=>cancelAnimationFrame(trip),{passive:true})
     renderer.domElement.addEventListener('pointerup',hit)
+    renderer.domElement.addEventListener('dblclick',()=>{if(focus.value!=='root')fit(null,true)})
     ready.value=true
     if(props.document?.file)load(props.document.file,props.document.assembly)
 
@@ -302,11 +335,13 @@ onMounted(()=>{
 })
 onBeforeUnmount(()=>{
   stop()
+  cancelAnimationFrame(trip)
   renderer?.domElement.removeEventListener('pointerup',hit)
   observer?.disconnect()
   controls?.dispose()
   clear()
   silhouette.dispose()
+  through.dispose()
   renderer?.dispose()
   renderer?.forceContextLoss()
 })
@@ -367,7 +402,7 @@ onBeforeUnmount(()=>{
               <dt>Lectura</dt><dd>{{details}}</dd>
             </dl>
             <p v-for="m in notes" :key="m.raw" class="warn" :title="m.raw"><i class="pi pi-exclamation-triangle"></i>{{m.text}}</p>
-            <p><b>Para moverte:</b> arrastra para girar y usa la rueda para acercar. Para mover el montaje, pulsa «Desplazar» o arrastra con el botón derecho.</p>
+            <p><b>Para moverte:</b> arrastra para girar y usa la rueda para acercar. Pulsa una pieza de la lista, o dos veces en el 3D, para ir a ella. Para mover el montaje, pulsa «Desplazar» o arrastra con el botón derecho.</p>
             <p>Solo es una vista: no cambia la lista de materiales ni asigna referencias.</p>
           </section>
           <strong class="float dims" title="Medidas aproximadas del montaje: X × Y × Z">{{size}}</strong>
@@ -387,7 +422,7 @@ onBeforeUnmount(()=>{
   </div>
 </template>
 <style scoped>
-.cad-viewer{--stage:clamp(320px,calc(100dvh - 305px),1000px);display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+.cad-viewer{--stage:clamp(320px,calc(100dvh - 330px),1000px);display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
 .viewer-bar{display:flex;align-items:center;gap:8px;min-width:0}
 .viewer-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#213342}
 .view3d{height:var(--stage);position:relative;background:#eff1f3;overflow:hidden;border:1px solid #d5e0d7;border-radius:12px}
