@@ -433,10 +433,12 @@ watch([mark,query,supply],()=>{
 const nothing=computed(()=>narrowed.value&&!list.value.length)
 
 // ---- Decisión de una pieza, en su diálogo. Cancelar la deja como estaba al abrirlo.
-const deciding=ref(false)
+const deciding=ref(false),panel=ref('decision')
 let before=null
-function decide(id){
+/** `what`: la decisión del artículo o su ficha de proceso. Las dos se aceptan o se deshacen igual. */
+function decide(id,what='decision'){
   choose(id)
+  panel.value=what
   before={id,node:JSON.stringify(n.value),edits:{...s.value.edits}}
   deciding.value=true
   keeper.mark(s.value)
@@ -453,10 +455,17 @@ const following=computed(()=>{
   const wait=new Set(pending.value.map(a=>a.id)),at=list.value.findIndex(a=>a.id===chosen.value)
   return [...list.value.slice(at+1),...list.value.slice(0,Math.max(at,0))].find(a=>wait.has(a.id))?.id
 })
+/** Su ficha de proceso y calidad, abierta. */
+function process(id){
+  deciding.value=false
+  if(step.value!==2)goto(2)
+  decide(id,'process')
+}
 const rowMenu=ref()
 const rowItems=computed(()=>[
-  {label:decidable.value||plan.value?.excluded.has(chosen.value)?'Decidir artículo y suministro':'Ver datos',icon:'pi pi-sliders-h',command:()=>decide(chosen.value)},
-  {label:'Proceso y calidad',icon:'pi pi-cog',disabled:!active.value,command:()=>goto(2)},
+  {label:decidable.value||plan.value?.excluded.has(chosen.value)?'Decidir artículo y suministro':'Ver datos',icon:'pi pi-sliders-h',command:()=>step.value===1?decide(chosen.value):go({id:chosen.value,step:1})},
+  {label:'Proceso y calidad',icon:'pi pi-cog',disabled:!active.value,command:()=>process(chosen.value)},
+  ...step.value===2?[{label:'Ver en Estructuras',icon:'pi pi-sitemap',command:()=>goto(1)}]:[],
   {label:'Ver en 3D',icon:'pi pi-box',disabled:!stepSource.value,command:()=>{show3D.value=true}},
   {label:'Abrir ficha del artículo',icon:'pi pi-tag',disabled:!canOpenSheet.value||!matches.value.get(chosen.value)?.item,command:()=>openSheet(matches.value.get(chosen.value).item.id)}
 ])
@@ -824,14 +833,14 @@ function download(){
           <Button icon="pi pi-ellipsis-v" text rounded size="small" severity="secondary" class="dots" :aria-label="'Acciones de '+item.name" aria-haspopup="true" @click.stop="openMenu($event,item.id)"/>
         </div><p v-if="!list.length" class="pad">Ninguna referencia coincide.</p></div>
       </article></div>
-    <Proceso v-if="step===2" :session="s" :articles="current" :node="n" :active="active" :matches="matches" :units="porMontaje" @choose="choose" @list="view='lista';goto(1)" @go="i=>i===1?go({id:chosen,step:1}):goto(i)"/>
+    <Proceso v-if="step===2" :session="s" :articles="current" :node="n" :active="active" :matches="matches" :units="porMontaje" :editing="deciding&&panel==='process'" @choose="choose" @edit="id=>decide(id,'process')" @cancel="cancelDecision" @done="deciding=false" @decide="id=>go({id,step:1})" @menu="openMenu"/>
     <Aplicar v-if="step===3" :key="index" :session="s" :payload="payload" :options="options" v-model:kind="kind" @go="go" @applied="applied" @download="download"/>
   </template>
   </template>
   <Menu ref="rowMenu" :model="rowItems" popup appendTo="body"/>
-  <Dialog appendTo="self" v-if="s?.cad&&n" :visible="deciding" modal class="kiwik-dialog" header="Decisión de Ingeniería" :draggable="false" :style="{width:'1080px',maxWidth:'97vw'}" @update:visible="cancelDecision">
+  <Dialog appendTo="self" v-if="s?.cad&&n" :visible="deciding&&panel==='decision'" modal class="kiwik-dialog" header="Decisión de Ingeniería" :draggable="false" :style="{width:'1080px',maxWidth:'97vw'}" @update:visible="cancelDecision">
     <div class="deciding"><h3 :title="n.name">{{chosen===s.root?s.ref:referencia(n)}}</h3><small v-if="n.name!==referencia(n)&&chosen!==s.root">{{n.name.slice(0,n.name.lastIndexOf(')_')+1)}}</small><span class="grow"></span><small v-if="pending.length">Quedan {{pending.length}} por validar</small></div>
-    <Decision v-if="deciding" :key="chosen" :node="n" :cat="cat" :result="matches.get(chosen)" :state="states.get(chosen)" :look="SITUACION[states.get(chosen)]" :enabled="decidable" :excluded="plan.excluded.has(chosen)" :options="options" @fill="fillNew" :session="s" :uses="uses" :canSheet="canOpenSheet" @sheet="openSheet" :lines="detail" :need="chosen===s.root?1:calc?calc.needs[plan.ids.get(chosen)]??0:'…'" @process="deciding=false;goto(2)"/>
+    <Decision v-if="deciding&&panel==='decision'" :key="chosen" :node="n" :cat="cat" :result="matches.get(chosen)" :state="states.get(chosen)" :look="SITUACION[states.get(chosen)]" :enabled="decidable" :excluded="plan.excluded.has(chosen)" :options="options" @fill="fillNew" :session="s" :uses="uses" :canSheet="canOpenSheet" @sheet="openSheet" :lines="detail" :need="chosen===s.root?1:calc?calc.needs[plan.ids.get(chosen)]??0:'…'" @process="process(chosen)"/>
     <template #footer><div class="dialog-footer"><div class="kiwik-separator"></div><div>
       <Button text severity="secondary" label="Cancelar" @click="cancelDecision"/>
       <Button v-if="following" outlined label="Guardar y siguiente" icon="pi pi-arrow-right" iconPos="right" @click="decide(following)"/>
