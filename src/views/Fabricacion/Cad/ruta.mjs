@@ -106,6 +106,35 @@ export function revisar(ruta,shop,parts=[]){
   if(guessed)warn.push(guessed===1?'1 tiempo es una estimación.':guessed+' tiempos son estimaciones.')
   return {stop,warn}
 }
+/** La IA a veces cita un centro por su referencia interna («C22»). Solo se traduce si es uno de los que usa esa misma ruta: «C45» también es un acero. */
+export function legible(text,operations,shop){
+  let out=String(text||'')
+  for(const id of new Set(operations.map(o=>o.centerId).filter(Boolean))){
+    const name=shop?.centers.find(c=>c.id===id)?.name
+    if(name)out=out.replace(new RegExp('\\bC'+id+'\\b','g'),'«'+name+'»')
+  }
+  return out
+}
+/** Lo que una alternativa deja por resolver, junto: un mismo problema en tres operaciones es una línea. */
+export function pendientes(operations,warnings,shop){
+  const by=new Map(),notes=[]
+  const add=(text,sequence)=>{if(!by.has(text))by.set(text,[]);if(sequence&&!by.get(text).includes(sequence))by.get(text).push(sequence)}
+  for(const o of operations){
+    const center=shop?.centers.find(c=>c.id===o.centerId)
+    if(!center&&!externa(o,shop))add('Elegir el centro de trabajo',o.sequence)
+    else if(center&&!center.machines.length)add('Dar de alta la máquina de «'+center.name+'»',o.sequence)
+    else if(center&&!o.machineId)add('Elegir la máquina de «'+center.name+'»',o.sequence)
+    if(o.missing&&!/m[aá]quina/i.test(o.missing))add(o.missing.replace(/[.\s]+$/,''),o.sequence)
+  }
+  for(const w of warnings||[]){
+    // Gastar materia prima que aún no está en la lista no es un fallo: ya se recomienda aparte.
+    if(/gastaba un material que no está en la lista/.test(w))continue
+    const m=/^Operación (\d+): (.)(.*)$/.exec(w)
+    if(m)add((m[2].toUpperCase()+m[3]).replace(/\.$/,''),Number(m[1]))
+    else notes.push(w)
+  }
+  return {resources:[...by].map(([text,at])=>text+(at.length?' ('+(at.length===1?'operación ':'operaciones ')+at.join(', ')+')':'')+'.'),notes}
+}
 /** Lo que viaja al Back. */
 export const envio=(ruta,valid)=>({code:ruta.code.trim(),description:ruta.description.trim(),source:ruta.source,suggestionId:ruta.suggestionId,operations:ruta.operations.map(o=>({
   sequence:posicion(ruta,o.key),phaseId:o.newPhase?null:o.phaseId,newPhase:o.newPhase,centerId:o.centerId,machineId:o.machineId,setup:num(o.setup),unit:num(o.unit),wait:num(o.wait),waitMandatory:!!o.waitMandatory,

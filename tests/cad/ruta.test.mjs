@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {ahorro,circular,costeOperacion,desde,envio,heredada,nueva,operacion,quitar,revisar,situar,totales} from '../../src/views/Fabricacion/Cad/ruta.mjs'
+import {ahorro,circular,costeOperacion,desde,envio,heredada,legible,nueva,operacion,pendientes,quitar,revisar,situar,totales} from '../../src/views/Fabricacion/Cad/ruta.mjs'
 import {cilindros,medidas} from '../../src/views/Fabricacion/Cad/geometria.mjs'
 import {propuesta} from '../../src/views/Fabricacion/Cad/propuesta.mjs'
 import {prepare} from '../../src/views/Fabricacion/Cad/modelo.mjs'
@@ -72,4 +72,11 @@ test('al cambiar de máquina, el tiempo de otra ruta deja de estar acreditado',(
   const o=operacion({centerId:3,machineId:4,unit:3,basis:{unit:{kind:'HISTORY',source:'RUT-1'},setup:{kind:'MANUAL'}}})
   situar(o,{machineId:4});assert.equal(o.basis.unit.kind,'HISTORY')
   situar(o,{machineId:5});assert.equal(o.basis.unit.kind,'ESTIMATE');assert.equal(o.basis.setup.kind,'MANUAL');assert.equal(o.machineId,5)
+})
+test('lo pendiente de una alternativa se junta y no enseña referencias internas',()=>{
+  const s={phases:[],centers:[{id:18,name:'Torneado',machines:[]},{id:22,name:'Especiales',machines:[{id:1}]}]}
+  const ops=[{sequence:10,centerId:22,missing:'C22 no lista una máquina concreta'},{sequence:20,centerId:18},{sequence:30,centerId:18},{sequence:40,centerId:null}]
+  const r=pendientes(ops,['Operación 10: gastaba un material que no está en la lista.','Operación 20: citaba una máquina que no existe. Se ha quitado.'],s)
+  assert.deepEqual(r.resources,['Elegir la máquina de «Especiales» (operación 10).','Dar de alta la máquina de «Torneado» (operaciones 20, 30).','Elegir el centro de trabajo (operación 40).','Citaba una máquina que no existe. Se ha quitado (operación 20).'])
+  assert.equal(legible('C22 y C18 sin máquina; acero C45',ops,s),'«Especiales» y «Torneado» sin máquina; acero C45')
 })

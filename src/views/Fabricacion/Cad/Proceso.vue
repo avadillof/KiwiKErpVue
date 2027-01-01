@@ -4,7 +4,6 @@ import Button from 'primevue/button'
 import Dialog from 'primevue/dialog'
 import IconField from 'primevue/iconfield'
 import InputIcon from 'primevue/inputicon'
-import InputNumber from 'primevue/inputnumber'
 import InputText from 'primevue/inputtext'
 import Message from 'primevue/message'
 import Select from 'primevue/select'
@@ -12,6 +11,7 @@ import SelectButton from 'primevue/selectbutton'
 import Tag from 'primevue/tag'
 import {referencia} from './articulos.mjs'
 import {MODO} from './aspecto.mjs'
+import Calidad from './Calidad.vue'
 import Ruta from './Ruta.vue'
 import {componentes,faseDe,revisar,totales} from './ruta.mjs'
 /** Ficha preliminar de cada artículo, con la misma forma que Estructuras: lista a todo el ancho y ficha en su diálogo. */
@@ -102,19 +102,18 @@ const time=a=>{const t=totales(a.ruta.operations,props.shop,a.lote||1);return (t
   </article>
 
   <Dialog appendTo="self" :visible="!!editing&&active" modal class="kiwik-dialog" header="Proceso y calidad" :draggable="false" :style="{width:n.mode==='MAKE'?'1320px':'1080px',maxWidth:'97vw'}" @update:visible="emit('cancel')">
-    <div class="title"><h3 :title="n.name">{{name(n)}}</h3><span class="grow"></span><small>{{totals.done}} de {{articles.length}} fichas completas</small></div>
-    <SelectButton v-if="n.mode==='MAKE'" v-model="side" :options="SIDES" optionLabel="label" optionValue="value" :allowEmpty="false" size="small" class="sides" aria-label="Ruta o datos de la pieza"/>
+    <div class="title"><h3 :title="n.name">{{name(n)}}</h3><SelectButton v-if="n.mode==='MAKE'" v-model="side" :options="SIDES" optionLabel="label" optionValue="value" :allowEmpty="false" size="small" class="sides" aria-label="Ruta o datos de la pieza"/><span class="grow"></span><small>{{totals.done}} de {{articles.length}} fichas completas</small></div>
     <div v-if="n.mode==='MAKE'&&side==='route'" class="full"><Ruta :key="n.id" :session="session" :node="n" :title="name(n)" :about="about||name(n)" :matches="matches" :options="options" :shop="shop" @reload="emit('reload')"/></div>
     <div v-else class="ficha" :key="'f'+n.id">
       <section class="side">
         <h4><i class="pi pi-database"></i>Artículo</h4>
         <div class="card" :class="'m-'+n.mode">
           <p><i class="badge" :class="ICON[n.mode]"></i><b>{{MODO[n.mode]}}</b></p>
-          <strong>{{item?.code||'Sin artículo en KiwiKERP'}}</strong>
-          <span v-if="about&&about!==item?.code">{{about}}</span>
+          <strong>{{item?.code||(n.action==='Proponer alta'&&n.code)||'Sin artículo en KiwiKERP'}}</strong>
+          <span v-if="about&&about!==item?.code&&about!==n.code">{{about}}</span><small v-if="!item&&n.action==='Proponer alta'">Artículo nuevo, se crea al confirmar</small>
         </div>
         <dl><dt>Por montaje</dt><dd>{{units.get(n.id)||0}} uds.</dd><dt>Ruta que ya tiene</dt><dd>{{item?.process||'Ninguna'}}</dd></dl>
-        <div class="entry"><label for="cad-class">Clase técnica</label><InputText id="cad-class" v-model="n.classification" placeholder="Sin clasificar" fluid/></div>
+        <div class="entry"><label for="cad-class">Clase técnica</label><b v-if="n.alta?.classId" class="fixed">{{n.classification}}</b><InputText v-else id="cad-class" v-model="n.classification" placeholder="Sin clasificar" fluid/></div>
         <Message v-if="n.mode==='UNKNOWN'" severity="warn" icon="pi pi-question-circle">
           <div class="decide"><span>Falta decidir si se fabrica, se compra o se encarga.</span><Button label="Decidirlo" icon="pi pi-arrow-right" size="small" outlined severity="warn" @click="emit('decide',n.id)"/></div>
         </Message>
@@ -122,18 +121,8 @@ const time=a=>{const t=totales(a.ruta.operations,props.shop,a.lote||1);return (t
         <Message v-else-if="n.mode==='SUBCONTRACT'" severity="warn" icon="pi pi-truck">Falta definir proveedor, plazo, materiales cedidos y recepción.</Message>
       </section>
       <div class="cards">
-        <section v-for="g in groups(n)" :key="g.title" class="card-group">
-          <h4><i :class="g.icon"></i>{{g.title}}<small :class="{all:g.fields.every(f=>filled(n,f))}"><i v-if="g.fields.every(f=>filled(n,f))" class="pi pi-check"></i>{{g.fields.filter(f=>filled(n,f)).length}} de {{g.fields.length}}</small></h4>
-          <div class="inputs">
-            <div v-for="f in g.fields" :key="f.key" class="entry">
-              <label :for="'cad-'+f.key">{{f.label}}</label>
-              <InputNumber v-if="f.time" :inputId="'cad-'+f.key" :modelValue="n[f.key]===''?null:Number(n[f.key])" :min="0" :maxFractionDigits="2" locale="es-ES" suffix=" min" placeholder="0 min" fluid @update:modelValue="v=>n[f.key]=v??''"/>
-              <Select v-else-if="f.options" :labelId="'cad-'+f.key" :modelValue="n[f.key]||null" :options="f.options" showClear :placeholder="f.hint" :aria-label="f.label" fluid @update:modelValue="v=>n[f.key]=v??''"/>
-              <InputText v-else :id="'cad-'+f.key" v-model="n[f.key]" :placeholder="f.hint" fluid/>
-            </div>
-          </div>
-        </section>
-        <p v-if="!groups(n).length" class="none">No hay datos que completar.</p>
+        <Calidad v-if="groups(n).length" :node="n" :shop="shop" @route="side='route'"/>
+        <p v-else class="none">No hay datos que completar.</p>
       </div>
     </div>
     <template #footer><div class="dialog-footer"><div class="kiwik-separator"></div><div>
@@ -178,15 +167,15 @@ const time=a=>{const t=totales(a.ruta.operations,props.shop,a.lote||1);return (t
 .none{margin:0;padding:22px;text-align:center}.none i{margin-right:8px;color:#9cb35a}
 .title{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;margin-bottom:6px}
 .title h3{margin:0;font-size:19px;color:#1d2f3f;overflow-wrap:anywhere}
-.sides{display:flex;width:max-content;margin-bottom:8px;padding:3px;border-radius:9px;background:#eef2ea}
+.sides{display:flex;width:max-content;align-self:center;padding:3px;border-radius:9px;background:#eef2ea}
 .sides :deep(.p-togglebutton){padding:0;border-radius:7px;background:none;box-shadow:none}.sides :deep(.p-togglebutton-content){padding:5px 14px;border-radius:7px;background:none;box-shadow:none;color:#4f6277;font-weight:600;font-size:13px}.sides :deep(.p-togglebutton-checked .p-togglebutton-content){background:#9cc10a;color:#253000}
-.full{display:flex;flex-direction:column;min-height:0;height:clamp(380px,calc(100dvh - 262px),720px);overflow:auto}
+.full{display:flex;flex-direction:column;min-height:0;height:clamp(380px,calc(100dvh - 214px),880px);overflow:auto}
 /* Altura fija: al pasar de una ficha a otra el diálogo no cambia de tamaño. */
-.ficha{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,7fr);grid-template-rows:minmax(0,1fr);gap:18px;min-height:0;height:clamp(330px,calc(100dvh - 258px),470px)}
+.ficha{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,8fr);grid-template-rows:minmax(0,1fr);gap:18px;min-height:0;height:clamp(360px,calc(100dvh - 240px),560px)}
 .side,.cards{display:grid;align-content:start;gap:12px;min-width:0;overflow:auto;scrollbar-width:thin}
-.side h4,.card-group h4{display:flex;align-items:center;gap:9px;margin:0;font-size:14px;color:#213342}
+.side h4{display:flex;align-items:center;gap:9px;margin:0;font-size:14px;color:#213342}
 .side h4{padding:10px 2px 0}
-.side h4 i,.card-group h4>i{color:#719400}
+.side h4 i{color:#719400}
 .card{display:grid;gap:5px;padding:13px 15px;border-left:4px solid var(--tone);border-radius:10px;background:var(--pale);overflow-wrap:anywhere}
 .card p{display:flex;align-items:center;gap:9px;margin:0 0 3px;color:var(--tone)}
 .card strong{font-size:16px;color:#1d2f3f}
@@ -194,12 +183,7 @@ const time=a=>{const t=totales(a.ruta.operations,props.shop,a.lote||1);return (t
 .side dt,.entry label{font-size:12px;font-weight:600;color:#576c81}
 .side dd{margin:0;font-weight:600;color:#213342;overflow-wrap:anywhere}
 .entry{min-width:0}.entry label{display:block;margin:0 0 4px}
-.card-group{padding:13px 15px 15px;border:1px solid #e1e9d8;border-radius:11px;background:#fbfcf8;overflow:visible!important}
-.card-group h4{margin-bottom:11px}
-.card-group h4 small{display:inline-flex;align-items:center;gap:5px;margin-left:auto;font-variant-numeric:tabular-nums}
-.card-group h4 .all{color:#1b7a4c;font-weight:600}
-.card-group h4 .all i{font-size:11px}
-.inputs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(165px,100%),1fr));gap:12px 14px}
+.fixed{font-size:13.5px;color:#213342;overflow-wrap:anywhere}
 .decide{display:grid;justify-items:start;gap:9px}
 @media(max-width:1050px){.cells{grid-template-columns:minmax(0,1.5fr) 118px 140px 28px}.wide{display:none}}
 @media(max-width:820px){.ficha{grid-template-columns:minmax(0,1fr);grid-template-rows:none;height:auto;min-height:540px;align-content:start}.side,.cards{overflow:visible}}

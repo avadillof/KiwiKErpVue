@@ -115,7 +115,7 @@ watch(()=>props.shop,()=>{
           <Message v-if="note" severity="warn" class="top-note">{{note}}</Message>
           <div class="head"><div class="entry"><label for="cad-rt-code">Código de la ruta</label><InputText id="cad-rt-code" v-model.trim="route.code" maxlength="50" size="small" :disabled="locked" fluid/></div><div class="entry grow2"><label for="cad-rt-name">Descripción</label><InputText id="cad-rt-name" v-model="route.description" maxlength="145" size="small" :disabled="locked" fluid/></div>
             <div class="entry lot"><label for="cad-rt-lot">Lote para calcular</label><InputNumber inputId="cad-rt-lot" v-model="lot" :min="1" locale="es-ES" size="small" fluid/></div>
-            <dl><div><dt>Por unidad</dt><dd>{{fig(sum.minutes)}} min</dd></div><div><dt>Coste</dt><dd :title="sum.missing?'Falta el tiempo o el coste por hora de '+sum.missing+' operaciones':'Sin material'">{{sum.cost===null?'Sin datos':(sum.missing?'Desde ':'')+money(sum.cost)}}</dd></div></dl></div>
+            <dl><div><dt>Por unidad</dt><dd>{{fig(sum.minutes)}} min</dd></div><div><dt>Coste</dt><dd :title="sum.missing?'Falta el tiempo o el coste por hora de '+sum.missing+' operaciones':'Sin material'">{{sum.cost===null||sum.missing?'Sin calcular':money(sum.cost)}}</dd></div></dl></div>
           <div class="work">
             <div class="steps">
               <div v-for="o in route.operations" :key="o.key" role="button" tabindex="0" :class="['step',{on:o.key===chosen}]" @click="chosen=o.key" @keydown.enter.self="chosen=o.key">
@@ -135,7 +135,7 @@ watch(()=>props.shop,()=>{
         </template>
       </TabPanel>
       <TabPanel value="raw"><Materias :node="n" :parts="parts" :options="options" :advice="advice" :locked="locked"/></TabPanel>
-      <TabPanel value="ai"><Asesor :session="session" :node="n" :title="title" :shop="shop" :parts="parts" v-model:lot="lot" v-model:advice="advised" :locked="locked" @use="useAlternative"/></TabPanel>
+      <TabPanel value="ai"><Asesor :session="session" :node="n" :title="title" :shop="shop" :parts="parts" v-model:lot="lot" v-model:advice="advised" :locked="locked" @use="useAlternative" @materials="tab='raw'"/></TabPanel>
       <TabPanel value="out"><Maquinaria v-if="tab==='out'" :session="session" :node="n" :shop="shop" :lot="lot" :locked="!!route?.applied"/></TabPanel>
     </TabPanels>
   </Tabs>
@@ -156,7 +156,8 @@ watch(()=>props.shop,()=>{
 .choose i{display:grid;place-items:center;width:44px;height:44px;border-radius:12px;background:#e4f0cc;color:#3f5c00;font-size:18px}.choose b{font-size:16px}.choose span{color:#576c81;font-size:13.5px;font-weight:400}.choose p{grid-column:1/-1;margin:0;text-align:center}
 .route{display:flex;flex-direction:column;min-width:0;min-height:0;height:100%}
 .route :deep(.p-tab){display:flex;align-items:center;gap:8px;padding:10px 14px;font-size:13.5px}
-.route :deep(.p-tabpanels){flex:1;min-height:0;padding:12px 2px 2px;overflow:auto;scrollbar-width:thin}
+.route :deep(.p-tabpanel){padding:0}
+.route :deep(.p-tabpanels){flex:1;min-height:0;padding:14px 4px 2px;overflow:auto;scrollbar-width:thin}
 .top-note{margin-bottom:11px}.top-note :deep(.p-message-text){display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}
 .head{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px 13px;margin-bottom:12px}.head .entry{flex:1 1 190px}.head .grow2{flex:2 1 260px}.head .lot{flex:0 0 125px}
 .entry{min-width:0}.entry label{display:block;margin:0 0 4px;font-size:12px;font-weight:600;color:#576c81}
