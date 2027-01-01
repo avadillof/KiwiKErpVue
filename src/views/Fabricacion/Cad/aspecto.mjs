@@ -1,12 +1,12 @@
 // Cómo se enseña el resultado de la conciliación. No decide nada: las reglas están en articulos.mjs.
 export const SITUACION={
-  confirmado:{tone:'ok',icon:'pi pi-check-circle',label:'Confirmado',help:'Artículo elegido y datos técnicos contrastados'},
-  exacto:{tone:'exact',icon:'pi pi-equals',label:'Código exacto',help:'Hay un artículo con el mismo código. Falta validarlo técnicamente'},
-  posible:{tone:'maybe',icon:'pi pi-question-circle',label:'Posible',help:'Hay un artículo que puede ser el mismo'},
-  conflicto:{tone:'bad',icon:'pi pi-times-circle',label:'Conflicto',help:'Se parece a un artículo, pero no es el mismo'},
-  alta:{tone:'fresh',icon:'pi pi-plus-circle',label:'Alta propuesta',help:'Ingeniería propone crearlo. Todavía no existe'},
-  nada:{tone:'none',icon:'pi pi-minus-circle',label:'Sin identificar',help:'Ningún artículo coincide'},
-  excluido:{tone:'out',icon:'pi pi-ban',label:'Excluido',help:'Ingeniería ha decidido que no es material'}
+  confirmado:{tone:'ok',icon:'pi pi-check-circle',badge:'pi pi-check',label:'Confirmado',help:'Artículo elegido y datos técnicos contrastados'},
+  exacto:{tone:'exact',icon:'pi pi-database',label:'Código exacto',help:'Hay un artículo con el mismo código. Falta validarlo técnicamente'},
+  posible:{tone:'maybe',icon:'pi pi-question-circle',badge:'pi pi-question',label:'Posible',help:'Hay un artículo que puede ser el mismo'},
+  conflicto:{tone:'bad',icon:'pi pi-times-circle',badge:'pi pi-times',label:'Conflicto',help:'Se parece a un artículo, pero no es el mismo'},
+  alta:{tone:'fresh',icon:'pi pi-plus-circle',badge:'pi pi-plus',label:'Alta propuesta',help:'Ingeniería propone crearlo. Todavía no existe'},
+  nada:{tone:'none',icon:'pi pi-minus-circle',label:'Sin identificar',help:'No hay ningún artículo con ese código en el catálogo'},
+  excluido:{tone:'out',icon:'pi pi-ban',badge:'pi pi-minus',label:'Excluido',help:'Ingeniería ha decidido que no es material'}
 }
 export function situacion(n,m){
   if(n.action==='Excluir')return 'excluido'

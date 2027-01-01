@@ -2,6 +2,7 @@
 import {computed,ref,watch,onMounted} from 'vue'
 import {allKeys} from '../../../services/Fabricacion/bomTree.ts'
 import {referencia} from './articulos.mjs'
+import Marca from './Marca.vue'
 import {SITUACION as looks,MODO,familia} from './aspecto.mjs'
 const props=defineProps(['session','plan','cad','query','hits','narrowed','chosen','matches','states'])
 const emit=defineEmits(['choose'])
@@ -66,7 +67,7 @@ watch(()=>props.chosen,reveal,{flush:'post'})
         </button>
         <span v-else class="space"></span>
         <button class="pick" :title="r.label+', '+looks[states.get(r.id)].label.toLowerCase()" @click="emit('choose',r.id)">
-          <i :class="[looks[states.get(r.id)].icon,'state']" :aria-label="looks[states.get(r.id)].label"></i>
+          <Marca :state="states.get(r.id)"/>
           <span><b>{{r.main}}</b><small v-if="r.sub">{{r.sub}}</small></span>
         </button>
         <span v-if="!cad" class="mode" :class="'m-'+r.n.mode">{{MODO[r.n.mode]}}</span>
@@ -79,10 +80,9 @@ watch(()=>props.chosen,reveal,{flush:'post'})
 <style scoped>
 .line{min-height:40px;padding-top:3px;padding-bottom:3px}
 .fold{width:28px;justify-content:center;padding:5px 0!important}
-.pick{min-width:0;flex:1;gap:9px}
-.pick>span{flex:1;min-width:0;overflow:hidden}
+.pick{min-width:0;flex:1;gap:11px}
+.pick>span:last-child{flex:1;min-width:0;overflow:hidden}
 .pick b,.pick small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.line .pick .state{color:var(--bar);font-size:15px}
 .line>strong{min-width:30px;text-align:right;font-variant-numeric:tabular-nums}
 .context{opacity:.55}
 .mode{flex:0 0 auto;padding:2px 8px;border-radius:6px;background:#eef1f4;color:#4a5c6d;font-size:12px;font-weight:600}

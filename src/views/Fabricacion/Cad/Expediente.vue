@@ -17,6 +17,7 @@ import {modes,prepare,proyecto,cantidades} from './modelo.mjs'
 import {conciliar,vacio,importar,referencia} from './articulos.mjs'
 import Decision from './Decision.vue'
 import Proceso from './Proceso.vue'
+import Marca from './Marca.vue'
 import Aplicar from './Aplicar.vue'
 import Paquete from './Paquete.vue'
 import Masiva from './Masiva.vue'
@@ -27,9 +28,10 @@ import SplitterPanel from 'primevue/splitterpanel'
 import { readCadProducts, cadOptions } from './consulta'
 import { useRouter, onBeforeRouteLeave } from 'vue-router'
 import { useConfirm } from 'primevue/useconfirm'
-import { onBeforeUnmount, shallowRef } from 'vue'
+import { onBeforeUnmount, provide, shallowRef } from 'vue'
 const router=useRouter()
 const cat=shallowRef(vacio)
+provide('catalogoLeido',computed(()=>!!cat.value.complete))
 const loadingCatalog=ref(false)
 const lifetime=new AbortController()
 const refresh=async()=>{
@@ -518,7 +520,7 @@ function download(){
       <div class="meter" aria-hidden="true"><i v-for="(v,k) in SITUACION" :key="k" :class="v.tone" :style="{flexGrow:totales[k]}" v-show="totales[k]"></i></div>
       <div class="compare03" role="group" aria-label="Filtrar por situación">
         <button :aria-pressed="!mark" @click="mark=''">Todas <b>{{defs.length}}</b></button>
-        <button v-for="(v,k) in SITUACION" :key="k" :data-state="k" :class="v.tone" :aria-pressed="mark===k" :disabled="!totales[k]&&mark!==k" :title="v.help" v-show="k!=='excluido'||totales[k]" @click="filtrar(k)"><i :class="v.icon"></i>{{v.label}} <b>{{totales[k]}}</b></button>
+        <button v-for="(v,k) in SITUACION" :key="k" :data-state="k" :class="v.tone" :aria-pressed="mark===k" :disabled="!totales[k]&&mark!==k" :title="v.help" v-show="k!=='excluido'||totales[k]" @click="filtrar(k)"><Marca :state="k"/>{{v.label}} <b>{{totales[k]}}</b></button>
         <span class="grow"></span>
         <small v-if="!cat.rows.length">{{cat.origin}}</small>
         <Button text rounded size="small" severity="secondary" icon="pi pi-refresh" :title="cat.complete?'Catálogo completo: '+cat.rows.length+' artículos, leído el '+cat.date+'. Actualizar':'Catálogo sin leer. Actualizar'" aria-label="Actualizar catálogo" :loading="loadingCatalog" @click="refresh"/>
@@ -534,7 +536,7 @@ function download(){
         <div class="columns match"><span>En el diseño</span><span></span><span>En KiwiKERP</span><span>Uds.</span></div>
         <div class="rows"><button v-for="item in list" :key="item.id" :class="['line','match',{selected:item.id===chosen,inside:!plan.active.has(item.id)}]" :title="matches.get(item.id).why" @click="choose(item.id)">
           <span><b>{{item.id===s.root?item.name:referencia(item)}}</b><small v-if="!plan.active.has(item.id)">Dentro de un suministro cerrado</small></span>
-          <i :class="[SITUACION[states.get(item.id)].icon,SITUACION[states.get(item.id)].tone]" :aria-label="SITUACION[states.get(item.id)].label"></i>
+          <Marca :state="states.get(item.id)"/>
           <span v-if="states.get(item.id)==='alta'"><b>{{item.code||'Sin código todavía'}}</b><small>Artículo nuevo</small></span>
           <span v-else-if="matches.get(item.id).item"><b>{{matches.get(item.id).item.code}}</b><small>{{matches.get(item.id).item.description}}</small></span>
           <span v-else-if="matches.get(item.id).excluded"><b class="struck">{{matches.get(item.id).excluded}}</b><small>{{matches.get(item.id).why.split(' · ').pop()}}</small></span>
@@ -647,7 +649,7 @@ nav button.on:not(.p-button),nav button.on:not(.p-button):hover{background:#edf5
 .summary h2{margin-top:3px;color:#274632;overflow-wrap:anywhere}
 .summary h2 small{display:inline}
 article{overflow:auto}
-.ok{--tone:#1b7a4c;--soft:#e5f4ea;--bar:#2f9e63}.exact{--tone:#1f62a8;--soft:#e6f0fb;--bar:#2f7fd1}.maybe{--tone:#a35a00;--soft:#fff0d9;--bar:#e88400}.bad{--tone:#b33530;--soft:#fdeae8;--bar:#d64540}.fresh{--tone:#7040b4;--soft:#f1eafb;--bar:#9060d6}.none{--tone:#66788a;--soft:#eef1f4;--bar:#9aa8b5}
+.ok{--tone:#1b7a4c;--soft:#e5f4ea;--bar:#2f9e63}.exact{--tone:#775a00;--soft:#fff7d1;--bar:#e5c234}.maybe{--tone:#a35a00;--soft:#fff0d9;--bar:#e88400}.bad{--tone:#b33530;--soft:#fdeae8;--bar:#d64540}.fresh{--tone:#7040b4;--soft:#f1eafb;--bar:#9060d6}.none{--tone:#66788a;--soft:#eef1f4;--bar:#9aa8b5}
 .out{--tone:#66788a;--soft:#eef1f4;--bar:#c3ccd4}
 .nothing{display:grid;justify-items:center;align-content:center;gap:10px;height:100%;margin:0;padding:30px;text-align:center}
 .nothing i{font-size:20px;color:#9cb35a}

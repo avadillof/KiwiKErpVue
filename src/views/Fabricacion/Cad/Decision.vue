@@ -14,6 +14,7 @@ import Menu from 'primevue/menu'
 import Select from 'primevue/select'
 import Textarea from 'primevue/textarea'
 import Alta from './Alta.vue'
+import Marca from './Marca.vue'
 import {reutilizar} from './propuesta.mjs'
 import {referencia} from './articulos.mjs'
 import {MODO,resumir} from './aspecto.mjs'
@@ -60,7 +61,7 @@ const HOW={BUY:'Se compra completo, sin desglosar.',MAKE:'Lleva su propia lista 
 <template>
   <div class="decision">
     <div class="proposal" :class="look.tone">
-      <p class="state"><i :class="look.icon"></i><b>{{cat.rows.length||state==='alta'?look.label:'Sin catálogo'}}</b>
+      <p class="state"><Marca :state="state"/><b>{{cat.rows.length||state==='alta'?look.label:'Sin catálogo'}}</b>
         <template v-if="enabled"><Button icon="pi pi-ellipsis-v" size="small" text rounded severity="secondary" aria-label="Más decisiones" aria-haspopup="true" @click="more.toggle($event)"/><Menu ref="more" :model="extra" popup appendTo="body"/></template></p>
       <template v-if="state==='alta'"><strong>{{n.code||'Sin código todavía'}}</strong><span>{{n.description}}</span></template>
       <template v-else-if="item"><strong>{{item.code}}</strong><span>{{item.description}}</span></template>
