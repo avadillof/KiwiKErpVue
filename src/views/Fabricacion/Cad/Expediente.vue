@@ -24,6 +24,7 @@ import Masiva from './Masiva.vue'
 import {propuesta,fiables} from './propuesta.mjs'
 import {SITUACION,MODO,situacion,coincide,resumir} from './aspecto.mjs'
 import Menu from 'primevue/menu'
+import SelectButton from 'primevue/selectbutton'
 import Splitter from 'primevue/splitter'
 import SplitterPanel from 'primevue/splitterpanel'
 import { readCadProducts, cadOptions } from './consulta'
@@ -86,8 +87,8 @@ const unidades=computed(()=>{
 })
 import {read,attach} from './entrada.js'
 
-const pages=['Documentos','Estructuras','Catálogo','Proceso y calidad','Necesidades','Revisión']
-const icons=['folder-open','sitemap','tags','cog','box','check-square']
+const pages=['Documentos','Estructuras','Proceso y calidad','Necesidades','Revisión']
+const icons=['folder-open','sitemap','cog','box','check-square']
 const sessions=ref([]),index=ref(0),step=ref(1),query=ref(''),filter=ref('Todas')
 const s=computed(()=>sessions.value[index.value])
 const n=computed(()=>s.value?.nodes?.get(s.value.selected))
@@ -107,9 +108,13 @@ const docPicker=ref()
 const docsOpen=ref(false),add=ref(false),files=ref([]),busy=ref(false),notice=ref('')
 const refCode=ref(''),config=ref(''),rev=ref(''),accept=ref(false)
 const calculating=false,error=ref('')
+/** Las mismas piezas de dos maneras: en árbol, como se montan, o en lista, una fila por artículo. Se recuerda la última. */
+const VIEWS=[{value:'arbol',label:'Árbol',icon:'pi pi-sitemap'},{value:'lista',label:'Lista',icon:'pi pi-list'}]
+const view=ref('arbol')
+try{if(localStorage.getItem('kiwik.cad.vista')==='lista')view.value='lista'}catch{/* sin almacenamiento: en árbol */}
+watch(view,v=>{try{localStorage.setItem('kiwik.cad.vista',v)}catch{/* solo para esta visita */}})
 function goto(i){
-  // De Estructuras a Catálogo, y al revés, se sigue viendo lo mismo.
-  if(!(i>0&&i<3&&step.value>0&&step.value<3)){query.value='';mark.value=''}
+  if(i!==1||step.value!==1){query.value='';mark.value=''}
   step.value=i
   filter.value='Todas'
 }
@@ -411,7 +416,7 @@ const following=computed(()=>{
 const rowMenu=ref()
 const rowItems=computed(()=>[
   {label:decidable.value||plan.value?.excluded.has(chosen.value)?'Decidir artículo y suministro':'Ver datos',icon:'pi pi-sliders-h',command:()=>decide(chosen.value)},
-  {label:'Proceso y calidad',icon:'pi pi-cog',disabled:!active.value,command:()=>goto(3)},
+  {label:'Proceso y calidad',icon:'pi pi-cog',disabled:!active.value,command:()=>goto(2)},
   {label:'Ver en 3D',icon:'pi pi-box',disabled:!stepSource.value,command:()=>{show3D.value=true}}
 ])
 function openMenu(ev,id){
@@ -573,7 +578,7 @@ function download(){
         <h2>{{needs.filter(x=>!x.a.group||['BUY','SUBCONTRACT'].includes(x.a.mode)).reduce((k,x)=>k+x.q,0)}} uds.</h2>
       </div>
     </section>
-    <section v-if="step<=2" class="situation">
+    <section v-if="step<=1" class="situation">
       <div class="meter" aria-hidden="true"><i v-for="(v,k) in SITUACION" :key="k" :class="v.tone" :style="{flexGrow:totales[k]}" v-show="totales[k]"></i></div>
       <div class="compare03" role="group" aria-label="Filtrar por situación">
         <button :aria-pressed="!mark" @click="mark=''">Todas <b>{{defs.length}}</b></button>
@@ -586,7 +591,8 @@ function download(){
         <IconField class="finder"><InputIcon class="pi pi-search"/><InputText type="search" v-model="query" size="small" placeholder="Buscar pieza o artículo" aria-label="Buscar componente" fluid/></IconField>
       </div>
     </section>
-    <section v-if="step===1||step===2" class="picked-piece">
+    <section v-if="step===1" class="picked-piece">
+      <SelectButton v-model="view" :options="VIEWS" optionLabel="label" optionValue="value" dataKey="value" :allowEmpty="false" size="small" aria-label="Cómo ver las piezas"><template #option="{option}"><i :class="option.icon" aria-hidden="true"></i>{{option.label}}</template></SelectButton>
       <p v-if="nothing" class="empty"><i class="pi pi-search"></i>Ninguna pieza coincide. Cambia la búsqueda o el filtro.</p>
       <template v-else>
         <Marca :state="states.get(chosen)"/>
@@ -595,11 +601,11 @@ function download(){
         <Button :label="decidable||plan.excluded.has(chosen)?'Decidir':'Ver datos'" icon="pi pi-sliders-h" size="small" @click="decide(chosen)"/>
       </template>
     </section>
-    <Splitter v-if="step===1" class="workspace" stateKey="kiwik.cad.arboles" stateStorage="local">
+    <Splitter v-if="step===1&&view==='arbol'" class="workspace" stateKey="kiwik.cad.arboles" stateStorage="local">
       <SplitterPanel :size="48" :minSize="25"><Ramas :key="index+'-cad'" :cad="true" :matches="matches" :states="states" :hits="hits" :narrowed="narrowed" :session="s" :plan="plan" :chosen="chosen" :query="query" @choose="choose" @open="decide" @menu="openMenu"/></SplitterPanel>
       <SplitterPanel :size="52" :minSize="25"><Ramas :key="index+'-erp'" :cad="false" :matches="matches" :states="states" :hits="hits" :narrowed="narrowed" :session="s" :plan="plan" :chosen="chosen" :query="query" @choose="choose" @open="decide" @menu="openMenu"/></SplitterPanel>
     </Splitter>
-    <div v-if="step===2" class="workspace"><article class="catalog">
+    <div v-if="step===1&&view==='lista'" class="workspace"><article class="catalog">
         <div class="columns match"><span>En el diseño</span><span></span><span>En KiwiKERP</span><span>Uds.</span><span></span></div>
         <div class="rows"><div v-for="item in list" :key="item.id" role="button" tabindex="0" :class="['line','match',{selected:item.id===chosen,inside:!plan.active.has(item.id)}]" :title="matches.get(item.id).why" @click="choose(item.id)" @dblclick="decide(item.id)" @keydown.enter.self="decide(item.id)" @keydown.space.self.prevent="choose(item.id)">
           <span><b>{{item.id===s.root?item.name:referencia(item)}}</b><small v-if="!plan.active.has(item.id)">Dentro de un suministro cerrado</small></span>
@@ -612,8 +618,8 @@ function download(){
           <Button icon="pi pi-ellipsis-v" text rounded size="small" severity="secondary" class="dots" :aria-label="'Acciones de '+item.name" aria-haspopup="true" @click.stop="openMenu($event,item.id)"/>
         </div><p v-if="!list.length" class="pad">Ninguna referencia coincide.</p></div>
       </article></div>
-    <Proceso v-if="step===3" :session="s" :articles="current" :node="n" :active="active" :matches="matches" :units="unidades" @choose="choose" @go="i=>i===1?go({id:chosen,step:1}):goto(i)"/>
-    <article v-if="step===4" class="pad">
+    <Proceso v-if="step===2" :session="s" :articles="current" :node="n" :active="active" :matches="matches" :units="unidades" @choose="choose" @go="i=>i===1?go({id:chosen,step:1}):goto(i)"/>
+    <article v-if="step===3" class="pad">
       <aside v-if="current.some(a=>a.mode==='UNKNOWN')">Hay ramas sin suministro definido. Sus interiores están pendientes y las cantidades son parciales.</aside>
       <h2>Necesidades brutas por válvula</h2>
       <p>Sin descontar existencias. Los fabricados muestran la demanda intermedia. Filtra por suministro para consultar las compras por separado.</p>
@@ -624,13 +630,13 @@ function download(){
           <td>{{s.cad.filas.filter(l=>l.c===a.id&&plan.active.has(l.p)&&['MAKE','PHANTOM'].includes(s.nodes.get(l.p).mode)).map(l=>l.total).join(' + ')}}</td>
         </tr></tbody></table>
     </article>
-    <Aplicar v-if="step===5" :key="index" :session="s" :payload="payload" :options="options" v-model:kind="kind" @go="go" @applied="applied" @download="download"/>
+    <Aplicar v-if="step===4" :key="index" :session="s" :payload="payload" :options="options" v-model:kind="kind" @go="go" @applied="applied" @download="download"/>
   </template>
   </template>
   <Menu ref="rowMenu" :model="rowItems" popup appendTo="body"/>
   <Dialog appendTo="self" v-if="s?.cad&&n" :visible="deciding" modal class="kiwik-dialog" header="Decisión de Ingeniería" :draggable="false" :style="{width:'1080px',maxWidth:'97vw'}" @update:visible="cancelDecision">
     <div class="deciding"><h3 :title="n.name">{{chosen===s.root?s.ref:referencia(n)}}</h3><small v-if="n.name!==referencia(n)&&chosen!==s.root">{{n.name.slice(0,n.name.lastIndexOf(')_')+1)}}</small><span class="grow"></span><small v-if="pending.length">Quedan {{pending.length}} por validar</small></div>
-    <Decision v-if="deciding" :key="chosen" :node="n" :cat="cat" :result="matches.get(chosen)" :state="states.get(chosen)" :look="SITUACION[states.get(chosen)]" :enabled="decidable" :excluded="plan.excluded.has(chosen)" :options="options" @fill="fillNew" :session="s" :uses="uses" :lines="detail" :need="chosen===s.root?1:calc?calc.needs[plan.ids.get(chosen)]??0:'…'" @process="deciding=false;goto(3)"/>
+    <Decision v-if="deciding" :key="chosen" :node="n" :cat="cat" :result="matches.get(chosen)" :state="states.get(chosen)" :look="SITUACION[states.get(chosen)]" :enabled="decidable" :excluded="plan.excluded.has(chosen)" :options="options" @fill="fillNew" :session="s" :uses="uses" :lines="detail" :need="chosen===s.root?1:calc?calc.needs[plan.ids.get(chosen)]??0:'…'" @process="deciding=false;goto(2)"/>
     <template #footer><div class="dialog-footer"><div class="kiwik-separator"></div><div>
       <Button text severity="secondary" label="Cancelar" @click="cancelDecision"/>
       <Button v-if="following" outlined label="Guardar y siguiente" icon="pi pi-arrow-right" iconPos="right" @click="decide(following)"/>
@@ -848,7 +854,11 @@ footer{justify-content:flex-end;position:sticky;bottom:0;background:white;paddin
 .dots{width:28px;height:28px}
 .workspace>.catalog{height:100%}
 .picked-piece{display:flex;align-items:center;gap:13px;min-height:56px;padding:8px 14px;border:1px solid #dce5d2;border-radius:12px;background:#fff}
-.picked-piece>div{flex:1;min-width:0}
+.picked-piece>div:not(.p-selectbutton){flex:1;min-width:0}
+.picked-piece .p-selectbutton{flex:none;border:1px solid #cfdcbb;border-radius:9px;overflow:hidden}.picked-piece .p-selectbutton i{margin-right:6px}
+.picked-piece .p-togglebutton{padding:7px 13px;border:0;border-radius:0;background:#fff;color:#4a5c6d;font-weight:600}
+.picked-piece .p-togglebutton-content{padding:0;background:none;box-shadow:none}
+.picked-piece .p-togglebutton-checked{background:#e9f3d3;color:#3f5600}
 .picked-piece b,.picked-piece small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .picked-piece p{margin:0}.picked-piece p i{margin-right:8px;color:#9cb35a}
 .how{padding:3px 10px;border-radius:7px;background:#eef1f4;color:#4a5c6d;font-size:12.5px;font-weight:600;white-space:nowrap}

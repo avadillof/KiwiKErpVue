@@ -51,7 +51,7 @@ const blocks=computed(()=>{
   const out=new Map()
   const add=(text,piece)=>{if(!out.has(text))out.set(text,[]);if(piece)out.get(text).push(piece)}
   for(const e of review.value?.errors||[])add(e)
-  for(const a of review.value?.articles||[])for(const e of a.errors)add(e,{id:a.id,label:a.action==='PENDING'?a.name:a.code||a.name,to:2})
+  for(const a of review.value?.articles||[])for(const e of a.errors)add(e,{id:a.id,label:a.action==='PENDING'?a.name:a.code||a.name,to:1})
   for(const l of review.value?.lists||[])for(const e of l.errors)add(e,{id:l.id,label:'Lista de '+l.code,list:true})
   return [...out].map(([text,pieces])=>({text,pieces})).sort((a,b)=>b.pieces.length-a.pieces.length)
 })
@@ -158,9 +158,9 @@ const day=v=>new Date(v).toLocaleString('es-ES',{dateStyle:'short',timeStyle:'sh
           </div>
           <table><thead><tr><th>Artículo</th><th>Descripción</th><th>Suministro</th><th>Qué pasa</th></tr></thead>
             <tbody>
-              <tr v-for="a in ordered" :key="a.id"><td><button @click="emit('go',{id:a.id,step:2})">{{a.code||a.name}}</button></td><td>{{a.description||'—'}}<small v-for="t in a.notes" :key="t" class="aside"><i class="pi pi-info-circle"></i>{{t}}</small></td><td>{{MODO[a.mode]}}</td>
+              <tr v-for="a in ordered" :key="a.id"><td><button @click="emit('go',{id:a.id,step:1})">{{a.code||a.name}}</button></td><td>{{a.description||'—'}}<small v-for="t in a.notes" :key="t" class="aside"><i class="pi pi-info-circle"></i>{{t}}</small></td><td>{{MODO[a.mode]}}</td>
                 <td><Tag :value="ACTION[a.action][0]" :severity="a.errors.length?'danger':ACTION[a.action][1]"/></td></tr>
-              <tr v-for="a in review.excluded" :key="a.id"><td><button @click="emit('go',{id:a.id,step:2})">{{a.name}}</button></td><td>{{a.reason||'—'}}</td><td>—</td><td><Tag value="Excluido" severity="secondary"/></td></tr>
+              <tr v-for="a in review.excluded" :key="a.id"><td><button @click="emit('go',{id:a.id,step:1})">{{a.name}}</button></td><td>{{a.reason||'—'}}</td><td>—</td><td><Tag value="Excluido" severity="secondary"/></td></tr>
             </tbody></table>
         </template>
 

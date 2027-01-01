@@ -124,7 +124,7 @@ function advance(){
           <p v-if="n.mode==='MAKE'" class="note"><i class="pi pi-info-circle"></i>Es una propuesta de una sola operación. La ruta completa se hace en el diseñador de procesos.</p>
         </section>
         <div class="steps">
-          <Button label="Ver necesidades" icon="pi pi-box" text severity="secondary" size="small" @click="emit('go',4)"/>
+          <Button label="Ver necesidades" icon="pi pi-box" text severity="secondary" size="small" @click="emit('go',3)"/>
           <Button label="Siguiente pendiente" icon="pi pi-arrow-right" iconPos="right" size="small" :disabled="!next" @click="advance"/>
         </div>
       </template>

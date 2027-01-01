@@ -163,12 +163,13 @@ try{
   await click('Recargar montaje')
   await check('valvula')
 
-  await main.nth(2).click()
+  await main.nth(1).click()
+  await click('Lista')
 
   console.log('Catálogo',await page.locator('.compare03').innerText())
   assert.equal(await page.locator('.catalog .line').count(),86)
   assert.deepEqual(await Promise.all(['exacto','posible','conflicto','nada'].map(k=>page.locator(`.compare03 [data-state=${k}] b`).innerText().then(Number))),[53,14,5,14])
-  await main.nth(1).click()
+  await click('Árbol')
   const selector=page.getByRole('dialog').getByRole('combobox',{name:'Suministro'})
   const supply=async label=>{
     await click('Decidir')
@@ -179,7 +180,7 @@ try{
   assert.match(await page.locator('.picked-piece .how').innerText(),/Comprado/)
   const summary=page.locator('.summary')
   assert.match(await summary.innerText(),/218 uds/)
-  for(const step of [3,4,5,1])await main.nth(step).click()
+  for(const step of [2,3,4,1])await main.nth(step).click()
   await click('AUMA')
   await supply('Comprado')
   await page.waitForTimeout(300)
