@@ -64,7 +64,7 @@ function filtrar(k){
   mark.value=mark.value===k?'':k
 }
 const sections=ref(['supply'])
-const KIND=[['Montaje en uso',d=>d.name===s.value.source||d.tree],['SolidWorks',d=>/^sld/.test(d.type)],['Otros STEP',d=>/^(step|stp)$/.test(d.type)],['Planos y documentos',()=>true]]
+const KIND=[['Montaje en uso',d=>!d.part&&(inUse(d)||d.tree)],['SolidWorks',d=>/^sld/.test(d.type)],['Piezas en STEP',d=>d.part],['Otros STEP',d=>/^(step|stp)$/.test(d.type)],['Planos y documentos',()=>true]]
 const docGroups=computed(()=>{
   const left=[...s.value.docs]
   return KIND.map(([label,is])=>({label,docs:left.filter(is).map(d=>left.splice(left.indexOf(d),1)[0])})).filter(g=>g.docs.length)
@@ -125,7 +125,12 @@ function openFiles(existing){
 const intake=ref(null),packageFiles=ref([]),batchNote=ref(''),projectKey=ref(''),linkTo=ref(-1)
 const zipPicker=ref(),showBatch=ref(false)
 const decisions=ref({}),reviewLinks=ref({})
-const stepSource=computed(()=>s.value?.docs.find(d=>isStep(d)&&d.file))
+/** El STEP del montaje, no el de una de sus piezas. */
+const inUse=d=>s.value.stepLink&&isStep(d)?d.hash===s.value.stepLink:d.name===s.value.source
+const stepSource=computed(()=>{
+  const all=s.value?.docs.filter(d=>isStep(d)&&d.file)||[]
+  return all.find(inUse)||all.find(d=>!d.part)
+})
 const selectedProduct=computed(()=>intake.value?.products.find(p=>p.id===projectKey.value))
 const unlinked=computed(()=>intake.value?.docs.filter(d=>!d.binding&&!d.repeat)||[])
 let scanner=null
@@ -289,7 +294,11 @@ async function ingest(){
     target=s.value
   }
   goto(0)
-  const msgs=[]
+  const msgs=[],parts=[]
+  const join=(f,doc)=>{
+    const msg=attach(target,doc)
+    if(msg) msgs.push(f.name+' · '+msg)
+  }
   try{
     for(const f of files.value){
       if(lifetime.signal.aborted)break
@@ -299,9 +308,11 @@ async function ingest(){
         doc.file=f
         doc.assembly=doc.tree
       }
-      const msg=attach(target,doc)
-      if(msg) msgs.push(f.name+' · '+msg)
+      // Las piezas, al final: antes hace falta el conjunto al que pertenecen.
+      if(doc.part)parts.push([f,doc])
+      else join(f,doc)
     }
+    for(const [f,doc] of parts)join(f,doc)
   }finally{busy.value=false;docsOpen.value=false;notice.value=msgs.join(' · ')}
 }
 watch(index,()=>{notice.value='';goto(0)})
@@ -456,7 +467,7 @@ function download(){
             <summary>
               <span class="kind" :class="'k-'+doc.type">{{doc.type}}</span>
               <span class="doc-name" :title="doc.name">{{doc.name.replace(/[.][^.]+$/,'')}}</span>
-              <Tag v-if="doc.error" severity="danger" value="Revisar"/><Tag v-else-if="doc.name===s.source" severity="success" value="Se usa"/>
+              <Tag v-if="doc.error" severity="danger" value="Revisar"/><Tag v-else-if="!doc.part&&inUse(doc)" severity="success" value="Se usa"/>
               <small v-if="doc.size">{{weight(doc.size)}}</small>
             </summary>
             <div>
@@ -511,7 +522,7 @@ function download(){
         <span class="grow"></span>
         <small v-if="!cat.rows.length">{{cat.origin}}</small>
         <Button text rounded size="small" severity="secondary" icon="pi pi-refresh" :title="cat.complete?'Catálogo completo: '+cat.rows.length+' artículos, leído el '+cat.date+'. Actualizar':'Catálogo sin leer. Actualizar'" aria-label="Actualizar catálogo" :loading="loadingCatalog" @click="refresh"/>
-        <Button v-if="reliable.length" :label="'Revisar '+reliable.length+' exactas'" icon="pi pi-list-check" outlined size="small" @click="bulk=true"/>
+        <Button v-if="reliable.length" :label="'Revisar '+reliable.length+(reliable.length===1?' exacta':' exactas')" icon="pi pi-list-check" outlined size="small" @click="bulk=true"/>
         <Button v-if="s.auma" label="AUMA" icon="pi pi-bolt" outlined size="small" @click="mark='';query='';goto(1);choose(s.auma)"/>
         <IconField class="finder"><InputIcon class="pi pi-search"/><InputText type="search" v-model="query" size="small" placeholder="Buscar pieza o artículo" aria-label="Buscar componente" fluid/></IconField>
       </div>

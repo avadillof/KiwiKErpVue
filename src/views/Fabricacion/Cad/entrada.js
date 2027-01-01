@@ -1,4 +1,5 @@
 import {prepare} from './modelo.mjs'
+import {piezaDe} from './lotes.mjs'
 
 export function read(file,ref,signal){
   return new Promise(resolve=>{
@@ -20,6 +21,11 @@ export function read(file,ref,signal){
 }
 export function attach(s,doc){
   if(s.docs.some(x=>x.hash && x.hash===doc.hash)) return 'Documento ya incorporado'
+  if(doc.part){
+    const name=piezaDe(s.cad,[doc.part,doc.name])
+    if(!name)return 'La pieza no figura en este conjunto. Abre otro expediente.'
+    doc.part=name
+  }
   if(doc.tree){
     if(doc.ref!==s.ref) return 'La variante requiere otro expediente'
     if(s.cad) {

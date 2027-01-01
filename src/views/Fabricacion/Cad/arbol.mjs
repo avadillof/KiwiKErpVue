@@ -42,18 +42,20 @@ const decodificar = v=>v.replaceAll("''","'").replace(/\\X2\\([0-9a-f]+)\\X0\\/g
   assert.equal(hex.length%4,0)
   return String.fromCharCode(...hex.match(/..../g).map(h=>parseInt(h,16)))
 })
+// Las dos formas válidas de decir de qué producto es una definición: la segunda la escriben OpenCascade y otros exportadores.
+const FORMACION=new Set(['PRODUCT_DEFINITION_FORMATION_WITH_SPECIFIED_SOURCE','PRODUCT_DEFINITION_FORMATION'])
 export function leerSTEP(s,ref) {
   assert(s.startsWith('ISO-10303-21;') && s.trimEnd().endsWith('END-ISO-10303-21;'))
   const productos=new Map(), formaciones=new Map(), defs=new Map(), categorias=new Map()
   const enlaces=[], formas=new Map(), contextos=new Map(), representaciones=new Map(), tipos={}
   for(const [,id,t,b] of s.matchAll(/#(\d+)\s*=\s*([A-Z0-9_]+)\s*\(((?:'[^']*'|[^';])*)\)\s*;/g)){
     tipos[t]=(tipos[t]??0)+1
-    if(!['PRODUCT','PRODUCT_DEFINITION_FORMATION_WITH_SPECIFIED_SOURCE','PRODUCT_DEFINITION','NEXT_ASSEMBLY_USAGE_OCCURRENCE','PRODUCT_RELATED_PRODUCT_CATEGORY','PRODUCT_DEFINITION_SHAPE','CONTEXT_DEPENDENT_SHAPE_REPRESENTATION','SHAPE_DEFINITION_REPRESENTATION'].includes(t)) continue
+    if(!FORMACION.has(t)&&!['PRODUCT','PRODUCT_DEFINITION','NEXT_ASSEMBLY_USAGE_OCCURRENCE','PRODUCT_RELATED_PRODUCT_CATEGORY','PRODUCT_DEFINITION_SHAPE','CONTEXT_DEPENDENT_SHAPE_REPRESENTATION','SHAPE_DEFINITION_REPRESENTATION'].includes(t)) continue
     const refs=[...b.replace(/'[^']*'/g,'').matchAll(/#(\d+)/g)].map(r=>r[1])
     const datos=[...b.matchAll(/'((?:''|[^'])*)'/g)].map(r=>r[1])
     const [a,c]=refs
     if(t==='PRODUCT') productos.set(id,{literal:datos[0],nombre:decodificar(datos[1]),descripcion:datos[2]})
-    if(t==='PRODUCT_DEFINITION_FORMATION_WITH_SPECIFIED_SOURCE') formaciones.set(id,{producto:a,formacion:datos[0]})
+    if(FORMACION.has(t)) formaciones.set(id,{producto:a,formacion:datos[0]})
     if(t==='PRODUCT_DEFINITION') defs.set(id,{form:a,definicion:datos[0]})
     if(t==='PRODUCT_RELATED_PRODUCT_CATEGORY') for(const k of refs) categorias.set(k,datos[0])
     if(t==='NEXT_ASSEMBLY_USAGE_OCCURRENCE') enlaces.push({p:a,c,id,uso:datos[0],q:1})
@@ -79,6 +81,6 @@ export function leerSTEP(s,ref) {
   assert.equal(roots.length,1)
   if (ref) assert(defs.get(roots[0]).nombre.includes(ref))
   assert.equal(productos.size,defs.size)
-  assert.equal(enlaces.length,s.match(/\bNEXT_ASSEMBLY_USAGE_OCCURRENCE\b/g).length)
+  assert.equal(enlaces.length,(s.match(/\bNEXT_ASSEMBLY_USAGE_OCCURRENCE\b/g)||[]).length)
   return {...arbol(defs,enlaces,roots[0]),cabecera:s.slice(0,s.indexOf('ENDSEC;')),nodos:Object.fromEntries(defs),enlaces,tipos}
 }

@@ -23,12 +23,13 @@ const folders=computed(()=>{
 const repeated=computed(()=>props.intake.docs.filter(d=>d.repeat))
 watch(()=>props.unlinked.length,n=>{if(!n&&place.value==='?')place.value=''})
 const TYPES={step:'Montaje STEP',stp:'Montaje STEP',sldasm:'Ensamblaje SolidWorks',sldprt:'Pieza SolidWorks',slddrw:'Plano SolidWorks',pdf:'PDF',xlsx:'Excel',jpg:'Imagen',jpeg:'Imagen',png:'Imagen',txt:'Texto',csv:'CSV'}
+const kind=d=>d.part?'Pieza STEP':TYPES[d.type]||d.type.toUpperCase()
 const ICON={step:'pi-box',stp:'pi-box',sldasm:'pi-sitemap',sldprt:'pi-cog',slddrw:'pi-pencil',pdf:'pi-file-pdf',xlsx:'pi-file-excel',jpg:'pi-image',jpeg:'pi-image',png:'pi-image'}
 const rows=computed(()=>{
   const text=find.value.trim().toLowerCase()
   const list=props.intake.docs.filter(d=>(!text||d.path.toLowerCase().includes(text))&&(
     place.value===''||(place.value==='?'?!d.binding&&!d.repeat:place.value==='='?d.repeat:folder(d)===place.value||folder(d).startsWith(place.value+'/'))))
-  const value={name:d=>file(d),type:d=>TYPES[d.type]||d.type,size:d=>d.size}[order.value.by]
+  const value={name:d=>file(d),type:kind,size:d=>d.size}[order.value.by]
   const sorted=[...list].sort((a,b)=>{const x=value(a),y=value(b);return typeof x==='number'?x-y:x.localeCompare(y,'es',{numeric:true})})
   return order.value.down?sorted.reverse():sorted
 })
@@ -77,7 +78,7 @@ const REVIEW=[{label:'Por revisar',value:undefined},{label:'Confirmada como evid
       <div class="inventory">
         <div v-for="d in rows" :key="d.uid" :class="{picked:d.uid===picked,own:own(d)}" @click="picked=d.uid">
           <button class="name" :title="d.path"><i :class="['pi',ICON[d.type]||'pi-file','t-'+d.type]"></i><span>{{file(d)}}</span><i v-if="d.warning" class="pi pi-exclamation-triangle warn" :title="d.warning"></i></button>
-          <span class="type">{{TYPES[d.type]||d.type.toUpperCase()}}</span>
+          <span class="type">{{kind(d)}}</span>
           <span class="size">{{weight(d.size)}}</span>
           <span class="with" @click.stop>
             <Tag v-if="d.repeat" value="Repetido" severity="secondary"/>

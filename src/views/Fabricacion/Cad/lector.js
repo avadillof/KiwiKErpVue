@@ -5,6 +5,7 @@ import {estructura} from './montaje.mjs'
 import {readEngineeringWorkbook} from '../../../services/Fabricacion/engineeringImport.ts'
 import {excelTree} from './modelo.mjs'
 import {arbol} from './arbol.mjs'
+import {esPieza} from './lotes.mjs'
 
 async function workbook(buffer,ref,hash){
   const zip=await JSZip.loadAsync(buffer)
@@ -57,8 +58,11 @@ self.onmessage=async({data:{file,ref}})=>{
       checkStep(raw)
       try{
         const tree=estructura(raw)
-        if(!tree.nodos[tree.raiz].nombre.includes(ref))throw Error('La referencia no coincide. Abre otro expediente.')
-        info={tree,note:'Ocurrencias y emplazamientos STEP'}
+        const name=tree.nodos[tree.raiz].nombre
+        // Una pieza suelta no es otra estructura: al incorporarla se comprueba que figura en el conjunto.
+        if(!name.includes(ref)&&esPieza(tree))info={part:name,note:'Pieza · geometría individual'}
+        else if(!name.includes(ref))throw Error('La referencia no coincide. Abre otro expediente.')
+        else info={tree,note:'Ocurrencias y emplazamientos STEP'}
       }catch(e){
         if(e.message.includes('expediente'))throw e
         info.note='Solo geometría · '+e.message

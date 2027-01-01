@@ -4,6 +4,12 @@ const token=s=>norm(s).match(/[A-Z]{2,5}\d[A-Z]{1,5}\d{3}[A-Z]\d+[A-Z]\d+_[A-Z0-
 const version=s=>norm(s).match(/(?:^|[\s._-])REV(?:ISION)?[\s._-]*([A-Z0-9]+)/)?.[1]||''
 const stem=s=>norm(base(s)).replace(/[\s._-]+REV(?:ISION)?[\s._-]*[A-Z0-9]+$/,'')
 export const isStep=d=>['stp','step'].includes(d.type)
+/** Nombres de las definiciones de un montaje, para reconocer qué archivos son suyos. */
+export const referencias=cad=>new Set(Object.values(cad?.nodos||{}).map(v=>norm(v.nombre).replace(/[.]ST(E)?P$/,'')))
+/** El STEP de una pieza suelta: una sola unidad, aunque el exportador la envuelva en un conjunto de un componente. */
+export const esPieza=cad=>!!cad&&cad.terminales<=1
+/** El nombre con el que esa pieza figura en el montaje, si figura. */
+export const piezaDe=(cad,nombres)=>{const names=referencias(cad);return nombres.map(v=>[norm(v),stem(v)]).flat().find(v=>v&&names.has(v))}
 export function clasificar(files,prior=[],last={}){
   const known=new Map()
   for(const s of prior)for(const d of s.docs)if(d.hash)known.set(d.hash,s)
@@ -36,8 +42,23 @@ export function clasificar(files,prior=[],last={}){
     }
   }
   function refs(product){
-    const list=Object.values(product.step?.cad?.nodos||{}).map(v=>norm(v.nombre))
-    return new Set(list.map(n=>n.replace(/[.]ST(E)?P$/,'')))
+    return referencias(product.step?.cad)
+  }
+  // Una pieza que ya figura en un montaje del paquete es un archivo de ese montaje, no otro conjunto. Si figura en varios, o hay dudas de versión, se deja aparte
+  // para que se decida. Un subconjunto de verdad, con varias piezas, sigue siendo un conjunto relacionado.
+  for(const part of products.filter(p=>esPieza(p.step.cad))){
+    const d=part.step
+    const owners=products.filter(p=>p!==part&&!esPieza(p.step.cad)&&piezaDe(p.step.cad,[part.name,d.name]))
+    const nearest=owners.filter(p=>!owners.some(o=>o!==p&&piezaDe(p.step.cad,[o.name,o.step.name])))
+    if(nearest.length!==1)continue
+    const [owner]=nearest
+    const twin=docs.some(v=>v!==d&&!v.repeat&&isStep(v)&&stem(v.name)===stem(d.name))
+    if(twin||d.warning||d.rev&&owner.rev&&d.rev!==owner.rev)continue
+    products.splice(products.indexOf(part),1)
+    d.isRoot=false
+    d.part=piezaDe(owner.step.cad,[part.name,d.name])
+    d.binding=owner.id
+    d.note='Pieza del conjunto · geometría individual de '+d.part
   }
   for(const p of products){
     const names=refs(p)
@@ -73,7 +94,7 @@ export function clasificar(files,prior=[],last={}){
       d.isRoot=true
     }
   }
-  for(const d of docs.filter(d=>!d.repeat&&!d.isRoot)){
+  for(const d of docs.filter(d=>!d.repeat&&!d.isRoot&&!d.part)){
     const options=candidates(d)
     if(options.length===1){
       const [p]=options
