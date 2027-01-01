@@ -3,6 +3,9 @@ import {onMounted,onBeforeUnmount,ref,computed,nextTick} from 'vue'
 import {checkStep} from './seguro.mjs'
 import {conectar} from './montaje.mjs'
 import Button from 'primevue/button'
+import IconField from 'primevue/iconfield'
+import InputIcon from 'primevue/inputicon'
+import InputText from 'primevue/inputtext'
 import * as T from 'three'
 import {OrbitControls} from 'three/examples/jsm/controls/OrbitControls.js'
 
@@ -22,7 +25,9 @@ function clear(){
   hidden.value.clear()
   isolate.value=''
   search.value=''
+  info.value=false
   for(const item of parts.children){
+    for(const line of item.children){line.geometry.dispose();if(line.material!==silhouette)line.material.dispose()}
     item.geometry.dispose()
     item.material.dispose()
   }
@@ -49,7 +54,7 @@ function fit(direction,selected=false){
 const props=defineProps(['document','cad','chosen'])
 const emit=defineEmits(['choose'])
 const rows=ref([]),folds=ref(new Set()),focus=ref('root'),isolate=ref(''),hidden=ref(new Set())
-const size=ref(''),details=ref(''),phase=ref(''),quality=ref(''),search=ref(''),listBox=ref()
+const size=ref(''),details=ref(''),phase=ref(''),quality=ref([]),notes=ref([]),info=ref(false),tint=ref(false),search=ref(''),listBox=ref()
 const all=computed(()=>new Map(rows.value.map(r=>[r.key,r])))
 const picked=computed(()=>all.value.get(focus.value))
 const includes=(path,key)=>!key||path===key||path.startsWith(key+'/')
@@ -62,6 +67,34 @@ const visibleRows=computed(()=>rows.value.filter(n=>{
   for(let k=n.parent;k;k=all.value.get(k)?.parent)if(folds.value.has(k))return false
   return true
 }))
+const byId=computed(()=>rows.value.some(r=>r.id))
+const unknown=computed(()=>rows.value.filter(r=>r.unknown).length)
+const bare=computed(()=>rows.value.filter(r=>r.id&&!r.amount).length)
+const list=computed(()=>showPending.value?'bare':onlyUnknown.value?'unknown':'all')
+function view(kind){search.value='';showPending.value=kind==='bare';onlyUnknown.value=kind==='unknown'}
+const panning=ref(false)
+function pan(){
+  panning.value=!panning.value
+  controls.mouseButtons.LEFT=panning.value?T.MOUSE.PAN:T.MOUSE.ROTATE
+  controls.touches.ONE=panning.value?T.TOUCH.PAN:T.TOUCH.ROTATE
+}
+/** Hay algo que deshacer: una selección, algo oculto o una rama aislada. */
+const changed=computed(()=>focus.value!=='root'||hidden.value.size>0||!!isolate.value)
+// El mismo nombre, siempre el mismo color: las piezas iguales se reconocen de un vistazo.
+function colorOf(text){
+  let h=0
+  for(const c of text)h=(h*31+c.charCodeAt(0))>>>0
+  return new T.Color().setHSL((h%360)/360,.38,.58+(h>>9)%12/100,T.SRGBColorSpace)
+}
+function paint(){tint.value=!tint.value;highlight()}
+/** Lo que avisa el motor 3D, dicho en claro. El texto original queda al pasar el ratón. */
+function explain(raw){
+  const lost=/Unresolved Reference\D*(\d+)/i.exec(raw)
+  return {raw,text:lost?'El archivo STEP trae '+lost[1]+' referencias internas sin resolver. El resto del montaje se ve igual.':raw.replace(/[*]{2,}/g,'').trim()}
+}
+const silhouette=new T.ShaderMaterial({side:T.BackSide,uniforms:{pixel:{value:new T.Vector2(.002,.002)}},
+  vertexShader:'uniform vec2 pixel;void main(){vec4 p=projectionMatrix*modelViewMatrix*vec4(position,1.);vec2 n=(projectionMatrix*vec4(normalMatrix*normal,0.)).xy;float l=length(n);if(l>0.)p.xy+=n/l*pixel*p.w;gl_Position=p;}',
+  fragmentShader:'void main(){gl_FragColor=vec4(.08,.1,.11,1.);}'})
 let starting=0,down
 function boxOf(items){
   const box=new T.Box3()
@@ -75,7 +108,7 @@ function highlight(){
     const key=m.userData.key
     m.visible=includes(key,isolate.value)&&![...hiddenKeys].some(k=>includes(key,k))
     const bright=focus.value!=='root'&&includes(key,focus.value)
-    m.material.color.copy(m.userData.color)
+    m.material.color.copy(tint.value?m.userData.tint:m.userData.color)
     m.material.emissive.setHex(bright?0x415000:0)
     if(bright)m.material.color.setHex(0xb7e513)
   }
@@ -144,11 +177,20 @@ function show(data,assembly){
     const geometry=new T.BufferGeometry()
     geometry.setAttribute('position',new T.BufferAttribute(p.positions,3))
     geometry.setIndex(new T.BufferAttribute(p.indices,1))
-    geometry.computeVertexNormals()
-    const c=p.color?new T.Color().setRGB(...p.color,T.SRGBColorSpace):new T.Color(0x84a8ba)
-    const material=new T.MeshStandardMaterial({color:c,roughness:.65,metalness:.15,side:T.DoubleSide,wireframe:wire.value})
+    if(p.normals)geometry.setAttribute('normal',new T.BufferAttribute(p.normals,3))
+    else geometry.computeVertexNormals()
+    const c=p.color?new T.Color().setRGB(...p.color,T.SRGBColorSpace):new T.Color(0xc2c7ca)
+    const material=new T.MeshStandardMaterial({color:c,roughness:.8,metalness:0,side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1,wireframe:wire.value})
     const mesh=new T.Mesh(geometry,material)
-    mesh.userData={key:target.key,color:c.clone()}
+    mesh.userData={key:target.key,color:c.clone(),tint:colorOf(index.get(target.key).name)}
+    // El contorno separa unas piezas de otras aunque el diseño las traiga todas del mismo color.
+    const outline=new T.BufferGeometry()
+    outline.setAttribute('position',new T.BufferAttribute(p.edges,3))
+    const edges=new T.LineSegments(outline,new T.LineBasicMaterial({color:0x14191c}))
+    // Y la silueta de lo redondo, que no tiene aristas.
+    const rim=new T.Mesh(geometry,silhouette)
+    edges.visible=rim.visible=!wire.value
+    mesh.add(edges,rim)
     parts.add(mesh)
     const row=index.get(target.key)
     row.proof=target.proof
@@ -159,15 +201,15 @@ function show(data,assembly){
   if(!Number.isFinite(sphere.radius)||sphere.radius<=0) throw Error('Dimensiones inválidas')
   parts.position.copy(sphere.center).negate()
   radius=sphere.radius
-  size.value=box.getSize(new T.Vector3()).toArray().map(q=>q.toLocaleString('es-ES',{maximumFractionDigits:2})).join(' × ')+' mm'
+  size.value=box.getSize(new T.Vector3()).toArray().map(q=>q.toLocaleString('es-ES',{maximumFractionDigits:0})).join(' × ')+' mm'
   rows.value=nodes
   folds.value=new Set(nodes.filter(r=>r.level>0&&r.uses.length).map(r=>r.key))
   count.value=data.triangles
   const pending=nodes.filter(r=>!r.amount).length
-  quality.value=[assembly?partIds.size+' de '+total+' mallas vinculadas':'Vista independiente · sin enlace BOM',
-    unmatched.length?unmatched.length+' por verificar':'',pending?pending+' nodos sin malla confirmada':'',
-    data.empty?data.empty+' mallas vacías':'',...data.messages].filter(Boolean).join(' · ')
-  details.value=((performance.now()-starting)/1000).toFixed(2)+' s · '+(data.bytes/1048576).toFixed(2)+' MiB en buffers de posición e índices'
+  quality.value=[['Piezas vinculadas al diseño',assembly?partIds.size+' de '+total:'Vista independiente'],
+    ['Sin vincular',unmatched.length],['Posiciones sin geometría',pending],['Mallas vacías',data.empty]].filter(([,v])=>v)
+  notes.value=data.messages.map(explain)
+  details.value=((performance.now()-starting)/1000).toFixed(1).replace('.',',')+' s, '+(data.bytes/1048576).toFixed(1).replace('.',',')+' MB'
   selectRow('root')
   fit(directions.Isométrica)
   if(assembly&&props.chosen){
@@ -225,7 +267,7 @@ async function load(file,assembly=null){
 }
 function toggle(){
   wire.value=!wire.value
-  parts.children.forEach(p=>{p.material.wireframe=wire.value})
+  parts.children.forEach(p=>{p.material.wireframe=wire.value;p.children.forEach(e=>{e.visible=!wire.value})})
   render()
 }
 onMounted(()=>{
@@ -235,15 +277,17 @@ onMounted(()=>{
     host.value.appendChild(renderer.domElement)
     controls=new OrbitControls(camera,renderer.domElement)
     controls.addEventListener('change',render)
-    const sun=new T.DirectionalLight(0xffffff,2.4)
-    sun.position.set(3,5,4)
-    const fill=new T.DirectionalLight(0xe2f3ff,1.2)
-    fill.position.set(-5,1,-2)
-    scene.add(new T.HemisphereLight(0xffffff,0x596777,1.65),sun,fill,parts)
+    // La luz va con quien mira: al girar, ninguna cara queda a oscuras.
+    const sun=new T.DirectionalLight(0xffffff,1.9)
+    sun.position.set(-.6,1,.9)
+    camera.add(sun,sun.target)
+    sun.target.position.set(0,0,-1)
+    scene.add(new T.HemisphereLight(0xffffff,0xaab2b8,1.75),camera,parts)
     observer=new ResizeObserver(()=>{
       const {clientWidth:w,clientHeight:h}=host.value
       if(!w||!h)return
       renderer.setSize(w,h)
+      silhouette.uniforms.pixel.value.set(2.6/w,2.6/h)
       camera.aspect=w/h
       camera.updateProjectionMatrix()
       render()
@@ -262,80 +306,130 @@ onBeforeUnmount(()=>{
   observer?.disconnect()
   controls?.dispose()
   clear()
+  silhouette.dispose()
   renderer?.dispose()
   renderer?.forceContextLoss()
 })
 </script>
 <template>
-  <div class="bar">
-    <Button label="Abrir STEP" icon="pi pi-folder-open" :disabled="!ready" @click="picker.click()"/>
-    <input ref="picker" hidden type="file" accept=".step,.stp,.sldprt" @change="load($event.target.files[0]);$event.target.value=''">
-    <Button v-if="props.document?.file" outlined label="Recargar montaje" @click="load(props.document.file,props.document.assembly)"/>
-
-    <span class="grow"></span>
-    <template v-if="count">
-      <Button v-for="(v,label) in directions" :key="label" text :label="label" @click="fit(v)"/>
-      <Button label="Encajar" icon="pi pi-expand" outlined @click="fit()"/>
-      <Button label="Malla" icon="pi pi-th-large" :outlined="!wire" :aria-pressed="wire" @click="toggle"/>
-    </template>
-  </div>
-  <div class="assembly" :class="{loaded:count}">
-    <div v-if="count" class="browser">
-      <h3>{{rows.some(v=>v.id)?'Montaje CAD · '+(rows.filter(v=>v.id).length-1)+' posiciones':'Geometría independiente'}}</h3>
-      <button v-if="rows.some(v=>v.id&&!v.amount)" class="unresolved" @click="search='';onlyUnknown=false;showPending=!showPending">{{showPending?'Volver al montaje':'Sin malla confirmada'}} · {{rows.filter(v=>v.id&&!v.amount).length}}</button>
-      <button v-if="rows.some(v=>v.unknown)" class="unresolved" @click="search='';showPending=false;onlyUnknown=!onlyUnknown">{{onlyUnknown?'Volver al montaje':'Ver sin vincular'}} · {{rows.filter(v=>v.unknown).length}}</button>
-      <input v-model="search" type="search" aria-label="Buscar en montaje" placeholder="Pieza o subconjunto">
-      <div class="branch-list" ref="listBox">
-        <div v-for="r in visibleRows" :key="r.key" :style="{paddingLeft:(r.level*13+2)+'px'}" :class="{picked:r.key===focus,dim:!r.amount||hidden.has(r.key)}">
-          <button v-if="r.uses.length" :aria-label="'Rama '+r.name" :aria-expanded="!folds.has(r.key)" @click="folds.has(r.key)?folds.delete(r.key):folds.add(r.key)">
-            <i :class="folds.has(r.key)?'pi pi-angle-right':'pi pi-angle-down'"></i>
-          </button>
-          <button class="cad-ref" :title="r.name+' · '+(r.proof||'Grupo CAD')" :data-id="r.id" :data-key="r.key" :aria-current="r.key===focus" @click="selectRow(r.key)">
-            <i :class="r.unknown?'pi pi-exclamation-triangle':r.uses.length?'pi pi-sitemap':'pi pi-box'"></i>
-            <span>{{r.name}}<small>{{r.source?'#'+r.source+' · ':''}}{{r.unknown?'Sin asociar':r.amount?r.amount+' mallas':'Sin malla confirmada'}}</small></span>
-          </button>
+  <div class="cad-viewer">
+    <div class="viewer-bar">
+      <Button label="Abrir STEP" icon="pi pi-folder-open" outlined size="small" :disabled="!ready" @click="picker.click()"/>
+      <input ref="picker" hidden type="file" accept=".step,.stp,.sldprt" @change="load($event.target.files[0]);$event.target.value=''">
+      <Button v-if="props.document?.file" icon="pi pi-refresh" text rounded severity="secondary" size="small" title="Recargar montaje" aria-label="Recargar montaje" @click="load(props.document.file,props.document.assembly)"/>
+      <b v-if="count" class="viewer-name" :title="name">{{name.replace(/[.](step|stp)$/i,'')}}</b>
+    </div>
+    <div class="assembly" :class="{loaded:count}">
+      <div v-if="count" class="browser">
+        <h3>{{byId?(rows.filter(v=>v.id).length-1)+' posiciones':'Piezas'}}</h3>
+        <IconField><InputIcon class="pi pi-search"/><InputText v-model="search" type="search" aria-label="Buscar en montaje" placeholder="Buscar pieza" size="small" fluid/></IconField>
+        <div v-if="unknown||bare" class="filters" role="group" aria-label="Qué se ve en la lista">
+          <button type="button" :aria-pressed="list==='all'" @click="view('all')">Todas</button>
+          <button v-if="bare" type="button" class="unresolved" :aria-pressed="list==='bare'" title="Están en el diseño, pero el archivo no trae su forma" @click="view('bare')">Sin geometría <b>{{bare}}</b></button>
+          <button v-if="unknown" type="button" class="unresolved" :aria-pressed="list==='unknown'" title="Se ven en 3D, pero no se sabe qué posición del diseño son" @click="view('unknown')">Sin vincular <b>{{unknown}}</b></button>
+        </div>
+        <div class="branch-list" ref="listBox">
+          <div v-for="r in visibleRows" :key="r.key" :style="{paddingLeft:(r.level*13+2)+'px'}" :class="{picked:r.key===focus,dim:!r.amount||hidden.has(r.key)}">
+            <button v-if="r.uses.length" class="fold" :aria-label="'Rama '+r.name" :aria-expanded="!folds.has(r.key)" @click="folds.has(r.key)?folds.delete(r.key):folds.add(r.key)">
+              <i :class="folds.has(r.key)?'pi pi-angle-right':'pi pi-angle-down'"></i>
+            </button>
+            <button class="cad-ref" :title="r.name+(r.source?' · #'+r.source:'')+' · '+(r.proof||'Grupo CAD')" :data-id="r.id" :data-key="r.key" :aria-current="r.key===focus" @click="selectRow(r.key)">
+              <i :class="r.unknown?'pi pi-exclamation-triangle':r.uses.length?'pi pi-sitemap':'pi pi-box'"></i>
+              <span>{{r.name}}</span>
+              <i v-if="hidden.has(r.key)" class="pi pi-eye-slash" aria-label="Oculta"></i>
+              <small v-else-if="r.uses.length&&r.amount" :title="r.amount+' piezas en 3D'">{{r.amount}}</small>
+            </button>
+          </div>
+          <p v-if="!visibleRows.length" class="none">Ninguna pieza coincide.</p>
         </div>
       </div>
-    </div>
-    <div ref="host" class="view3d">
-      <div v-if="!count" class="message3d" role="status">
-        <i :class="loading?'pi pi-spinner pi-spin':'pi pi-box'"></i>
-        <h2>{{loading?phase:status||'Abre una pieza o un montaje STEP'}}</h2>
-        <p>{{name||'Incorpora el STEP del expediente o abre una vista local independiente.'}}</p>
-        <Button v-if="loading" label="Cancelar lectura" @click="stop();name='';status='Lectura cancelada'"/>
+      <div ref="host" class="view3d" :class="{panning}">
+        <div v-if="!count" class="message3d" role="status">
+          <i :class="loading?'pi pi-spinner pi-spin':'pi pi-box'"></i>
+          <h2>{{loading?phase:status||'Abre una pieza o un montaje STEP'}}</h2>
+          <p v-if="name">{{name}}</p>
+          <Button v-if="loading" label="Cancelar lectura" outlined size="small" @click="stop();name='';status='Lectura cancelada'"/>
+        </div>
+        <template v-else>
+          <div class="float views" role="group" aria-label="Vista">
+            <button v-for="(v,label) in directions" :key="label" type="button" @click="fit(v)">{{label}}</button>
+            <span class="sep"></span>
+            <button type="button" title="Arrastra para mover el montaje sin girarlo" :aria-pressed="panning" @click="pan"><i class="pi pi-arrows-alt" aria-hidden="true"></i>Desplazar</button>
+            <button type="button" title="Encajar" aria-label="Encajar" @click="fit()"><i class="pi pi-expand"></i></button>
+            <button type="button" title="Un color por pieza" aria-label="Un color por pieza" :aria-pressed="tint" @click="paint"><i class="pi pi-palette"></i></button>
+            <button type="button" title="Malla" aria-label="Malla" :aria-pressed="wire" @click="toggle"><i class="pi pi-th-large"></i></button>
+            <button type="button" title="Información" aria-label="Información" :aria-pressed="info" :class="{alert:notes.length||unknown}" @click="info=!info"><i class="pi pi-info-circle"></i></button>
+          </div>
+          <section v-show="info" class="float info" aria-label="Información del montaje">
+            <dl class="stats">
+              <template v-for="[k,v] in quality" :key="k"><dt>{{k}}</dt><dd>{{v}}</dd></template>
+              <dt>Triángulos</dt><dd>{{count.toLocaleString('es-ES')}}</dd>
+              <dt>Lectura</dt><dd>{{details}}</dd>
+            </dl>
+            <p v-for="m in notes" :key="m.raw" class="warn" :title="m.raw"><i class="pi pi-exclamation-triangle"></i>{{m.text}}</p>
+            <p><b>Para moverte:</b> arrastra para girar y usa la rueda para acercar. Para mover el montaje, pulsa «Desplazar» o arrastra con el botón derecho.</p>
+            <p>Solo es una vista: no cambia la lista de materiales ni asigna referencias.</p>
+          </section>
+          <strong class="float dims" title="Medidas aproximadas del montaje: X × Y × Z">{{size}}</strong>
+          <div v-if="changed" class="float selection">
+            <div v-if="focus!=='root'" class="caption"><b :title="picked.name">{{picked.name}}</b><small v-if="!picked.id">Sin referencia</small></div>
+            <template v-if="focus!=='root'&&picked.amount">
+              <button type="button" title="Aislar" aria-label="Aislar" @click="only"><i class="pi pi-bullseye"></i></button>
+              <button type="button" :title="hidden.has(focus)?'Mostrar':'Ocultar'" :aria-label="hidden.has(focus)?'Mostrar':'Ocultar'" @click="conceal"><i :class="hidden.has(focus)?'pi pi-eye':'pi pi-eye-slash'"></i></button>
+              <button type="button" title="Encajar selección" aria-label="Encajar selección" @click="fit(null,true)"><i class="pi pi-search-plus"></i></button>
+              <span class="sep"></span>
+            </template>
+            <button type="button" @click="reset">Mostrar todo</button>
+          </div>
+        </template>
       </div>
-      <strong v-if="count">{{name}} · {{count.toLocaleString('es-ES')}} triángulos<br>{{size}} · X × Y × Z aproximadas del montaje</strong>
     </div>
   </div>
-  <div v-if="count" class="bar tools3">
-    <div class="caption"><b>{{picked.name}}</b><small>{{picked.proof||'Rama CAD'}} · {{picked.amount||0}} mallas · {{picked.id?'Def. #'+picked.id:'Sin referencia verificada'}}</small></div>
-    <Button label="Aislar" outlined icon="pi pi-eye" :disabled="!picked.amount||focus==='root'" @click="only"/>
-    <Button :label="hidden.has(focus)?'Mostrar':'Ocultar'" outlined icon="pi pi-eye-slash" :disabled="focus==='root'||!picked.amount" @click="conceal"/>
-    <Button label="Encajar selección" :disabled="!picked.amount" @click="fit(null,true)"/>
-    <Button label="Mostrar todo" outlined @click="reset"/>
-    <small style="width:100%" class="stats">{{quality}} · {{details}}</small>
-  </div>
-  <p>Arrastra para girar · Rueda para acercar · Botón derecho para desplazar. La vista no modifica la BOM ni asigna referencias.</p>
 </template>
 <style scoped>
-.view3d{height:clamp(280px,52dvh,970px);position:relative;background:radial-gradient(ellipse at 48% 40%,#fff,#e3edea);overflow:hidden;border:1px solid #d5e0d7;border-radius:12px}
+.cad-viewer{--stage:clamp(320px,calc(100dvh - 305px),1000px);display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+.viewer-bar{display:flex;align-items:center;gap:8px;min-width:0}
+.viewer-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#213342}
+.view3d{height:var(--stage);position:relative;background:#eff1f3;overflow:hidden;border:1px solid #d5e0d7;border-radius:12px}
+.panning :deep(canvas){cursor:grab}
+.panning :deep(canvas):active{cursor:grabbing}
 .message3d{position:absolute;inset:0;display:grid;place-content:center;text-align:center;padding:25px;overflow-wrap:anywhere;justify-items:center;gap:10px}
 .message3d i{font-size:38px;color:#719500}
-.view3d strong{position:absolute;left:14px;bottom:14px;background:#fffffff0;padding:7px 12px;border-radius:6px;max-width:90%;overflow-wrap:anywhere;pointer-events:none}
-
-.assembly.loaded{display:grid;grid-template-columns:minmax(275px,29%) minmax(0,1fr);gap:10px}
-.browser{display:flex;flex-direction:column;min-height:0;height:clamp(280px,52dvh,970px);padding:11px;border:1px solid #d5e0d7;border-radius:12px}
-.browser input{margin:8px 0}
-.branch-list{overflow:auto;min-height:0}
-.branch-list>div{display:flex;align-items:center;border-bottom:1px solid #edf2e8}
-.branch-list button{padding:7px 4px;min-width:0;font:inherit;font-size:13px;font-weight:600}
+.float{position:absolute;z-index:1;background:#fffffff2;border:1px solid #dbe4dc;border-radius:10px;box-shadow:0 3px 12px #1f38301a}
+.float button{min-width:34px;min-height:34px;justify-content:center;font-size:13px;font-weight:600;color:#33475a}
+.float button[aria-pressed=true]{background:#e5efc2;color:#364800}
+.sep{align-self:stretch;width:1px;margin:5px 3px;background:#dbe4dc}
+.views{top:12px;right:12px;display:flex;align-items:center;gap:2px;padding:3px}
+.views .alert i{color:#b35c00}
+.info{top:62px;right:12px;width:min(330px,calc(100% - 24px));max-height:calc(100% - 76px);overflow:auto;padding:13px 15px;font-size:13px}
+.info p{margin:10px 0 0}
+.info .warn{display:flex;gap:8px;color:#87450a}
+.stats{display:grid;grid-template-columns:1fr auto;gap:5px 14px;margin:0}
+.stats dt{color:#576c81}
+.stats dd{margin:0;text-align:right;font-weight:600;color:#213342}
+.dims{left:12px;bottom:12px;padding:6px 11px;font-size:13px;font-variant-numeric:tabular-nums;color:#33475a}
+.selection{left:50%;bottom:12px;transform:translateX(-50%);display:flex;align-items:center;gap:2px;max-width:calc(100% - 24px);padding:4px 5px 4px 13px}
+.selection button{white-space:nowrap}
+.caption{min-width:0;max-width:340px;margin-right:8px}
+.caption b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
+.caption small{color:#87450a}
+.assembly.loaded{display:grid;grid-template-columns:minmax(250px,23%) minmax(0,1fr);gap:10px}
+.browser{display:flex;flex-direction:column;gap:9px;min-height:0;height:var(--stage);padding:12px;border:1px solid #d5e0d7;border-radius:12px}
+.filters{display:flex;flex-wrap:wrap;gap:5px}
+.filters button{padding:4px 9px;border-radius:999px;background:#f1f5ee;font-size:12px;font-weight:600;color:#4f6277}
+.filters .unresolved{background:#fff2d6;color:#87450a}
+.filters button[aria-pressed=true]{box-shadow:inset 0 0 0 1.5px currentColor}
+.branch-list{flex:1;overflow:auto;min-height:0;margin:0 -6px;scrollbar-width:thin;scrollbar-color:#b4c5ac transparent}
+.branch-list>div{display:flex;align-items:center;border-radius:7px}
+.branch-list button,.branch-list button:not(:disabled):hover{padding:6px 4px;min-width:0;font-size:13px;font-weight:500;background:none}
+.branch-list>div:hover{background:#f6f9ee}
 .branch-list i{color:#769c00}
-.cad-ref{flex:1;text-align:left;overflow-wrap:anywhere}
-.picked{background:#edf5d6;box-shadow:inset 4px 0 #92bc04}
-.dim{color:#786947}
-.caption{flex:1;min-width:190px;overflow-wrap:anywhere}
-.tools3{flex-wrap:wrap}
-.stats{color:#4d6224}
-@media(max-width:850px){.assembly.loaded{display:flex;flex-direction:column-reverse}.browser{height:220px}.view3d{height:44dvh}}
-.unresolved{color:#87450a;background:#fff2d6;margin-top:8px;font-size:12px;font-weight:600;align-self:start}
+.cad-ref{flex:1;text-align:left}
+.cad-ref span{flex:1;min-width:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.cad-ref small{flex:0 0 auto;padding:0 6px;font-variant-numeric:tabular-nums}
+.branch-list>div.picked{background:#e9f3cb}
+.picked .cad-ref{font-weight:700}
+.dim{opacity:.62}
+.none{padding:10px 8px}
+@media(max-width:850px){.assembly.loaded{display:flex;flex-direction:column-reverse}.browser{height:220px}.view3d{height:48dvh}.views button:not(:has(i)){padding:5px}.selection{bottom:52px}}
 </style>

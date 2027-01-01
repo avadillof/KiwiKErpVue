@@ -99,23 +99,22 @@ try{
   const ready=async()=>{
     await page.locator('.view3d strong').waitFor({timeout:105000})
     await page.waitForTimeout(500)
-    console.log(await page.locator('.view3d strong').innerText(),await page.locator('.stats').innerText())
+    console.log(await page.locator('.view3d strong').innerText(),await page.locator('.stats').textContent())
   }
   async function check(name){
     await ready()
 
     const stage=page.locator('.assembly.loaded')
-    const before=await page.locator('.caption b').innerText()
     assert.match(await page.locator('.browser h3').innerText(),name==='valvula'?/231 posiciones/:/11 posiciones/)
-    assert.match(await page.locator('.stats').innerText(),name==='valvula'?/220 de 229/:/10 de 10/)
+    assert.match(await page.locator('.stats').textContent(),name==='valvula'?/220 de 229/:/10 de 10/)
     if(name==='valvula'){
-      await page.locator('.unresolved').filter({hasText:'Ver sin vincular'}).click()
+      await page.locator('.unresolved').filter({hasText:'Sin vincular'}).click()
       assert.equal(await tree.count(),9)
       assert.equal(await page.locator('.cad-ref[data-id]').count(),0)
       await tree.first().click()
       assert.match(await page.locator('.caption').innerText(),/Sin referencia/)
       await page.locator('.unresolved').first().click()
-      const pending=Number((await page.locator('.stats').innerText()).match(/(\d+) nodos sin malla/)[1])
+      const pending=Number((await page.locator('.stats').textContent()).match(/sin geometría(\d+)/)[1])
       assert.equal(await tree.count(),pending)
       assert.equal(await page.locator('.cad-ref[data-id]').count(),pending)
 
@@ -125,7 +124,7 @@ try{
     let picked=false
     for(const [x,y] of [[.5,.5],[.46,.53],[.58,.51],[.45,.64],[.60,.36],[.48,.33],[.4,.4]]){
       await canvas.click({position:{x:box.width*x,y:box.height*y}})
-      if(await page.locator('.caption b').innerText()!==before && await page.locator('.cad-ref[aria-current=true]').getAttribute('data-id')){picked=true;break}
+      if(await page.locator('.caption b').count() && await page.locator('.cad-ref[aria-current=true]').getAttribute('data-id')){picked=true;break}
     }
     assert(picked,'Pulsación 3D sin referencia')
     const row=page.locator('.cad-ref[aria-current=true]')
