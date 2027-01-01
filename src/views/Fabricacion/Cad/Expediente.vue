@@ -16,6 +16,7 @@ import Ramas from './Ramas.vue'
 import {modes,prepare,proyecto,cantidades,actions} from './modelo.mjs'
 import {conciliar,vacio,importar,referencia} from './articulos.mjs'
 import Decision from './Decision.vue'
+import Proceso from './Proceso.vue'
 import {SITUACION,MODO,situacion} from './aspecto.mjs'
 import Splitter from 'primevue/splitter'
 import SplitterPanel from 'primevue/splitterpanel'
@@ -304,7 +305,6 @@ const needs=computed(()=>current.value.map(a=>({
   a, q:calc.value?.needs[plan.value.ids.get(a.id)]
 })).filter(x=>x.q))
 const routeFields={route:'Ruta y revisión',phase:'Fase / operación',center:'Centro de trabajo',setup:'Preparación (min/lote)',minutes:'Duración (min/ud.)',depends:'Dependencias · secuencias o INICIO',prepare:'Preparar antes de',consume:'Consumir en'}
-const qualityFields={tracking:'Trazabilidad · lote / serie',quality:'Control o certificado',control:'Criterio de aceptación'}
 const routes=computed(()=>current.value.filter(a=>a.mode==='MAKE'))
 const blockers=computed(()=>{
   if(!plan.value) return []
@@ -475,23 +475,7 @@ function download(){
         </section>
       </article></SplitterPanel>
     </Splitter>
-    <article v-if="step===3" class="pad">
-      <h2>Ficha técnica y proceso</h2>
-      <select aria-label="Artículo técnico" :value="active?chosen:''" @change="choose($event.target.value)"><option disabled value="">Selecciona un artículo</option><option v-for="v in current" :value="v.id" :key="v.id">{{v.name}}</option></select>
-      <template v-if="active">
-        <p>{{modes[n.mode]}} · Propuesta manual. Los tiempos y controles requieren confirmación de Ingeniería.</p>
-        <label>Clase técnica<input v-model="n.classification" placeholder="Pendiente de clasificar"></label>
-        <div v-if="n.mode==='MAKE'">
-          <h3>Ficha preliminar de operación</h3>
-          <div class="fields"><label v-for="(label,k) in routeFields" :key="k">{{label}}<input v-model="n[k]" placeholder="Pendiente"></label></div>
-          <p>Propuesta de una operación. La revisión de la ruta completa y las dependencias se hará en el diseñador de procesos.</p>
-        </div>
-        <p v-else-if="n.mode==='SUBCONTRACT'">Pendiente definir proveedor, plazo, materiales cedidos y recepción.</p>
-        <h3 v-if="n.mode!=='PHANTOM'">Trazabilidad y calidad</h3>
-        <div v-if="n.mode!=='PHANTOM'" class="fields"><label v-for="(label,k) in qualityFields" :key="k">{{label}}<input v-model="n[k]" placeholder="Pendiente"></label></div>
-        <Button label="Consultar necesidades" @click="goto(4)"/>
-      </template>
-    </article>
+    <Proceso v-if="step===3" :session="s" :articles="current" :node="n" :active="active" :matches="matches" :units="unidades" @choose="choose" @go="goto"/>
     <article v-if="step===4" class="pad">
       <aside v-if="current.some(a=>a.mode==='UNKNOWN')">Hay ramas sin suministro definido. Sus interiores están pendientes y las cantidades son parciales.</aside>
       <h2>Necesidades brutas por válvula</h2>
@@ -622,7 +606,7 @@ button:not(.p-button){border:none;background:none;cursor:pointer;display:inline-
 button:disabled{opacity:.52;cursor:default}
 button:not(:disabled):hover{background:#eff6e2;color:#435807}
 :focus-visible{outline:2px solid #759704;outline-offset:-2px}
-select,input:not([type=checkbox],.p-inputtext){background:white;border:1px solid #ced8d6;border-radius:7px;min-width:0;max-width:100%;padding:8px 10px;color:#213342}
+select,input:not([type=checkbox],.p-inputtext,.p-select-label){background:white;border:1px solid #ced8d6;border-radius:7px;min-width:0;max-width:100%;padding:8px 10px;color:#213342}
 input[type=checkbox]{accent-color:#779400}
 small{font-size:12px;color:#576c81;font-weight:400;display:block}
 h1,h2,h3,p{margin:0}
@@ -723,7 +707,6 @@ summary{cursor:pointer;color:#436808;font-weight:600;margin:10px 0}
 .cad-files{display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px dashed var(--p-content-border-color);border-radius:10px}
 .cad-files>span{flex:1;min-width:0;overflow-wrap:anywhere}
 .cad-file{display:flex;align-items:center;gap:7px}
-.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:4px 20px;margin-bottom:15px}
 table{width:100%;text-align:left;border-collapse:collapse;font-size:13px;margin:12px 0}
 th,td{border-bottom:1px solid #e4ecdb;padding:10px 12px;vertical-align:top}
 th{background:#eef4df;color:#37520f}
