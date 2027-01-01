@@ -180,7 +180,7 @@ try{
   assert.match(await page.locator('.picked-piece .how').innerText(),/Comprado/)
   const summary=page.locator('.summary')
   assert.match(await summary.innerText(),/218 uds/)
-  for(const step of [2,3,4,1])await main.nth(step).click()
+  for(const step of [2,3,1])await main.nth(step).click()
   await click('AUMA')
   await supply('Comprado')
   await page.waitForTimeout(300)

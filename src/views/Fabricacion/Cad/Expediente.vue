@@ -13,7 +13,7 @@ import InputText from 'primevue/inputtext'
 import Select from 'primevue/select'
 import Tag from 'primevue/tag'
 import Ramas from './Ramas.vue'
-import {modes,prepare,proyecto,cantidades} from './modelo.mjs'
+import {prepare,proyecto,cantidades} from './modelo.mjs'
 import {conciliar,vacio,importar,referencia} from './articulos.mjs'
 import Decision from './Decision.vue'
 import Proceso from './Proceso.vue'
@@ -92,9 +92,9 @@ const unidades=computed(()=>{
 })
 import {read,attach} from './entrada.js'
 
-const pages=['Documentos','Estructuras','Proceso y calidad','Necesidades','Revisión']
-const icons=['folder-open','sitemap','cog','box','check-square']
-const sessions=ref([]),index=ref(0),step=ref(1),query=ref(''),filter=ref('Todas')
+const pages=['Documentos','Estructuras','Proceso y calidad','Revisión']
+const icons=['folder-open','sitemap','cog','check-square']
+const sessions=ref([]),index=ref(0),step=ref(1),query=ref(''),supply=ref(null)
 const s=computed(()=>sessions.value[index.value])
 const n=computed(()=>s.value?.nodes?.get(s.value.selected))
 const plan=computed(()=>s.value?.cad?proyecto({...s.value,catalog:cat.value}):null)
@@ -119,9 +119,8 @@ const view=ref('arbol'),shelved=ref(0)
 try{if(localStorage.getItem('kiwik.cad.vista')==='lista')view.value='lista'}catch{/* sin almacenamiento: en árbol */}
 watch(view,v=>{try{localStorage.setItem('kiwik.cad.vista',v)}catch{/* solo para esta visita */}})
 function goto(i){
-  if(i!==1||step.value!==1){query.value='';mark.value=''}
+  if(i!==1||step.value!==1){query.value='';mark.value='';supply.value=null}
   step.value=i
-  filter.value='Todas'
 }
 function choose(id){
   s.value.selected=id
@@ -375,6 +374,13 @@ const needs=computed(()=>current.value.map(a=>({
   a, q:calc.value?.needs[plan.value.ids.get(a.id)]
 })).filter(x=>x.q))
 const routeFields={route:'Ruta y revisión',phase:'Fase / operación',center:'Centro de trabajo',setup:'Preparación (min/lote)',minutes:'Duración (min/ud.)',depends:'Dependencias · secuencias o INICIO',prepare:'Preparar antes de',consume:'Consumir en'}
+/** Las unidades que hacen falta con lo decidido. Lo que va dentro de un suministro cerrado, las del diseño. */
+const porMontaje=computed(()=>{
+  const out=new Map(unidades.value)
+  for(const {a,q} of needs.value)out.set(a.id,q)
+  return out
+})
+const suministros=computed(()=>Object.entries(MODO).map(([value,label])=>({value,label,count:current.value.filter(a=>a.mode===value).length})).filter(o=>o.count||o.value===supply.value))
 const routes=computed(()=>current.value.filter(a=>a.mode==='MAKE'))
 const blockers=computed(()=>{
   if(!plan.value) return []
@@ -409,11 +415,11 @@ const snapshot=computed(()=>JSON.stringify({ref:s.value?.ref,config:s.value?.con
 
 /** Lo que se ve con el filtro y la búsqueda. La pieza elegida se queda a la vista aunque una decisión la saque del filtro, hasta elegir otra o cambiarlo. */
 const pinned=ref('')
-const hits=computed(()=>new Set(defs.value.filter(a=>a.id===pinned.value||coincide(a,matches.value.get(a.id),states.value.get(a.id),mark.value,query.value)).map(a=>a.id)))
-const narrowed=computed(()=>!!mark.value||!!query.value.trim())
+const hits=computed(()=>new Set(defs.value.filter(a=>a.id===pinned.value||(!supply.value||a.mode===supply.value&&plan.value.active.has(a.id))&&coincide(a,matches.value.get(a.id),states.value.get(a.id),mark.value,query.value)).map(a=>a.id)))
+const narrowed=computed(()=>!!mark.value||!!supply.value||!!query.value.trim())
 const list=computed(()=>defs.value.filter(a=>hits.value.has(a.id)))
 // Al filtrar o buscar, el panel de la derecha pasa a lo primero que se ve; si no se ve nada, se vacía.
-watch([mark,query],()=>{
+watch([mark,query,supply],()=>{
   pinned.value=''
   if(narrowed.value&&s.value?.cad&&!hits.value.has(chosen.value)&&list.value.length)choose((list.value.find(a=>plan.value.decide.has(a.id))||list.value[0]).id)
 })
@@ -500,7 +506,7 @@ async function resume(row,place={}){
   finally{opening.value=null}
 }
 function show(at,place){
-  const step0=sessions.value[at].cad?place.step??1:0
+  const step0=sessions.value[at].cad?Math.min(place.step??1,pages.length-1):0
   if(index.value===at)goto(step0)
   else {landing=step0;index.value=at}
 }
@@ -599,7 +605,7 @@ function fillNew(){
   }
 }
 function go({id,step}){
-  mark.value='';query.value=''
+  mark.value='';query.value='';supply.value=null
   goto(step)
   decide(id)
 }
@@ -730,18 +736,20 @@ function download(){
     <section v-if="step<=1" class="situation">
       <div class="meter" aria-hidden="true"><i v-for="(v,k) in SITUACION" :key="k" :class="v.tone" :style="{flexGrow:totales[k]}" v-show="totales[k]"></i></div>
       <div class="compare03" role="group" aria-label="Filtrar por situación">
-        <button :aria-pressed="!mark" @click="mark=''">Todas <b>{{defs.length}}</b></button>
+        <button :aria-pressed="!mark&&!supply" @click="mark='';supply=null">Todas <b>{{defs.length}}</b></button>
         <button v-for="(v,k) in SITUACION" :key="k" :data-state="k" :class="v.tone" :aria-pressed="mark===k" :disabled="!totales[k]&&mark!==k" :title="v.help" v-show="k!=='excluido'||totales[k]" @click="filtrar(k)"><Marca :state="k"/>{{v.label}} <b>{{totales[k]}}</b></button>
         <span class="grow"></span>
         <small v-if="!cat.rows.length">{{cat.origin}}</small>
         <Button text rounded size="small" severity="secondary" icon="pi pi-refresh" :title="cat.complete?'Catálogo completo: '+cat.rows.length+' artículos, leído el '+cat.date+'. Actualizar':'Catálogo sin leer. Actualizar'" aria-label="Actualizar catálogo" :loading="loadingCatalog" @click="refresh"/>
         <Button v-if="reliable.length" :label="'Revisar '+reliable.length+(reliable.length===1?' exacta':' exactas')" icon="pi pi-list-check" outlined size="small" @click="bulk=true"/>
-        <Button v-if="s.auma" label="AUMA" icon="pi pi-bolt" outlined size="small" @click="mark='';query='';goto(1);choose(s.auma)"/>
-        <IconField class="finder"><InputIcon class="pi pi-search"/><InputText type="search" v-model="query" size="small" placeholder="Buscar pieza o artículo" aria-label="Buscar componente" fluid/></IconField>
+        <Button v-if="s.auma" label="AUMA" icon="pi pi-bolt" outlined size="small" @click="mark='';query='';supply=null;goto(1);choose(s.auma)"/>
       </div>
     </section>
     <section v-if="step===1" class="picked-piece">
       <SelectButton v-model="view" :options="VIEWS" optionLabel="label" optionValue="value" dataKey="value" :allowEmpty="false" size="small" aria-label="Cómo ver las piezas"><template #option="{option}"><i :class="option.icon" aria-hidden="true"></i>{{option.label}}</template></SelectButton>
+      <Select v-model="supply" :options="suministros" optionLabel="label" optionValue="value" showClear size="small" placeholder="Suministro" aria-label="Filtrar por suministro" class="by-supply">
+        <template #option="{option}">{{option.label}}<b class="count">{{option.count}}</b></template></Select>
+      <IconField class="finder"><InputIcon class="pi pi-search"/><InputText type="search" v-model="query" size="small" placeholder="Buscar pieza o artículo" aria-label="Buscar componente" fluid/></IconField>
       <p v-if="nothing" class="empty"><i class="pi pi-search"></i>Ninguna pieza coincide. Cambia la búsqueda o el filtro.</p>
       <template v-else>
         <Marca :state="states.get(chosen)"/>
@@ -755,7 +763,7 @@ function download(){
       <SplitterPanel :size="52" :minSize="25"><Ramas :key="index+'-erp'" :cad="false" :matches="matches" :states="states" :hits="hits" :narrowed="narrowed" :session="s" :plan="plan" :chosen="chosen" :query="query" @choose="choose" @open="decide" @menu="openMenu"/></SplitterPanel>
     </Splitter>
     <div v-if="step===1&&view==='lista'" class="workspace"><article class="catalog">
-        <div class="columns match"><span>En el diseño</span><span></span><span>En KiwiKERP</span><span>Uds.</span><span></span></div>
+        <div class="columns match"><span>En el diseño</span><span></span><span>En KiwiKERP</span><span>Suministro</span><span title="Las que hacen falta para un montaje completo, sin descontar existencias">Uds.</span><span></span></div>
         <div class="rows"><div v-for="item in list" :key="item.id" role="button" tabindex="0" :class="['line','match',{selected:item.id===chosen,inside:!plan.active.has(item.id)}]" :title="matches.get(item.id).why" @click="choose(item.id)" @dblclick="decide(item.id)" @keydown.enter.self="decide(item.id)" @keydown.space.self.prevent="choose(item.id)">
           <span><b>{{item.id===s.root?item.name:referencia(item)}}</b><small v-if="!plan.active.has(item.id)">Dentro de un suministro cerrado</small></span>
           <Marca :state="states.get(item.id)"/>
@@ -763,23 +771,13 @@ function download(){
           <span v-else-if="matches.get(item.id).item"><b>{{matches.get(item.id).item.code}}</b><small>{{matches.get(item.id).item.description}}</small></span>
           <span v-else-if="matches.get(item.id).excluded"><b class="struck">{{matches.get(item.id).excluded}}</b><small>{{matches.get(item.id).why.split(' · ').pop()}}</small></span>
           <span v-else class="empty">{{cat.rows.length?'Sin artículo':'Sin catálogo'}}</span>
-          <strong>{{unidades.get(item.id)||0}}</strong>
+          <span class="supply"><em v-if="plan.active.has(item.id)" class="how" :class="'m-'+item.mode">{{MODO[item.mode]}}</em></span>
+          <strong>{{porMontaje.get(item.id)||0}}</strong>
           <Button icon="pi pi-ellipsis-v" text rounded size="small" severity="secondary" class="dots" :aria-label="'Acciones de '+item.name" aria-haspopup="true" @click.stop="openMenu($event,item.id)"/>
         </div><p v-if="!list.length" class="pad">Ninguna referencia coincide.</p></div>
       </article></div>
-    <Proceso v-if="step===2" :session="s" :articles="current" :node="n" :active="active" :matches="matches" :units="unidades" @choose="choose" @go="i=>i===1?go({id:chosen,step:1}):goto(i)"/>
-    <article v-if="step===3" class="pad">
-      <aside v-if="current.some(a=>a.mode==='UNKNOWN')">Hay ramas sin suministro definido. Sus interiores están pendientes y las cantidades son parciales.</aside>
-      <h2>Necesidades brutas por válvula</h2>
-      <p>Sin descontar existencias. Los fabricados muestran la demanda intermedia. Filtra por suministro para consultar las compras por separado.</p>
-      <select aria-label="Filtrar necesidades" v-model="filter"><option>Todas</option><option v-for="v in Object.values(modes)" :key="v">{{v}}</option></select>
-      <table><thead><tr><th>Referencia</th><th>Suministro</th><th>Total</th><th>Aportaciones CAD antes de editar</th></tr></thead>
-        <tbody><tr v-for="{a,q} in needs.filter(r=>filter==='Todas'||modes[r.a.mode]===filter)" :key="a.id">
-          <td><button @click="goto(1);choose(a.id)">{{a.name}}</button></td><td>{{modes[a.mode]}}</td><td>{{q}}</td>
-          <td>{{s.cad.filas.filter(l=>l.c===a.id&&plan.active.has(l.p)&&['MAKE','PHANTOM'].includes(s.nodes.get(l.p).mode)).map(l=>l.total).join(' + ')}}</td>
-        </tr></tbody></table>
-    </article>
-    <Aplicar v-if="step===4" :key="index" :session="s" :payload="payload" :options="options" v-model:kind="kind" @go="go" @applied="applied" @download="download"/>
+    <Proceso v-if="step===2" :session="s" :articles="current" :node="n" :active="active" :matches="matches" :units="porMontaje" @choose="choose" @list="view='lista';goto(1)" @go="i=>i===1?go({id:chosen,step:1}):goto(i)"/>
+    <Aplicar v-if="step===3" :key="index" :session="s" :payload="payload" :options="options" v-model:kind="kind" @go="go" @applied="applied" @download="download"/>
   </template>
   </template>
   <Menu ref="rowMenu" :model="rowItems" popup appendTo="body"/>
@@ -792,7 +790,7 @@ function download(){
       <Button label="Guardar" icon="pi pi-check" @click="deciding=false"/>
     </div></div></template>
   </Dialog>
-  <Masiva v-if="n" v-model:visible="bulk" :nodes="reliable" :matches="matches" :units="unidades" :session="s"/>
+  <Masiva v-if="n" v-model:visible="bulk" :nodes="reliable" :matches="matches" :units="porMontaje" :session="s"/>
   <Dialog appendTo="self" v-model:visible="showBatch" modal class="kiwik-dialog" header="Revisar paquete CAD" :closable="!busy" :draggable="false" :style="{width:'1160px',maxWidth:'97vw'}">
     <div class="package">
       <small role="status"><i :class="busy?'pi pi-spin pi-spinner':'pi pi-info-circle'"></i>{{batchNote}}</small><span class="grow"></span>
@@ -1002,14 +1000,14 @@ footer{justify-content:flex-end;position:sticky;bottom:0;background:white;paddin
 .compare03{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:11px 14px}
 .compare03 button:not(.p-button),.compare03 button:not(.p-button):not(:disabled):hover{padding:6px 11px;gap:6px;background:var(--soft,#f1f5ee);color:var(--tone,#4f6277);border-radius:999px;font-weight:600;font-size:13px}
 .compare03 button:not(.p-button)[aria-pressed=true]{box-shadow:inset 0 0 0 1.5px currentColor}
-.match{display:grid!important;grid-template-columns:minmax(0,1fr) 26px minmax(0,1.25fr) 46px 28px;gap:12px!important;align-items:center}
+.match{display:grid!important;grid-template-columns:minmax(0,1fr) 26px minmax(0,1.25fr) 128px 46px 28px;gap:12px!important;align-items:center}
 .columns.match{padding:7px 16px}
-.columns.match>:nth-child(4),.match>strong{text-align:right}
+.columns.match>:nth-child(5),.match>strong{text-align:right}
 .line.match{cursor:default}
 .dots{width:28px;height:28px}
 .workspace>.catalog{height:100%}
-.picked-piece{display:flex;align-items:center;gap:13px;min-height:56px;padding:8px 14px;border:1px solid #dce5d2;border-radius:12px;background:#fff}
-.picked-piece>div:not(.p-selectbutton){flex:1;min-width:0}
+.picked-piece{display:flex;flex-wrap:wrap;align-items:center;gap:13px;min-height:56px;padding:8px 14px;border:1px solid #dce5d2;border-radius:12px;background:#fff}
+.picked-piece>div:not(.p-selectbutton,.p-select,.p-iconfield){flex:1 1 200px;min-width:0}
 .picked-piece :deep(.p-selectbutton){flex:none;display:flex;padding:3px;border:0;border-radius:9px;background:#eef2ea}
 .picked-piece :deep(.p-togglebutton){padding:0;border:0;border-radius:7px;background:none;box-shadow:none}
 .picked-piece :deep(.p-togglebutton-content){gap:7px;padding:5px 12px;border-radius:7px;background:none;box-shadow:none;color:#4f6277;font-weight:600;font-size:13px}
@@ -1026,6 +1024,11 @@ footer{justify-content:flex-end;position:sticky;bottom:0;background:white;paddin
 .line.inside>span:first-child b{font-weight:400}
 .struck{text-decoration:line-through;color:#617081}
 .empty{color:#617081;font-size:13px}
-.finder{width:min(270px,100%)}
+.finder{width:min(230px,100%)}
+.by-supply{width:158px}
+.count{margin-left:auto;padding-left:14px;color:#617081}
+em.how{font-style:normal}
+.m-MAKE{background:#e4f0cc;color:#3f5c00}.m-BUY{background:#e0edfb;color:#1f5c9c}.m-SUBCONTRACT{background:#e0f3f1;color:#146b64}.m-PHANTOM{background:#f0eafa;color:#6a3fab}.m-UNKNOWN{background:none;padding-left:0;color:#617081;font-weight:400}
+@media(max-width:680px){.match{grid-template-columns:minmax(0,1fr) 26px minmax(0,1fr) 34px 28px;gap:8px!important}.supply,.columns.match>:nth-child(4){display:none}}
 .inspector header h3{margin:0;overflow-wrap:anywhere}
 </style>

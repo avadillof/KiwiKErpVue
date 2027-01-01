@@ -14,7 +14,7 @@ import {referencia} from './articulos.mjs'
 import {MODO} from './aspecto.mjs'
 /** Ficha preliminar de cada artículo. Solo cambia el borrador de esta pantalla. */
 const props=defineProps(['session','articles','node','active','matches','units'])
-const emit=defineEmits(['choose','go'])
+const emit=defineEmits(['choose','go','list'])
 const n=computed(()=>props.node),item=computed(()=>props.matches.get(n.value.id)?.item)
 const ICON={MAKE:'pi pi-wrench',BUY:'pi pi-shopping-cart',SUBCONTRACT:'pi pi-truck',PHANTOM:'pi pi-clone',UNKNOWN:'pi pi-question-circle'}
 const ROUTE=[
@@ -124,7 +124,7 @@ function advance(){
           <p v-if="n.mode==='MAKE'" class="note"><i class="pi pi-info-circle"></i>Es una propuesta de una sola operación. La ruta completa se hace en el diseñador de procesos.</p>
         </section>
         <div class="steps">
-          <Button label="Ver necesidades" icon="pi pi-box" text severity="secondary" size="small" @click="emit('go',3)"/>
+          <Button label="Ver en la lista" icon="pi pi-list" text severity="secondary" size="small" @click="emit('list')"/>
           <Button label="Siguiente pendiente" icon="pi pi-arrow-right" iconPos="right" size="small" :disabled="!next" @click="advance"/>
         </div>
       </template>
