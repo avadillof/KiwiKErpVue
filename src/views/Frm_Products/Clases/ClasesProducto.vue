@@ -229,7 +229,7 @@ import Pn_ArbolClases from "./Pn_ArbolClases.vue";
 import type { ClassChange, TechnicalAttribute, TechnicalClass } from "./clases";
 
 /**
- * El mantenimiento de clases de producto. Es el mismo en la ficha del artículo, en Configuración y en el asistente CAD: en un diálogo o, con `page`, dentro de
+ * El mantenimiento de clases de producto. Es el mismo en la ficha del artículo, en Fabricación y en el asistente CAD: en un diálogo o, con `page`, dentro de
  * su pantalla. Quien lo abre se entera de lo que cambia y pone al día lo suyo; aquí no se sabe nada de él.
  */
 const props = defineProps<{ page?: boolean }>();

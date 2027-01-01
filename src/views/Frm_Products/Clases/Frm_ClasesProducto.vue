@@ -12,13 +12,13 @@ const router = useRouter();
       <div class="page-heading">
         <div class="page-icon"><i class="pi pi-sitemap"></i></div>
         <div>
-          <span class="breadcrumb">Configuración / Productos</span>
+          <span class="breadcrumb">Fabricación / Ingeniería de producto</span>
           <h1>Clases de producto</h1>
           <p>Qué es cada artículo y qué características técnicas lleva. Para fabricar hace falta una clase más concreta que «Producto».</p>
         </div>
       </div>
       <nav class="header-actions" aria-label="Navegación">
-        <Button label="Ajustes" icon="pi pi-arrow-left" severity="secondary" text @click="router.push({ name: 'Frm_Ajustes', query: { tab: '3' } })" />
+        <Button label="Fabricación" icon="pi pi-arrow-left" severity="secondary" text @click="router.push({ name: 'Fabricacion' })" />
         <Button label="Inicio" icon="pi pi-home" severity="secondary" text @click="router.push({ name: 'Dashboard' })" />
       </nav>
     </header>

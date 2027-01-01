@@ -352,9 +352,9 @@ const routes = [
         component: () => import('./views/Frm_Products/Frm_FamiliasProductos/Frm_FamiliasProductos.vue')
       },
       {
-        path: '/configuracion/clases-producto',
+        path: '/fabricacion/clases-producto',
         name: 'ClasesProducto',
-        meta: { perm: PERM.PROD_MASTER_EDIT },
+        meta: { perm: PERM.PROD_MASTER_EDIT, applicationModule: 'MANUFACTURING' },
         component: () => import('./views/Frm_Products/Clases/Frm_ClasesProducto.vue')
       },
       {

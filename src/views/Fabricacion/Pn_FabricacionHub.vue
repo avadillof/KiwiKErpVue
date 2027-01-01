@@ -56,7 +56,7 @@
       </div>
     </section>
 
-    <section v-if="['ProductosFabricacion', 'FabricacionFichasTecnicas', 'Planos', 'CalidadCertificados'].some(canOpen) || cadVisible" class="app-section">
+    <section v-if="['ProductosFabricacion', 'ClasesProducto', 'FabricacionFichasTecnicas', 'Planos', 'CalidadCertificados'].some(canOpen) || cadVisible" class="app-section">
       <div class="section-title">
         <div><i class="pi pi-database"></i><h2>Ingeniería de producto</h2></div>
         <p>Información técnica que define qué se fabrica y con qué componentes.</p>
@@ -65,6 +65,11 @@
         <button v-if="canOpen('ProductosFabricacion')" class="app-card" type="button" @click="openProducts">
           <span class="app-card-icon products"><i class="pi pi-box"></i></span>
           <span class="app-card-copy"><strong>Productos de fabricación</strong><small>Configura estrategia de suministro, naturaleza, clases y características técnicas.</small><span><i class="pi pi-check"></i> Clasificación técnica <i class="pi pi-check"></i> Parámetros de fabricación</span></span>
+          <i class="pi pi-angle-right card-arrow"></i>
+        </button>
+        <button v-if="canOpen('ClasesProducto')" class="app-card" type="button" @click="router.push({ name: 'ClasesProducto' })">
+          <span class="app-card-icon assembly"><i class="pi pi-sitemap"></i></span>
+          <span class="app-card-copy"><strong>Clases de producto</strong><small>Jerarquía de clases y sus características técnicas. Hacen falta para fabricar un artículo.</small><span><i class="pi pi-check"></i> Atributos heredados <i class="pi pi-check"></i> Clases en uso protegidas</span></span>
           <i class="pi pi-angle-right card-arrow"></i>
         </button>
         <button v-if="cadVisible && canReadCad()" class="app-card" type="button" @click="router.push({ name: 'AsistenteCad' })">
