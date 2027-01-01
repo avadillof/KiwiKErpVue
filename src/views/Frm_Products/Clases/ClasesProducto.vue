@@ -188,6 +188,21 @@
       </div></div>
     </template>
   </Dialog>
+
+  <Dialog v-model:visible="blockedVisible" modal header="No se puede eliminar la clase" :style="{ width: 'min(620px, 94vw)' }" class="kiwik-dialog">
+    <template v-if="blocked">
+      <p class="lead"><b>{{ blocked.row.path || blocked.row.name }}</b> está en uso. Esto es lo que lo impide:</p>
+      <ul class="uses">
+        <li v-for="item in blocked.dependencies" :key="item.key">
+          <i :class="['pi', WHERE[item.key]?.icon || 'pi-link']"></i>
+          <div><b>{{ item.count }} {{ item.label }}</b><span>{{ names(item) }}</span><small>{{ WHERE[item.key]?.todo }}</small></div>
+        </li>
+      </ul>
+    </template>
+    <template #footer>
+      <div class="dialog-footer"><div class="kiwik-separator"></div><div><Button label="Cerrar" icon="pi pi-times" @click="blockedVisible = false" /></div></div>
+    </template>
+  </Dialog>
 </template>
 
 <script setup lang="ts">
@@ -219,7 +234,7 @@ import type { ClassChange, TechnicalAttribute, TechnicalClass } from "./clases";
  */
 const props = defineProps<{ page?: boolean }>();
 const emit = defineEmits<{ created: [created: TechnicalClass]; changed: [change: ClassChange]; closed: [] }>();
-const HELP = "Una clase en uso no se puede desactivar. Los atributos heredables pasan a sus clases hijas.";
+const HELP = "Una clase en uso no se puede desactivar ni eliminar. Los atributos heredables pasan a sus clases hijas.";
 const toast = useToast();
 const confirm = useConfirm();
 const auth = useAuthStore();
@@ -315,15 +330,41 @@ async function toggle(row: TechnicalClass) {
     fail("No se pudo cambiar el estado", error, "La clase tiene dependencias.");
   }
 }
-function remove(row: TechnicalClass) {
-  const consequences = [
-    row.productCount ? `${row.productCount} producto(s) pasarán a la clase Producto y a estrategia estándar.` : null,
-    row.childCount ? `${row.childCount} clase(s) hija(s) subirán al nivel superior.` : null,
-    row.attributeCount ? `${row.attributeCount} atributo(s) y sus valores dejarán de existir.` : null,
-  ].filter(Boolean);
+/** Lo que usa una clase y, por tanto, impide eliminarla. */
+type Dependency = { key: string; label: string; count: number; examples: string[] };
+const blocked = ref<{ row: TechnicalClass; dependencies: Dependency[] } | null>(null);
+const blockedVisible = ref(false);
+const WHERE: Record<string, { icon: string; todo: string }> = {
+  products: { icon: "pi-box", todo: "Cámbiales la clase en su ficha." },
+  deletedProducts: { icon: "pi-history", todo: "Forman parte del histórico y la conservan." },
+  children: { icon: "pi-sitemap", todo: "Muévelas a otra clase o elimínalas antes." },
+  families: { icon: "pi-bookmark", todo: "Cambia la clase que proponen en Familias de productos." },
+  controls: { icon: "pi-check-circle", todo: "Quítalos de la clase en la configuración de Calidad." },
+  certificates: { icon: "pi-verified", todo: "Quítalos de la clase en los requisitos de certificados." },
+  sheets: { icon: "pi-file", todo: "Cambia la clase de la plantilla." },
+  values: { icon: "pi-sliders-h", todo: "Son datos ya guardados y se conservan." },
+};
+const names = (item: Dependency) => item.examples.filter(Boolean).join(", ") + (item.count > item.examples.length ? ` y ${item.count - item.examples.length} más` : "");
+function showBlocked(row: TechnicalClass, dependencies: Dependency[]) {
+  blocked.value = { row, dependencies };
+  blockedVisible.value = true;
+}
+/** Solo se ofrece eliminar lo que nadie usa; el Back lo vuelve a comprobar. */
+async function remove(row: TechnicalClass) {
+  let dependencies: Dependency[];
+  try {
+    dependencies = (await axios.get(backendUrl(`/WebGetProductTechnicalClassUsage/${row.pkid}`))).data.dependencies;
+  } catch (error) {
+    fail("No se pudo comprobar si la clase está en uso", error, "Comprueba la conexión y vuelve a intentarlo.");
+    return;
+  }
+  if (dependencies.length) {
+    showBlocked(row, dependencies);
+    return;
+  }
   confirm.require({
     header: "Eliminar clase de producto",
-    message: `Se eliminará «${row.path || row.name}». ${consequences.join(" ")} Esta operación no se puede deshacer.`,
+    message: `«${row.path || row.name}» no está en uso. Se eliminará${row.attributeCount ? ` con ${row.attributeCount === 1 ? "su atributo" : `sus ${row.attributeCount} atributos`}` : ""} y no se puede deshacer.`,
     icon: "pi pi-exclamation-triangle",
     acceptLabel: "Eliminar clase",
     rejectLabel: "Cancelar",
@@ -331,12 +372,16 @@ function remove(row: TechnicalClass) {
     rejectProps: { severity: "secondary", text: true },
     accept: async () => {
       try {
-        const { data } = await axios.delete(backendUrl(`/WebDeleteProductTechnicalClass/${row.pkid}`));
+        await axios.delete(backendUrl(`/WebDeleteProductTechnicalClass/${row.pkid}`));
         await load();
         emit("changed", { deleted: row.pkid });
-        toast.add({ severity: "success", summary: "Clase eliminada", detail: `${data.productsReset || 0} producto(s) reasignados a Producto.`, life: 4000 });
-      } catch (error) {
-        fail("No se pudo eliminar la clase", error, "Revisa las dependencias e inténtalo de nuevo.");
+        toast.add({ severity: "success", summary: "Clase eliminada", detail: row.name, life: 3000 });
+      } catch (error: any) {
+        // Alguien ha empezado a usarla mientras se confirmaba.
+        if (error?.response?.status === 409 && error.response.data?.dependencies?.length) {
+          showBlocked(row, error.response.data.dependencies);
+          void load();
+        } else fail("No se pudo eliminar la clase", error, "Inténtalo de nuevo.");
       }
     },
   });
@@ -435,6 +480,15 @@ defineExpose({ open, openNew });
 .form, .copy { display: grid; gap: 1.1rem; padding-top: 0.35rem; }
 .form small { display: flex; align-items: center; gap: 0.5rem; color: #64707d; }
 .form small i { color: #7d9900; }
+.lead b { color: #213342; }
+.uses { display: grid; margin: 0; padding: 0; list-style: none; border: 1px solid #e5e7eb; border-radius: 8px; }
+.uses li { display: flex; gap: 0.75rem; padding: 0.7rem 0.9rem; }
+.uses li + li { border-top: 1px solid #edf0f2; }
+.uses i { margin-top: 0.15rem; color: #7d9900; }
+.uses div { min-width: 0; }
+.uses b, .uses span, .uses small { display: block; overflow-wrap: anywhere; }
+.uses span { font-size: 0.9rem; }
+.uses small { margin-top: 0.15rem; color: #64707d; }
 .intro { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; }
 .intro b, .intro small { display: block; }
 .intro small { margin-top: 0.2rem; color: #64707d; }

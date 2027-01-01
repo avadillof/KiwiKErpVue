@@ -4961,11 +4961,6 @@ const handleFamilySaved = (family: {
   product.value.familyId = family.pkid;
 };
 
-const resetToGenericClass = () => {
-  product.value.technicalClassId =
-    productTechnicalClasses.value.find((item) => item.code === "PRODUCT")?.pkid ?? null;
-};
-
 /** La clase recién creada desde la ficha queda elegida. */
 const onClassCreated = async (created: { pkid: number }) => {
   await loadCatalogs();
@@ -4976,14 +4971,14 @@ const onClassCreated = async (created: { pkid: number }) => {
 const onClassesChanged = async (change: { disabled?: number; deleted?: number; attributes?: number }) => {
   const current = product.value.technicalClassId;
   await loadCatalogs();
-  if (change.deleted && change.deleted === current) {
-    resetToGenericClass();
-    product.value.supplyStrategy = "STANDARD";
-    product.value.manufacturingNature = "PHYSICAL";
-    resetManufacturingConfiguration();
-    product.value.technicalAttributeValues = [];
-  } else if (change.disabled && change.disabled === current) {
-    resetToGenericClass();
+  // Solo puede pasar con una clase elegida y aún sin guardar. No se cambia por la general ni se toca la estrategia: la elige el usuario.
+  if (current && (change.deleted === current || change.disabled === current)) {
+    toast.add({
+      severity: "warn",
+      summary: "Elige otra clase de producto",
+      detail: "La que tenías elegida ya no está disponible.",
+      life: 5000,
+    });
   }
   if (change.attributes) {
     const applicable = new Set(applicableTechnicalAttributes.value.map((item) => item.pkid));
