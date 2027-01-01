@@ -10,6 +10,7 @@ import FloatLabel from 'primevue/floatlabel'
 import IconField from 'primevue/iconfield'
 import InputIcon from 'primevue/inputicon'
 import InputText from 'primevue/inputtext'
+import Select from 'primevue/select'
 import Tag from 'primevue/tag'
 import Ramas from './Ramas.vue'
 import {modes,prepare,proyecto,cantidades,actions} from './modelo.mjs'
@@ -59,6 +60,18 @@ function filtrar(k){
   if(first)choose(first.id)
 }
 const sections=ref(['supply'])
+const KIND=[['Montaje en uso',d=>d.name===s.value.source||d.tree],['SolidWorks',d=>/^sld/.test(d.type)],['Otros STEP',d=>/^(step|stp)$/.test(d.type)],['Planos y documentos',()=>true]]
+const docGroups=computed(()=>{
+  const left=[...s.value.docs]
+  return KIND.map(([label,is])=>({label,docs:left.filter(is).map(d=>left.splice(left.indexOf(d),1)[0])})).filter(g=>g.docs.length)
+})
+const weight=b=>b>=1048576?(b/1048576).toLocaleString('es-ES',{maximumFractionDigits:1})+' MB':Math.max(1,Math.round(b/1024))+' KB'
+const docChecks=computed(()=>[
+  {label:'Estructura del montaje',ok:!!s.value.cad,help:'Añade un STEP de montaje o una lista Excel de materiales.'},
+  {label:'Geometría 3D',ok:!!stepSource.value,help:'Añade el STEP.'},
+  {label:'Variante fijada',ok:!!(s.value.fixedConfig&&s.value.fixedRev),help:'Pide la configuración y la revisión a quien lo diseñó.'},
+  {label:'Referencias de SolidWorks',ok:false,help:'Hacen falta los archivos hijos: en SolidWorks, «Pack and Go» con la lista de materiales de la configuración.'}
+])
 /** Unidades de cada definición en un montaje completo. */
 const unidades=computed(()=>{
   const out=new Map([[s.value.root,1]])
@@ -350,62 +363,72 @@ function download(){
     </div>
   </section>
   <div class="brand">
-    <Tag severity="secondary" value="Solo consulta y propuesta" icon="pi pi-lock"/>
+    <Select v-if="sessions.length" v-model="index" :options="sessions.map((v,i)=>({label:v.label,value:i}))" optionLabel="label" optionValue="value" aria-label="Expediente" size="small" :disabled="busy" class="which"/>
+    <Button v-if="s" label="Nuevo" icon="pi pi-folder-plus" severity="secondary" text size="small" title="Nuevo expediente" :disabled="busy" @click="openFiles(false)"/>
+    <Tag severity="secondary" value="Solo consulta" icon="pi pi-lock" title="Consulta y propuesta: no cambia nada en KiwiKERP"/>
     <span class="grow"></span>
     <input type="file" ref="zipPicker" hidden multiple accept=".zip,.sldasm,.sldprt,.slddrw,.step,.stp,.pdf,.jpg,.png,.xlsx,.txt,.csv" @change="receive">
-    <Button label="Cargar ZIP o archivos" icon="pi pi-folder-open" outlined :disabled="busy" @click="zipPicker.click()"/>
-    <Button v-if="intake" label="Revisar paquete" text :disabled="busy" @click="showBatch=true"/>
-    <Button label="Visor 3D" icon="pi pi-box" outlined :disabled="!stepSource||busy" @click="show3D=true"/>
-    <Button v-if="s" label="Añadir documentos" icon="pi pi-plus" :disabled="!s||busy" @click="openFiles(true)"/>
+    <Button label="Cargar ZIP o archivos" icon="pi pi-folder-open" outlined size="small" :disabled="busy" @click="zipPicker.click()"/>
+    <Button v-if="intake" label="Revisar paquete" text size="small" :disabled="busy" @click="showBatch=true"/>
+    <Button label="Visor 3D" icon="pi pi-box" outlined size="small" :disabled="!stepSource||busy" @click="show3D=true"/>
+    <Button v-if="s" label="Añadir documentos" icon="pi pi-plus" size="small" :disabled="!s||busy" @click="openFiles(true)"/>
   </div>
   <p v-if="error" role="alert">{{error}}</p>
   <article v-if="!s" class="pad">
-    <h2>Expediente de ingeniería</h2>
-    <p>Selecciona un ZIP o documentos sueltos. Para ver geometría utiliza STEP. Los originales de SolidWorks quedan inventariados.</p>
-    <p>Los archivos y las decisiones permanecen en esta pantalla. Al salir se cierra el expediente.</p>
+    <h2>Empieza cargando un ZIP o sus archivos</h2>
+    <p>Para ver el montaje hace falta un STEP. Todo se queda en esta pantalla: al salir se cierra.</p>
     <Button outlined label="Nuevo expediente" icon="pi pi-folder-plus" :disabled="busy" @click="openFiles(false)"/>
     <p role="status">{{notice}}</p>
   </article>
   <template v-if="s">
-  <div class="bar">
-    <select aria-label="Expediente" v-model="index" :disabled="busy"><option v-for="(v,i) in sessions" :key="i" :value="i">{{v.label}}</option></select>
-    <Button label="Nuevo expediente" icon="pi pi-folder-plus" severity="secondary" text @click="openFiles(false)" :disabled="busy"/>
-    <span class="grow"></span>
-  </div>
   <nav><button v-for="(title,i) in pages" :key="title" :disabled="!s.cad&&i>0" :class="{on:step===i}" @click="goto(i)">
     <i :class="'pi pi-'+icons[i]"></i>{{title}}</button></nav>
   <p v-if="notice" role="alert">{{notice}}</p>
-  <article v-if="step===0" class="pad">
-    <h2>Fuentes de {{s.ref}}</h2>
-
-    <p>Configuración: {{s.config||'pendiente'}} · Revisión: {{s.revision||'pendiente'}} · Datos declarados por Ingeniería o pendientes de verificar.</p>
-    <div v-for="doc in s.docs" :key="doc.hash||doc.name" class="document">
-      <i class="pi pi-file"></i><div><h3>{{doc.name}}</h3>
-      <Button v-if="doc.type==='xlsx'&&doc.file&&!doc.sheets" label="Leer Excel" text :disabled="busy" @click="ingestExcel(doc)"/>
-      <p>{{doc.error||doc.note}}</p><small>SHA-256 · {{doc.hash||'Sin verificar'}}</small>
-      <details v-for="(rows,key) in doc.sheets" :key="key" v-show="rows.length">
-        <summary>{{key}} · {{rows.length}}</summary>
-        <p v-for="r in rows" :key="r.row">Fila {{r.row}} · {{r.data}}</p>
-      </details></div><Tag :severity="doc.error?'danger':doc.tree||doc.name===s.source?'success':'warn'"
-        :value="doc.error?'Revisar':doc.name===s.source?'Interpretado':'Anexo'"/>
-    </div>
-    <p v-for="r in s.references" :key="r.from+r.to">Relación de montaje · {{r.match}} · {{r.decision}}. Sin impacto en necesidades.</p>
-    <p v-if="!s.cad">Pendiente una estructura legible. Puedes incorporar un STEP de montaje o una lista Excel de Materiales.</p>
-    <div v-if="s.cad">
-      <h3>Identidad de la variante</h3>
-      <p>Completa estos datos con evidencia del diseñador. Cada cambio posterior de revisión o configuración requiere otro expediente.</p>
-      <div class="fields">
-        <label>Configuración declarada<input v-model.trim="s.config" :disabled="!!s.fixedConfig"></label>
-        <label>Revisión declarada<input v-model.trim="s.revision" :disabled="!!s.fixedRev"></label>
+  <article v-if="step===0" class="sources">
+    <section class="files">
+      <header><i class="pi pi-folder-open"></i><div><h3>Documentos</h3></div><small>{{s.docs.length}}</small></header>
+      <div class="rows">
+        <template v-for="g in docGroups" :key="g.label">
+          <h4>{{g.label}} <small>{{g.docs.length}}</small></h4>
+          <details v-for="doc in g.docs" :key="doc.hash||doc.name" class="document">
+            <summary>
+              <span class="kind" :class="'k-'+doc.type">{{doc.type}}</span>
+              <span class="doc-name" :title="doc.name">{{doc.name.replace(/[.][^.]+$/,'')}}</span>
+              <Tag v-if="doc.error" severity="danger" value="Revisar"/><Tag v-else-if="doc.name===s.source" severity="success" value="Se usa"/>
+              <small v-if="doc.size">{{weight(doc.size)}}</small>
+            </summary>
+            <div>
+              <Button v-if="doc.type==='xlsx'&&doc.file&&!doc.sheets" label="Leer Excel" icon="pi pi-table" size="small" outlined :disabled="busy" @click="ingestExcel(doc)"/>
+              <p>{{doc.error||doc.note}}</p>
+              <small>Huella SHA-256: {{doc.hash||'sin verificar'}}</small>
+              <details v-for="(rows,key) in doc.sheets" :key="key" v-show="rows.length">
+                <summary>{{key}} · {{rows.length}}</summary>
+                <p v-for="r in rows" :key="r.row">Fila {{r.row}} · {{r.data}}</p>
+              </details>
+            </div>
+          </details>
+        </template>
       </div>
-      <Button outlined label="Fijar identidad del borrador" :disabled="!!(s.fixedConfig&&s.fixedRev)||!s.config||!s.revision||[s.config,s.revision].includes('Sin verificar')" @click="s.fixedConfig=s.config;s.fixedRev=s.revision"/>
-    </div>
-    <Button v-if="stepSource" icon="pi pi-box" label="Ver montaje 3D" @click="show3D=true"/>
-    <p v-if="s.docs.some(d=>d.type==='sldasm')">Referencias no resueltas. Solicitar Buscar referencias por configuración y los hijos necesarios con Pack and Go. Una etiqueta STEP no confirma un nombre de pieza.</p>
-    <p v-if="s.docs.some(d=>d.type==='sldasm')&&!stepSource">Falta la geometría STEP o el lector nativo. Puedes añadir el fichero más adelante.</p>
-    <p>Para verificar la configuración y las exclusiones hacen falta las referencias nativas resueltas y su BOM. Faltan las propiedades que no se han documentado y la revisión del catálogo.</p>
-
-    <Button v-if="s.cad" label="Comparar estructuras" icon="pi pi-arrow-right" @click="goto(1)"/>
+    </section>
+    <aside class="about">
+      <h2>{{s.ref}}</h2>
+      <div class="go">
+        <Button v-if="s.cad" label="Ver estructuras" icon="pi pi-sitemap" size="small" @click="goto(1)"/>
+        <Button v-if="stepSource" label="Ver en 3D" icon="pi pi-box" size="small" outlined @click="show3D=true"/>
+      </div>
+      <template v-if="s.cad">
+        <h4>Variante</h4>
+        <div class="variant">
+          <FloatLabel variant="on"><InputText id="cad-var-config" v-model.trim="s.config" :disabled="!!s.fixedConfig" size="small" fluid/><label for="cad-var-config">Configuración</label></FloatLabel>
+          <FloatLabel variant="on"><InputText id="cad-var-rev" v-model.trim="s.revision" :disabled="!!s.fixedRev" size="small" fluid/><label for="cad-var-rev">Revisión</label></FloatLabel>
+          <p v-if="s.fixedConfig&&s.fixedRev" class="done"><i class="pi pi-lock"></i>Fijada. Otra revisión necesita otro expediente.</p>
+          <Button v-else outlined size="small" label="Fijar variante" icon="pi pi-lock" title="Después no se puede cambiar: otra revisión necesita otro expediente" :disabled="!s.config||!s.revision||[s.config,s.revision].includes('Sin verificar')" @click="s.fixedConfig=s.config;s.fixedRev=s.revision"/>
+        </div>
+      </template>
+      <h4>Qué tenemos</h4>
+      <ul class="checks"><li v-for="c in docChecks" :key="c.label" :class="{yes:c.ok}"><i :class="c.ok?'pi pi-check-circle':'pi pi-circle'"></i><span>{{c.label}}<small v-if="!c.ok&&c.help">{{c.help}}</small></span></li></ul>
+      <template v-if="s.references?.length"><h4>Montajes relacionados</h4><p v-for="r in s.references" :key="r.from+r.to" class="related" title="No cambia las necesidades">{{r.match}}<small>{{r.decision}}</small></p></template>
+    </aside>
   </article>
   <template v-else-if="n">
     <section class="summary">
@@ -608,7 +631,7 @@ h2{font-size:19px}
 h3{font-size:15px}
 p{margin:9px 0;color:#465970}
 a{display:block;color:#567300;margin:15px 0}
-.brand,.bar,nav,header,.summary,footer,.document{display:flex;align-items:center;gap:12px}
+.brand,.bar,nav,header,.summary,footer{display:flex;align-items:center;gap:12px}
 .brand,article,nav,.summary{background:white;border:1px solid #dce5d2;border-radius:13px;box-shadow:0 3px 12px #29412505;min-width:0}
 .brand{padding:12px 20px;flex-wrap:wrap}
 .logo,header>i{background:linear-gradient(135deg,#b1d70e,#719808);color:white;display:grid;place-items:center;flex:0 0 auto;width:50px;height:50px;border-radius:13px;box-shadow:0 7px 15px rgba(113,152,8,.22)}
@@ -619,7 +642,7 @@ a{display:block;color:#567300;margin:15px 0}
 .grow{flex:1}
 nav{padding:6px;gap:4px;overflow:auto}
 nav button:not(.p-button){white-space:nowrap;flex:1;justify-content:center;padding:11px 13px;font-weight:600;color:#4f6277}
-.on,nav button.on:hover{background:#edf5d7;color:#364800;box-shadow:inset 0 0 0 1px #d4e5ac}
+nav button.on:not(.p-button),nav button.on:not(.p-button):hover{background:#edf5d7;color:#364800;box-shadow:inset 0 0 0 1px #d4e5ac}
 .summary{padding:14px 0;display:grid;grid-template-columns:2fr repeat(4,1fr)}
 .summary div{padding:0 20px;border-left:1px solid #e6ebdf}
 .summary div:first-child{border:0}
@@ -667,9 +690,33 @@ label input:not(.p-checkbox-input),label select{width:100%;font-weight:400}
 label.inline{display:flex!important;font-size:13px;font-weight:600;flex-direction:row;align-items:center;gap:9px}
 label.inline input{width:auto}
 summary{cursor:pointer;color:#436808;font-weight:600;margin:10px 0}
-.document{border-bottom:1px solid #e6ebdf;padding:14px 0;align-items:flex-start}
-.document>div{flex:1;min-width:0}
-.document>i{color:#70900b}
+.which{max-width:min(420px,100%)}
+.sources{display:grid;grid-template-columns:minmax(0,1fr) minmax(290px,350px);overflow:hidden}
+.files{min-width:0;display:flex;flex-direction:column}
+.files .rows{padding:4px 12px 14px}
+.sources h4{margin:14px 6px 5px;font-size:12px;color:#576c81}
+.sources h4 small{display:inline}
+.document{border-bottom:1px solid #edf1ec}
+.document>summary{display:flex;align-items:center;gap:10px;margin:0;padding:8px 6px;list-style:none;color:#213342;font-weight:500;border-radius:7px}
+.document>summary::-webkit-details-marker{display:none}
+.document>summary:hover{background:#f6f9ee}
+.document>div{padding:4px 8px 12px 76px;overflow-wrap:anywhere}
+.document>div p{margin:4px 0}
+.doc-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.document>summary small{min-width:58px;text-align:right;font-variant-numeric:tabular-nums}
+.kind{flex:0 0 58px;padding:3px 0;border-radius:6px;text-align:center;font-size:11px;font-weight:700;text-transform:uppercase;background:#eef1f4;color:#4a5c6d}
+.k-pdf{background:#fdeae8;color:#a32c27}.k-step,.k-stp{background:#e5f4ea;color:#1b6e46}.k-sldasm,.k-sldprt,.k-slddrw{background:#e6f0fb;color:#1f5c9c}.k-xlsx,.k-csv{background:#e6f3e0;color:#3c6b1c}.k-jpg,.k-jpeg,.k-png{background:#f1eafb;color:#6a3fab}
+.about{margin:0;padding:16px 18px;border-radius:0;border-left:1px solid #e5ecde;background:#fbfcf8;color:#213342;font-size:14px}
+.about h4{margin-left:0}
+.go{display:flex;flex-wrap:wrap;gap:7px;margin-top:11px}
+.variant{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:9px}
+.variant>:last-child{grid-column:1/-1;justify-self:start}
+.done{display:flex;gap:7px;margin:0;font-size:13px}
+.checks{list-style:none;margin:0;padding:0}
+.checks li{display:flex;gap:9px;padding:6px 0;color:#576c81}
+.checks i{margin-top:2px;color:#9aa8b5}
+.checks .yes{color:#213342}.checks .yes i{color:#2f9e63}
+.related{margin:4px 0;font-size:13px}
 .cad-form{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px}
 .cad-form .all{grid-column:1/-1}
 .cad-form label.inline{margin:0}
@@ -684,6 +731,7 @@ td button:not(.p-button){font-weight:600;text-align:left;padding:0}
 pre{max-width:340px;white-space:pre-wrap;overflow-wrap:anywhere}
 footer{justify-content:flex-end;position:sticky;bottom:0;background:white;padding:13px;border-top:1px solid #9cc10a}
 @media(max-width:1050px){
+  .sources{grid-template-columns:minmax(0,1fr)}.about{border-left:0;border-top:1px solid #e5ecde}
   .workspace{flex-wrap:wrap;gap:13px;height:auto}.workspace .p-splitter-gutter{display:none}.workspace .p-splitterpanel{flex:1 1 42%!important}.workspace .p-splitterpanel:last-child{flex-basis:100%!important}.tree,.catalog{height:470px!important}
   .summary{grid-template-columns:repeat(2,1fr)}.summary div:first-child{grid-column:1/-1}
 }
