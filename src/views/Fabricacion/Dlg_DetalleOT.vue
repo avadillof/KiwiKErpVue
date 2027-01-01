@@ -72,8 +72,8 @@
         <template #quality>
           <div class="ot-quality">
             <EsperaCalidad v-if="!readOnly" :workOrderId="job.pkid" />
-            <ControlesTaller v-if="!readOnly" :orderId="job.orderId" :workOrderId="job.pkid" @loaded="controls = $event" />
-            <CalidadFase :phase="job" />
+            <ControlesTaller v-if="!readOnly" :orderId="job.orderId" :workOrderId="job.pkid" :phase="job" @loaded="controls = $event" />
+            <CalidadFase :phase="job" :plain="!readOnly && !!controls" />
           </div>
           <p v-if="(readOnly || controls === 0) && !job.tests && !job.documents?.length && !inspected" class="ot-none"><i class="pi pi-verified" aria-hidden="true"></i>Esta orden no tiene controles, ensayos ni certificados que seguir.</p>
         </template>

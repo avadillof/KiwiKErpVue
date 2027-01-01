@@ -76,8 +76,8 @@
         <template #quality>
           <div class="ot-quality">
             <EsperaCalidad :workOrderId="row.pkid" />
-            <ControlesTaller v-if="row.qualityControls" :orderId="row.orderId" :workOrderId="row.pkid" />
-            <CalidadFase :phase="{ ...row, ...times }" />
+            <ControlesTaller v-if="row.qualityControls" :orderId="row.orderId" :workOrderId="row.pkid" :phase="row" @loaded="controls = $event" />
+            <CalidadFase :phase="{ ...row, ...times }" :plain="!!row.qualityControls && !!controls" />
           </div>
           <p v-if="!hasQuality" class="ot-none"><i class="pi pi-verified" aria-hidden="true"></i>Esta orden no tiene controles, ensayos ni certificados que seguir.</p>
         </template>
@@ -154,6 +154,7 @@ const planned = computed(() => !!props.row && props.row.status !== "DONE" && pro
 const advancing = computed(() => !!props.row && (props.row.status === "IN_PROGRESS" || props.row.status === "PAUSED" || Number(props.row.reportedQuantity) > 0));
 const others = computed(() => (props.row ? otherBlockReasons(props.row.blockReasons, props.row.releaseBlockReason).map((t) => t.charAt(0).toUpperCase() + t.slice(1)) : []));
 const inspections = computed(() => milestones.value.filter((m) => m.workOrderId === props.row?.pkid || m.waiting.some((p) => p.id === props.row?.pkid)).length);
+const controls = ref(0);
 const hasQuality = computed(() => !!(props.row?.qualityControls || props.row?.tests || props.row?.documents?.length || inspections.value));
 const sections = computed<FichaSection[]>(() => {
   const r = props.row, documents = r?.documents?.length ?? 0;

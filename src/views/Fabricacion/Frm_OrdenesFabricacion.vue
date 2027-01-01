@@ -324,6 +324,7 @@ import GenericDataTable from "@/components/shared/GenericDataTable.vue";
 import { useAuthStore } from "@/stores/authStore";
 import { useCompanyStore } from "@/stores/companyStore";
 import { useSecurityStore } from "@/stores/securityStore";
+import { qualityChanged } from "@/services/Calidad/qualityLive";
 import { PERM } from "@/services/Frm_Main/permissions";
 import { RELEASE_STAGE_META, lostReservation, releaseStage, type ReleaseState } from "@/services/Fabricacion/releaseStage";
 import {
@@ -902,6 +903,7 @@ async function runRelease(kind: "reserve" | "release", orderId: number) {
     const result = await ordPost<ReleaseState & { message?: string }>(`/${path}/${orderId}`);
     if (isOpen) { releaseState.value = result; releaseError.value = ""; }
     toast.add({ severity: "success", summary: kind === "reserve" ? "Material reservado" : "OF liberada", detail: result.message, life: companyStore.companyInfo.toastDuration ?? 3000 });
+    qualityChanged();
   } catch (error) {
     toast.add({ severity: "warn", summary: kind === "reserve" ? "No se pudo reservar" : "No se puede liberar", detail: ordMessage(error), life: 15000 });
     if (isOpen) await loadRelease(orderId);

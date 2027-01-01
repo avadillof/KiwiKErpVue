@@ -28,7 +28,14 @@ export type Visit = {
 };
 export type Situation = "FAILED" | "WAITING" | "PERFORMED" | "LATE" | "OUT" | "UNPLANNED" | "NODATE" | "PLANNED" | "DONE";
 export type InspectionRow = { id: number; orderId: number; order: string; orderStatus: string; productCode: string; product: string; name: string; mode: InspectionMode; place: InspectionPlace; scope: InspectionScope; sampleSize: number | null; body: string | null; workOrder: string; status: string; phase: string | null; situation: Situation; expected: string | null; why: string | null; todo: number; waiting: number; failed: number; passed: number; outside: number; performedOn: string | null; late: boolean };
-export type QualityControl = { id: number; version: number; code: string; name: string; perUnit: boolean; byQuality: boolean; needsFile: boolean; needsInstrument: boolean; instructions: string | null; active: boolean; uses: number; points: Point[]; method: string | null; instruments: Requirement[]; evidences: Requirement[]; /** Lo que se comprueba entre lecturas. */ conditions: Condition[] } & Inspection;
+export type QualityControl = { id: number; version: number; code: string; name: string; perUnit: boolean; byQuality: boolean; needsFile: boolean; needsInstrument: boolean; instructions: string | null; active: boolean; uses: number; points: Point[]; method: string | null; instruments: Requirement[]; evidences: Requirement[]; /** Lo que se comprueba entre lecturas. */ conditions: Condition[]; stage?: Stage | null; /** Antes de iniciar y por unidad: se puede empezar con las que ya lo han superado. */ partialStart?: boolean } & Inspection;
+/** Cuándo es obligatorio un control respecto a su fase. Un Back anterior no lo envía: es durante. */
+export type Stage = "BEFORE" | "DURING" | "END";
+export const STAGE: { value: Stage; label: string; help: string }[] = [
+  { value: "BEFORE", label: "Antes de iniciar la fase", help: "La orden de trabajo no se puede iniciar hasta superarlo." },
+  { value: "DURING", label: "Durante la fase", help: "Se registra con la orden de trabajo en marcha." },
+  { value: "END", label: "Al finalizar la fase", help: "Se hace al final, cuando los demás controles de la fase están superados." },
+];
 /** Configuración de un ensayo, la del catálogo o la propia de una fase. */
 export type TestConfig = Omit<QualityControl, "id" | "version" | "code" | "name" | "active" | "uses">;
 export type ControlInput = Omit<QualityControl, "id" | "version" | "uses"> & { version?: number };
@@ -49,6 +56,7 @@ export type Result = {
 export type OrderControl = {
   id: number; code: string; name: string; perUnit: boolean; byQuality: boolean; needsFile: boolean; needsInstrument: boolean; instructions: string | null; sequence: number; phase: string | null; workOrderId: number; workOrder: string; status: string;
   /** Unidades que ya han superado los controles de las fases anteriores. */ arriving: number[]; points: Required<Point>[]; results: Result[]; incidents: { id: number; version: number; code: string; unitId: number | null; status: "OPEN" | "CLOSED" }[]; inspections: Visit[]; typeId: number; method: string | null; instruments: Requirement[]; evidences: Requirement[]; conditions: Condition[];
+  stage?: Stage | null; partialStart?: boolean; /** Por qué todavía no se le puede hacer a nadie. */ notYet?: string | null; /** Previo sin completar: lo que impide iniciar la OT. */ startProblem?: string | null;
 } & Inspection;
 export type Unit = { id: number; number: number; serial: string | null; scrapped: boolean; delivered: boolean };
 export type OrderControls = { orderId: number; order: string; productCode: string; product: string; status: string; units: Unit[]; controls: OrderControl[] };
@@ -126,12 +134,12 @@ export function limits(p: Pick<Point, "kind" | "unit" | "min" | "max" | "target"
 export const judged = (p: Pick<Point, "kind" | "min" | "max">) => p.kind === "NUMBER" && p.min == null && p.max == null;
 /** «17,8 bar», o el texto anotado. */
 export const amount = (v: Result["values"][number], p?: Pick<Point, "unit">) => (v.number != null ? `${plain(v.number)}${p?.unit ? ` ${p.unit}` : ""}` : (v.text ?? "—"));
-export const emptyConfig = (external: boolean): TestConfig => ({ instructions: "", method: "", perUnit: true, byQuality: false, needsInstrument: false, needsFile: false, points: external ? [] : [{ name: "", kind: "NUMBER", unit: null, min: null, max: null, target: null, moment: null }], instruments: [], evidences: [], conditions: [], external, mode: "HOLD", place: "FACTORY", scope: "UNIT", sampleSize: null, body: "", recordMode: external ? "RESULT" : null });
+export const emptyConfig = (external: boolean): TestConfig => ({ instructions: "", method: "", perUnit: true, byQuality: false, needsInstrument: false, needsFile: false, points: external ? [] : [{ name: "", kind: "NUMBER", unit: null, min: null, max: null, target: null, moment: null }], instruments: [], evidences: [], conditions: [], external, mode: "HOLD", place: "FACTORY", scope: "UNIT", sampleSize: null, body: "", recordMode: external ? "RESULT" : null, stage: "DURING", partialStart: false });
 /** Comprobación que se añade sola al guardar una inspección que no tiene otra. */
 const AUTO = "Resultado de la inspección";
 const num = (v: number | null) => (v == null ? null : Number(v));
 /** Copia para editarla. */
-export const editable = (c: TestConfig): TestConfig => ({ instructions: c.instructions, method: c.method, perUnit: c.perUnit, byQuality: c.byQuality, needsInstrument: c.needsInstrument, needsFile: c.needsFile, external: c.external, mode: c.mode ?? "HOLD", place: c.place ?? "FACTORY", scope: c.scope ?? "UNIT", sampleSize: c.sampleSize, body: c.body, recordMode: c.external ? (c.recordMode ?? (c.points.some((p) => p.name !== AUTO) ? "MEASURES" : "RESULT")) : null, instruments: c.instruments.map((r) => ({ ...r })), evidences: c.evidences.map((r) => ({ ...r })), conditions: (c.conditions ?? []).map((k) => ({ ...k, limit: num(k.limit) })),
+export const editable = (c: TestConfig): TestConfig => ({ instructions: c.instructions, method: c.method, perUnit: c.perUnit, byQuality: c.byQuality, needsInstrument: c.needsInstrument, needsFile: c.needsFile, external: c.external, mode: c.mode ?? "HOLD", place: c.place ?? "FACTORY", scope: c.scope ?? "UNIT", sampleSize: c.sampleSize, body: c.body, recordMode: c.external ? (c.recordMode ?? (c.points.some((p) => p.name !== AUTO) ? "MEASURES" : "RESULT")) : null, instruments: c.instruments.map((r) => ({ ...r })), evidences: c.evidences.map((r) => ({ ...r })), conditions: (c.conditions ?? []).map((k) => ({ ...k, limit: num(k.limit) })), stage: c.stage ?? "DURING", partialStart: !!c.partialStart,
   points: c.points.filter((p) => !(c.external && p.kind === "CHECK" && p.name === AUTO)).map((p) => ({ ...p, min: num(p.min), max: num(p.max), target: num(p.target) })) });
 /** Lo que falta por rellenar en una configuración, o vacío. */
 export function configProblem(c: TestConfig) {
@@ -205,6 +213,8 @@ export const qualityApi = {
   board: () => call<BoardRow[]>("GET", "/board"),
   order: (id: number) => call<OrderControls>("GET", `/orders/${id}`),
   record: (input: ResultInput, files: File[]) => { const form = new FormData(); form.append("data", JSON.stringify(input)); for (const f of files) form.append("files", f); return call<OrderControls>("POST", "/results", form); },
+  /** Da su serie a cada unidad para poder hacerle un control antes de iniciar la OT. Repetirlo no asigna otras. */
+  identify: (controlId: number) => call<OrderControls>("POST", `/controls/${controlId}/units`),
   /** Guarda un momento de un ensayo. Con la misma requestKey no se repite. */
   moment: (input: MomentInput, files: File[]) => { const form = new FormData(); form.append("data", JSON.stringify(input)); for (const f of files) form.append("files", f); return call<OrderControls>("POST", "/moments", form); },
   interrupt: (testId: number, reason: string) => call<OrderControls>("POST", `/tests/${testId}/interrupt`, { reason }),

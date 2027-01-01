@@ -2,6 +2,7 @@
 import { backendUrl } from "@/services/backendUrl";
 import { HrApiError, hrMessage } from "@/services/RecursosHumanos/hrApi";
 import { useAuthStore } from "@/stores/authStore";
+import { qualityChanged } from "./qualityLive";
 
 export type Origin = "SUPPLIER" | "LABORATORY" | "INTERNAL" | "EXTERNAL_INSPECTION";
 export type Scope = "PRODUCT" | "RECEIPT" | "LOT" | "SERIAL" | "ORDER" | "WORK_ORDER";
@@ -51,6 +52,8 @@ export async function sendTo(root: string, method: string, path: string, body?: 
     const text = (await response.text().catch(() => "")).trim();
     throw new HrApiError(text && !/^[{<]/.test(text) ? text : `No se pudo completar la operación (error ${response.status}).`, response.status);
   }
+  // Un certificado que se registra, se valida o se rechaza cambia lo que se puede reservar, liberar y empezar.
+  if (method !== "GET" && root !== "/WebQualityPortalAccess") qualityChanged();
   return response;
 }
 export const call = async <T>(method: string, path: string, body?: unknown) => (await send(method, path, body)).json() as Promise<T>;

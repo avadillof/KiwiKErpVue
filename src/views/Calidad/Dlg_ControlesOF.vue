@@ -1,17 +1,21 @@
 <template>
-  <Dialog v-model:visible="visible" modal class="kiwik-dialog" :header="data ? `Controles de ${data.order}` : 'Controles de calidad'" :style="{ width: 'min(1080px, 96vw)' }" :draggable="false" :closable="!busy">
+  <Dialog v-model:visible="visible" modal class="kiwik-dialog" :header="starting ? `Antes de iniciar ${shown[0]?.workOrder ?? 'la orden de trabajo'}` : data ? `Controles de ${data.order}` : 'Controles de calidad'" :style="{ width: 'min(1080px, 96vw)' }" :draggable="false" :closable="!busy">
     <Skeleton v-if="!data && !failed" height="20rem" />
     <Message v-else-if="failed" severity="error" :closable="false">{{ failed }}</Message>
     <Message v-else-if="!control" severity="info" :closable="false">Esta orden no tiene controles de calidad.</Message>
     <div v-else-if="data" class="qo">
       <p class="qo-product"><b>{{ data.productCode }}</b> {{ data.product }}</p>
-      <Tabs v-if="data.controls.length > 1" :value="String(control.id)" @update:value="(v) => pick(Number(v))"><TabList><Tab v-for="c in data.controls" :key="c.id" :value="String(c.id)">{{ c.name }}<small class="tab-phase">{{ c.phase ?? c.workOrder }}</small></Tab></TabList></Tabs>
-      <header class="qo-head"><div><h3>{{ control.name }}</h3><small>{{ control.workOrder }}, {{ control.phase }}. {{ control.byQuality ? "Lo valida Calidad." : control.external ? "Basta con el acta del organismo." : "Basta con que cumpla." }}{{ control.method ? ` Método: ${control.method}.` : "" }}</small></div><span v-if="control.perUnit && units.length" class="qo-count"><b>{{ good }}</b> de {{ units.length }} {{ control.external ? "resueltas" : "conformes" }}</span></header>
+      <Message v-if="starting" :severity="ready ? 'success' : 'info'" :closable="false" :icon="ready ? 'pi pi-check-circle' : 'pi pi-list-check'">{{ ready ? "Controles previos completos. Ya puedes iniciarla." : startText }}</Message>
+      <Tabs v-if="shown.length > 1" :value="String(control.id)" @update:value="(v) => pick(Number(v))"><TabList><Tab v-for="c in shown" :key="c.id" :value="String(c.id)">{{ c.name }}<small class="tab-phase">{{ starting ? (c.startProblem ? "Falta completarlo" : "Completo") : (c.phase ?? c.workOrder) }}</small></Tab></TabList></Tabs>
+      <header class="qo-head"><div><h3>{{ control.name }}</h3><small>{{ control.workOrder }}, {{ control.phase }}. {{ control.stage === "BEFORE" ? "Obligatorio antes de iniciar. " : control.stage === "END" ? "Al finalizar la fase. " : "" }}{{ control.byQuality ? "Lo valida Calidad." : control.external ? "Basta con el acta del organismo." : "Basta con que cumpla." }}{{ control.method ? ` Método: ${control.method}.` : "" }}</small></div><span v-if="control.perUnit && units.length" class="qo-count"><b>{{ good }}</b> de {{ units.length }} {{ control.external ? "resueltas" : "conformes" }}</span></header>
       <Message v-if="control.instructions" severity="secondary" :closable="false" icon="pi pi-info-circle">{{ control.instructions }}</Message>
       <Convocatorias v-if="control.external" :order="data" :control="control" :canManage="canManage" :canResolve="canResolve" :open="live" @step="(s, v) => step?.open(s, data!, control!, v, unitId)" @cancel="cancel" @store="store" @invite="invite" @report="(v) => reporting?.open({ orderId: data!.orderId, body: v.body, inspector: v.doneInspector, testedOn: v.doneOn })" />
       <Message v-if="notStarted" severity="warn" :closable="false" icon="pi pi-play">{{ control.external ? `El resultado se anota cuando se haya iniciado ${control.workOrder}.` : `Inicia ${control.workOrder} para anotar resultados.` }}{{ control.perUnit && !units.length ? " Al iniciarla se identifica cada unidad." : "" }}</Message>
 
-      <div v-else class="qo-body" :class="{ whole: !control.perUnit }">
+      <Message v-else-if="control.notYet" severity="warn" :closable="false" icon="pi pi-clock">{{ control.notYet }}</Message>
+      <div v-else-if="unnamed" class="qo-decide"><span><b>{{ canRecord ? "Asigna antes las series" : "Las unidades todavía no tienen serie" }}</b><br />Cada unidad se identifica ahora para poder controlarla. Son las series definitivas: las que llevará el producto.</span><Button v-if="canRecord" label="Asignar series y empezar" icon="pi pi-barcode" size="small" :loading="busy" @click="identify" /></div>
+
+      <div v-if="!notStarted && !control.notYet && !unnamed" class="qo-body" :class="{ whole: !control.perUnit }">
         <nav v-if="control.perUnit" class="qo-units" aria-label="Unidades">
           <button v-for="u in units" :key="u.id" type="button" :aria-pressed="u.id === unitId" @click="choose(u.id)"><b>{{ unitName(u) }}</b><Tag :value="stateOf(u).label" :severity="stateOf(u).severity" /></button>
         </nav>
@@ -19,7 +23,7 @@
           <h4 v-if="unit">{{ unit.serial ? `Serie ${unit.serial}` : `Unidad ${unit.number}` }}</h4>
 
           <Message v-if="unit?.scrapped" severity="secondary" :closable="false">Desechada: ya no cuenta en la orden.</Message>
-          <Message v-else-if="unit && !control.arriving.includes(unit.id)" severity="warn" :closable="false">Todavía no ha superado los controles de las fases anteriores.</Message>
+          <Message v-else-if="unit && !control.arriving.includes(unit.id)" severity="warn" :closable="false">{{ control.stage === "END" ? "Todavía no ha superado los demás controles de esta fase." : control.stage === "BEFORE" ? "Todavía no ha superado los controles de las fases anteriores." : "Todavía no ha superado los controles anteriores a este." }}</Message>
           <EnsayoMomentos v-else-if="isPending && open && byMoments(control)" :key="`${control.id}-${unitId}`" :order="data" :control="control" :unitId="key" :canRecord="canRecord" @saved="stepped" @interrupt="interrupt" @fail="fail" />
           <Message v-else-if="canRecord && isPending && open && blocked" severity="secondary" :closable="false" icon="pi pi-info-circle">{{ blocked }}</Message>
           <Message v-else-if="isPending && control.recordMode" severity="secondary" :closable="false" icon="pi pi-file-check"><span class="qo-act"><span>El resultado lo da el acta del inspector.{{ control.recordMode === "RESULT" ? " No hace falta pasar sus mediciones." : " Habrá que pasar también sus mediciones." }}</span><Button v-if="canRecord && open" label="Registrar acta" icon="pi pi-plus" size="small" outlined @click="reporting?.open({ orderId: data!.orderId, body: control!.body })" /></span></Message>
@@ -83,7 +87,7 @@
     <DlgActa ref="reporting" @saved="reported" />
     <DlgMediciones ref="measuring" @saved="(d) => put(d, 'Mediciones guardadas', false)" />
     <DlgAccion ref="step" @saved="(d, summary) => put(d, summary, true)" />
-    <template #footer><div class="dialog-footer"><div class="kiwik-separator"></div><div><Button label="Cerrar" severity="secondary" text :disabled="busy" @click="visible = false" /></div></div></template>
+    <template #footer><div class="dialog-footer"><div class="kiwik-separator"></div><div><Button label="Cerrar" severity="secondary" text :disabled="busy" @click="visible = false" /><Button v-if="starting" label="Continuar e iniciar" icon="pi pi-play" :disabled="busy || !ready" @click="goOn" /></div></div></template>
   </Dialog>
 </template>
 
@@ -120,7 +124,7 @@ import IntentoEnsayo from "./Pn_IntentoEnsayo.vue";
 import MedidaEnsayo from "./Pn_MedidaEnsayo.vue";
 
 /** Controles de una orden: anotar resultados por unidad, validarlos y decidir sobre lo no conforme. Lo usan el taller y Calidad. */
-const emit = defineEmits<{ changed: [] }>();
+const emit = defineEmits<{ changed: []; /** Controles previos completos: se sigue con el inicio de la OT. */ start: [workOrderId: number] }>();
 const toast = useToast();
 const security = useSecurityStore();
 const canResolve = computed(() => security.hasPermission(PERM.QUALITY_RESOLVE));
@@ -150,6 +154,17 @@ const tried = ref(false);
 const error = ref("");
 const control = computed(() => data.value?.controls.find((c) => c.id === controlId.value));
 const units = computed(() => data.value?.units ?? []);
+/** Al pulsar Iniciar: solo los controles previos de esa OT. */
+const starting = ref<number>();
+const shown = computed(() => data.value?.controls.filter((c) => !starting.value || (c.workOrderId === starting.value && c.stage === "BEFORE")) ?? []);
+const startText = computed(() => shown.value.find((c) => c.startProblem)?.startProblem ?? "");
+const ready = computed(() => !!shown.value.length && !startText.value);
+const unnamed = computed(() => control.value?.stage === "BEFORE" && control.value.perUnit && !units.value.length);
+function goOn() { const id = starting.value!; visible.value = false; emit("start", id); }
+async function identify() {
+  busy.value = true;
+  try { put(await qualityApi.identify(control.value!.id), "Series asignadas", true); } catch (e) { toast.add({ severity: "error", summary: "No se han podido asignar", detail: qualityMessage(e), life: 7000 }); } finally { busy.value = false; }
+}
 const unit = computed(() => (control.value?.perUnit ? units.value.find((u) => u.id === unitId.value) : undefined));
 const key = computed(() => (control.value?.perUnit ? unitId.value : null));
 const last = computed(() => (control.value ? latest(control.value, key.value) : undefined));
@@ -171,7 +186,7 @@ const blocked = computed(() => {
   return c?.place === "SPECIMEN" && !c.inspections.some((v) => v.status === "OPEN" && v.specimenAt && (v.whole || v.units.some((u) => u.unitId === unitId.value))) ? "El resultado se anota después de registrar qué probeta se ha extraído y a dónde va." : "";
 });
 const isPending = computed(() => !!control.value && pending(control.value, key.value) && !unit.value?.scrapped);
-const notStarted = computed(() => !!control.value && (["PENDING", "READY"].includes(control.value.status) || (control.value.perUnit && !units.value.length)));
+const notStarted = computed(() => !!control.value && control.value.stage !== "BEFORE" && (["PENDING", "READY"].includes(control.value.status) || (control.value.perUnit && !units.value.length)));
 const good = computed(() => units.value.filter((u) => !u.scrapped && passes(latest(control.value!, u.id))).length);
 /** Las que también se pueden ensayar ahora: han llegado a la fase y les falta este control. */
 const others = computed(() => (control.value?.perUnit ? units.value.filter((u) => u.id !== unitId.value && !u.scrapped && (!u.delivered || control.value!.mode === "DOCUMENT") && control.value!.arriving.includes(u.id) && pending(control.value!, u.id) && (control.value!.place !== "LAB" || sent(u.id))) : []));
@@ -203,16 +218,17 @@ function next() {
 }
 function pick(id: number) { controlId.value = id; instrument.value = ""; tools.value = {}; act.value.reference = act.value.inspector = ""; choose(next()); }
 let turn = 0;
-async function show(orderId: number, wanted?: { controlId?: number; workOrderId?: number; unitId?: number | null }) {
+async function show(orderId: number, wanted?: { controlId?: number; workOrderId?: number; unitId?: number | null; /** Para iniciar esa OT. */ start?: boolean }) {
   const mine = ++turn;
   data.value = undefined;
   failed.value = "";
+  starting.value = wanted?.start ? wanted.workOrderId : undefined;
   visible.value = true;
   try {
     const d = await qualityApi.order(orderId);
     if (mine !== turn) return;
     data.value = d;
-    const c = d.controls.find((x) => x.id === wanted?.controlId || x.workOrderId === wanted?.workOrderId) ?? d.controls.find((x) => ["IN_PROGRESS", "PAUSED"].includes(x.status)) ?? d.controls[0];
+    const c = starting.value ? (shown.value.find((x) => x.startProblem) ?? shown.value[0]) : d.controls.find((x) => x.id === wanted?.controlId || x.workOrderId === wanted?.workOrderId) ?? d.controls.find((x) => ["IN_PROGRESS", "PAUSED"].includes(x.status)) ?? d.controls[0];
     if (c) pick(c.id);
     if (c?.perUnit && d.units.some((u) => u.id === wanted?.unitId)) choose(wanted!.unitId!);
   } catch (e) { if (mine === turn) failed.value = qualityMessage(e); }
@@ -220,7 +236,8 @@ async function show(orderId: number, wanted?: { controlId?: number; workOrderId?
 function put(d: OrderControls, summary: string, forward: boolean) {
   data.value = d;
   toast.add({ severity: "success", summary, life: 3000 });
-  choose(forward ? next() : unitId.value);
+  const following = forward && starting.value && !control.value?.startProblem ? shown.value.find((c) => c.startProblem) : undefined;
+  if (following) pick(following.id); else choose(forward ? next() : unitId.value);
   emit("changed");
 }
 function attach(e: Event) {

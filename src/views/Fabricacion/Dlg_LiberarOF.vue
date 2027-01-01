@@ -45,14 +45,14 @@
         <div class="kiwik-separator"></div>
         <div>
           <Button label="Cerrar" text severity="secondary" :disabled="!!acting" @click="visible = false" />
-          <Button v-if="state && !state.released && state.canReserve && !state.canRelease" label="Reservar lo disponible" icon="pi pi-lock" severity="secondary" outlined :loading="acting === 'reserve'" :disabled="!!acting" @click="run('reserve')" />
-          <Button v-if="state && state.canRelease && (!state.released || !!state.startBlock)" :label="state.released ? 'Reponer reservas' : 'Reservar y liberar'" icon="pi pi-send" :loading="acting === 'release'" :disabled="!!acting" @click="run('release')" />
+          <Button v-if="state && !state.released && state.canReserve && !state.canRelease && !allReserved(state)" label="Reservar lo disponible" icon="pi pi-lock" severity="secondary" outlined :loading="acting === 'reserve'" :disabled="!!acting" @click="run('reserve')" />
+          <Button v-if="state && state.canRelease && (!state.released || !!state.startBlock)" :label="state.released ? 'Reponer reservas' : allReserved(state) ? 'Liberar' : 'Reservar y liberar'" icon="pi pi-send" :loading="acting === 'release'" :disabled="!!acting" @click="run('release')" />
         </div>
       </div>
     </template>
   </Dialog>
   <DlgRegistrar ref="registering" @saved="registered" />
-  <DlgFicha ref="ficha" :canRegister="canRegister" :canValidate="canValidate" @changed="load" />
+  <DlgFicha ref="ficha" :canRegister="canRegister" :canValidate="canValidate" @changed="load(true)" />
 </template>
 
 <script setup lang="ts">
@@ -68,12 +68,13 @@ import { formatQuantity, ordGet, ordMessage, ordPost } from "@/services/Fabricac
 import type { CertificateHold, ReleaseState } from "@/services/Fabricacion/releaseStage";
 import { certificateMessage } from "@/services/Calidad/certificatesApi";
 import { recordsApi, type CertificateDetail } from "@/services/Calidad/certificateRecordsApi";
+import { qualityChanged, useQualityLive } from "@/services/Calidad/qualityLive";
 import { PERM } from "@/services/Frm_Main/permissions";
 import { useSecurityStore } from "@/stores/securityStore";
 import DlgFicha from "@/views/Calidad/Dlg_FichaCertificado.vue";
 import DlgRegistrar from "@/views/Calidad/Dlg_RegistrarCertificado.vue";
 import { branchText } from "@/services/Fabricacion/bomBranches";
-import { releaseVerdict, componentRows, holdRows, HOLD_LABEL, identificationLabel, type HoldRow } from "@/services/Fabricacion/releaseDialog";
+import { allReserved, releaseVerdict, componentRows, holdRows, HOLD_LABEL, identificationLabel, type HoldRow } from "@/services/Fabricacion/releaseDialog";
 
 const props = defineProps<{ modelValue: boolean; orderId: number | null }>();
 const emit = defineEmits<{ (e: "update:modelValue", v: boolean): void; (e: "done", orderId: number): void }>();
@@ -121,21 +122,24 @@ async function register(h: HoldRow) {
 }
 function registered(c: CertificateDetail) {
   toast.add({ severity: "success", summary: "Certificado registrado", detail: "Queda por validar: hasta entonces el material sigue retenido.", life: 6000 });
-  void load();
   if (canValidate.value) void ficha.value?.show(c.id);
 }
+// Si aquí mismo o en otra pantalla se registra o valida un certificado, se ve al momento.
+useQualityLive(() => { if (visible.value && !acting.value) void load(true); });
 const verdict = computed(() => releaseVerdict(state.value));
 
-async function load() {
+/** En silencio no se borra lo que se está viendo: solo se cambia cuando llega lo nuevo. */
+async function load(silent = false) {
   const id = props.orderId;
   if (!id) return;
-  loading.value = true;
+  loading.value = !silent;
   error.value = "";
-  state.value = null;
+  if (!silent) state.value = null;
   try {
-    state.value = await ordGet<ReleaseState>(`/WebGetManufacturingOrderRelease/${id}`);
+    const fresh = await ordGet<ReleaseState>(`/WebGetManufacturingOrderRelease/${id}`);
+    if (props.orderId === id) state.value = fresh;
   } catch (e) {
-    error.value = ordMessage(e, "No se pudo consultar el material de la OF.");
+    if (!silent) error.value = ordMessage(e, "No se pudo consultar el material de la OF.");
   } finally {
     loading.value = false;
   }
@@ -152,6 +156,7 @@ async function run(kind: "reserve" | "release") {
     toast.add({ severity: "success", summary: kind === "reserve" ? "Material reservado" : "OF liberada", detail: result.message, life: 5000 });
     emit("done", id);
     visible.value = false;
+    qualityChanged();
   } catch (e) {
     toast.add({ severity: "warn", summary: kind === "reserve" ? "No se pudo reservar" : "No se puede liberar", detail: ordMessage(e), life: 15000 });
     await load();

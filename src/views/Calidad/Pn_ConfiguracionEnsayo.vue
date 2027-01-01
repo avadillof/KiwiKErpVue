@@ -23,7 +23,12 @@
       <div class="qc-grid">
         <FloatLabel variant="on"><Select v-model="form.perUnit" inputId="qc-unit" :options="EACH" optionLabel="label" optionValue="value" fluid /><label for="qc-unit">Un resultado por *</label></FloatLabel>
         <FloatLabel variant="on"><Select v-model="form.byQuality" inputId="qc-by" :options="WHO" optionLabel="label" optionValue="value" fluid /><label for="qc-by">Lo da por bueno *</label></FloatLabel>
-        <label class="qc-check wide" :for="`${uid}-moments`"><ToggleSwitch :modelValue="timed" :inputId="`${uid}-moments`" @update:modelValue="setMoments(form, $event)" /><span>Se anota en varios momentos<small>Al empezar, durante y al terminar. Cada uno se guarda aparte, con su hora y quién lo anota.</small></span></label>
+        <div class="wide qc-stage">
+          <FloatLabel variant="on"><Select v-model="form.stage" :inputId="`${uid}-stage`" :options="STAGE" optionLabel="label" optionValue="value" fluid /><label :for="`${uid}-stage`">Cuándo es obligatorio *</label></FloatLabel>
+          <small>{{ STAGE.find((s) => s.value === form.stage)?.help }}</small>
+          <label v-if="form.stage === 'BEFORE' && form.perUnit" class="qc-check" :for="`${uid}-partial`"><ToggleSwitch v-model="form.partialStart" :inputId="`${uid}-partial`" /><span>Empezar con las unidades que ya lo hayan superado<small>Las demás esperan y se controlan después, sin parar la fase.</small></span></label>
+        </div>
+        <label class="qc-check wide" :for="`${uid}-moments`"><ToggleSwitch :modelValue="timed" :inputId="`${uid}-moments`" @update:modelValue="setMoments(form, $event)" /><span>Se anota en varios momentos<small>Al empezar, durante y al terminar el propio ensayo. Cada uno se guarda aparte, con su hora y quién lo anota.</small></span></label>
         <label v-if="!form.instruments.length && !timed" class="qc-check"><ToggleSwitch v-model="form.needsInstrument" /> Exige indicar el instrumento de medida</label>
         <label v-if="!form.evidences.length && !timed" class="qc-check"><ToggleSwitch v-model="form.needsFile" /> Exige adjuntar una evidencia</label>
       </div>
@@ -89,7 +94,7 @@ import Select from "primevue/select";
 import SelectButton from "primevue/selectbutton";
 import Textarea from "primevue/textarea";
 import ToggleSwitch from "primevue/toggleswitch";
-import { judged, MODE, PLACE, POINT_KINDS, RECORD, SCOPE, type Point, type TestConfig } from "@/services/Calidad/qualityControlsApi";
+import { judged, MODE, PLACE, POINT_KINDS, RECORD, SCOPE, STAGE, type Point, type TestConfig } from "@/services/Calidad/qualityControlsApi";
 import { byMoments, MOMENT, removePoint, setMoments } from "@/services/Calidad/testMoments";
 import ListaExigencias from "./Pn_ListaExigencias.vue";
 
@@ -117,6 +122,9 @@ watch(() => form.value.external, (external) => { if (external && byMoments(form.
 .qc-points li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 15rem) auto; align-items: center; gap: 0.75rem; }
 .qc-points li.timed { grid-template-columns: minmax(0, 1fr) minmax(0, 11rem) minmax(0, 10rem) auto; }
 .qc-check span { display: grid; }
+.qc-stage { display: grid; gap: 0.45rem; }
+.qc-stage > small { color: var(--p-text-muted-color); }
+.qc-stage .qc-check { margin-top: 0.4rem; }
 .qc-check small { color: var(--p-text-muted-color); }
 .qc-condition { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) auto; align-items: center; gap: 0.75rem; margin-bottom: 0.9rem; }
 .qc-condition .alone { grid-column: span 3; }

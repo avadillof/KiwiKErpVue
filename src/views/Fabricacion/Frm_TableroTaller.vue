@@ -212,7 +212,7 @@
     </div>
     <HitosCalidad />
     <AnularOrdenes v-model:visible="cancelVisible" :scope="cancelScope" @cancelled="onOrdersCancelled" />
-    <ControlesOF ref="qualityDialog" />
+    <ControlesOF ref="qualityDialog" @start="continueStart" />
     <ExpedientesFase ref="records" @tests="(phase) => qualityDialog?.show(phase.orderId, { workOrderId: phase.pkid })" @control="(orderId, controlId, unitId) => qualityDialog?.show(orderId, { controlId, unitId })" @changed="qualityChanged()" />
     <TrazabilidadOF v-model="traceVisible" :orderId="traceOrderId" />
     <ResumenTablero v-model="kpiVisible" :kpi="kpiOpen" @trace="openTrace" @assign="openAssign" />
@@ -731,6 +731,11 @@ const answerSetupReuse = (reused: boolean) => {
 };
 async function runAction(row: WorkOrderRow, action: WorkOrderAction, body: Record<string, unknown> = {}) {
   if (action === "REPORT") return openReport(row);
+  if (action === "START" && !body.pinned && row.previousControls) {
+    // Antes de la máquina y los operarios van los controles que su fase exige superar para empezar.
+    void qualityDialog.value?.show(row.orderId, { workOrderId: row.pkid, start: true });
+    return;
+  }
   if (action === "START" && !body.pinned) {
     // Al iniciar se indica dónde y quién la hace de verdad (opcional): el plan lo respeta y deja de proponer a esos operarios para otras fases.
     startPinRow = row;
@@ -784,6 +789,8 @@ async function runAction(row: WorkOrderRow, action: WorkOrderAction, body: Recor
     void monitorRef.value?.reload();
   }
 }
+/** Controles previos completos: se vuelve a leer la OT y se sigue con su inicio. */
+const continueStart = (workOrderId: number) => void onMonitorAct(workOrderId, "START");
 // Acciones desde la ficha del Monitor: se abre la OT y se ejecuta igual que desde la cola (pausa pide motivo, parte abre su diálogo).
 const monitorRef = ref<{ reload: () => Promise<void> } | null>(null);
 async function onMonitorAct(workOrderId: number, action: WorkOrderAction) {

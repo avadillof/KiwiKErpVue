@@ -11,8 +11,8 @@
         <li v-for="g in groups" :key="g.label"><b>{{ g.label }} {{ g.group.OK }}/{{ g.group.total }}</b><span>{{ groupText(g.group) }}</span></li>
       </ul>
       <small v-if="phase.tests.external.total">La espera del inspector, del laboratorio o del acta va aparte: no ocupa máquina ni operario.</small>
-      <div v-if="canTests" class="cf-actions">
-        <Button label="Ver ensayos" icon="pi pi-list-check" size="small" outlined @click="actions!.tests(phase)" />
+      <div v-if="canTests && !plain" class="cf-actions">
+        <Button label="Registrar controles" icon="pi pi-list-check" size="small" outlined @click="actions!.tests(phase)" />
         <Button label="Matriz por serie" icon="pi pi-table" size="small" text @click="actions!.matrix(phase)" />
       </div>
     </template>
@@ -42,7 +42,7 @@ import Tag from "primevue/tag";
 import { breakdown, DOCUMENT_KIND, DOCUMENT_STATUS, documentEffect, documentLabel, groupText, PHASE_QUALITY, progressText, type QualityPhase } from "@/services/Fabricacion/phaseQuality";
 
 /** En la ficha de una OT: cuánto dura el ensayo, cómo van sus ensayos y qué documentos se le exigen. Igual en el Planificador, el Secuenciador y la lista. */
-const props = defineProps<{ phase: QualityPhase }>();
+const props = defineProps<{ phase: QualityPhase; /** Al lado de los controles de la orden, que ya llevan las mismas acciones. */ plain?: boolean }>();
 const actions = inject(PHASE_QUALITY, undefined);
 const canTests = computed(() => !!actions?.canTests());
 const documents = computed(() => props.phase.documents ?? []);

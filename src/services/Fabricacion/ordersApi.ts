@@ -105,6 +105,8 @@ export type OrderCancelImpact = {
   children: { code: string; status: string }[];
   eligible: boolean;
   blockReason: string | null;
+  /** Series que ya tiene por un control previo y que quedarán bloqueadas. */
+  serials?: number;
 };
 export const ORDER_ORIGIN_LABELS: Record<string, string> = { STOCK: "Fabricación para stock", COMPONENT: "Componente de otra OF", SALES: "Fabricación para pedido de cliente" };
 export const PRIORITY_OPTIONS = [
@@ -177,6 +179,8 @@ export type WorkOrderRow = PhaseQuality & {
   workCenter: string | null;
   blocked: boolean;
   blockReasons: string[];
+  /** Solo le falta superar los controles de calidad que van antes de iniciar: «Iniciar» los abre. */
+  previousControls?: boolean;
   /** La OF exige liberación al taller y aún no se puede iniciar por eso (sin liberar o con reserva perdida); el Back da el motivo. */
   releaseBlocked?: boolean;
   releaseBlockReason?: string | null;

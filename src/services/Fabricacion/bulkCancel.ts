@@ -8,7 +8,7 @@ export type CancelExcluded = Base & { kind: string; reason: string };
 export type CancelReservation = { productCode: string; productDescription: string | null; quantity: Quantity; orders: string[] };
 export type CancelSale = { lineId: number; orderCode: string; customer: string; productCode: string; deliveryDate: string | null; quantity: Quantity; orders: string[] };
 export type CancelChild = { pkid: number; code: string; status: string; parentCode: string; productCode: string };
-export type CancelPreview = { orders: CancelOrder[]; excluded: CancelExcluded[]; reservations: CancelReservation[]; sales: CancelSale[]; children: CancelChild[]; token: string | null };
+export type CancelPreview = { orders: CancelOrder[]; excluded: CancelExcluded[]; reservations: CancelReservation[]; sales: CancelSale[]; children: CancelChild[]; token: string | null; /** Series que ya tenían por un control previo: quedan bloqueadas. */ serials?: number };
 export type CancelResult = { batchId: number; orders: number; workOrders: number; reservations: number; alreadyApplied: boolean };
 
 /** Los filtros del listado de órdenes, con los nombres que entiende el Back. */

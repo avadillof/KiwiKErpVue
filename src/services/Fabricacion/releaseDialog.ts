@@ -44,6 +44,9 @@ export function componentRows(components: ReleaseComponent[]): ComponentRow[] {
 
 export interface Verdict { severity: "success" | "warn" | "info" | "error"; icon: string; title: string; text: string }
 
+/** No queda nada que reservar: lo que falta es liberarla, o que Calidad suelte algo de lo ya reservado. */
+export const allReserved = (state: ReleaseState) => !!state.components?.length && state.components.every((c) => num(c.reserved) >= num(c.needed));
+
 /** Veredicto en una frase para quien tiene que decidir: ¿se puede liberar ahora y qué pasará al pulsar? */
 export function releaseVerdict(state: ReleaseState | null): Verdict {
   if (!state) return { severity: "info", icon: "pi pi-info-circle", title: "", text: "" };
@@ -63,8 +66,8 @@ export function releaseVerdict(state: ReleaseState | null): Verdict {
   if (state.canRelease) {
     const toReserve = comps.filter((c) => num(c.reserved) < num(c.needed)).length;
     return {
-      severity: "success", icon: "pi pi-check-circle", title: "Hay material para liberar",
-      text: toReserve ? `Al pulsar «Reservar y liberar» se reservan ${toReserve} ${toReserve === 1 ? "componente" : "componentes"} para esta OF y queda liberada. No se inicia nada.` : "Todo el material ya está reservado: solo falta liberarla.",
+      severity: "success", icon: "pi pi-check-circle", title: toReserve ? "Hay material para liberar" : "Todo el material está reservado",
+      text: toReserve ? `Al pulsar «Reservar y liberar» se reservan ${toReserve} ${toReserve === 1 ? "componente" : "componentes"} para esta OF y queda liberada. No se inicia nada.` : "Solo falta liberar la OF. No se inicia nada.",
     };
   }
   const held = comps.filter(retained);
@@ -76,7 +79,10 @@ export function releaseVerdict(state: ReleaseState | null): Verdict {
       : why === "REVOKED" || why === "REJECTED" ? [`el certificado de ${which} no vale`, "Hace falta otro certificado que lo sustituya, o que Calidad decida qué se hace con el material."]
       : [`Calidad retiene ${which}`, "Cuando Calidad lo resuelva, vuelve aquí para reservar y liberar."];
     const rest = missing.some((c) => !retained(c)) ? " Quedan otros componentes por cubrir: míralos en la tabla." : "";
-    return { severity: "warn", icon: "pi pi-lock", title: `No se puede liberar todavía: ${title}`, text: `El material ya está en Almacén: no hay que comprarlo. ${next}${rest}` };
+    // Ya reservado: se dice, para que nadie vuelva a intentar reservarlo.
+    return allReserved(state)
+      ? { severity: "warn", icon: "pi pi-lock", title: `Todo está reservado, pero ${title}`, text: next.replace("para reservar y liberar", "para liberar la OF") }
+      : { severity: "warn", icon: "pi pi-lock", title: `No se puede liberar todavía: ${title}`, text: `El material ya está en Almacén: no hay que comprarlo. ${next}${rest}` };
   }
   const identify = missing.filter((c) => !c.childOrderCode && onlyIdentify(c));
   if (identify.length && !buy.length) {

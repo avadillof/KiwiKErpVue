@@ -83,6 +83,8 @@
         </template>
       </SeccionesFicha>
 
+      <Message v-if="preview.serials" severity="info" :closable="false" icon="pi pi-barcode">{{ count(preview.serials, "serie ya asignada para controles previos quedará bloqueada", "series ya asignadas para controles previos quedarán bloqueadas") }}. Lo ensayado se conserva.</Message>
+
       <div class="abo-reason">
         <label for="abo-reason">Motivo de la anulación <span aria-hidden="true">*</span></label>
         <Textarea id="abo-reason" v-model="reason" rows="2" maxlength="300" :disabled="!preview.orders.length || cancelling" placeholder="Por qué se anulan. Queda guardado en cada orden." />

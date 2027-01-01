@@ -24,6 +24,8 @@
           </ul>
         </Fieldset>
 
+        <Message v-if="impact.serials" severity="info" :closable="false" icon="pi pi-barcode">{{ impact.serials === 1 ? "La serie ya asignada" : `Las ${impact.serials} series ya asignadas` }} para sus controles previos {{ impact.serials === 1 ? "quedará bloqueada" : "quedarán bloqueadas" }} y no se reutilizará{{ impact.serials === 1 ? "" : "n" }}. Lo ensayado se conserva.</Message>
+
         <Fieldset legend="Vínculos" class="anul-fieldset" v-if="hasLinks">
           <ul class="anul-list">
             <li v-if="impact.requestCode">Solicitud de fabricación <strong>{{ impact.requestCode }}</strong></li>

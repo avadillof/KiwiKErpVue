@@ -1,23 +1,29 @@
 <template>
   <section v-if="data?.controls.length" class="ct">
-    <header><strong><i class="pi pi-list-check" aria-hidden="true"></i> Controles de calidad</strong><Button :label="mine.length && canRecord ? 'Anotar' : 'Ver'" size="small" outlined @click="dialog?.show(orderId, { workOrderId })" /></header>
-    <ul><li v-for="c in data.controls" :key="c.id" :class="{ now: c.workOrderId === workOrderId }"><span>{{ c.name }}<small>{{ c.external ? `${c.phase}, inspección externa` : c.phase }}</small></span><Tag :value="say(c).label" :severity="say(c).severity" /></li></ul>
+    <header><strong><i class="pi pi-list-check" aria-hidden="true"></i> Controles de calidad</strong></header>
+    <ul><li v-for="c in data.controls" :key="c.id" :class="{ now: c.workOrderId === workOrderId }"><button type="button" :aria-label="`${c.name}, ${say(c).label}. Abrir`" @click="dialog?.show(orderId, { controlId: c.id })"><span>{{ c.name }}<small>{{ c.external ? `${c.phase}, inspección externa` : c.phase }}{{ c.stage === "BEFORE" ? ", antes de iniciar" : c.stage === "END" ? ", al finalizar" : "" }}</small></span><Tag :value="say(c).label" :severity="say(c).severity" /><i class="pi pi-angle-right" aria-hidden="true"></i></button></li></ul>
+    <div class="ct-actions">
+      <Button :label="mine.length && canRecord ? 'Registrar controles' : 'Ver controles'" icon="pi pi-list-check" size="small" outlined @click="dialog?.show(orderId, { workOrderId })" />
+      <Button v-if="phase && quality?.canTests()" label="Matriz por serie" icon="pi pi-table" size="small" text @click="quality.matrix(phase)" />
+    </div>
     <DlgControles ref="dialog" @changed="changed" />
   </section>
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, inject, ref, watch } from "vue";
 import Button from "primevue/button";
 import Tag from "primevue/tag";
 import { latest, outside, passes, pending, qualityApi, type OrderControl, type OrderControls } from "@/services/Calidad/qualityControlsApi";
 import { useQualityLive } from "@/services/Calidad/qualityLive";
+import { PHASE_QUALITY, type QualityPhase } from "@/services/Fabricacion/phaseQuality";
 import { PERM } from "@/services/Frm_Main/permissions";
 import { useSecurityStore } from "@/stores/securityStore";
 import DlgControles from "./Dlg_ControlesOF.vue";
 
 /** Los controles de la orden en la ficha de una OT. Si no tiene, no se ve nada. */
-const props = defineProps<{ orderId: number; workOrderId?: number }>();
+const props = defineProps<{ orderId: number; workOrderId?: number; /** Para abrir la matriz de todos los ensayos. */ phase?: QualityPhase }>();
+const quality = inject(PHASE_QUALITY, undefined);
 const emit = defineEmits<{ changed: []; /** Cuántos controles tiene la orden. */ loaded: [count: number] }>();
 const security = useSecurityStore();
 const canRecord = computed(() => security.hasPermission(PERM.MANUFACTURING_EXECUTION) || security.hasPermission(PERM.QUALITY_RESOLVE));
@@ -48,10 +54,15 @@ watch(() => [props.orderId, props.workOrderId], () => { data.value = undefined; 
 
 <style scoped>
 .ct { display: grid; gap: 0.5rem; padding: 0.8rem 0.9rem; border: 1px solid var(--p-content-border-color); border-radius: 0.75rem; }
-.ct header, .ct li { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
-.ct i { margin-right: 0.35rem; color: var(--p-primary-700); }
-.ct ul { display: grid; gap: 0.45rem; margin: 0; padding: 0; list-style: none; }
+.ct li button { display: flex; align-items: center; gap: 0.75rem; width: 100%; padding: 0.4rem 0.5rem; border: 0; border-radius: 8px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.ct li button:hover { background: var(--p-content-hover-background); }
+.ct li button:focus-visible { outline: 2px solid var(--p-primary-color); }
+.ct li button > span:first-child { flex: 1; }
+.ct li button > i { color: var(--p-text-muted-color); }
+.ct-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.ct header i { margin-right: 0.35rem; color: var(--p-primary-700); }
+.ct ul { display: grid; gap: 0.1rem; margin: 0 -0.5rem; padding: 0; list-style: none; }
 .ct li span { min-width: 0; overflow-wrap: anywhere; }
-.ct li.now > span:first-child { font-weight: 600; }
+.ct li.now button > span:first-child { font-weight: 600; }
 .ct small { display: block; color: var(--p-text-muted-color); font-weight: 400; }
 </style>

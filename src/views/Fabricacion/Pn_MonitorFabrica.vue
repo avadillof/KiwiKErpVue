@@ -431,11 +431,12 @@ const pickedActions = ref<WorkOrderAction[]>([]);
 // Si «Reanudar» no está entre las acciones por falta de recursos vigentes, el motivo concreto a mostrar en el detalle.
 const pickedResumeBlockReason = ref<string | null>(null);
 const pickedActionBlockReason = ref<string | null>(null);
+let actionsOf: number | undefined;
 async function loadPickedActions() {
   const id = picked.value?.pkid;
-  pickedActions.value = [];
-  pickedResumeBlockReason.value = null;
-  pickedActionBlockReason.value = null;
+  // Al releer la misma ficha sus botones no parpadean: se cambian cuando llega la respuesta.
+  if (id !== actionsOf) { pickedActions.value = []; pickedResumeBlockReason.value = null; pickedActionBlockReason.value = null; }
+  actionsOf = id;
   if (!id || simulationActive.value) return;
   try {
     const row = await ordGet<WorkOrderRow>(`/WebGetManufacturingWorkOrder/${id}`);
@@ -445,6 +446,7 @@ async function loadPickedActions() {
       pickedActionBlockReason.value = row.actionBlockReason ?? null;
     }
   } catch {
+    if (picked.value?.pkid !== id) return;
     pickedActions.value = [];
     pickedResumeBlockReason.value = null;
   }
@@ -1028,8 +1030,10 @@ function scrollToFirstJob(smooth = false) {
 defineExpose({ reload: () => load(true) });
 useQualityLive(() => void load(), { busy: () => loading.value });
 
+/** Alguien ha pedido recargar mientras se cargaba: esa carga pudo empezar antes del cambio, así que se repite al acabar. */
+let again = false;
 async function load(manual = false) {
-  if (loading.value) return;
+  if (loading.value) { again ||= manual; return; }
   loading.value = true;
   try {
     live.value = await ordGet<MonitorData>("/WebGetManufacturingMonitor", { days: days.value });
@@ -1041,12 +1045,14 @@ async function load(manual = false) {
     if (picked.value) {
       const all = [...(data.value?.machines.flatMap((m) => m.jobs) ?? []), ...(data.value?.unassigned ?? []), ...(data.value?.completed ?? [])];
       picked.value = all.find((j) => j.pkid === picked.value?.pkid) ?? null;
+      void loadPickedActions(); // liberar o validar cambia lo que se puede hacer, aunque el estado sea el mismo
     }
     if (manual) await nextTick();
   } catch (e) {
     error.value = `No se pudo cargar el monitor. ${ordMessage(e)}`;
   } finally {
     loading.value = false;
+    if (again) { again = false; await load(true); }
   }
 }
 
