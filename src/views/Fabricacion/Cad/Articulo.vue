@@ -44,7 +44,7 @@ function select(row,action){
     </table>
     <details v-if="item"><summary>Más de este artículo</summary>
       <dl class="more">
-        <template v-for="(a,i) in attrs" :key="i"><dt>{{a.name||'Atributo'}}</dt><dd>{{a.name?a.value??'—':JSON.stringify(a.raw)}}</dd></template>
+        <template v-for="(a,i) in attrs" :key="i"><dt>{{a.name||'Atributo '+(a.raw.attributeId??i+1)}}</dt><dd>{{a.value??'—'}}</dd></template>
         <dt>Listas de materiales</dt><dd>{{item.bom?.map(b=>b.revision+' ('+({ACTIVE:'vigente',DRAFT:'borrador',OBSOLETE:'obsoleta'}[b.status]||b.status)+')').join(', ')||'Ninguna'}}</dd>
         <dt>Ruta</dt><dd>{{item.process||'Ninguna'}}</dd>
       </dl>
