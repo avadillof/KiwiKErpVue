@@ -7,11 +7,13 @@ import Button from 'primevue/button'
 import Checkbox from 'primevue/checkbox'
 import Dialog from 'primevue/dialog'
 import FloatLabel from 'primevue/floatlabel'
+import IconField from 'primevue/iconfield'
+import InputIcon from 'primevue/inputicon'
 import InputText from 'primevue/inputtext'
 import Tag from 'primevue/tag'
 import Ramas from './Ramas.vue'
 import {modes,prepare,proyecto,cantidades,actions} from './modelo.mjs'
-import {estados,colores,conciliar,vacio,importar} from './articulos.mjs'
+import {estados,colores,conciliar,vacio,importar,referencia} from './articulos.mjs'
 import Articulo from './Articulo.vue'
 import { readCadProducts } from './consulta'
 import { useRouter } from 'vue-router'
@@ -45,6 +47,17 @@ const matches=computed(()=>s.value?.cad?conciliar(s.value,cat.value):new Map())
 const estado=a=>matches.value.get(a.id).label
 const pending=computed(()=>current.value.filter(a=>matches.value.get(a.id).state!==0))
 const grupos=['Código exacto','Candidato','Conflicto','Sin resolver']
+const aspecto={
+  'Código exacto':{tone:'ok',icon:'pi pi-check-circle',label:'Mismo código',help:'Hay un artículo con ese mismo código'},
+  Candidato:{tone:'maybe',icon:'pi pi-question-circle',label:'Parecido',help:'Hay un artículo que puede ser el mismo: compruébalo'},
+  Conflicto:{tone:'bad',icon:'pi pi-times-circle',label:'No es el mismo',help:'Se parece, pero es otra variante o medida'},
+  'Sin resolver':{tone:'none',icon:'pi pi-minus-circle',label:'No está',help:'Ningún artículo coincide'}}
+/** Unidades de cada definición en un montaje completo. */
+const unidades=computed(()=>{
+  const out=new Map([[s.value.root,1]])
+  for(const f of s.value.cad.filas)out.set(f.c,(out.get(f.c)||0)+f.total)
+  return out
+})
 const totales=computed(()=>grupos.map(g=>defs.value.filter(a=>matches.value.get(a.id).bucket===g).length))
 function filtrar(g){
   goto(2)
@@ -391,27 +404,24 @@ function download(){
   <template v-else-if="n">
     <section class="summary">
       <div><small>Referencia de trabajo</small><h2>{{s.ref}}</h2>
-      <small>{{s.config}} · Rev. {{s.revision}}</small></div>
-      <div><small>Usos CAD</small><h2>{{s.cad.enlaces.length}}</h2></div>
-      <div><small>Referencias activas</small><h2>{{current.length}} <small>/ {{defs.length}}</small></h2></div>
-      <div><small>Sin validar en BOM</small><h2>{{pending.length}}</h2></div>
-      <div><small>Unidades terminales · 1 raíz</small>
+      <small v-if="s.config||s.revision">{{[s.config,s.revision&&'Rev. '+s.revision].filter(Boolean).join(', ')}}</small></div>
+      <div title="Todas las posiciones del montaje"><small>Posiciones</small><h2>{{s.cad.enlaces.length}}</h2></div>
+      <div title="Artículos distintos de la propuesta, sin lo que va dentro de un suministro cerrado"><small>Artículos</small><h2>{{current.length}} <small>/ {{defs.length}}</small></h2></div>
+      <div title="Falta que Ingeniería confirme su artículo"><small>Por validar</small><h2>{{pending.length}}</h2></div>
+      <div title="Piezas que se compran o se encargan para una unidad"><small>Piezas por unidad</small>
         <h2>{{needs.filter(x=>!x.a.group||['BUY','SUBCONTRACT'].includes(x.a.mode)).reduce((k,x)=>k+x.q,0)}} uds.</h2>
       </div>
     </section>
     <div v-if="step<=2" class="bar search">
       <Button v-if="s.auma" label="AUMA" icon="pi pi-bolt" outlined @click="goto(1);choose(s.auma)"/>
-      <input type="search" v-model="query" placeholder="Buscar referencia, código o descripción" aria-label="Buscar componente">
-      <select v-if="step===2" v-model="filter" aria-label="Estado"><option v-for="x in ['Todas','Activas',...grupos,...estados]" :key="x">{{x}}</option></select>
+      <IconField class="finder"><InputIcon class="pi pi-search"/><InputText type="search" v-model="query" placeholder="Buscar referencia o código" aria-label="Buscar componente" fluid/></IconField>
+      <select v-if="step===2&&!cat.rows.length" v-model="filter" aria-label="Estado"><option v-for="x in ['Todas','Activas',...grupos,...estados]" :key="x">{{x}}</option></select>
       <span class="grow"></span>
-
-
+      <template v-if="step===2">
+        <small :title="'Leído el '+(cat.date||'—')+'. Que el código coincida no acredita stock ni datos técnicos.'">{{cat.rows.length?cat.rows.length+' artículos en KiwiKERP':cat.origin}}</small>
+        <Button text rounded severity="secondary" icon="pi pi-refresh" title="Actualizar catálogo" aria-label="Actualizar catálogo" :loading="loadingCatalog" @click="refresh"/>
+      </template>
     </div>
-    <div v-if="step===2" class="bar">
-      <Button outlined label="Actualizar catálogo" icon="pi pi-refresh" :loading="loadingCatalog" @click="refresh"/>
-      <small>{{cat.origin}} · {{cat.rows.length}} fichas · {{cat.date}} · Validación técnica pendiente</small>
-    </div>
-    <small v-if="step===2&&cat.rows.length">Los códigos exactos identifican fichas. Para reutilizarlas hay que verificar datos técnicos y revisiones. El catálogo no acredita stock.</small>
     <div v-if="step<=2 && !cat.rows.length" class="bar">
       <button v-for="(label,i) in estados" :key="label" :style="{color:colores[i]}" @click="goto(2);filter=label">{{label}} · {{defs.filter(a=>matches.get(a.id).state===i).length}}</button>
       <small>Definiciones CAD con raíz · Stock pendiente de MRP</small>
@@ -422,30 +432,33 @@ function download(){
         <Ramas v-for="cad in [true,false]" :key="index+'-'+cad" :matches="matches" :cad="cad" :session="s" :plan="plan" :chosen="chosen" :query="query" @choose="choose"/>
       </template>
       <article v-else class="catalog">
-        <div v-if="cat.rows.length" class="compare03">
-          <button v-for="(g,i) in grupos" :key="g" :aria-pressed="filter===g" @click="filtrar(g)">{{g}} · {{totales[i]}}</button>
-          <button @click="goto(2)">Ver todas</button>
-        </div>
-        <header><h3>Conciliación · {{list.length}} definiciones</h3></header>
-        <div class="rows"><button v-for="item in list" :key="item.id" :class="['line',{selected:item.id===chosen}]" @click="choose(item.id)">
-          <span><b>{{item.name}}</b>
-            <small>#{{item.id}} · {{plan.active.has(item.id)?'Activo':'Solo CAD'}} · {{item.id===s.root?'Raíz × 1':s.cad.filas.filter(f=>f.c===item.id).map(f=>f.pos+' × '+f.q).join(' / ')}}</small>
-            <small>{{matches.get(item.id).item?.code||matches.get(item.id).excluded||'Sin candidato'}} · {{matches.get(item.id).why}}</small>
-          </span><strong :style="{color:['#22674c','#915900','#b33530','#526477'][grupos.indexOf(matches.get(item.id).bucket)]}">{{cat.rows.length?matches.get(item.id).bucket:estado(item)}}</strong>
-        </button></div>
+        <template v-if="cat.rows.length">
+          <div class="meter" aria-hidden="true"><i v-for="(g,i) in grupos" :key="g" :class="aspecto[g].tone" :style="{flexGrow:totales[i]}" v-show="totales[i]"></i></div>
+          <div class="compare03" role="group" aria-label="Filtrar por situación">
+            <button :aria-pressed="filter==='Todas'" @click="goto(2)">Todas <b>{{defs.length}}</b></button>
+            <button v-for="(g,i) in grupos" :key="g" :class="aspecto[g].tone" :aria-pressed="filter===g" :title="aspecto[g].help" @click="filtrar(g)"><i :class="aspecto[g].icon"></i>{{aspecto[g].label}} <b>{{totales[i]}}</b></button>
+            <button :aria-pressed="filter==='Activas'" title="Sin lo que va dentro de un suministro cerrado" @click="filter='Activas'">En la propuesta <b>{{current.length}}</b></button>
+          </div>
+        </template>
+        <div class="columns match"><span>En el diseño</span><span></span><span>En KiwiKERP</span><span>Uds.</span></div>
+        <div class="rows"><button v-for="item in list" :key="item.id" :class="['line','match',{selected:item.id===chosen,inside:!plan.active.has(item.id)}]" :title="matches.get(item.id).why" @click="choose(item.id)">
+          <span><b>{{item.id===s.root?item.name:referencia(item)}}</b><small v-if="!plan.active.has(item.id)">Dentro de un suministro cerrado</small></span>
+          <i :class="[aspecto[matches.get(item.id).bucket].icon,aspecto[matches.get(item.id).bucket].tone]" :aria-label="cat.rows.length?aspecto[matches.get(item.id).bucket].label:estado(item)"></i>
+          <span v-if="matches.get(item.id).item"><b>{{matches.get(item.id).item.code}}</b><small>{{matches.get(item.id).item.description}}</small></span>
+          <span v-else-if="matches.get(item.id).excluded"><b class="struck">{{matches.get(item.id).excluded}}</b><small>{{matches.get(item.id).why.split(' · ').pop()}}</small></span>
+          <span v-else class="empty">{{cat.rows.length?'Sin artículo':'Sin catálogo'}}</span>
+          <strong>{{unidades.get(item.id)||0}}</strong>
+        </button><p v-if="!list.length" class="pad">Ninguna referencia coincide.</p></div>
       </article>
       <article class="inspector" :key="chosen">
-        <header><i class="pi pi-sliders-h"></i><h3>Decisión de ingeniería</h3></header>
+        <header><i class="pi pi-sliders-h"></i><div><h3 :title="n.name+' · '+s.source+' · Def. #'+chosen">{{n.name}}</h3></div></header>
         <section class="pad">
-          <small>{{s.source}} · Def. #{{chosen}}</small><h3>{{n.name}}</h3>
 
-          <details><summary>Origen y ocurrencias · {{uses.length}} posiciones</summary>
-            <p>{{s.cad.nodos[chosen].nombre}} · {{s.cad.nodos[chosen].descripcion||'Sin descripción adicional'}}</p>
-            <p v-for="l in uses" :key="l.pos">{{l.pos}} · {{l.padre}} × {{l.q}} · Usos {{l.ids.join(', ')}}</p>
-            <p>Unidad {{s.cad.nodos[chosen].unit||'sin declarar'}} · Rev. {{s.cad.nodos[chosen].rev||'desconocida'}}</p>
-
+          <Articulo :node="n" :cat="cat" :result="matches.get(chosen)" :look="aspecto[matches.get(chosen).bucket]" :enabled="active"/>
+          <details><summary>Dónde va <span class="n">{{uses.length}}</span></summary>
+            <p v-if="s.cad.nodos[chosen].descripcion">{{s.cad.nodos[chosen].descripcion}}</p>
+            <ul class="uses"><li v-for="l in uses" :key="l.pos" :title="'Usos '+l.ids.join(', ')"><code>{{l.pos}}</code><span>{{l.padre}}</span><b>× {{l.q}}</b></li></ul>
           </details>
-          <Articulo :node="n" :cat="cat" :result="matches.get(chosen)" :enabled="active"/>
           <template v-if="active">
             <label>Suministro propuesto
               <select aria-label="Suministro" v-model="n.mode" @change="n.ack=false">
@@ -658,6 +671,7 @@ article{overflow:auto}
 .tree,.catalog,.inspector{display:flex;flex-direction:column;overflow:hidden}
 .catalog{grid-column:span 2}
 header{padding:14px;border-bottom:1px solid #e5ecde;min-height:70px}
+header>i.pi{display:grid}
 header>i{width:34px;height:34px;flex-shrink:0;background:#edf5d7;color:#546a13;box-shadow:none;border-radius:9px}
 header>div{flex:1;overflow:hidden}
 header small,.pick b,.pick small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -726,9 +740,27 @@ footer{justify-content:flex-end;position:sticky;bottom:0;background:white;paddin
 }
 </style>
 <style scoped>
-.compare03{display:flex;flex-wrap:wrap;gap:6px;padding:12px 12px 0}
-.compare03 button{padding:7px 10px;background:#f1f5ee;border-radius:6px;font-weight:600}
-.compare03 button[aria-pressed=true]{background:#e5efc2;box-shadow:inset 0 0 0 1px #93b517}
-.catalog .line strong{min-width:110px;text-align:right}
-.catalog .line small{display:block;margin-top:3px}
+.ok{--tone:#1b7a4c;--soft:#e5f4ea}.maybe{--tone:#945c00;--soft:#fff1d6}.bad{--tone:#b33530;--soft:#fdeae8}.none{--tone:#5b6d7e;--soft:#eef1f4}
+.meter{display:flex;gap:2px;height:8px;margin:16px 16px 0;flex-shrink:0}
+.meter i{flex-basis:4px;background:var(--tone);border-radius:3px}
+.compare03{display:flex;flex-wrap:wrap;gap:6px;padding:12px 14px}
+.compare03 button,.compare03 button:not(:disabled):hover{padding:6px 11px;gap:6px;background:var(--soft,#f1f5ee);color:var(--tone,#4f6277);border-radius:999px;font-weight:600;font-size:13px}
+.compare03 button[aria-pressed=true]{box-shadow:inset 0 0 0 1.5px currentColor}
+.match{display:grid!important;grid-template-columns:minmax(0,1fr) 22px minmax(0,1.25fr) 46px;gap:12px!important;align-items:center}
+.columns.match{padding:7px 16px}
+.match>:last-child{text-align:right}
+.line.match{min-height:46px;padding:7px 16px}
+.line.match b,.line.match small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.line.match>i{color:var(--tone);font-size:16px}
+.line.match>strong{font-variant-numeric:tabular-nums}
+.line.inside>span:first-child b{font-weight:400}
+.struck{text-decoration:line-through;color:#617081}
+.empty{color:#617081;font-size:13px}
+.finder{width:min(410px,100%)}
+.inspector header h3{margin:0;overflow-wrap:anywhere}
+.n{font-weight:400;color:#576c81;margin-left:4px}
+.uses{list-style:none;margin:0;padding:0}
+.uses li{display:flex;gap:9px;padding:6px 0;border-bottom:1px solid #edf1ec;font-size:13px}
+.uses span{flex:1;min-width:0;overflow-wrap:anywhere}
+.uses code{color:#576c81}
 </style>

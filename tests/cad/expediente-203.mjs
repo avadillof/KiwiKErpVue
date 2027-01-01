@@ -162,7 +162,7 @@ try{
 
   console.log('Catálogo',await page.locator('.compare03').innerText())
   assert.equal(await page.locator('.catalog .line').count(),86)
-  assert.deepEqual(await page.locator('.compare03 button').allInnerTexts().then(a=>a.slice(0,4).map(n=>Number(n.split('·').pop()))),[53,14,5,14])
+  assert.deepEqual(await page.locator('.compare03 button').allInnerTexts().then(a=>a.slice(1,5).map(n=>Number(n.match(/\d+/)[0]))),[53,14,5,14])
   await main.nth(1).click()
   const selector=page.locator('.inspector select[aria-label="Suministro"]')
   await click('AUMA')
