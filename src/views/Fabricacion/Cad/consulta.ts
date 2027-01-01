@@ -91,3 +91,14 @@ export async function readCadProducts(signal: AbortSignal) {
   }
   throw Error('Catálogo incompleto')
 }
+
+// ---- Proceso y calidad: los recursos del taller y las propuestas de la IA. Nada de esto escribe en Fabricación.
+export const cadResources = (signal?: AbortSignal) => call<Record<string, any>>('get', '/process/resources', undefined, signal)
+export const cadSimilar = (classId: number | null, words: string) => call<any[]>('get', `/process/similar?words=${encodeURIComponent(words)}${classId ? '&classId=' + classId : ''}`)
+export const cadMaterials = (words: string) => call<any[]>('get', '/process/materials?words=' + encodeURIComponent(words))
+/** Se encarga y se pregunta después: puede tardar minutos. */
+export const suggestRoute = (dossier: number, body: object) => call<Record<string, any>>('post', `/dossiers/${dossier}/suggestions`, body)
+export const suggestMachinery = (dossier: number, body: object) => call<Record<string, any>>('post', `/dossiers/${dossier}/machinery`, body)
+export const readSuggestion = (dossier: number, id: number, signal?: AbortSignal) => call<Record<string, any>>('get', `/dossiers/${dossier}/suggestions/${id}`, undefined, signal)
+/** Los controles aprobados con esas rutas. Calidad solo los admite con la ruta ya publicada. */
+export const applyControls = (proposal: number) => call<Record<string, any>>('post', `/proposals/${proposal}/controls`, {})

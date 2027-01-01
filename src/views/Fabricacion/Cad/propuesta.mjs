@@ -1,5 +1,6 @@
 // Lo que se envía al Back: las decisiones de Ingeniería y la estructura del diseño. Allí se valida todo; aquí no se decide nada.
 import {resumir} from './aspecto.mjs'
+import {componentes,envio,idMateria} from './ruta.mjs'
 export const SEGUIMIENTO={'Por lote':'LOT','Por número de serie':'SERIAL','No aplica':'NONE'}
 const DECISION={Reutilizar:'REUSE','Proponer alta':'CREATE',Excluir:'EXCLUDE'}
 const text=(v,max)=>String(v??'').trim().slice(0,max)
@@ -14,7 +15,9 @@ export function propuesta(s,matches,tipo={}){
       ...(decision==='PENDING'&&wrong?{conflict:(m.excluded||m.item?.code||'')+'. '+resumir('conflicto',m)}:{}),
       ...(decision==='CREATE'?{article:{code:text(n.code,100),description:text(n.description,255),technicalClassId:n.alta.classId,uomId:n.alta.uomId,
         tracking:n.mode==='PHANTOM'?'NONE':SEGUIMIENTO[n.tracking]??null,values:Object.fromEntries(Object.entries(n.alta.values).filter(([,v])=>v!==''&&v!=null).map(([k,v])=>[k,String(v)]))}}:{}),
-      list:n.list,listRevision:text(n.listRevision,31)||null
+      list:n.list,listRevision:text(n.listRevision,31)||null,
+      // Solo lo aprobado y que todavía no se ha creado. Lo demás se queda en el expediente.
+      ...(n.mode==='MAKE'&&n.ruta?.approved&&!n.ruta.applied?{route:envio(n.ruta,new Set(componentes(s,n).map(c=>c.id)))}:{})
     }
   })
   const seen=new Set(),lines=[]
@@ -23,6 +26,18 @@ export function propuesta(s,matches,tipo={}){
     if(seen.has(key))continue
     seen.add(key)
     lines.push({parent:l.p,component:l.c,quantity:s.edits[key]??l.q,original:l.q})
+  }
+  // La materia prima que Ingeniería ha añadido no está en el diseño: es una pieza más de la propuesta y una línea de quien la gasta.
+  const raw=new Map()
+  for(const n of s.nodes.values())if(n.mode==='MAKE'&&n.list!=='KEEP')for(const m of n.materias||[]){
+    const id=idMateria(m)
+    if(!raw.has(id)){
+      raw.set(id,m)
+      articles.push({id,name:text(m.description||m.code,255),decision:m.productId?'REUSE':'CREATE',mode:'BUY',reason:text(m.reason,1001)||'Materia prima que no está en el diseño',list:null,listRevision:null,
+        ...(m.productId?{productId:m.productId,productCode:m.code,reviewed:true}:{article:{code:text(m.code,100),description:text(m.description,255),technicalClassId:m.classId??null,uomId:m.uomId??null,tracking:m.tracking??null,values:{}}})})
+    }
+    const key=n.id+':'+id
+    if(!seen.has(key)){seen.add(key);lines.push({parent:n.id,component:id,quantity:Number(m.quantity)||0,original:null})}
   }
   const source=s.docs.find(d=>d.name===s.source)
   return {reference:text(s.ref,255),configuration:text(s.config,100),revision:text(s.revision,100),sourceName:text(s.source,255),sourceHash:source?.hash||s.stepLink||null,root:s.root,

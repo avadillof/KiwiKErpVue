@@ -1,0 +1,137 @@
+// La ruta de una pieza del expediente: a mano o partiendo de la IA, es el mismo borrador. Sin red ni pantalla. El Back lo comprueba todo otra vez al aprobar.
+const uid=()=>Math.random().toString(36).slice(2,10)
+/** De dónde sale un dato y si está acreditado. */
+export const ORIGEN={
+  HISTORY:{label:'De una ruta vigente',ok:true,icon:'pi pi-history'},
+  DRAWING:{label:'Leído en el plano',ok:true,icon:'pi pi-file-pdf'},
+  GEOMETRY:{label:'Medido en el 3D',ok:true,icon:'pi pi-box'},
+  MANUAL:{label:'Puesto por Ingeniería',ok:true,icon:'pi pi-user-edit'},
+  ESTIMATE:{label:'Estimado',ok:false,icon:'pi pi-question-circle'}
+}
+const num=v=>v===''||v===null||v===undefined||!Number.isFinite(Number(v))?null:Number(v)
+export const codigo=(text,max=50)=>String(text||'').normalize('NFD').replace(/\p{M}/gu,'').toUpperCase().replace(/[^A-Z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,max)
+export const nueva=(ref,description,more)=>({code:('RUT-'+codigo(ref,46)).slice(0,50),description:String(description||ref).slice(0,145),source:'MANUAL',suggestionId:null,operations:[],approved:false,applied:null,...more})
+export const operacion=more=>({key:uid(),phaseId:null,newPhase:null,centerId:null,machineId:null,setup:null,unit:null,wait:null,waitMandatory:false,subcontract:null,operators:1,after:[],instructions:'',quality:false,controls:[],materials:[],missing:'',basis:{},...more})
+/** La posición es el orden en la lista: 10, 20, 30… */
+export const posicion=(ruta,key)=>(ruta.operations.findIndex(o=>o.key===key)+1)*10
+/** Lo de la versión anterior, una sola operación escrita a mano, no se pierde. */
+export function heredada(n,ref){
+  if(!n.phase&&num(n.setup)===null&&num(n.minutes)===null)return null
+  const text=[n.route&&'Ruta: '+n.route,n.phase&&'Operación: '+n.phase,n.center&&'Centro: '+n.center].filter(Boolean).join('. ')
+  const basis=Object.fromEntries([['setup',n.setup],['unit',n.minutes]].filter(([,v])=>num(v)!==null).map(([k])=>[k,{kind:'MANUAL'}]))
+  return nueva(ref,n.description,{operations:[operacion({setup:num(n.setup),unit:num(n.minutes),instructions:text,basis})]})
+}
+/** Otra ruta (la de un artículo parecido o una alternativa de la IA) convertida en borrador propio. */
+export function desde(operations,{basis,refs=new Set()}={}){
+  const keys=new Map(operations.map(o=>[o.sequence,uid()]))
+  return operations.map(o=>operacion({
+    key:keys.get(o.sequence),phaseId:o.phaseId??null,newPhase:o.newPhase?{code:codigo(o.newPhase.description,40),description:o.newPhase.description,category:o.newPhase.category}:null,
+    centerId:o.centerId??null,machineId:o.machineId??null,setup:num(o.setup),unit:num(o.unit),wait:num(o.wait),waitMandatory:!!o.waitMandatory,operators:o.operators||1,
+    after:(o.after||[]).map(s=>keys.get(s)).filter(Boolean),instructions:o.instructions||'',quality:!!o.quality,controls:(o.controls||[]).map(c=>({...c})),materials:(o.materials||[]).filter(m=>refs.has(m)),missing:o.missing||'',
+    basis:o.basis||(basis?{setup:{...basis},unit:{...basis}}:{})
+  }))
+}
+/** Cambiar la fase quita el centro que no le corresponde, y pone el suyo si solo tiene uno preferente. */
+export function centrosDe(o,shop){
+  const all=shop?.centers||[],phase=shop?.phases.find(p=>p.id===o.phaseId)
+  return phase?.centers.length?all.filter(c=>phase.centers.includes(c.id)):all
+}
+export const externa=(o,shop)=>o.newPhase?o.newPhase.category==='SUB':!!shop?.phases.find(p=>p.id===o.phaseId)?.subcontracted
+export const faseDe=(o,shop)=>o.newPhase?.description||shop?.phases.find(p=>p.id===o.phaseId)?.description||''
+/** Cambiar dónde se hace: un tiempo tomado de otra ruta deja de estar acreditado para el sitio nuevo. */
+export function situar(o,{centerId=o.centerId,machineId=null}){
+  if(centerId!==o.centerId||o.machineId&&machineId!==o.machineId)for(const k of ['setup','unit'])if(o.basis?.[k]?.kind==='HISTORY')
+    o.basis={...o.basis,[k]:{kind:'ESTIMATE',source:o.basis[k].source,reason:'Se tomó con otro centro o con otra máquina. Confírmalo.'}}
+  Object.assign(o,{centerId,machineId})
+}
+/** Quita una operación y la salta en las dependencias: lo que iba después pasa a ir tras lo que iba antes. */
+export function quitar(ruta,key){
+  const gone=ruta.operations.find(o=>o.key===key)
+  ruta.operations=ruta.operations.filter(o=>o.key!==key)
+  for(const o of ruta.operations)if(o.after.includes(key))o.after=[...new Set([...o.after.filter(k=>k!==key),...gone.after])]
+}
+/** ¿Poner `a` después de `b` cerraría un círculo? */
+export function circular(ruta,a,b){
+  const by=new Map(ruta.operations.map(o=>[o.key,o])),seen=new Set(),todo=[b]
+  while(todo.length){
+    const k=todo.pop()
+    if(k===a)return true
+    if(!seen.has(k)){seen.add(k);todo.push(...by.get(k)?.after||[])}
+  }
+  return false
+}
+// ---- Tiempo y coste: una cuenta, con los datos que se ven. Sin dato no hay cifra.
+/** Por unidad, con la preparación repartida entre el lote. */
+export function costeOperacion(o,shop,lot=1){
+  const minutes=(num(o.setup)||0)/Math.max(1,lot)+(num(o.unit)||0)
+  const center=shop?.centers.find(c=>c.id===o.centerId),phase=shop?.phases.find(p=>p.id===o.phaseId)
+  const rate=num(center?.hourlyCost)??num(phase?.hourlyCost)
+  return {minutes,rate,cost:rate===null||num(o.unit)===null?null:minutes*rate/60}
+}
+export function totales(operations,shop,lot=1){
+  const all=operations.map(o=>costeOperacion(o,shop,lot)),times=operations.flatMap(o=>['setup','unit'].filter(k=>num(o[k])!==null).map(k=>o.basis?.[k]?.kind||'MANUAL'))
+  const missing=all.filter(x=>x.cost===null).length
+  return {operations:operations.length,setup:operations.reduce((n,o)=>n+(num(o.setup)||0),0),unit:operations.reduce((n,o)=>n+(num(o.unit)||0),0),minutes:all.reduce((n,x)=>n+x.minutes,0),
+    cost:operations.length&&missing<all.length?all.reduce((n,x)=>n+(x.cost||0),0):null,missing,noTime:operations.filter(o=>num(o.unit)===null&&!externa(o,shop)).length,
+    proven:times.filter(k=>ORIGEN[k]?.ok).length,times:times.length}
+}
+/** Lo que impide aprobarla y lo que solo conviene saber. `parts`: los componentes de su lista. */
+export function revisar(ruta,shop,parts=[]){
+  const stop=[],warn=[]
+  if(!ruta)return {stop:['Sin ruta.'],warn}
+  if(!ruta.code.trim())stop.push('Falta el código de la ruta.')
+  if(!ruta.description.trim())stop.push('Falta la descripción de la ruta.')
+  if(!ruta.operations.length)stop.push('La ruta no tiene operaciones.')
+  for(const o of ruta.operations){
+    const at='Operación '+posicion(ruta,o.key)+': ',center=shop?.centers.find(c=>c.id===o.centerId),machine=center?.machines.find(m=>m.id===o.machineId)
+    if(!o.phaseId&&!o.newPhase)stop.push(at+'elige su fase.')
+    if(o.newPhase&&(!o.newPhase.description?.trim()||!o.newPhase.code?.trim()||!o.newPhase.category))stop.push(at+'completa la fase nueva: código, nombre y categoría.')
+    if(shop){
+      if(o.phaseId&&!shop.phases.some(p=>p.id===o.phaseId))stop.push(at+'su fase ya no existe o está inactiva.')
+      if(o.centerId&&!center)stop.push(at+'su centro ya no existe o está inactivo.')
+      else if(center&&!centrosDe(o,shop).includes(center))stop.push(at+center.name+' no es un centro de esa fase.')
+      if(o.machineId&&!machine)stop.push(at+'su máquina no es de ese centro o está inactiva.')
+      if(!o.centerId&&!externa(o,shop))warn.push(at+'sin centro de trabajo.')
+      const most=machine?machine.maxOperators:Math.max(0,...(center?.machines||[]).map(m=>m.maxOperators))
+      if(most&&o.operators>most)stop.push(at+'pide '+o.operators+' operarios y '+(machine?'la máquina admite ':'las máquinas admiten ')+most+'.')
+      if(machine&&machine.operators.length<o.operators)warn.push(at+(machine.operators.length?'solo hay '+machine.operators.length+' autorizados en ':'nadie está autorizado en ')+machine.name+'.')
+    }
+    if(num(o.unit)===null&&!externa(o,shop))warn.push(at+'sin tiempo por unidad.')
+    if(o.controls.some(c=>!c.name?.trim()))stop.push(at+'hay un control sin nombre.')
+    if(o.missing)warn.push(at+'falta un recurso. '+o.missing)
+  }
+  const spent=new Set(ruta.operations.flatMap(o=>o.materials)),left=parts.filter(p=>!spent.has(p.id)).length
+  if(left&&left<parts.length)stop.push(left===1?'Falta decir en qué operación se gasta 1 componente.':'Falta decir en qué operación se gastan '+left+' componentes.')
+  const guessed=ruta.operations.flatMap(o=>['setup','unit'].filter(k=>num(o[k])!==null&&o.basis?.[k]?.kind==='ESTIMATE')).length
+  if(guessed)warn.push(guessed===1?'1 tiempo es una estimación.':guessed+' tiempos son estimaciones.')
+  return {stop,warn}
+}
+/** Lo que viaja al Back. */
+export const envio=(ruta,valid)=>({code:ruta.code.trim(),description:ruta.description.trim(),source:ruta.source,suggestionId:ruta.suggestionId,operations:ruta.operations.map(o=>({
+  sequence:posicion(ruta,o.key),phaseId:o.newPhase?null:o.phaseId,newPhase:o.newPhase,centerId:o.centerId,machineId:o.machineId,setup:num(o.setup),unit:num(o.unit),wait:num(o.wait),waitMandatory:!!o.waitMandatory,
+  subcontract:num(o.subcontract),operators:o.operators||1,after:o.after.map(k=>posicion(ruta,k)),quality:!!o.quality||!!o.controls.length,instructions:o.instructions||null,
+  controls:o.controls.map(c=>({controlId:c.controlId??null,name:c.name,criterion:c.criterion||null})),materials:o.materials.filter(m=>valid.has(m))}))})
+/** Identidad de una materia prima en la propuesta: la misma en todas las piezas que la gastan. */
+export const idMateria=m=>m.productId?'mat:p'+m.productId:'mat:n'+codigo(m.code,80)
+/** Los componentes directos de una pieza: los del diseño y la materia prima añadida. */
+export function componentes(s,n,matches){
+  const seen=new Set(),out=[]
+  for(const f of s.cad.filas)if(f.p===n.id&&!seen.has(f.c)){
+    seen.add(f.c)
+    const c=s.nodes.get(f.c)
+    if(c.action!=='Excluir')out.push({id:f.c,code:matches?.get(f.c)?.item?.code||c.code||c.name,description:matches?.get(f.c)?.item?.description||c.description,quantity:s.edits[n.id+':'+f.c]??f.q,mode:c.mode})
+  }
+  for(const m of n.materias||[])out.push({id:idMateria(m),code:m.code,description:m.description,quantity:num(m.quantity),unit:m.unit,mode:'BUY',raw:true})
+  return out
+}
+/**
+ * Qué se ahorraría al año con otra máquina. Todo sale de datos que se ven y se pueden cambiar; si falta alguno, no hay cifra.
+ * @param now y next: { setup, unit, rate } en minutos y €/h. @param years en cuántos se reparte la inversión.
+ */
+export function ahorro({now,next,annual,lot,investment,years=5}){
+  const ok=[now.unit,now.rate,next.unit,next.rate,annual,lot].every(v=>num(v)!==null)&&annual>0&&lot>0
+  if(!ok)return null
+  const lots=Math.ceil(annual/lot),hours=x=>(lots*(num(x.setup)||0)+annual*num(x.unit))/60
+  const before=hours(now)*num(now.rate),after=hours(next)*num(next.rate),operating=before-after,money=num(investment)
+  return {lots,hoursBefore:hours(now),hoursAfter:hours(next),before,after,operating,perYear:money===null?null:operating-money/Math.max(1,years),payback:money===null||operating<=0?null:money/operating}
+}

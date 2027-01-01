@@ -1,0 +1,14 @@
+<script setup>
+import {computed} from 'vue'
+import {ORIGEN} from './ruta.mjs'
+/** De dónde sale un dato: verde si está acreditado, ámbar si es una estimación. */
+const props=defineProps(['basis','brief'])
+const look=computed(()=>ORIGEN[props.basis?.kind])
+const title=computed(()=>[look.value?.label,props.basis?.source,props.basis?.reason].filter(Boolean).join('. '))
+</script>
+<template><span v-if="look" class="origin" :class="{ok:look.ok}" :title="title"><i :class="look.icon"></i><template v-if="!brief">{{look.label}}</template></span></template>
+<style scoped>
+.origin{display:inline-flex;align-items:center;gap:5px;padding:1px 7px;border-radius:6px;background:#fff0d9;color:#8a4c00;font-size:11.5px;font-weight:600;white-space:nowrap}
+.origin.ok{background:#e5f4ea;color:#1b6a43}
+.origin i{font-size:11px}
+</style>

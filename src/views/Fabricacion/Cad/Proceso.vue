@@ -8,35 +8,29 @@ import InputNumber from 'primevue/inputnumber'
 import InputText from 'primevue/inputtext'
 import Message from 'primevue/message'
 import Select from 'primevue/select'
+import SelectButton from 'primevue/selectbutton'
+import Tag from 'primevue/tag'
 import {referencia} from './articulos.mjs'
 import {MODO} from './aspecto.mjs'
+import Ruta from './Ruta.vue'
+import {componentes,faseDe,revisar,totales} from './ruta.mjs'
 /** Ficha preliminar de cada artículo, con la misma forma que Estructuras: lista a todo el ancho y ficha en su diálogo. */
-const props=defineProps(['session','articles','node','active','matches','units','editing'])
+const props=defineProps(['session','articles','node','active','matches','units','editing','shop','options'])
 // `edit` abre la ficha y toma nota de cómo estaba; `cancel` la deja así; `done` la acepta.
-const emit=defineEmits(['choose','edit','cancel','done','decide','menu'])
+const emit=defineEmits(['choose','edit','cancel','done','decide','menu','reload'])
 const n=computed(()=>props.node),item=computed(()=>props.matches.get(n.value.id)?.item)
 const ICON={MAKE:'pi pi-wrench',BUY:'pi pi-shopping-cart',SUBCONTRACT:'pi pi-truck',PHANTOM:'pi pi-clone',UNKNOWN:'pi pi-question-circle'}
-const ROUTE=[
-  {title:'Operación',icon:'pi pi-wrench',fields:[
-    {key:'route',label:'Ruta y revisión',hint:'RUT-… Rev. A'},
-    {key:'phase',label:'Fase u operación',hint:'Montaje, taladrado…'},
-    {key:'center',label:'Centro de trabajo',hint:'Dónde se hace'},
-    {key:'setup',label:'Preparación por lote',time:true},
-    {key:'minutes',label:'Duración por unidad',time:true}]},
-  {title:'Orden y materiales',icon:'pi pi-sort-alt',fields:[
-    {key:'depends',label:'Va después de',hint:'Secuencias, o INICIO'},
-    {key:'prepare',label:'Preparar antes de',hint:'Qué operación lo necesita'},
-    {key:'consume',label:'Consumir en',hint:'Qué operación lo gasta'}]}
-]
 const QUALITY={title:'Trazabilidad y calidad',icon:'pi pi-verified',fields:[
   {key:'tracking',label:'Trazabilidad',hint:'Lote, serie…',options:['Por lote','Por número de serie','No aplica']},
   {key:'quality',label:'Control o certificado',hint:'Ensayo, certificado 3.1…'},
   {key:'control',label:'Criterio de aceptación',hint:'Cuándo es válido'}]}
-const groups=a=>a.mode==='PHANTOM'?[]:a.mode==='MAKE'?[...ROUTE,QUALITY]:[QUALITY]
+const groups=a=>a.mode==='PHANTOM'?[]:[QUALITY]
 const filled=(a,f)=>a[f.key]!==''&&a[f.key]!=null
 const progress=computed(()=>new Map(props.articles.map(a=>{
-  const all=groups(a).flatMap(g=>g.fields)
-  return [a.id,{done:all.filter(f=>filled(a,f)).length,total:all.length}]
+  const all=groups(a).flatMap(g=>g.fields),r=a.ruta
+  // La ruta cuenta como tres pasos: empezada, sin nada que lo impida y aprobada.
+  const steps=a.mode!=='MAKE'?[]:[!!r?.operations.length,!!r?.operations.length&&!revisar(r,props.shop,componentes(props.session,a,props.matches)).stop.length,!!(r?.approved||r?.applied)]
+  return [a.id,{done:all.filter(f=>filled(a,f)).length+steps.filter(Boolean).length,total:all.length+steps.length}]
 })))
 const complete=a=>{const p=progress.value.get(a.id);return a.mode!=='UNKNOWN'&&p.done===p.total}
 const STATE={done:['Completas','pi pi-check-circle'],begun:['Empezadas','pi pi-pencil'],empty:['Sin empezar','pi pi-circle'],ask:['Por decidir','pi pi-question-circle']}
@@ -56,12 +50,17 @@ const next=computed(()=>{
   const at=list.value.findIndex(a=>a.id===n.value.id)
   return [...list.value.slice(at+1),...list.value.slice(0,Math.max(at,0))].find(a=>!complete(a))
 })
+const SIDES=[{label:'Ruta de fabricación',value:'route'},{label:'Trazabilidad y calidad',value:'data'}],side=ref('route')
 const rows=ref()
 function advance(){
   emit('edit',next.value.id)
   nextTick(()=>rows.value?.querySelector('.selected')?.scrollIntoView({block:'nearest'}))
 }
-const time=a=>[a.setup!==''&&a.setup!=null&&a.setup+' min por lote',a.minutes!==''&&a.minutes!=null&&a.minutes+' min/ud.'].filter(Boolean).join(', ')
+/** La ruta en una línea, y cómo va. */
+const PHASE={none:['Sin ruta','secondary'],draft:['Borrador','warn'],ok:['Aprobada','success'],made:['Creada','success']}
+const stage=a=>!a.ruta?.operations.length?'none':a.ruta.applied?'made':a.ruta.approved?'ok':'draft'
+const phases=a=>a.ruta?.operations.map(o=>faseDe(o,props.shop)||'Sin fase').join(', ')||''
+const time=a=>{const t=totales(a.ruta.operations,props.shop,a.lote||1);return (t.operations===1?'1 operación':t.operations+' operaciones')+', '+t.minutes.toLocaleString('es-ES',{maximumFractionDigits:2})+' min/ud.'}
 </script>
 <template>
   <section class="situation">
@@ -85,12 +84,12 @@ const time=a=>[a.setup!==''&&a.setup!=null&&a.setup+' min por lote',a.minutes!==
     <p v-else class="who">{{name(n)}} va dentro de algo que se compra o se encarga completo: no lleva ficha.</p>
   </section>
   <article class="tree sheets">
-    <div class="columns cells"><span>Artículo</span><span class="supply">Suministro</span><span class="wide">Operación</span><span class="wide">Trazabilidad y calidad</span><span>Ficha</span><span></span></div>
+    <div class="columns cells"><span>Artículo</span><span class="supply">Suministro</span><span class="wide">Ruta</span><span class="wide">Trazabilidad y calidad</span><span>Ficha</span><span></span></div>
     <div ref="rows" class="rows">
       <div v-for="a in list" :key="a.id" role="button" tabindex="0" :class="['line','cells',{selected:active&&a.id===n.id}]" :title="a.name" @click="emit('choose',a.id)" @dblclick="emit('edit',a.id)" @keydown.enter.self="emit('edit',a.id)" @keydown.space.self.prevent="emit('choose',a.id)">
         <span class="first"><i class="badge" :class="[ICON[a.mode],'m-'+a.mode]"></i><span><b>{{name(a)}}</b><small v-if="matches.get(a.id)?.item">{{matches.get(a.id).item.description}}</small></span></span>
         <span class="supply"><em class="mode" :class="'m-'+a.mode">{{MODO[a.mode]}}</em></span>
-        <span class="wide" v-if="a.mode==='MAKE'"><b :class="{blank:!a.phase}">{{a.phase||'Sin definir'}}</b><small>{{[a.center,time(a)].filter(Boolean).join(', ')}}</small></span>
+        <span class="wide" v-if="a.mode==='MAKE'"><b :class="{blank:stage(a)==='none'}" :title="phases(a)">{{phases(a)||'Sin definir'}}</b><small v-if="stage(a)!=='none'"><Tag :value="PHASE[stage(a)][0]" :severity="PHASE[stage(a)][1]"/> {{time(a)}}</small></span>
         <span class="wide blank" v-else>{{a.mode==='UNKNOWN'?'':'No lleva'}}</span>
         <span class="wide" v-if="a.mode!=='PHANTOM'"><b :class="{blank:!a.tracking&&!a.quality}">{{a.tracking||a.quality||'Sin definir'}}</b><small v-if="a.tracking&&a.quality">{{a.quality}}</small></span>
         <span class="wide blank" v-else>No lleva</span>
@@ -102,9 +101,11 @@ const time=a=>[a.setup!==''&&a.setup!=null&&a.setup+' min por lote',a.minutes!==
     </div>
   </article>
 
-  <Dialog appendTo="self" :visible="!!editing&&active" modal class="kiwik-dialog" header="Proceso y calidad" :draggable="false" :style="{width:'1080px',maxWidth:'97vw'}" @update:visible="emit('cancel')">
+  <Dialog appendTo="self" :visible="!!editing&&active" modal class="kiwik-dialog" header="Proceso y calidad" :draggable="false" :style="{width:n.mode==='MAKE'?'1320px':'1080px',maxWidth:'97vw'}" @update:visible="emit('cancel')">
     <div class="title"><h3 :title="n.name">{{name(n)}}</h3><span class="grow"></span><small>{{totals.done}} de {{articles.length}} fichas completas</small></div>
-    <div class="ficha" :key="n.id">
+    <SelectButton v-if="n.mode==='MAKE'" v-model="side" :options="SIDES" optionLabel="label" optionValue="value" :allowEmpty="false" size="small" class="sides" aria-label="Ruta o datos de la pieza"/>
+    <div v-if="n.mode==='MAKE'&&side==='route'" class="full"><Ruta :key="n.id" :session="session" :node="n" :title="name(n)" :about="about||name(n)" :matches="matches" :options="options" :shop="shop" @reload="emit('reload')"/></div>
+    <div v-else class="ficha" :key="'f'+n.id">
       <section class="side">
         <h4><i class="pi pi-database"></i>Artículo</h4>
         <div class="card" :class="'m-'+n.mode">
@@ -119,7 +120,6 @@ const time=a=>[a.setup!==''&&a.setup!=null&&a.setup+' min por lote',a.minutes!==
         </Message>
         <Message v-else-if="n.mode==='PHANTOM'" severity="secondary" icon="pi pi-clone">Se monta dentro del conjunto: no lleva ruta ni controles propios.</Message>
         <Message v-else-if="n.mode==='SUBCONTRACT'" severity="warn" icon="pi pi-truck">Falta definir proveedor, plazo, materiales cedidos y recepción.</Message>
-        <p v-if="n.mode==='MAKE'" class="note"><i class="pi pi-info-circle"></i>Es una propuesta de una sola operación. La ruta completa se hace en el diseñador de procesos.</p>
       </section>
       <div class="cards">
         <section v-for="g in groups(n)" :key="g.title" class="card-group">
@@ -178,6 +178,9 @@ const time=a=>[a.setup!==''&&a.setup!=null&&a.setup+' min por lote',a.minutes!==
 .none{margin:0;padding:22px;text-align:center}.none i{margin-right:8px;color:#9cb35a}
 .title{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;margin-bottom:6px}
 .title h3{margin:0;font-size:19px;color:#1d2f3f;overflow-wrap:anywhere}
+.sides{display:flex;width:max-content;margin-bottom:8px;padding:3px;border-radius:9px;background:#eef2ea}
+.sides :deep(.p-togglebutton){padding:0;border-radius:7px;background:none;box-shadow:none}.sides :deep(.p-togglebutton-content){padding:5px 14px;border-radius:7px;background:none;box-shadow:none;color:#4f6277;font-weight:600;font-size:13px}.sides :deep(.p-togglebutton-checked .p-togglebutton-content){background:#9cc10a;color:#253000}
+.full{display:flex;flex-direction:column;min-height:0;height:clamp(380px,calc(100dvh - 262px),720px);overflow:auto}
 /* Altura fija: al pasar de una ficha a otra el diálogo no cambia de tamaño. */
 .ficha{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,7fr);grid-template-rows:minmax(0,1fr);gap:18px;min-height:0;height:clamp(330px,calc(100dvh - 258px),470px)}
 .side,.cards{display:grid;align-content:start;gap:12px;min-width:0;overflow:auto;scrollbar-width:thin}
@@ -198,8 +201,6 @@ const time=a=>[a.setup!==''&&a.setup!=null&&a.setup+' min por lote',a.minutes!==
 .card-group h4 .all i{font-size:11px}
 .inputs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(165px,100%),1fr));gap:12px 14px}
 .decide{display:grid;justify-items:start;gap:9px}
-.note{display:flex;gap:8px;margin:0 2px;font-size:13px}
-.note i{margin-top:3px;color:#719400}
 @media(max-width:1050px){.cells{grid-template-columns:minmax(0,1.5fr) 118px 140px 28px}.wide{display:none}}
 @media(max-width:820px){.ficha{grid-template-columns:minmax(0,1fr);grid-template-rows:none;height:auto;min-height:540px;align-content:start}.side,.cards{overflow:visible}}
 @media(max-width:620px){.cells{grid-template-columns:minmax(0,1fr) 104px 28px;gap:10px!important}.supply{display:none}.track{display:none}}

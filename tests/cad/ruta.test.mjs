@@ -1,0 +1,75 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {ahorro,circular,costeOperacion,desde,envio,heredada,nueva,operacion,quitar,revisar,situar,totales} from '../../src/views/Fabricacion/Cad/ruta.mjs'
+import {cilindros,medidas} from '../../src/views/Fabricacion/Cad/geometria.mjs'
+import {propuesta} from '../../src/views/Fabricacion/Cad/propuesta.mjs'
+import {prepare} from '../../src/views/Fabricacion/Cad/modelo.mjs'
+
+const shop={phases:[{id:1,description:'Torneado',centers:[3],hourlyCost:null,subcontracted:false},{id:2,description:'Montaje',centers:[],hourlyCost:20,subcontracted:false}],
+  centers:[{id:3,name:'Tornos',hourlyCost:45,machines:[{id:4,name:'CNC',maxOperators:1,operators:[]}]},{id:6,name:'Banco',hourlyCost:null,machines:[]}]}
+const ruta=(...operations)=>nueva('QA-PM-CUERPO','Cuerpo tubular',{operations})
+
+test('tiempos y coste por unidad con la preparación repartida; sin dato no hay cifra',()=>{
+  const o=operacion({phaseId:1,centerId:3,setup:30,unit:4.5})
+  assert.deepEqual(costeOperacion(o,shop,10),{minutes:7.5,rate:45,cost:5.625})
+  assert.equal(costeOperacion({...o,unit:null},shop,10).cost,null)
+  assert.equal(costeOperacion(operacion({phaseId:2,centerId:6,unit:3}),shop,1).cost,1)
+  const t=totales([{...o,basis:{setup:{kind:'HISTORY'},unit:{kind:'ESTIMATE'}}},operacion({phaseId:1})],shop,10)
+  assert.equal(t.cost,5.625);assert.equal(t.missing,1);assert.equal(t.proven,1);assert.equal(t.times,2)
+})
+test('no se aprueba lo que no se sostiene',()=>{
+  assert.deepEqual(revisar(ruta(operacion({phaseId:1,centerId:3,machineId:4,setup:1,unit:1})),shop).stop,[])
+  assert.match(revisar(ruta(operacion({phaseId:1,centerId:6})),shop).stop[0],/Banco no es un centro/)
+  assert.match(revisar(ruta(operacion({phaseId:1,centerId:3,operators:2})),shop).stop[0],/admiten 1/)
+  assert.match(revisar(ruta(operacion({phaseId:1,centerId:3,machineId:4})),shop).warn[0],/nadie está autorizado/)
+  assert.match(revisar(ruta(operacion({phaseId:2,materials:['a']})),shop,[{id:'a'},{id:'b'}]).stop[0],/1 componente/)
+  assert.equal(revisar(ruta(),shop).stop.length,1)
+})
+test('las dependencias no cierran círculos y sobreviven al quitar una operación',()=>{
+  const a=operacion(),b=operacion({after:[a.key]}),c=operacion({after:[b.key]}),r=ruta(a,b,c)
+  assert.equal(circular(r,a.key,c.key),true)
+  assert.equal(circular(r,c.key,a.key),false)
+  quitar(r,b.key)
+  assert.deepEqual(r.operations[1].after,[a.key])
+  assert.deepEqual(envio(r,new Set()).operations.map(o=>[o.sequence,o.after]),[[10,[]],[20,[10]]])
+})
+test('una alternativa de la IA conserva su origen y solo gasta lo que está en la lista',()=>{
+  const ops=desde([{sequence:10,phaseId:1,unit:3,basis:{unit:{kind:'ESTIMATE'}},materials:['a','x'],after:[]},{sequence:20,newPhase:{description:'Marcado láser',category:'MAN'},after:[10]}],{refs:new Set(['a'])})
+  assert.deepEqual(ops[0].materials,['a']);assert.equal(ops[0].basis.unit.kind,'ESTIMATE')
+  assert.equal(ops[1].newPhase.code,'MARCADO-LASER');assert.deepEqual(ops[1].after,[ops[0].key])
+})
+test('la ficha antigua de una operación no se pierde',()=>{
+  assert.equal(heredada({phase:'',setup:'',minutes:''},'X'),null)
+  const r=heredada({phase:'Torneado',center:'T1',setup:20,minutes:'3',description:'d'},'X')
+  assert.equal(r.operations[0].unit,3);assert.match(r.operations[0].instructions,/Torneado/)
+})
+test('el ahorro cuenta lotes, volumen e inversión, y sin datos no da cifra',()=>{
+  const r=ahorro({now:{setup:30,unit:5,rate:45},next:{setup:10,unit:2,rate:60},annual:12000,lot:500,investment:60000,years:5})
+  assert.equal(r.lots,24);assert.equal(r.before,(24*30+60000)/60*45);assert.equal(r.after,(240+24000)/60*60)
+  assert.equal(r.perYear,r.operating-12000);assert.ok(Math.abs(r.payback-60000/r.operating)<1e-9)
+  assert.equal(ahorro({now:{unit:5,rate:null},next:{unit:2,rate:60},annual:1,lot:1}),null)
+  assert.equal(ahorro({now:{unit:1,rate:10},next:{unit:2,rate:10},annual:100,lot:10,investment:5}).payback,null)
+})
+test('geometría: un cubo de 10 y los cilindros del cuerpo',()=>{
+  const p=[0,0,0,10,0,0,10,10,0,0,10,0,0,0,10,10,0,10,10,10,10,0,10,10],t=[0,2,1,0,3,2,4,5,6,4,6,7,0,1,5,0,5,4,1,2,6,1,6,5,2,3,7,2,7,6,3,0,4,3,4,7]
+  assert.deepEqual(medidas([{positions:p,indices:t}]),{length:10,width:10,height:10,volume:1000,surface:600})
+  const raw="#20 = ( LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT(.MILLI.,.METRE.) );\n#49 = CYLINDRICAL_SURFACE('',#50,5.2);\n#147 = CYLINDRICAL_SURFACE('',#148,3.55);"
+  assert.deepEqual(cilindros(raw).map(c=>c.diameter),[10.4,7.1]);assert.deepEqual(cilindros(raw.replace('.MILLI.','$')),[])
+})
+test('la propuesta lleva la materia prima añadida y solo las rutas aprobadas',()=>{
+  const cad={raiz:'r',filas:[{p:'r',c:'c',q:1,ids:['1'],total:1}],nodos:{r:{nombre:'R'},c:{nombre:'CUERPO'}}},s={...prepare(cad,'R'),ref:'R',edits:{},docs:[]},matches=new Map([['r',{bucket:'',why:''}],['c',{bucket:'',why:''}]])
+  const c=s.nodes.get('c');c.mode='MAKE';c.materias=[{code:'BARRA-AL',description:'Barra',quantity:0.105,uomId:3,classId:1,tracking:'NONE'}]
+  c.ruta=ruta(operacion({phaseId:1,materials:['mat:nBARRA-AL','zzz']}))
+  let p=propuesta(s,matches)
+  assert.equal(p.articles.find(a=>a.id==='c').route,undefined)
+  assert.deepEqual(p.lines.find(l=>l.parent==='c'),{parent:'c',component:'mat:nBARRA-AL',quantity:0.105,original:null})
+  c.ruta.approved=true;p=propuesta(s,matches)
+  assert.deepEqual(p.articles.find(a=>a.id==='c').route.operations[0].materials,['mat:nBARRA-AL'])
+  c.ruta.applied={revision:'01'};assert.equal(propuesta(s,matches).articles.find(a=>a.id==='c').route,undefined)
+})
+test('al cambiar de máquina, el tiempo de otra ruta deja de estar acreditado',()=>{
+  const o=operacion({centerId:3,machineId:4,unit:3,basis:{unit:{kind:'HISTORY',source:'RUT-1'},setup:{kind:'MANUAL'}}})
+  situar(o,{machineId:4});assert.equal(o.basis.unit.kind,'HISTORY')
+  situar(o,{machineId:5});assert.equal(o.basis.unit.kind,'ESTIMATE');assert.equal(o.basis.setup.kind,'MANUAL');assert.equal(o.machineId,5)
+})

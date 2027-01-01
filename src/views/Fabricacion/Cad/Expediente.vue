@@ -27,9 +27,10 @@ import Menu from 'primevue/menu'
 import SelectButton from 'primevue/selectbutton'
 import Splitter from 'primevue/splitter'
 import SplitterPanel from 'primevue/splitterpanel'
-import { readCadProducts, cadOptions, cadProblem, listDossiers, archiveDossier, openDossier } from './consulta'
+import { readCadProducts, cadOptions, cadResources, cadProblem, listDossiers, archiveDossier, openDossier } from './consulta'
 import Curso from './Curso.vue'
 import {estrategia,ficha,trabas} from './compatibilidad.mjs'
+import {idMateria} from './ruta.mjs'
 import {isManufacturingStrategy,isSpecializedClass} from '@/services/Productos/supplyRules'
 import ClasesProducto from '@/views/Frm_Products/Clases/ClasesProducto.vue'
 import {guardador} from './guardar.js'
@@ -402,12 +403,11 @@ const blockers=computed(()=>{
   if(s.value.docs.some(d=>d.error)) list.push('Verificar los errores de documentación')
   for(const a of pending.value)list.push(a.name+" · "+matches.value.get(a.id).why)
   if(!s.value.fixedConfig||!s.value.fixedRev||[s.value.config,s.value.revision].includes('Sin verificar')) list.unshift('Configuración y revisión de origen sin verificar')
-  for(const a of routes.value) if(Object.keys(routeFields).some(k=>a[k]==='')) list.push(a.name+' · ruta incompleta')
+  for(const a of routes.value) if(!a.ruta?.approved) list.push(a.name+' · ruta sin aprobar')
   for(const a of current.value){
-    if(a.mode==='MAKE' && [a.setup,a.minutes].some(v=>v!=='' && (!Number.isFinite(Number(v))||Number(v)<0))) list.push(a.name+' · tiempos no válidos')
     if(a.mode!=='PHANTOM' && (!a.quality||!a.tracking||!a.control)) list.push(a.name+' · definir trazabilidad y calidad o indicar que no aplican')
     if(a.mode==='SUBCONTRACT') list.push(a.name+' · verificar cesión de materiales al proveedor')
-    if(a.mode==='MAKE'&&!a.group) list.push(a.name+' · revisar si necesita materia prima')
+    if(a.mode==='MAKE'&&!a.group&&!a.materias.length) list.push(a.name+' · revisar si necesita materia prima')
   }
   for(const line of plan.value.lines) if(line.quantity!==line.from && !s.value.nodes.get(line.component).reason.trim()) list.push('Cantidad modificada sin justificación · '+s.value.nodes.get(line.component).name)
   if(!calc.value) list.push('Falta el cálculo de materiales')
@@ -418,7 +418,7 @@ const proposals=computed(()=>current.value.map(a=>({
   source:s.value.source,original:s.value.cad.nodos[a.id].nombre,prior:cat.value.rows.find(p=>p.id===a.link),identification:matches.value.get(a.id),
   needs:calc.value?.needs[plan.value.ids.get(a.id)]??0,
   lines:plan.value.lines.filter(l=>l.parent===a.id).map(l=>({...l,code:s.value.nodes.get(l.component).code})),
-  routeData:a.mode==='MAKE'?Object.fromEntries(Object.keys(routeFields).map(k=>[k,a[k]])):null
+  routeData:a.mode==='MAKE'?a.ruta:null
 })))
 const snapshot=computed(()=>JSON.stringify({ref:s.value?.ref,config:s.value?.config,revision:s.value?.revision,
   package:s.value?.evidence,
@@ -490,7 +490,7 @@ function contar(v){
   return {total:p.decide.size,pending:[...p.decide].filter(id=>trabas(v.nodes.get(id),m.get(id)?.item,options.value,tipo(v)).length||v.nodes.get(id).action!=='Proponer alta'&&m.get(id).state!==0).length}
 }
 const keeper=guardador({editing:v=>deciding.value&&v===s.value?before:null,count:contar,waiting:()=>loadingCatalog.value,signal:lifetime.signal})
-watch([()=>s.value?.nodes,()=>s.value?.edits,()=>s.value?.references,()=>s.value?.tipo,deciding,
+watch([()=>s.value?.nodes,()=>s.value?.edits,()=>s.value?.references,()=>s.value?.tipo,()=>s.value?.ia,deciding,
   ()=>s.value&&[s.value.ref,s.value.config,s.value.revision,s.value.fixedConfig,s.value.fixedRev,s.value.source,s.value.stepLink,...s.value.docs.map(d=>[d.hash,d.name,d.note,d.error,!!d.file,!!d.sheets].join('|'))].join('¦')
 ],()=>keeper.mark(s.value),{deep:true})
 const remote=computed(()=>s.value?.remote)
@@ -671,6 +671,13 @@ async function loadOptions(){
   }catch{/* se conservan las que hubiera; el Back comprueba al aplicar */}
 }
 onMounted(loadOptions)
+// Los recursos del taller se leen al entrar en Proceso y calidad.
+const shop=shallowRef(null)
+async function loadShop(){
+  try{shop.value=await cadResources(lifetime.signal)}
+  catch{if(!lifetime.signal.aborted)notice.value='No se han podido leer las fases y los centros de trabajo. Comprueba la conexión y vuelve a entrar en Proceso y calidad.'}
+}
+watch(step,v=>{if(v===2)void loadShop()})
 const payload=computed(()=>propuesta(s.value,matches.value,kind.value))
 const reliable=computed(()=>plan.value?fiables(s.value,plan.value,matches.value,(a,item)=>!ficha(a.mode,item)):[])
 /** Clase, unidad y trazabilidad de esta alta, en las demás que las tengan vacías. */
@@ -687,7 +694,7 @@ function fillNew(){
 function go({id,step}){
   mark.value='';query.value='';supply.value=null
   goto(step)
-  decide(id)
+  decide(id,step===2?'process':'decision')
 }
 /** Lo creado ya es un artículo de KiwiKERP: se reutiliza, para que repetir no proponga crearlo otra vez. */
 async function applied(result){
@@ -695,6 +702,15 @@ async function applied(result){
   for(const a of result.articles){
     const node=s.value.nodes.get(a.id)
     if(node)Object.assign(node,{action:'Reutilizar',link:a.productId,code:a.code,ack:true})
+    // La materia prima nueva ya es un artículo: las rutas la siguen citando con su identidad nueva.
+    else for(const n of s.value.nodes.values())for(const m of n.materias||[])if(idMateria(m)===a.id){
+      Object.assign(m,{productId:a.productId})
+      for(const o of n.ruta?.operations||[])o.materials=o.materials.map(x=>x===a.id?idMateria(m):x)
+    }
+  }
+  for(const r of result.routes||[]){
+    const node=s.value.nodes.get(r.id)
+    if(node?.ruta)node.ruta.applied={process:r.process,processId:r.processId,revisionId:r.revisionId,revision:r.revision,proposalId:result.proposalId}
   }
   await refresh()
 }
@@ -860,7 +876,7 @@ function download(){
           <Button icon="pi pi-ellipsis-v" text rounded size="small" severity="secondary" class="dots" :aria-label="'Acciones de '+item.name" aria-haspopup="true" @click.stop="openMenu($event,item.id)"/>
         </div><p v-if="!list.length" class="pad">Ninguna referencia coincide.</p></div>
       </article></div>
-    <Proceso v-if="step===2" :session="s" :articles="current" :node="n" :active="active" :matches="matches" :units="porMontaje" :editing="deciding&&panel==='process'" @choose="choose" @edit="id=>decide(id,'process')" @cancel="cancelDecision" @done="deciding=false" @decide="id=>go({id,step:1})" @menu="openMenu"/>
+    <Proceso v-if="step===2" :session="s" :shop="shop" :options="options" @reload="loadShop" :articles="current" :node="n" :active="active" :matches="matches" :units="porMontaje" :editing="deciding&&panel==='process'" @choose="choose" @edit="id=>decide(id,'process')" @cancel="cancelDecision" @done="deciding=false" @decide="id=>go({id,step:1})" @menu="openMenu"/>
     <Aplicar v-if="step===3" :key="index" :session="s" :payload="payload" :options="options" v-model:kind="kind" @go="go" @applied="applied" @download="download"/>
   </template>
   </template>
@@ -1031,8 +1047,8 @@ header button i,.line button>i{font-size:12px}
 .pad{padding:19px;overflow-wrap:anywhere}
 .inspector .pad{padding:15px}
 .inspector h3{margin:4px 0 9px}
-aside,[role=alert]{padding:11px 12px;margin:12px 0;border-radius:8px;background:#eff6e2;color:#3b5409;font-size:13px}
-[role=alert]{background:#fff1d9;color:#903c0d}
+aside,[role=alert]:not(.p-message){padding:11px 12px;margin:12px 0;border-radius:8px;background:#eff6e2;color:#3b5409;font-size:13px}
+[role=alert]:not(.p-message){background:#fff1d9;color:#903c0d}
 hr{border:none;border-top:1px solid #e1e9dd;margin:17px 0}
 label:not([for^=cad-]){display:flex;flex-direction:column;font-size:13px;font-weight:600;margin:11px 0 6px;gap:5px}
 label input:not(.p-checkbox-input),label select{width:100%;font-weight:400}

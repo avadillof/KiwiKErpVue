@@ -1,0 +1,174 @@
+<script setup>
+import {computed,ref,watch} from 'vue'
+import Button from 'primevue/button'
+import Dialog from 'primevue/dialog'
+import InputNumber from 'primevue/inputnumber'
+import InputText from 'primevue/inputtext'
+import Menu from 'primevue/menu'
+import Message from 'primevue/message'
+import Tab from 'primevue/tab'
+import TabList from 'primevue/tablist'
+import TabPanel from 'primevue/tabpanel'
+import TabPanels from 'primevue/tabpanels'
+import Tabs from 'primevue/tabs'
+import Tag from 'primevue/tag'
+import {useConfirm} from 'primevue/useconfirm'
+import {useSecurityStore} from '@/stores/securityStore'
+import {PERM} from '@/services/Frm_Main/permissions'
+import Asesor from './Asesor.vue'
+import Maquinaria from './Maquinaria.vue'
+import Materias from './Materias.vue'
+import Operacion from './Operacion.vue'
+import Origen from './Origen.vue'
+import Recurso from './Recurso.vue'
+import {cadSimilar} from './consulta'
+import {componentes,costeOperacion,desde,faseDe,heredada,nueva,operacion,posicion,quitar,revisar,situar,totales} from './ruta.mjs'
+/** El borrador de la ruta de una pieza. Se puede empezar a mano o con la IA, y es siempre el mismo borrador. */
+const props=defineProps(['session','node','title','matches','options','shop','about'])
+const emit=defineEmits(['reload'])
+const security=useSecurityStore(),confirm=useConfirm(),can=code=>security.hasPermission(code)
+const n=computed(()=>props.node),route=computed(()=>n.value.ruta)
+const parts=computed(()=>componentes(props.session,n.value,props.matches))
+const locked=computed(()=>!!route.value?.applied||!!route.value?.approved)
+const tab=ref(route.value?'ops':props.session.ia?.[n.value.id]?'ai':'ops'),chosen=ref(route.value?.operations[0]?.key),advised=ref([])
+/** Lo que la IA echa en falta y todavía no se ha añadido. */
+const advice=computed(()=>advised.value.filter(a=>!n.value.materias.some(m=>m.from===a.description)))
+const op=computed(()=>route.value?.operations.find(o=>o.key===chosen.value))
+const lot=computed({get:()=>n.value.lote||1,set:v=>{n.value.lote=v||1}})
+const sum=computed(()=>route.value?totales(route.value.operations,props.shop,lot.value):null),check=computed(()=>revisar(route.value,props.shop,parts.value))
+const fig=(v,d=2)=>Number(v).toLocaleString('es-ES',{maximumFractionDigits:d}),money=v=>Number(v).toLocaleString('es-ES',{style:'currency',currency:'EUR'})
+function manual(){
+  n.value.ruta=heredada(n.value,props.title)||nueva(props.title,props.about)
+  if(!n.value.ruta.operations.length)add()
+  chosen.value=n.value.ruta.operations[0].key
+  tab.value='ops'
+}
+function add(){
+  const last=route.value.operations.at(-1),o=operacion({after:last?[last.key]:[]})
+  route.value.operations.push(o)
+  chosen.value=o.key
+}
+function replace(operations,more,what){
+  const put=()=>{
+    n.value.ruta={...(route.value||nueva(props.title,props.about)),...more,operations,approved:false}
+    chosen.value=operations[0]?.key
+    tab.value='ops'
+  }
+  if(!route.value?.operations.length)return put()
+  confirm.require({header:'Sustituir la ruta',icon:'pi pi-exclamation-triangle',message:`Ya hay ${route.value.operations.length===1?'una operación':route.value.operations.length+' operaciones'} en el borrador. Se sustituyen por ${what}.`,acceptLabel:'Sustituir',rejectLabel:'Cancelar',rejectProps:{severity:'secondary',text:true},accept:put})
+}
+const useAlternative=(a,id)=>replace(desde(a.operations,{refs:new Set(parts.value.map(p=>p.id))}),{source:'IA',suggestionId:id},'las de «'+(a.name||'la alternativa elegida')+'»')
+// ---- Partir de una ruta que ya existe
+const similar=ref(null),copying=ref(false),failed=ref(false)
+async function likes(){
+  copying.value=true;similar.value=null;failed.value=false
+  try{similar.value=await cadSimilar(n.value.alta?.classId||null,props.about||'')}catch{failed.value=true}
+}
+function copy(r){
+  copying.value=false
+  replace(desde(r.operations,{basis:{kind:'HISTORY',source:r.code+' Rev. '+r.revision}}),{source:'MANUAL',suggestionId:null},'las de '+r.code)
+}
+// ---- Menú de cada operación
+const menu=ref(),target=ref(null)
+const at=computed(()=>route.value?.operations.findIndex(o=>o.key===target.value)??-1)
+function swap(d){
+  const list=route.value.operations,i=at.value,[a]=list.splice(i,1)
+  list.splice(i+d,0,a)
+}
+const items=computed(()=>[
+  {label:'Subir',icon:'pi pi-arrow-up',disabled:at.value<=0,command:()=>swap(-1)},{label:'Bajar',icon:'pi pi-arrow-down',disabled:at.value>=(route.value?.operations.length||0)-1,command:()=>swap(1)},
+  {label:'Duplicar',icon:'pi pi-copy',command:()=>{const from=route.value.operations[at.value],o=operacion({...JSON.parse(JSON.stringify(from)),key:undefined,materials:[]});o.key=operacion().key;route.value.operations.splice(at.value+1,0,o);chosen.value=o.key}},
+  {separator:true},{label:'Quitar',icon:'pi pi-trash',command:()=>{const i=at.value;quitar(route.value,target.value);chosen.value=route.value.operations[Math.min(i,route.value.operations.length-1)]?.key}}
+])
+function dots(ev,key){target.value=key;menu.value.toggle(ev)}
+// ---- Aprobar: Ingeniería responde de la ruta. Hasta Revisión no se crea nada.
+function approve(){
+  const go=()=>{route.value.approved=true}
+  if(!check.value.warn.length)return go()
+  confirm.require({header:'Aprobar la ruta',icon:'pi pi-verified',message:(check.value.warn.length===1?'Queda 1 aviso':'Quedan '+check.value.warn.length+' avisos')+', que puedes leer debajo de la ruta. ¿La apruebas así?',acceptLabel:'Aprobar',rejectLabel:'Seguir revisando',rejectProps:{severity:'secondary',text:true},accept:go})
+}
+const again=()=>{n.value.ruta={...route.value,applied:null,approved:false,code:(route.value.code+'-B').slice(0,50)}}
+const resource=ref(),note=ref('')
+function ask(kind){resource.value.show(kind,{phase:props.shop?.phases.find(p=>p.id===op.value.phaseId),center:props.shop?.centers.find(c=>c.id===op.value.centerId)})}
+const waiting=ref(null)
+function created(r){note.value=r.note;waiting.value={...r,key:chosen.value};emit('reload')}
+watch(()=>props.shop,()=>{
+  const r=waiting.value,o=route.value?.operations.find(x=>x.key===r?.key)
+  waiting.value=null
+  if(o)situar(o,r.kind==='center'?{centerId:r.id}:{machineId:r.id})
+})
+</script>
+<template>
+  <section v-if="!route&&tab==='ops'" class="choose">
+    <button type="button" @click="manual"><i class="pi pi-pencil"></i><b>Definir manualmente</b><span>Elige o crea fases, pon centros, máquinas, tiempos, orden, materiales y controles.</span></button>
+    <button type="button" @click="tab='ai'"><i class="pi pi-sparkles"></i><b>Proponer con IA</b><span>Lee el plano y las medidas, mira tus recursos y rutas parecidas, y propone alternativas que puedes corregir.</span></button>
+    <p><Button label="Partir de la ruta de un artículo parecido" icon="pi pi-copy" text size="small" @click="likes"/></p>
+  </section>
+  <Tabs v-else v-model:value="tab" class="route">
+    <TabList><Tab value="ops"><i class="pi pi-list"></i>Operaciones</Tab><Tab value="raw"><i class="pi pi-box"></i>Materiales<Tag v-if="advice.length&&!locked" severity="warn" :value="advice.length" title="La IA recomienda materia prima"/></Tab><Tab value="ai"><i class="pi pi-sparkles"></i>Propuesta con IA</Tab><Tab value="out"><i class="pi pi-globe"></i>Maquinaria externa</Tab></TabList>
+    <TabPanels>
+      <TabPanel value="ops">
+        <div v-if="!route" class="choose"><button type="button" @click="manual"><i class="pi pi-pencil"></i><b>Definir manualmente</b><span>Empieza con una operación vacía.</span></button></div>
+        <template v-else>
+          <Message v-if="route.applied" severity="success" icon="pi pi-check-circle" class="top-note">Creada en KiwiKERP como {{route.applied.process}}, revisión {{route.applied.revision}} en borrador. Se revisa y publica en Procesos de fabricación.<Button label="Preparar otra ruta" text size="small" @click="again"/></Message>
+          <Message v-else-if="route.approved" severity="success" icon="pi pi-verified" class="top-note">Aprobada por Ingeniería. Se creará en borrador al confirmar en Revisión.<Button label="Volver a editar" text size="small" @click="route.approved=false"/></Message>
+          <Message v-if="note" severity="warn" class="top-note">{{note}}</Message>
+          <div class="head"><div class="entry"><label for="cad-rt-code">Código de la ruta</label><InputText id="cad-rt-code" v-model.trim="route.code" maxlength="50" size="small" :disabled="locked" fluid/></div><div class="entry grow2"><label for="cad-rt-name">Descripción</label><InputText id="cad-rt-name" v-model="route.description" maxlength="145" size="small" :disabled="locked" fluid/></div>
+            <div class="entry lot"><label for="cad-rt-lot">Lote para calcular</label><InputNumber inputId="cad-rt-lot" v-model="lot" :min="1" locale="es-ES" size="small" fluid/></div>
+            <dl><div><dt>Por unidad</dt><dd>{{fig(sum.minutes)}} min</dd></div><div><dt>Coste</dt><dd :title="sum.missing?'Falta el tiempo o el coste por hora de '+sum.missing+' operaciones':'Sin material'">{{sum.cost===null?'Sin datos':(sum.missing?'Desde ':'')+money(sum.cost)}}</dd></div></dl></div>
+          <div class="work">
+            <div class="steps">
+              <div v-for="o in route.operations" :key="o.key" role="button" tabindex="0" :class="['step',{on:o.key===chosen}]" @click="chosen=o.key" @keydown.enter.self="chosen=o.key">
+                <b>{{posicion(route,o.key)}}</b><span><strong :class="{blank:!faseDe(o,shop)}">{{faseDe(o,shop)||'Sin fase'}}</strong><small>{{[shop?.centers.find(c=>c.id===o.centerId)?.name,shop?.centers.flatMap(c=>c.machines).find(m=>m.id===o.machineId)?.name].filter(Boolean).join(', ')||'Sin centro'}}</small>
+                  <small class="t">{{o.setup===null?'—':fig(o.setup)}} + {{o.unit===null?'—':fig(o.unit)}} min/ud. <Origen v-if="o.basis?.unit" :basis="o.basis.unit" brief/><template v-if="costeOperacion(o,shop,lot).cost!==null">{{money(costeOperacion(o,shop,lot).cost)}}</template></small>
+                  <small v-if="o.after.length&&!(o.after.length===1&&posicion(route,o.after[0])===posicion(route,o.key)-10)">Tras {{o.after.map(k=>posicion(route,k)).sort((a,b)=>a-b).join(', ')}}</small><small v-else-if="!o.after.length&&posicion(route,o.key)>10">En paralelo desde el principio</small></span>
+                <Button v-if="!locked" icon="pi pi-ellipsis-v" text rounded size="small" severity="secondary" :aria-label="'Acciones de la operación '+posicion(route,o.key)" aria-haspopup="true" @click.stop="dots($event,o.key)"/></div>
+              <p v-if="!route.operations.length" class="none">Sin operaciones todavía.</p>
+              <div v-if="!locked" class="more"><Button label="Añadir operación" icon="pi pi-plus" outlined size="small" @click="add"/><Button label="Copiar de otra ruta" icon="pi pi-copy" text size="small" @click="likes"/></div>
+            </div>
+            <div class="edit"><Operacion v-if="op" :key="op.key" :route="route" :operation="op" :shop="shop" :parts="parts" :locked="locked" :canCenter="can(PERM.MANUFACTURING_WORK_CENTERS)" :canMachine="can(PERM.MANUFACTURING_MACHINES)" @resource="ask"/><p v-else class="none">Elige una operación.</p></div>
+          </div>
+          <div v-if="!route.applied&&!route.approved" class="approve">
+            <details v-if="check.stop.length||check.warn.length"><summary><i :class="check.stop.length?'pi pi-times-circle':'pi pi-info-circle'"></i>{{check.stop.length?(check.stop.length===1?'Falta 1 cosa':'Faltan '+check.stop.length+' cosas')+' para aprobarla':check.warn.length===1?'1 aviso':check.warn.length+' avisos'}}</summary><ul><li v-for="x in check.stop" :key="x" class="stop">{{x}}</li><li v-for="x in check.warn" :key="x">{{x}}</li></ul></details>
+            <span v-else class="fine"><i class="pi pi-check-circle"></i>Todo definido.</span>
+            <Button label="Aprobar ruta" icon="pi pi-verified" :disabled="!!check.stop.length||!shop" @click="approve"/></div>
+        </template>
+      </TabPanel>
+      <TabPanel value="raw"><Materias :node="n" :parts="parts" :options="options" :advice="advice" :locked="locked"/></TabPanel>
+      <TabPanel value="ai"><Asesor :session="session" :node="n" :title="title" :shop="shop" :parts="parts" v-model:lot="lot" v-model:advice="advised" :locked="locked" @use="useAlternative"/></TabPanel>
+      <TabPanel value="out"><Maquinaria v-if="tab==='out'" :session="session" :node="n" :shop="shop" :lot="lot" :locked="!!route?.applied"/></TabPanel>
+    </TabPanels>
+  </Tabs>
+  <Menu ref="menu" :model="items" popup appendTo="body"/>
+  <Recurso ref="resource" :canPhases="can(PERM.MANUFACTURING_PHASES)" @created="created"/>
+  <Dialog appendTo="self" v-model:visible="copying" modal class="kiwik-dialog" header="Rutas de artículos parecidos" :draggable="false" :style="{width:'680px',maxWidth:'95vw'}">
+    <p v-if="!similar&&!failed"><i class="pi pi-spin pi-spinner"></i> Buscando…</p>
+    <p v-else-if="failed">No se han podido consultar. Comprueba la conexión y vuelve a abrirlo.</p>
+    <p v-else-if="!similar.length">Ningún artículo de su clase, ni con una descripción parecida, tiene una ruta vigente.</p>
+    <div v-for="r in similar||[]" :key="r.revisionId" class="like"><span><b>{{r.code}}</b> {{r.description}}<small>{{r.why}}. La usa {{r.products}}. {{r.operations.length===1?'1 operación':r.operations.length+' operaciones'}}: {{r.operations.map(o=>o.phase).join(', ')}}.</small></span><Button label="Copiar" icon="pi pi-copy" size="small" outlined @click="copy(r)"/></div>
+    <template #footer><div class="dialog-footer"><div class="kiwik-separator"></div><div><Button text severity="secondary" label="Cerrar" @click="copying=false"/></div></div></template>
+  </Dialog>
+</template>
+<style scoped>
+.choose{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-content:center;max-width:820px;margin:auto;padding:24px 8px}
+.choose>button,.choose>button:not(:disabled):hover{display:grid;align-content:start;justify-items:start;gap:7px;padding:22px;border:1px solid #d5e5ac;border-radius:13px;background:#fbfcf8;color:#213342;text-align:left}
+.choose>button:hover{border-color:#9cc10a;background:#f1f7e2}
+.choose i{display:grid;place-items:center;width:44px;height:44px;border-radius:12px;background:#e4f0cc;color:#3f5c00;font-size:18px}.choose b{font-size:16px}.choose span{color:#576c81;font-size:13.5px;font-weight:400}.choose p{grid-column:1/-1;margin:0;text-align:center}
+.route{display:flex;flex-direction:column;min-width:0;min-height:0;height:100%}
+.route :deep(.p-tab){display:flex;align-items:center;gap:8px;padding:10px 14px;font-size:13.5px}
+.route :deep(.p-tabpanels){flex:1;min-height:0;padding:12px 2px 2px;overflow:auto;scrollbar-width:thin}
+.top-note{margin-bottom:11px}.top-note :deep(.p-message-text){display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}
+.head{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px 13px;margin-bottom:12px}.head .entry{flex:1 1 190px}.head .grow2{flex:2 1 260px}.head .lot{flex:0 0 125px}
+.entry{min-width:0}.entry label{display:block;margin:0 0 4px;font-size:12px;font-weight:600;color:#576c81}
+.head dl{display:flex;gap:20px;margin:0;padding:0 4px 3px}dt{font-size:12px;color:#576c81}dd{margin:0;font-size:16px;font-weight:700;color:#274632;font-variant-numeric:tabular-nums;white-space:nowrap}
+.work{display:grid;grid-template-columns:minmax(240px,4fr) minmax(0,8fr);gap:14px;align-items:start}
+.steps{display:grid;gap:6px;position:sticky;top:0}
+.step{display:flex;align-items:flex-start;gap:10px;padding:9px 6px 9px 11px;border:1px solid #e1e9d8;border-radius:10px;background:#fff;cursor:pointer}.step:hover{background:#f8fce8}.step.on{border-color:#9cc10a;background:#f1f7e2;box-shadow:inset 3px 0 #9cc10a}
+.step>b{min-width:24px;color:#576c81;font-variant-numeric:tabular-nums}.step>span{flex:1;min-width:0}.step strong{display:block;font-size:13.5px;color:#213342;overflow-wrap:anywhere}.blank{font-weight:400!important;color:#945c00!important}.step .t{display:flex;flex-wrap:wrap;align-items:center;gap:3px 8px;font-variant-numeric:tabular-nums}
+.more{display:flex;flex-wrap:wrap;gap:6px}.none{margin:0;padding:14px}
+.approve{position:sticky;bottom:-2px;z-index:2;display:flex;align-items:flex-start;justify-content:space-between;gap:14px;margin-top:13px;padding:11px 3px 3px;border-top:1px solid #e1e9d8;background:#fff}
+.approve summary{display:flex;align-items:center;gap:8px;margin:0;padding:7px 0;cursor:pointer;font-weight:600;color:#6b4a00}.approve .pi-times-circle{color:#b33530}.approve ul{max-height:130px;margin:3px 0 0;padding-left:26px;overflow:auto;font-size:13px}.stop{color:#a32c27}.fine{display:flex;gap:8px;align-items:center;padding:7px 0;color:#1b6a43;font-weight:600}
+.like{display:flex;align-items:center;gap:14px;padding:11px 2px;border-top:1px solid #edf1ec}.like>span{flex:1;min-width:0}
+@media(max-width:900px){.work{grid-template-columns:minmax(0,1fr)}.steps{position:static}}
+@media(max-width:620px){.choose{grid-template-columns:minmax(0,1fr)}.route :deep(.p-tab){padding:9px 10px}}
+</style>

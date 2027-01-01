@@ -9,7 +9,7 @@ import Select from 'primevue/select'
 import SelectButton from 'primevue/selectbutton'
 import Skeleton from 'primevue/skeleton'
 import Tag from 'primevue/tag'
-import {applyCad,cadHistory,cadProblem,previewCad} from './consulta'
+import {applyCad,applyControls,cadHistory,cadProblem,previewCad} from './consulta'
 import {createUuid} from '@/libs/createUuid'
 import {MODO} from './aspecto.mjs'
 /** Qué pasaría en KiwiKERP. Lo calcula el Back; aquí solo se enseña, se decide sobre las listas que ya existen y se confirma. */
@@ -43,7 +43,7 @@ onBeforeUnmount(()=>{clearTimeout(timer);request?.abort()})
 const c=computed(()=>review.value?.counts||{})
 const counters=computed(()=>[
   {label:'Se reutilizan',value:c.value.reuse,tab:'articles',tone:'exact'},{label:'Artículos nuevos',value:c.value.create,tab:'articles',tone:'fresh'},
-  {label:'Listas nuevas',value:c.value.lists,tab:'lists',tone:'ok'},{label:'Listas que siguen igual',value:c.value.kept,tab:'lists',tone:'none'},
+  {label:'Listas nuevas',value:c.value.lists,tab:'lists',tone:'ok'},{label:'Rutas nuevas',value:c.value.routes,tab:'routes',tone:'ok'},
   {label:'Excluidos',value:c.value.excluded,tab:'articles',tone:'none'},{label:'Bloqueos',value:c.value.blocks,tab:'blocks',tone:c.value.blocks?'bad':'ok'}
 ])
 /** Los bloqueos juntos por motivo: cuarenta piezas sin decidir son un problema, no cuarenta. */
@@ -53,6 +53,7 @@ const blocks=computed(()=>{
   for(const e of review.value?.errors||[])add(e)
   for(const a of review.value?.articles||[])for(const e of a.errors)add(e,{id:a.id,label:a.action==='PENDING'?a.name:a.code||a.name,to:1})
   for(const l of review.value?.lists||[])for(const e of l.errors)add(e,{id:l.id,label:'Lista de '+l.code,list:true})
+  for(const r of review.value?.routes||[])for(const e of r.errors)add(e,{id:r.id,label:'Ruta de '+r.code,to:2})
   return [...out].map(([text,pieces])=>({text,pieces})).sort((a,b)=>b.pieces.length-a.pieces.length)
 })
 const ACTION={REUSE:['Se reutiliza','info'],CREATE:['Nuevo','success'],PENDING:['Sin decidir','warn']}
@@ -60,11 +61,22 @@ const LIST={CREATE:['Nueva en borrador','success'],SAME:['Ya está igual','secon
 const STATUS={ACTIVE:'vigente',DRAFT:'borrador'}
 const ordered=computed(()=>[...(review.value?.articles||[])].sort((a,b)=>'CREATE PENDING REUSE'.indexOf(a.action)-'CREATE PENDING REUSE'.indexOf(b.action)))
 const node=id=>props.session.nodes.get(id)
+/** Fabricados cuya ruta sigue en el expediente, sin aprobar: no se crean y conviene saberlo. */
+const unready=computed(()=>(review.value?.articles||[]).filter(a=>a.mode==='MAKE'&&node(a.id)&&!node(a.id).ruta?.approved&&!node(a.id).ruta?.applied))
+const applying=ref(0),outcome=ref(null)
+async function controls(p){
+  applying.value=p.id;outcome.value=null
+  try{outcome.value={id:p.id,...await applyControls(p.id)}}catch(e){outcome.value={id:p.id,error:cadProblem(e).message}}finally{applying.value=0}
+}
 const choices=l=>[{label:'Conservar la '+(l.compared||l.revision),value:'KEEP'},{label:'Revisión nueva en borrador',value:'NEW'}]
 function toggle(id){open.value.has(id)?open.value.delete(id):open.value.add(id)}
 function visit(p){
   if(p.list){tab.value='lists';open.value.add(p.id)}
-  else emit('go',{id:p.id,step:p.to})
+  else if(!node(p.id)){
+    // La materia prima añadida se corrige en la pieza que la gasta.
+    const owner=props.payload.lines.find(l=>l.component===p.id)?.parent
+    if(owner)emit('go',{id:owner,step:2})
+  }else emit('go',{id:p.id,step:p.to})
 }
 const storable=computed(()=>(props.options?.productCategories||[]).filter(x=>x.storable))
 const types=computed(()=>(props.options?.categoryTypes||[]).filter(t=>t.parentId===props.kind.category))
@@ -97,7 +109,7 @@ const day=v=>new Date(v).toLocaleString('es-ES',{dateStyle:'short',timeStyle:'sh
 
     <div v-if="done" class="result" role="status">
       <i class="pi pi-check-circle"></i>
-      <div><h3>{{done.repeated?'Ya estaba creado':'Creado en borrador'}}</h3><p>{{done.articles.length}} {{done.articles.length===1?'artículo':'artículos'}} y {{done.boms.length}} {{done.boms.length===1?'lista':'listas'}} de materiales. Propuesta {{done.proposalId}}. Publica las listas desde la ficha de cada artículo cuando las revises.</p>
+      <div><h3>{{done.repeated?'Ya estaba creado':'Creado en borrador'}}</h3><p>{{done.articles.length}} {{done.articles.length===1?'artículo':'artículos'}}, {{done.boms.length}} {{done.boms.length===1?'lista':'listas'}} de materiales y {{(done.routes||[]).length}} {{(done.routes||[]).length===1?'ruta':'rutas'}}. Propuesta {{done.proposalId}}. Publica las listas desde la ficha de cada artículo y las rutas desde Procesos de fabricación.</p>
         <p v-if="done.boms.length" class="codes"><Tag v-for="b in done.boms" :key="b.id" severity="success" :value="b.code+', lista '+b.revision"/></p></div>
       <Button icon="pi pi-times" text rounded size="small" severity="secondary" aria-label="Cerrar aviso" @click="done=null"/>
     </div>
@@ -109,7 +121,7 @@ const day=v=>new Date(v).toLocaleString('es-ES',{dateStyle:'short',timeStyle:'sh
         <button v-for="x in counters" :key="x.label" :class="[x.tone,{zero:!x.value}]" @click="tab=x.tab"><b>{{x.value}}</b>{{x.label}}</button>
       </div>
       <div class="tabs" role="tablist">
-        <button v-for="[k,label] in [['blocks','Bloqueos'],['lists','Listas de materiales'],['articles','Artículos'],['past','Aplicado antes']]" :key="k" role="tab" :aria-selected="tab===k" @click="tab=k">{{label}}</button>
+        <button v-for="[k,label] in [['blocks','Bloqueos'],['lists','Listas de materiales'],['routes','Rutas'],['articles','Artículos'],['past','Aplicado antes']]" :key="k" role="tab" :aria-selected="tab===k" @click="tab=k">{{label}}</button>
       </div>
 
       <div class="body">
@@ -149,6 +161,13 @@ const day=v=>new Date(v).toLocaleString('es-ES',{dateStyle:'short',timeStyle:'sh
           </section>
         </template>
 
+        <template v-else-if="tab==='routes'">
+          <p v-if="!review.routes?.length" class="clear">Ninguna ruta aprobada pendiente de crear.</p>
+          <table v-else><thead><tr><th>Artículo</th><th>Ruta</th><th class="num">Operaciones</th><th>Cómo se hizo</th><th></th></tr></thead>
+            <tbody><tr v-for="r in review.routes" :key="r.id"><td><button @click="emit('go',{id:r.id,step:2})">{{r.code}}</button></td><td><b>{{r.process}}</b><small>{{r.description}}</small><small v-for="t in r.notes" :key="t" class="aside"><i class="pi pi-info-circle"></i>{{t}}</small></td><td class="num">{{r.operations}}</td><td>{{r.source==='IA'?'Con IA, revisada':'A mano'}}</td><td><Tag :value="r.errors.length?'Con bloqueos':'Nueva en borrador'" :severity="r.errors.length?'danger':'success'"/></td></tr></tbody></table>
+          <p v-if="unready.length" class="aside"><i class="pi pi-info-circle"></i><span>{{unready.length===1?'Una pieza fabricada no tiene':unready.length+' piezas fabricadas no tienen'}} la ruta aprobada y no se creará: <button v-for="a in unready" :key="a.id" @click="emit('go',{id:a.id,step:2})">{{a.code||a.name}}</button></span></p>
+        </template>
+
         <template v-else-if="tab==='articles'">
           <div v-if="c.create" class="kind">
             <span>Los nuevos se crean como</span>
@@ -166,8 +185,11 @@ const day=v=>new Date(v).toLocaleString('es-ES',{dateStyle:'short',timeStyle:'sh
 
         <template v-else>
           <p v-if="!past.length" class="clear">Nada aplicado todavía con esta referencia.</p>
-          <table v-else><thead><tr><th>Propuesta</th><th>Fecha</th><th>Quién</th><th>Archivo</th><th class="num">Artículos</th><th class="num">Listas</th></tr></thead>
-            <tbody><tr v-for="p in past" :key="p.id"><td>{{p.id}}</td><td>{{day(p.createdAt)}}</td><td>{{p.createdBy}}</td><td>{{p.sourceName||'—'}}</td><td class="num">{{p.articles}}</td><td class="num">{{p.boms}}</td></tr></tbody></table>
+          <table v-else><thead><tr><th>Propuesta</th><th>Fecha</th><th>Quién</th><th>Archivo</th><th class="num">Artículos</th><th class="num">Listas</th><th class="num">Rutas</th><th></th></tr></thead>
+            <tbody><tr v-for="p in past" :key="p.id"><td>{{p.id}}</td><td>{{day(p.createdAt)}}</td><td>{{p.createdBy}}</td><td>{{p.sourceName||'—'}}</td><td class="num">{{p.articles}}</td><td class="num">{{p.boms}}</td><td class="num">{{p.routes}}</td><td><Button v-if="p.routes" label="Aplicar controles" title="Lleva a Calidad los controles aprobados con sus rutas, cuando ya están publicadas" icon="pi pi-verified" size="small" text :loading="applying===p.id" @click="controls(p)"/></td></tr></tbody></table>
+          <Message v-if="outcome" :severity="outcome.error?'error':outcome.waiting.length?'warn':'success'" class="outcome">
+            <template v-if="outcome.error">{{outcome.error}}</template>
+            <template v-else>{{outcome.applied.length||outcome.already.length||outcome.waiting.length?'':'Esas rutas no llevan controles del catálogo de Calidad. '}}<span v-if="outcome.applied.length">Aplicados: {{outcome.applied.join(', ')}}. </span><span v-if="outcome.already.length">Ya estaban: {{outcome.already.join(', ')}}. </span><span v-for="w in outcome.waiting" :key="w.control">{{w.control}}: {{w.why}} </span></template></Message>
         </template>
       </div>
       <div class="end">
@@ -184,8 +206,9 @@ const day=v=>new Date(v).toLocaleString('es-ES',{dateStyle:'short',timeStyle:'sh
       <li><b>{{c.create}}</b>{{c.create===1?'artículo nuevo':'artículos nuevos'}}</li>
       <li><b>{{c.lists}}</b>{{c.lists===1?'lista de materiales':'listas de materiales'}} en borrador, con {{c.lines}} {{c.lines===1?'línea':'líneas'}}</li>
       <li><b>{{c.reuse}}</b>{{c.reuse===1?'artículo existente':'artículos existentes'}}, sin tocar su ficha</li>
+      <li v-if="c.routes"><b>{{c.routes}}</b>{{c.routes===1?'ruta aprobada':'rutas aprobadas'}}, en borrador y asignadas a su artículo</li>
     </ul>
-    <p>Se guarda todo o nada. No se publica ninguna lista ni se crean rutas, órdenes, pedidos o movimientos.</p>
+    <p>Se guarda todo o nada. No se publica ninguna lista ni ruta, ni se crean órdenes, pedidos o movimientos.</p>
     <label class="inline"><Checkbox v-model="agreed" binary :disabled="saving"/>Ingeniería ha revisado esta propuesta</label>
     <Message v-if="refused" severity="error">{{refused}}</Message>
     <template #footer><div class="dialog-footer"><div class="kiwik-separator"></div><div>
@@ -237,6 +260,7 @@ header h3{margin:0}
 .changes small{flex:1;min-width:0}
 .changes span{font-weight:600;font-variant-numeric:tabular-nums}.changes i{font-size:11px;color:#8a98a6}
 .aside{display:flex;gap:7px;margin:6px 0 0;font-size:12.5px;color:#576c81}.aside i{margin-top:2px;font-size:12px;color:#719400}
+.outcome{margin-top:12px}
 .wrong{margin:4px 0;color:#b33530;font-size:13px}
 .kind{display:flex;flex-wrap:wrap;align-items:center;gap:8px 11px;margin-bottom:12px;padding:10px 13px;border-radius:10px;background:#fbfcf8;border:1px solid #e1e9d8}
 .end{position:sticky;bottom:61px;z-index:2;display:flex;flex-wrap:wrap;align-items:center;gap:11px;padding:11px 16px;border-top:1px solid #9cc10a;border-radius:0 0 13px 13px;background:#fff}
