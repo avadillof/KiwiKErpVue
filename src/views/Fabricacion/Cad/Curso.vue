@@ -2,15 +2,15 @@
 import {computed,onMounted,ref} from 'vue'
 import Button from 'primevue/button'
 import Column from 'primevue/column'
-import DataTable from 'primevue/datatable'
 import IconField from 'primevue/iconfield'
 import InputIcon from 'primevue/inputicon'
 import InputText from 'primevue/inputtext'
 import Menu from 'primevue/menu'
 import Message from 'primevue/message'
-import SelectButton from 'primevue/selectbutton'
+import Select from 'primevue/select'
 import Skeleton from 'primevue/skeleton'
 import Tag from 'primevue/tag'
+import GenericDataTable from '@/components/shared/GenericDataTable.vue'
 import {useConfirm} from 'primevue/useconfirm'
 import {archiveDossier,cadProblem,deleteDossier,listDossiers} from './consulta'
 /** Expedientes guardados: los de todo el equipo de Ingeniería, con lo que les falta. */
@@ -18,7 +18,7 @@ const props=defineProps(['opening'])
 const emit=defineEmits(['open','count','gone','create'])
 const lists=ref(null),problem=ref(''),find=ref(''),archived=ref(false),menu=ref(),picked=ref(null)
 const rows=computed(()=>lists.value?.[archived.value?1:0]??null)
-const VIEWS=computed(()=>[{label:'En curso',value:false},{label:'Desechados',value:true}].map((v,i)=>({...v,count:lists.value?.[i].length})))
+const VIEWS=computed(()=>[{label:'En curso',value:false},{label:'Desechados',value:true}].map((v,i)=>({...v,label:v.label+' ('+(lists.value?.[i].length??0)+')'})))
 let turn=0
 async function load(){
   const mine=++turn
@@ -32,9 +32,9 @@ async function load(){
 }
 onMounted(load)
 const shown=computed(()=>{const t=find.value.toLowerCase();return (rows.value||[]).filter(r=>!t||[r.reference,r.configuration,r.revision,r.sourceName,r.updatedBy].join(' ').toLowerCase().includes(t))})
-const STATUS={OPEN:['En curso','info'],APPLIED:['Borradores creados','success'],ARCHIVED:['Desechado','secondary']}
+const STATUS={OPEN:['En curso','info','pi pi-pencil'],APPLIED:['Borradores creados','success','pi pi-check-circle'],ARCHIVED:['Desechado','secondary','pi pi-trash']}
 // Con el que ya se crearon borradores no se desecha: se archiva, y no se puede eliminar.
-const status=r=>r.status==='ARCHIVED'&&r.proposalId?['Archivado','secondary']:STATUS[r.status]
+const status=r=>r.status==='ARCHIVED'&&r.proposalId?['Archivado','secondary','pi pi-box']:STATUS[r.status]
 const confirmation=useConfirm()
 const day=v=>{
   const d=new Date(v),today=new Date(),hour=d.toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'})
@@ -64,45 +64,40 @@ defineExpose({load})
 </script>
 <template>
   <section v-show="lists===null||lists[0].length||lists[1].length||problem" class="saved">
-    <header><i class="pi pi-folder"></i><h3>Expedientes</h3>
-      <SelectButton v-model="archived" :options="VIEWS" optionLabel="label" optionValue="value" dataKey="value" :allowEmpty="false" size="small" aria-label="Qué expedientes ver"><template #option="{option}">{{option.label}}<b v-if="option.count">{{option.count}}</b></template></SelectButton>
-      <span class="grow"></span>
-      <IconField class="find"><InputIcon class="pi pi-search"/><InputText type="search" v-model.trim="find" size="small" placeholder="Referencia, archivo o persona" aria-label="Buscar expediente" fluid/></IconField>
-      <Button icon="pi pi-refresh" text rounded size="small" severity="secondary" aria-label="Actualizar expedientes" @click="load"/>
-      <Button label="Nuevo expediente" icon="pi pi-plus" size="small" aria-haspopup="true" :disabled="!!props.opening" @click="emit('create',$event)"/></header>
     <Message v-if="problem" severity="error" class="note">{{problem}}</Message>
-    <div v-if="rows===null" class="waiting"><Skeleton v-for="i in 3" :key="i" height="44px"/></div>
-    <DataTable v-else :value="shown" dataKey="id" size="small" scrollable scrollHeight="max(260px, calc(100dvh - 400px))" rowHover @rowClick="e=>!props.opening&&emit('open',e.data)">
-      <template #empty>{{find?'Ningún expediente coincide.':archived?'No hay expedientes desechados ni archivados.':'No hay expedientes en curso.'}}</template>
-      <Column header="Referencia" field="reference" sortable><template #body="{data}"><button class="name" :disabled="!!props.opening" @click.stop="emit('open',data)"><b>{{data.reference}}</b></button><small>{{[data.configuration,data.revision&&'Rev. '+data.revision,data.sourceName].filter(Boolean).join(', ')}}</small></template></Column>
-      <Column header="Decidido" style="width:210px"><template #body="{data}"><div v-if="data.total" class="done" :title="'Quedan '+data.pending+' de '+data.total"><span class="track"><i :style="{width:done(data)+'%'}"></i></span><small>{{data.total-data.pending}} de {{data.total}}</small></div><small v-else>Sin estructura</small></template></Column>
-      <Column header="Estado" style="width:170px"><template #body="{data}"><Tag :value="status(data)[0]" :severity="status(data)[1]"/></template></Column>
-      <Column header="Último cambio" field="updatedAt" sortable style="width:190px"><template #body="{data}">{{day(data.updatedAt)}}<small>{{data.updatedBy}}</small></template></Column>
-      <Column style="width:52px"><template #body="{data}"><i v-if="props.opening===data.id" class="pi pi-spin pi-spinner" role="status" aria-label="Abriendo"></i><Button v-else icon="pi pi-ellipsis-v" text rounded size="small" severity="secondary" :aria-label="'Acciones de '+data.reference" aria-haspopup="true" @click.stop="options($event,data)"/></template></Column>
-    </DataTable>
+    <div v-if="lists===null" class="waiting"><Skeleton v-for="i in 5" :key="i" height="46px"/></div>
+    <GenericDataTable v-else class="grid-cad" :localRows="shown" dataKey="id" :showPaginator="true" :showActions="true" :pageSize="10" :pageSizeOptions="[10,25,50]" selectionMode="single" @row-select="e=>!props.opening&&emit('open',e.data)">
+      <template #panelOptions>
+        <IconField class="find"><InputIcon class="pi pi-search"/><InputText type="search" v-model.trim="find" placeholder="Buscar registros..." aria-label="Buscar expediente" fluid/></IconField>
+        <Select v-model="archived" :options="VIEWS" optionLabel="label" optionValue="value" class="which" aria-label="Qué expedientes ver"/>
+      </template>
+      <template #headerActions>
+        <Button label="Nuevo expediente" icon="pi pi-plus" aria-haspopup="true" :disabled="!!props.opening" @click="emit('create',$event)"/>
+        <Button icon="pi pi-refresh" text rounded severity="secondary" title="Refrescar" aria-label="Refrescar" @click="load"/>
+      </template>
+      <Column header="Referencia" field="reference" sortable style="min-width:210px"><template #body="{data}"><button class="name" :disabled="!!props.opening" @click.stop="emit('open',data)">{{data.reference}}</button></template></Column>
+      <Column header="Archivo" field="sourceName" sortable style="min-width:190px"><template #body="{data}">{{data.sourceName||'—'}}</template></Column>
+      <Column header="Variante" style="width:190px"><template #body="{data}">{{[data.configuration,data.revision&&'Rev. '+data.revision].filter(Boolean).join(', ')||'—'}}</template></Column>
+      <Column header="Decidido" style="width:210px"><template #body="{data}"><div v-if="data.total" class="done" :title="'Quedan '+data.pending+' de '+data.total"><span class="track"><i :style="{width:done(data)+'%'}"></i></span>{{data.total-data.pending}} de {{data.total}}</div><template v-else>—</template></template></Column>
+      <Column header="Estado" field="status" sortable style="width:180px"><template #body="{data}"><Tag rounded :value="status(data)[0]" :severity="status(data)[1]" :icon="status(data)[2]"/></template></Column>
+      <Column header="Modificado por" field="updatedBy" sortable style="width:170px"/>
+      <Column header="Último cambio" field="updatedAt" sortable style="width:170px"><template #body="{data}">{{day(data.updatedAt)}}</template></Column>
+      <Column header="Acciones" style="width:95px"><template #body="{data}"><i v-if="props.opening===data.id" class="pi pi-spin pi-spinner" role="status" aria-label="Abriendo"></i><Button v-else icon="pi pi-ellipsis-v" text rounded severity="secondary" :aria-label="'Acciones de '+data.reference" aria-haspopup="true" @click.stop="options($event,data)"/></template></Column>
+    </GenericDataTable>
     <Menu ref="menu" :model="items" popup appendTo="body"/>
   </section>
 </template>
 <style scoped>
-.saved{border:1px solid #dce5d2;border-radius:16px;background:#fff;overflow:hidden}
-header{display:flex;flex-wrap:wrap;align-items:center;gap:11px;padding:11px 16px;border-bottom:1px solid #e5ecde}
-header>i{color:#719400;font-size:17px}
-h3{margin:0;font-size:16px;color:#213342}
-header :deep(.p-selectbutton){flex:none;display:flex;padding:3px;border:0;border-radius:9px;background:#eef2ea}
-header :deep(.p-togglebutton){padding:0;border:0;border-radius:7px;background:none;box-shadow:none}
-header :deep(.p-togglebutton-content){gap:7px;padding:5px 12px;border-radius:7px;background:none;box-shadow:none;color:#4f6277;font-weight:600;font-size:13px}
-header :deep(.p-togglebutton-checked .p-togglebutton-content){background:#9cc10a;color:#253000}
-.find{flex:0 1 290px}
-.grow{flex:1}
-.note{margin:12px 16px}
-.waiting{display:grid;gap:8px;padding:14px 16px}
-.saved :deep(.p-datatable-table){margin:0}
-.saved :deep(tbody tr){cursor:pointer}
-.saved :deep(td){vertical-align:middle;padding:8px 16px}.saved :deep(th){padding:8px 16px}
-.saved :deep(td small){display:block;color:#617081}
-.name{padding:0!important;background:none!important;text-align:left}
-.done{display:flex;align-items:center;gap:10px}
-.done small{white-space:nowrap}
+.note{margin-bottom:12px}
+.waiting{display:grid;gap:8px;padding:14px 16px;border:1px solid #e5e7eb;border-radius:8px;background:#fff}
+.grid-cad{height:clamp(360px,calc(100dvh - 320px),820px)}
+.grid-cad :deep(.search-bar){flex-wrap:wrap}
+.grid-cad :deep(.search-bar>div:first-child){flex:1 1 320px;min-width:0}
+.find{flex:1 1 200px;min-width:0}
+.which{width:200px}
+.grid-cad :deep(tbody td){vertical-align:middle}
+.name{padding:0;border:0;background:none;color:inherit;font:inherit;font-weight:700;text-align:left;cursor:pointer}
+.done{display:flex;align-items:center;gap:10px;white-space:nowrap}
 .track{flex:1;height:7px;border-radius:4px;background:#e8ede2;overflow:hidden}
 .track i{display:block;height:100%;background:#8fb800}
 </style>

@@ -886,7 +886,8 @@ function download(){
 </main>
 </template>
 <style>
-@scope (.cad-work) {
+/* La tabla común se queda con su propio estilo. */
+@scope (.cad-work) to (.table-container) {
 *{box-sizing:border-box}
 :scope{margin:0;background:#f5f8f6;color:#152842;font:14px/1.45 "Segoe UI",sans-serif;--p-form-field-padding-y:.5rem;--p-button-padding-y:.54rem;--p-button-label-font-weight:600;--p-button-primary-background:#9cc10a;--p-button-primary-color:#253000}
 :scope{display:flex;flex-direction:column;gap:14px;width:100%;min-height:calc(100dvh - 66px);padding:18px 16px 84px}
