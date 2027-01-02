@@ -6,7 +6,7 @@ import {ORIGIN,STEP,certificatesApi,moment} from '@/services/Calidad/certificate
 import {PERM} from '@/services/Frm_Main/permissions'
 import {useSecurityStore} from '@/stores/securityStore'
 import Controles from './Controles.vue'
-import {SIN_EXIGENCIAS,exigido,faseDe,heredados,posicion} from './ruta.mjs'
+import {ETIQUETAS,SIN_EXIGENCIAS,series,exigido,faseDe,heredados,posicion} from './ruta.mjs'
 /** Cómo se sigue la pieza y qué se le exige, elegido de lo que hay en Calidad: certificados y controles en fábrica. */
 const props=defineProps(['node','shop','kept','canSheet'])
 const emit=defineEmits(['route','sheet'])
@@ -16,6 +16,7 @@ const WAYS=[
   {value:'Por lote',icon:'pi pi-th-large',help:'Las unidades de una misma tanda comparten número.'},
   {value:'No aplica',icon:'pi pi-minus-circle',help:'Solo se cuentan existencias.'}
 ]
+const tags=computed(()=>series(n.value,props.kept))
 const way=computed(()=>WAYS.find(w=>w.value===props.kept?.tracking))
 /** Lo que se exige a la pieza: nada, que es una decisión, o certificados de los tipos configurados en Calidad. */
 const security=useSecurityStore(),canAdd=computed(()=>security.hasPermission(PERM.CERTIFICATES_SETUP))
@@ -72,6 +73,9 @@ const lift=c=>n.value.ruta.operations.find(o=>o.key===c.key).controls.splice(c.i
       <div v-else class="ways" role="radiogroup" aria-label="Trazabilidad">
         <button v-for="w in WAYS" :key="w.value" type="button" role="radio" :aria-checked="n.tracking===w.value" class="way" @click="n.tracking=n.tracking===w.value?'':w.value"><i :class="w.icon"></i><span><b>{{w.value}}</b><small>{{w.help}}</small></span><i class="tick pi pi-check-circle"></i></button>
       </div>
+      <div v-if="tags.serial&&n.mode==='MAKE'" class="tags"><i class="pi pi-print"></i><span><b>Etiquetas al fabricar</b><small>KiwiKERP numera cada unidad al terminar la orden. No hace falta una operación para eso.</small></span>
+        <em v-if="kept">{{ETIQUETAS.find(e=>e.value===tags.labels)?.label}}</em>
+        <Select v-else :modelValue="tags.labels" :options="ETIQUETAS" optionLabel="label" optionValue="value" size="small" aria-label="Etiquetas de las series al fabricar" @update:modelValue="v=>n.etiquetas=v"/></div>
     </section>
     <section v-if="kept" class="block">
       <h4><i class="pi pi-verified"></i>Certificados<small>Los de Calidad</small></h4>
@@ -114,6 +118,7 @@ h4{display:flex;align-items:center;gap:9px;margin:0 0 11px;font-size:14px;color:
 .way>span{flex:1;min-width:0}.way b{font-size:13.5px}.way .tick{visibility:hidden;margin-top:2px;color:#719400}
 .way.way[aria-checked=true]{border-color:#9cc10a;background:#f4f9e6;box-shadow:inset 0 0 0 1px #9cc10a}.way[aria-checked=true]>i:first-child{background:#e4f0cc;color:#3f5c00}.way[aria-checked=true] .tick{visibility:visible}
 .from{display:flex;align-items:center;gap:12px}.from>i{display:grid;place-items:center;flex:none;width:34px;height:34px;border-radius:9px;background:#e4f0cc;color:#3f5c00}.from>span{flex:1;min-width:0}.from b{display:block;font-size:13.5px}
+.tags{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:12px;padding-top:12px;border-top:1px solid #f0f3ed}.tags>i{width:34px;text-align:center;color:#3f5c00}.tags>span{flex:1 1 220px;min-width:0}.tags b{display:block;font-size:13.5px}.tags em{font-style:normal;font-weight:600}
 .two{grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr))}
 .pick{margin-top:12px}.own{margin-top:12px!important}.opt small{display:block;white-space:normal}.hint{margin:8px 0 0;font-size:12.5px;color:#576c81}
 .block>.choose.choose{margin:9px 0 0}

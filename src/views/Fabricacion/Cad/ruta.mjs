@@ -35,7 +35,7 @@ export function desde(operations,{basis,refs=new Set()}={}){
   return operations.map(o=>operacion({
     key:keys.get(o.sequence),phaseId:o.phaseId??null,newPhase:o.newPhase?{code:codigo(o.newPhase.description,40),description:o.newPhase.description,category:o.newPhase.category,ai:true}:null,
     centerId:o.centerId??null,machineId:o.machineId??null,setup:num(o.setup),unit:num(o.unit),wait:num(o.wait),waitMandatory:!!o.waitMandatory,operators:o.operators||1,
-    after:(o.after||[]).map(s=>keys.get(s)).filter(Boolean),instructions:o.instructions||'',quality:!!o.quality,controls:(o.controls||[]).map(c=>({...c})),materials:(o.materials||[]).filter(m=>refs.has(m)),raw:o.raw||[],missing:o.missing||'',
+    after:(o.after||[]).map(s=>keys.get(s)).filter(Boolean),instructions:o.instructions||'',quality:!!o.quality,controls:(o.controls||[]).map(c=>({...c})),materials:(o.materials||[]).filter(m=>refs.has(m)),raw:o.raw||[],missing:o.missing||'',...(o.physical||o.fisica?{fisica:true}:{}),
     basis:o.basis||(basis?{setup:{...basis},unit:{...basis}}:{}),
     // Lo ha elegido la IA hasta que alguien lo cambie. Copiar otra ruta es una decisión de Ingeniería.
     ...(basis?{}:{ia:{phase:true,center:o.centerId!=null,machine:o.machineId!=null}})
@@ -118,6 +118,52 @@ export const conLista=item=>!!item?.bom?.some(b=>b.status!=='OBSOLETE')
 export const sinConsumo=(a,parts,item)=>a.mode==='MAKE'&&a.list!=='KEEP'&&!parts.length&&!conLista(item)&&!a.sinMaterial?.trim()
 /** El artículo de KiwiKERP con el que se queda la pieza. Un parecido sin confirmar no cuenta. */
 export const suyo=(a,m)=>m?.item&&(a.action==='Reutilizar'||a.action==='Pendiente'&&m.bucket==='Código exacto')?m.item:null
+// ---- Lo que KiwiKERP ya hace al terminar la orden. La misma regla que el Back: sobra solo si su nombre no dice nada más.
+export const ETIQUETAS=[{value:'ASK',label:'Preguntar al terminar'},{value:'ALWAYS',label:'Imprimir siempre'},{value:'NO',label:'No imprimir'}]
+/** ¿Lleva serie y se imprimen sus etiquetas? Manda su ficha; en un alta, lo elegido en Trazabilidad. Sin elegir, pregunta. */
+export function series(a,item){
+  const serial=(item||a).tracking==='Por número de serie'
+  return {serial,labels:serial?item?item.labels||'NO':a.etiquetas||'ASK':'NO'}
+}
+const llano=x=>String(x||'').normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase()
+const RELLENO=new Set('de del la el los las y e con en a al por para su sus n no unidad unidades pieza piezas producto articulo final individual cada fabricacion erp kiwikerp'.split(' '))
+const ETIQUETA=/^etiquet/,SERIE=/^seri(e|ali)/,SUELTAS=/^(control|seri(e|ali)|numer|identific|trazabil|impres|imprim|codigo|barra|qr|pegad|coloca|aplica|adhesiv|asign|gener|regist|alta|emit|emis|introduc|etiquet)/
+const CON_SERIE=/\bseri(e|ali)/
+/** Lo que KiwiKERP ya hace en lugar de esa operación, dicho para Ingeniería, o null si es trabajo de taller. */
+export function yaLoHace(o,shop,a,item){
+  const words=llano(faseDe(o,shop)).split(/[^\p{L}º]+/u).filter(w=>w&&!RELLENO.has(w)&&w!=='nº'),label=words.some(w=>ETIQUETA.test(w))
+  if(!words.length||!words.every(w=>SUELTAS.test(w))||!(label||words.some(w=>SERIE.test(w))))return null
+  const {serial,labels}=series(a,item)
+  if(!serial||label&&(labels==='NO'||!CON_SERIE.test(llano(faseDe(o,shop)+' '+(o.instructions||'')))))return null
+  return !label?'KiwiKERP da un número de serie a cada unidad al terminar la orden.':'KiwiKERP numera cada unidad al terminar la orden y '+(labels==='ALWAYS'?'abre la impresión de sus etiquetas.':'ofrece imprimir sus etiquetas.')
+}
+const deEtiqueta=c=>/etiquet|\bserie/.test(llano(c.name+' '+(c.criterion||'')))
+/** Lo que llevaba una operación que sobra pasa a la de al lado: materiales, materia prima y los controles que no son de la etiqueta. */
+function pasar(gone,to){
+  if(!to)return
+  to.materials=[...to.materials||[],...gone.materials||[]];to.raw=[...new Set([...to.raw||[],...gone.raw||[]])]
+  const kept=(gone.controls||[]).filter(c=>!deEtiqueta(c))
+  if(kept.length){to.controls=[...to.controls||[],...kept];to.quality=true}
+}
+export function retirar(ruta,key){
+  const i=ruta.operations.findIndex(o=>o.key===key)
+  pasar(ruta.operations[i],ruta.operations[i-1]||ruta.operations[i+1])
+  quitar(ruta,key)
+}
+/** Las propuestas guardadas antes de que el Back lo filtrara: se enseñan y se copian ya sin lo que sobra. */
+export function depurar(alternative,shop,a,item){
+  const gone=new Map(),automatic=[...alternative.automatic||[]],operations=alternative.operations.map(o=>({...o}))
+  for(const o of operations){const text=!o.physical&&yaLoHace(o,shop,a,item);if(text)gone.set(o.sequence,{o,text})}
+  if(!gone.size||gone.size===operations.length)return alternative
+  const left=operations.filter(o=>!gone.has(o.sequence)),now=new Map(left.map((o,i)=>[o.sequence,(i+1)*10]))
+  for(const {o,text} of gone.values()){
+    pasar(o,left.filter(x=>x.sequence<o.sequence).at(-1)||left[0])
+    automatic.push({name:faseDe(o,shop),text,controls:(o.controls||[]).filter(deEtiqueta).map(c=>c.name)})
+  }
+  const behind=(list,seen=new Set())=>list.flatMap(s=>!gone.has(s)?[now.get(s)]:seen.has(s)?[]:behind(gone.get(s).o.after||[],seen.add(s)))
+  const warnings=(alternative.warnings||[]).flatMap(w=>{const m=/^Operación (\d+)(:.*)$/s.exec(w);return !m?[w]:now.has(+m[1])?['Operación '+now.get(+m[1])+m[2]]:[]})
+  return {...alternative,automatic,warnings,operations:left.map(o=>({...o,after:[...new Set(behind(o.after||[]))].filter(Boolean),sequence:now.get(o.sequence)}))}
+}
 /** Lo que impide aprobarla y lo que solo conviene saber. `parts`: los componentes de su lista. `dry`: no gasta nada y no se ha explicado. */
 export function revisar(ruta,shop,parts=[],dry=false){
   const stop=[],warn=[]

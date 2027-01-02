@@ -15,7 +15,7 @@ export function importar(data,hash){
     return {id:p.pkid,code:clean(p.code),description:clean(p.description),unit:clean(p.uom),
       classification:clean(p.technicalClassPath),nature:clean(p.manufacturingNature),supply:clean(p.supplyStrategy),
       attrs,config:clean(p.configuration),rev:clean(p.revision),active:p.active,
-      revisions:p.revisions??[],bom:p.boms??[],process:clean(p.manufacturingProcessLabel),tracking:TRAZA[p.tracking]||''}
+      revisions:p.revisions??[],bom:p.boms??[],process:clean(p.manufacturingProcessLabel),tracking:TRAZA[p.tracking]||'',labels:p.serialLabelMode||''}
   })
   return {origin:data.origin,date:data.date,hash,rows,coverage:data.coverage?.catalogue,deleted:new Map((data.deleted||[]).map(d=>[key(d.code),d])),complete:data.complete===true&&data.totalElements===rows.length}
 }

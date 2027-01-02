@@ -719,7 +719,7 @@ function fillNew(){
     const fits=isSpecializedClass(options.value?.technicalClasses.find(c=>c.id===from.alta.classId))||!isManufacturingStrategy(estrategia(a.mode))
     if(!a.alta.classId&&from.alta.classId&&fits){a.alta.classId=from.alta.classId;a.classification=from.classification}
     a.alta.uomId??=from.alta.uomId
-    if(!a.tracking)a.tracking=from.tracking
+    if(!a.tracking)Object.assign(a,{tracking:from.tracking,etiquetas:from.etiquetas})
   }
 }
 /** A qué parte de la ficha se va. */

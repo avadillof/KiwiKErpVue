@@ -1,6 +1,6 @@
 // Lo que se envía al Back: las decisiones de Ingeniería y la estructura del diseño. Allí se valida todo; aquí no se decide nada.
 import {resumir} from './aspecto.mjs'
-import {alDia,componentes,propuestaDe,desglose,envio,idMateria} from './ruta.mjs'
+import {alDia,componentes,propuestaDe,desglose,envio,idMateria,series} from './ruta.mjs'
 export const SEGUIMIENTO={'Por lote':'LOT','Por número de serie':'SERIAL','No aplica':'NONE'}
 const DECISION={Reutilizar:'REUSE','Proponer alta':'CREATE',Excluir:'EXCLUDE'}
 const text=(v,max)=>String(v??'').trim().slice(0,max)
@@ -14,7 +14,7 @@ export function propuesta(s,matches,tipo={}){
       ...(decision==='REUSE'?{productId:n.link,productCode:m.item?.code??n.code,reviewed:!!n.ack}:{}),
       ...(decision==='PENDING'&&wrong?{conflict:(m.excluded||m.item?.code||'')+'. '+resumir('conflicto',m)}:{}),
       ...(decision==='CREATE'?{article:{code:text(n.code,100),description:text(n.description,255),technicalClassId:n.alta.classId,uomId:n.alta.uomId,
-        tracking:n.mode==='PHANTOM'?'NONE':SEGUIMIENTO[n.tracking]??null,values:Object.fromEntries(Object.entries(n.alta.values).filter(([,v])=>v!==''&&v!=null).map(([k,v])=>[k,String(v)]))}}:{}),
+        tracking:n.mode==='PHANTOM'?'NONE':SEGUIMIENTO[n.tracking]??null,...(n.mode==='MAKE'&&series(n).serial?{serialLabels:series(n).labels}:{}),values:Object.fromEntries(Object.entries(n.alta.values).filter(([,v])=>v!==''&&v!=null).map(([k,v])=>[k,String(v)]))}}:{}),
       // Solo en las altas: lo que ya existe tiene los suyos en Calidad.
       ...(decision==='CREATE'&&n.certificados?.length?{certificates:n.certificados.map(c=>({typeId:c.typeId,name:c.name}))}:{}),
       list:n.list,listRevision:text(n.listRevision,31)||null,

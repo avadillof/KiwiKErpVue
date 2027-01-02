@@ -23,7 +23,7 @@ import Operacion from './Operacion.vue'
 import Origen from './Origen.vue'
 import Recurso from './Recurso.vue'
 import {cadSimilar} from './consulta'
-import {componentes,conLista,costeOperacion,faltaCentro,desde,faseDe,origenFase,heredada,nueva,operacion,posicion,quitar,revisar,sinConsumo,situar,suyo,totales,propio} from './ruta.mjs'
+import {componentes,conLista,costeOperacion,deFicha,faltaCentro,desde,faseDe,origenFase,heredada,nueva,operacion,posicion,quitar,retirar,revisar,yaLoHace,deIa,sinConsumo,situar,suyo,totales,propio} from './ruta.mjs'
 /** El borrador de la ruta de una pieza. Se puede empezar a mano o con la IA, y es siempre el mismo borrador. */
 const props=defineProps(['jump','session','node','title','matches','options','shop','about'])
 const emit=defineEmits(['reload'])
@@ -37,7 +37,29 @@ const advice=computed(()=>advised.value.filter(a=>!n.value.materias.some(m=>m.fr
 const op=computed(()=>route.value?.operations.find(o=>o.key===chosen.value))
 const lot=computed({get:()=>n.value.lote||1,set:v=>{n.value.lote=v||1}})
 const sum=computed(()=>route.value?totales(route.value.operations,props.shop,lot.value):null),item=computed(()=>suyo(n.value,props.matches?.get(n.value.id)))
-const dry=computed(()=>sinConsumo(n.value,parts.value,item.value)),check=computed(()=>revisar(route.value,props.shop,parts.value,dry.value))
+const dry=computed(()=>sinConsumo(n.value,parts.value,item.value)),check=computed(()=>{
+  const c=revisar(route.value,props.shop,parts.value,dry.value)
+  for(const [key,text] of extra.value)c.warn.push('Operación '+posicion(route.value,key)+': puede sobrar. '+text)
+  return c
+})
+/** Operaciones de la IA que KiwiKERP ya hace por su cuenta. Las que añade una persona no se discuten. */
+const extra=computed(()=>new Map(route.value?.applied||!props.shop?[]:(route.value?.operations||[]).filter(o=>!o.fisica&&deIa(o,route.value.source,'phase')).map(o=>[o.key,yaLoHace(o,props.shop,n.value,deFicha(n.value,props.matches?.get(n.value.id)))]).filter(x=>x[1])))
+function settle(o,keep){
+  route.value.approved=false
+  if(keep){o.fisica=true;return}
+  const i=route.value.operations.indexOf(o)
+  retirar(route.value,o.key)
+  chosen.value=route.value.operations[Math.max(0,i-1)]?.key
+}
+/** Lo que le falta a cada operación, con las mismas comprobaciones que la ruta. Hasta tener los recursos de la empresa no se puede decir. */
+const faults=computed(()=>{
+  const all=new Map((route.value?.operations||[]).map(o=>[o.key,[]]))
+  if(props.shop)for(const o of route.value?.operations||[]){
+    const at='Operación '+posicion(route.value,o.key)+': '
+    for(const t of [...check.value.stop,...check.value.warn])if(t.startsWith(at))all.get(o.key).push(t.slice(at.length,at.length+1).toUpperCase()+t.slice(at.length+1))
+  }
+  return all
+})
 /** Lo que falla en una ruta que ya se había aprobado. */
 const wrong=computed(()=>route.value?.approved&&!route.value.applied?check.value.stop:[])
 /** Las que no tienen dónde hacerse. */
@@ -162,8 +184,10 @@ watch(()=>props.shop,()=>{
             <dl><div><dt>Por unidad</dt><dd>{{fig(sum.minutes)}} min</dd></div><div><dt>Coste</dt><dd :title="sum.missing?'Falta el tiempo o el coste por hora de '+sum.missing+' operaciones':'Sin material'">{{sum.cost===null||sum.missing?'Sin calcular':money(sum.cost)}}</dd></div></dl></div>
           <div class="work">
             <div class="steps">
-              <div v-for="o in route.operations" :key="o.key" role="button" tabindex="0" :class="['step',{on:o.key===chosen,homeless:faltaCentro(o,shop)}]" @click="chosen=o.key" @keydown.enter.self="chosen=o.key">
-                <b>{{posicion(route,o.key)}}</b><span><strong :class="{blank:!faseDe(o,shop)}"><Fase :from="origenFase(o,route.source)"/>{{faseDe(o,shop)||'Sin fase'}}</strong><small>{{[shop?.centers.find(c=>c.id===o.centerId)?.name,shop?.centers.flatMap(c=>c.machines).find(m=>m.id===o.machineId)?.name].filter(Boolean).join(', ')}}<em v-if="faltaCentro(o,shop)"><i class="pi pi-exclamation-triangle"></i>{{o.centerId?'Centro sin máquinas':'Falta el centro'}}</em></small>
+              <div v-for="o in route.operations" :key="o.key" role="button" tabindex="0" :class="['step',{on:o.key===chosen,homeless:faults.get(o.key).length}]" @click="chosen=o.key" @keydown.enter.self="chosen=o.key">
+                <i v-if="shop" role="img" :class="['mark',faults.get(o.key).length?'ko':'ok pi pi-check']" :title="faults.get(o.key).length?'Falta algo:\n'+faults.get(o.key).join('\n'):'Todo correcto'" :aria-label="faults.get(o.key).length?'Falta algo: '+faults.get(o.key).join(' '):'Todo correcto'">{{faults.get(o.key).length?'!':''}}</i>
+                <b>{{posicion(route,o.key)}}</b><span><strong :class="{blank:!faseDe(o,shop)}"><Fase :from="origenFase(o,route.source)"/>{{faseDe(o,shop)||'Sin fase'}}</strong><small>{{[shop?.centers.find(c=>c.id===o.centerId)?.name,shop?.centers.flatMap(c=>c.machines).find(m=>m.id===o.machineId)?.name].filter(Boolean).join(', ')}}<em v-if="faltaCentro(o,shop)">{{o.centerId?'Centro sin máquinas':'Falta el centro'}}</em></small>
+                  <small v-if="!faltaCentro(o,shop)&&faults.get(o.key).length"><em class="first">{{faults.get(o.key)[0].split(". ")[0].replace(/\.$/,"")}}</em></small>
                   <small class="t">{{o.setup===null?'—':fig(o.setup)}} + {{o.unit===null?'—':fig(o.unit)}} min/ud. <Origen v-if="o.basis?.unit" :basis="o.basis.unit" brief/><template v-if="costeOperacion(o,shop,lot).cost!==null">{{money(costeOperacion(o,shop,lot).cost)}}</template></small>
                   <small v-if="o.after.length&&!(o.after.length===1&&posicion(route,o.after[0])===posicion(route,o.key)-10)">Tras {{o.after.map(k=>posicion(route,k)).sort((a,b)=>a-b).join(', ')}}</small><small v-else-if="!o.after.length&&posicion(route,o.key)>10">En paralelo desde el principio</small></span>
                 <Button v-if="!locked" icon="pi pi-ellipsis-v" text rounded size="small" severity="secondary" :aria-label="'Acciones de la operación '+posicion(route,o.key)" aria-haspopup="true" @click.stop="dots($event,o.key)"/></div>
@@ -173,6 +197,8 @@ watch(()=>props.shop,()=>{
             </div>
             <div class="edit"><Message v-if="op&&!route.applied&&faltaCentro(op,shop)" severity="warn" icon="pi pi-exclamation-triangle" class="fix"><template v-if="placeOf"><b>{{placeOf.name}}</b> no tiene ninguna máquina activa. {{can(PERM.MANUFACTURING_MACHINES)?'Da de alta una, aunque sea un puesto o una mesa de trabajo, o elige otro centro.':'Elige otro centro, o pide a quien lleve las máquinas que dé de alta una.'}}</template><template v-else>Elige en qué centro se hace esta operación.</template>
               <span class="acts"><Button v-if="placeOf&&can(PERM.MANUFACTURING_MACHINES)" label="Crear máquina en este centro" icon="pi pi-plus" size="small" severity="warn" @click="ask('machine')"/><Button :label="placeOf?'Elegir otro centro':'Elegir centro'" icon="pi pi-building" size="small" outlined severity="warn" @click="visit({tab:'ops',op:op.key})"/></span></Message>
+            <Message v-if="op&&extra.has(op.key)" severity="warn" icon="pi pi-clone" class="fix"><b>Esta operación puede sobrar.</b> {{extra.get(op.key)}} Dejarla añade una orden de trabajo, tiempo y coste. Consérvala solo si hay que grabar, marcar o colocar algo en la pieza.
+              <span class="acts"><Button :label="route.approved?'Volver a editar y quitarla':'Quitar la operación'" icon="pi pi-trash" size="small" severity="warn" :disabled="route.operations.length<2" @click="settle(op)"/><Button v-if="!route.approved" label="Es trabajo físico, dejarla" icon="pi pi-wrench" size="small" outlined severity="warn" @click="settle(op,true)"/></span></Message>
             <Operacion v-if="op" :key="op.key" :route="route" :operation="op" :shop="shop" :parts="parts" :locked="locked" :canCenter="can(PERM.MANUFACTURING_WORK_CENTERS)" :canMachine="can(PERM.MANUFACTURING_MACHINES)" :canPhases="can(PERM.MANUFACTURING_PHASES)" @resource="ask"/><p v-else class="none">Elige una operación.</p></div>
           </div>
           <div v-if="!route.applied&&!route.approved" class="approve">
@@ -210,9 +236,11 @@ watch(()=>props.shop,()=>{
 .entry{min-width:0}.entry label{display:block;margin:0 0 4px;font-size:12px;font-weight:600;color:#576c81}
 .head dl{display:flex;gap:20px;margin:0;padding:0 4px 3px}dt{font-size:12px;color:#576c81}dd{margin:0;font-size:16px;font-weight:700;color:#274632;font-variant-numeric:tabular-nums;white-space:nowrap}
 .work{display:grid;grid-template-columns:minmax(240px,4fr) minmax(0,8fr);gap:14px;align-items:start}
-.steps{display:grid;gap:6px;position:sticky;top:0}
+.steps{display:grid;gap:10px;padding:0 9px 0 0;position:sticky;top:0}
 .fix{margin-bottom:12px}.fix .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:9px}
-.step{display:flex;align-items:flex-start;gap:10px;padding:9px 6px 9px 11px;border:1px solid #e1e9d8;border-radius:10px;background:#fff;cursor:pointer}.step:hover{background:#f8fce8}.step.homeless{border-color:#f0c98a;background:#fffaf1}.step em{display:inline-flex;align-items:center;gap:5px;margin-left:6px;color:#a35a00;font-style:normal;font-weight:600}.step em i{font-size:11.5px}.step.on{border-color:#9cc10a;background:#f1f7e2;box-shadow:inset 3px 0 #9cc10a}
+/* En la esquina: se ve igual en la elegida, que tapa el fondo naranja. */
+.mark{position:absolute;top:-10px;right:-9px;display:grid;place-items:center;width:26px;height:26px;border:2px solid #fff;border-radius:50%;box-shadow:0 1px 4px rgb(33 51 66/.28);color:#fff;font-size:12px;font-style:normal;font-weight:700;line-height:1;cursor:help}.mark.ko{font-size:16px}.mark.ok{background:#2f9e63}.mark.ko{background:#d97a00}
+.step{position:relative;display:flex;align-items:flex-start;gap:10px;padding:9px 6px 9px 11px;border:1px solid #e1e9d8;border-radius:10px;background:#fff;cursor:pointer}.step:hover{background:#f8fce8}.step.homeless{border-color:#f0c98a;background:#fffaf1}.step em{display:inline-flex;align-items:center;gap:5px;margin-left:6px;color:#a35a00;font-style:normal;font-weight:600}.step small>em:first-child{margin-left:0}.step.on{border-color:#9cc10a;background:#f1f7e2;box-shadow:inset 3px 0 #9cc10a}
 .step>b{min-width:24px;color:#576c81;font-variant-numeric:tabular-nums}.step>span{flex:1;min-width:0}.step strong{display:flex;align-items:flex-start;gap:7px;line-height:21px;font-size:13.5px;color:#213342;overflow-wrap:anywhere}.blank{font-weight:400!important;color:#945c00!important}.step .t{display:flex;flex-wrap:wrap;align-items:center;gap:3px 8px;font-variant-numeric:tabular-nums}
 .legend{display:flex;flex-wrap:wrap;gap:4px 14px;margin:2px 0 0;padding:0 3px}
 .more{display:flex;flex-wrap:wrap;gap:6px}.none{margin:0;padding:14px}

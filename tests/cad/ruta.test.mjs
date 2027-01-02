@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {ahorro,avance,avisoRecurso,circular,costeOperacion,deIa,desde,envio,exigido,heredada,heredados,legible,medida,nueva,operacion,origenFase,pendientes,propio,quitar,revisar,situar,totales,sumaMateria,desglose,enlazar,idMateria,repetida,alDia} from '../../src/views/Fabricacion/Cad/ruta.mjs'
+import {ahorro,avance,avisoRecurso,circular,costeOperacion,deIa,desde,envio,exigido,heredada,heredados,legible,medida,nueva,operacion,origenFase,pendientes,propio,quitar,revisar,situar,totales,sumaMateria,desglose,enlazar,idMateria,repetida,alDia,yaLoHace,depurar,retirar} from '../../src/views/Fabricacion/Cad/ruta.mjs'
 import {cilindros,medidas} from '../../src/views/Fabricacion/Cad/geometria.mjs'
 import {propuesta} from '../../src/views/Fabricacion/Cad/propuesta.mjs'
 import {identificar} from '../../src/views/Fabricacion/Cad/articulos.mjs'
@@ -184,4 +184,34 @@ test('un producto nuevo se propone en el expediente, se comparte entre piezas y 
   enlazar(s,'mat:at1',{id:9,code:'TUBO-1',description:'Tubo'})
   assert.deepEqual([c,d].map(n=>idMateria(n.materias[0])),['mat:p9','mat:p9'])
   assert.deepEqual([c.materias[0].code,c.ruta.operations[0].materials[0],s.altas.length],['TUBO-1','mat:p9',0])
+})
+
+test('lo que KiwiKERP ya hace al terminar la orden no es una operación',()=>{
+  const fase=(description,more)=>({newPhase:{description},instructions:'',...more}),serie={tracking:'Por número de serie'}
+  assert.match(yaLoHace(fase('Etiquetado de número de serie'),null,serie),/ofrece imprimir/)
+  assert.match(yaLoHace(fase('Etiquetado de número de serie'),null,{...serie,etiquetas:'ALWAYS'}),/abre la impresión/)
+  assert.match(yaLoHace(fase('Etiquetado',{instructions:'Pega la etiqueta con su número de serie'}),null,serie),/KiwiKERP/)
+  for(const x of ['Etiquetado','Etiquetado de caja','Limpieza y etiquetado de número de serie','Grabado láser del número de serie','Marcado de número de serie','Montaje en serie','Torneado',''])assert.equal(yaLoHace(fase(x),null,serie),null,x)
+  assert.equal(yaLoHace(fase('Etiquetado de número de serie'),null,{tracking:'Por lote'}),null)
+  assert.equal(yaLoHace(fase('Etiquetado de número de serie'),null,{...serie,etiquetas:'NO'}),null,'si no se imprimen, no está cubierto')
+  assert.equal(yaLoHace(fase('Etiquetado de número de serie'),null,serie,{tracking:'Por número de serie',labels:'NO'}),null,'manda la ficha')
+})
+test('una propuesta ya guardada se enseña y se copia sin la operación que sobra',()=>{
+  const op=(sequence,description,more)=>({sequence,newPhase:{description},after:sequence>10?[sequence-10]:[],materials:[],raw:[],controls:[],...more})
+  const a={name:'CNC',warnings:['Operación 20: aviso suyo.','Operación 30: sin centro.'],operations:[op(10,'Torneado'),op(20,'Etiquetado de número de serie',{raw:['MP1'],controls:[{name:'Etiqueta legible'},{name:'Longitud'}]}),op(30,'Embalaje')]}
+  const clean=depurar(a,null,{tracking:'Por número de serie'})
+  assert.deepEqual(clean.operations.map(o=>[o.sequence,o.newPhase.description,o.after]),[[10,'Torneado',[]],[20,'Embalaje',[10]]])
+  assert.deepEqual([clean.operations[0].raw,clean.operations[0].controls.map(c=>c.name)],[['MP1'],['Longitud']])
+  assert.deepEqual(clean.warnings,['Operación 20: sin centro.'])
+  assert.deepEqual(clean.automatic[0].controls,['Etiqueta legible'])
+  assert.equal(a.operations.length,3,'la propuesta guardada no cambia')
+  assert.equal(depurar(a,null,{tracking:'Por lote'}),a)
+  const fisica={...a,operations:[a.operations[0],{...a.operations[1],physical:true}]}
+  assert.equal(depurar(fisica,null,{tracking:'Por número de serie'}),fisica)
+  assert.equal(desde(fisica.operations)[1].fisica,true)
+})
+test('quitar la que sobra no pierde lo que gastaba ni el orden',()=>{
+  const r={operations:[operacion({key:'a'}),operacion({key:'b',after:['a'],materials:['x'],controls:[{name:'Etiqueta legible'},{name:'Longitud'}]}),operacion({key:'c',after:['b']})]}
+  retirar(r,'b')
+  assert.deepEqual(r.operations.map(o=>[o.key,o.after,o.materials,o.controls.map(c=>c.name)]),[['a',[],['x'],['Longitud']],['c',['a'],[],[]]])
 })
