@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {ahorro,avance,circular,costeOperacion,desde,envio,exigido,heredada,heredados,legible,medida,nueva,operacion,origenFase,pendientes,quitar,revisar,situar,totales} from '../../src/views/Fabricacion/Cad/ruta.mjs'
+import {ahorro,avance,avisoRecurso,circular,costeOperacion,deIa,desde,envio,exigido,heredada,heredados,legible,medida,nueva,operacion,origenFase,pendientes,propio,quitar,revisar,situar,totales} from '../../src/views/Fabricacion/Cad/ruta.mjs'
 import {cilindros,medidas} from '../../src/views/Fabricacion/Cad/geometria.mjs'
 import {propuesta} from '../../src/views/Fabricacion/Cad/propuesta.mjs'
 import {identificar} from '../../src/views/Fabricacion/Cad/articulos.mjs'
@@ -124,4 +124,16 @@ test('un código idéntico contrastado no necesita justificación; otro código,
   assert.notEqual(identificar({...n,ack:false},cat).state,0)
   assert.notEqual(identificar({...n,link:2},cat).state,0)
   assert.equal(identificar({...n,link:2,reason:'Equivalente'},cat).state,0)
+})
+test('se sabe qué ha elegido la IA y su aviso se dice para quien lo resuelve',()=>{
+  const s={phases:[],centers:[{id:22,name:'Especiales',machines:[]},{id:18,name:'Torneado',machines:[{id:1,name:'T',operators:[],maxOperators:1}]}]}
+  const [o]=desde([{sequence:10,phaseId:1,centerId:22,missing:'C22 no lista una máquina concreta para sierra'}])
+  assert.equal(deIa(o,'IA','center'),true);assert.equal(deIa(o,'IA','machine'),false);assert.equal(deIa(o,'MANUAL','center'),false)
+  assert.match(avisoRecurso(o,s),/«Especiales» no tiene ninguna máquina/)
+  propio(o,'IA','center','machine');o.centerId=18
+  assert.equal(deIa(o,'IA','center'),false);assert.equal(deIa(o,'IA','phase'),true)
+  assert.match(avisoRecurso(o,s),/Elige una de «Torneado»/)
+  o.machineId=1;assert.equal(avisoRecurso(o,s),'')
+  o.missing='C18 necesita mordaza blanda';assert.equal(avisoRecurso(o,s),'La IA ha echado algo en falta: «Torneado» necesita mordaza blanda')
+  assert.equal(deIa(desde([{sequence:10,phaseId:1}],{basis:{kind:'HISTORY'}})[0],'IA','phase'),true,'borrador sin apuntar: por sus tiempos')
 })

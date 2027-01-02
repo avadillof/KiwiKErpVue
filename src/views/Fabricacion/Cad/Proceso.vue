@@ -12,6 +12,7 @@ import SelectButton from 'primevue/selectbutton'
 import Tag from 'primevue/tag'
 import {referencia} from './articulos.mjs'
 import {MODO} from './aspecto.mjs'
+import {useMovible} from './movible.js'
 import Calidad from './Calidad.vue'
 import Ruta from './Ruta.vue'
 import {SIN_EXIGENCIAS,avance,deFicha,faseDe,heredados,totales} from './ruta.mjs'
@@ -59,7 +60,7 @@ const next=computed(()=>{
   return [...list.value.slice(at+1),...list.value.slice(0,Math.max(at,0))].find(a=>!complete(a))
 })
 const SIDES=[{label:'Ruta de fabricación',value:'route'},{label:'Trazabilidad y calidad',value:'data'}],side=ref('route')
-const rows=ref()
+const rows=ref(),{box,settle,move,pt:dragPt}=useMovible(()=>!!props.editing&&props.active)
 /** Dentro de la ficha se pasa a la fila de debajo, esté completa o no; tras la última, a la primera. */
 const following=computed(()=>{
   const at=list.value.findIndex(a=>a.id===n.value.id)
@@ -119,7 +120,7 @@ const time=a=>{const t=totales(a.ruta.operations,props.shop,a.lote||1);return (t
       <ul><li v-for="x in progress.get(shown.id)?.missing" :key="x.text"><b>{{up(x.text)}}</b><span>{{x.help}}</span><ul v-if="x.list?.length"><li v-for="t in x.list" :key="t">{{t}}</li></ul></li></ul></div>
   </Popover>
 
-  <Dialog appendTo="self" :visible="!!editing&&active" modal class="kiwik-dialog" header="Proceso y calidad" :draggable="false" :style="{width:n.mode==='MAKE'?'1320px':'1080px',maxWidth:'97vw'}" @update:visible="emit('cancel')">
+  <Dialog ref="box" appendTo="self" :visible="!!editing&&active" modal class="kiwik-dialog" header="Proceso y calidad" draggable :keepInViewport="false" :pt="dragPt" @dragstart="move" @dragend="settle" :style="{width:n.mode==='MAKE'?'1320px':'1080px',maxWidth:'97vw'}" @update:visible="emit('cancel')">
     <div class="title"><h3 :title="n.name">{{name(n)}}</h3><SelectButton v-if="n.mode==='MAKE'" v-model="side" :options="SIDES" optionLabel="label" optionValue="value" :allowEmpty="false" size="small" class="sides" aria-label="Ruta o datos de la pieza"/><span class="grow"></span><small v-if="complete(n)" class="ready"><i class="pi pi-check-circle"></i> Ficha completa</small><small v-else>Falta: {{lacks(n).toLowerCase()}}</small></div>
     <div v-if="n.mode==='MAKE'&&side==='route'" class="full"><Ruta :key="n.id" :session="session" :node="n" :title="name(n)" :about="about||name(n)" :matches="matches" :options="options" :shop="shop" @reload="emit('reload')"/></div>
     <div v-else class="ficha" :key="'f'+n.id">

@@ -2,8 +2,8 @@
 import {computed} from 'vue'
 import {FASE} from './ruta.mjs'
 /** De dónde sale la fase: del catálogo, nueva propuesta por la IA o nueva puesta por Ingeniería. */
-const props=defineProps({from:String,text:Boolean})
-const look=computed(()=>FASE[props.from])
+const props=defineProps({from:String,text:Boolean,chosen:Boolean})
+const look=computed(()=>{const f=FASE[props.from];return f&&props.chosen&&props.from==='master'?{...f,label:f.label+', elegida por la IA'}:f})
 </script>
 <template><span v-if="look" class="phase" :class="from" :title="text?undefined:look.label" :role="text?undefined:'img'" :aria-label="text?undefined:look.label"><i :class="look.icon" aria-hidden="true"></i><template v-if="text">{{look.label}}</template></span></template>
 <style scoped>

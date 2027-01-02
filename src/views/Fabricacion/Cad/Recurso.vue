@@ -22,18 +22,27 @@ async function show(what,{phase:p,center,machine,edit,tab}){
   if(found)centerForm.value.openEdit(found)
   else emit('changed','No se ha podido abrir el centro. Ábrelo en Centros de trabajo.')
 }
+/** La fase se vuelve a leer entera: se le añade el centro sin tocar lo demás. */
+async function admit(p,id){
+  const found=(await read('/WebGetManufacturingPhases',{query:p.code,size:200})).find(x=>x.pkid===p.id)
+  if(!found.workCenterIds.includes(id))await axios.post(backendUrl('/WebSaveManufacturingPhase'),{...found,workCenterIds:[...found.workCenterIds,id]},auth.portalRequestConfig())
+}
+/** Un centro que ya existe, para una fase que no lo admitía. */
+async function join(p,center){
+  try{await admit(p,center.id)}
+  catch{return emit('changed','No se ha podido añadir el centro a la fase. Hazlo en el maestro de fases.')}
+  emit('created',{kind:'center',id:center.id,note:''})
+}
 async function savedCenter(c,isNew){
   if(!isNew)return emit('changed')
   let note=''
   if(links.value&&link.value)try{
-    // La fase se vuelve a leer entera: se le añade el centro sin tocar lo demás.
-    const found=(await read('/WebGetManufacturingPhases',{query:phase.value.code,size:200})).find(p=>p.pkid===phase.value.id)
-    await axios.post(backendUrl('/WebSaveManufacturingPhase'),{...found,workCenterIds:[...found.workCenterIds,c.pkid]},auth.portalRequestConfig())
+    await admit(phase.value,c.pkid)
   }catch{note='El centro está creado, pero no se ha podido añadir a la fase. Hazlo en el maestro de fases.'}
   emit('created',{kind:'center',id:c.pkid,note})
 }
 const savedMachine=(m,isNew)=>isNew?emit('created',{kind:'machine',id:m.pkid,centerId:m.workCenterId,note:''}):emit('changed')
-defineExpose({show})
+defineExpose({show,join})
 </script>
 <template>
   <DlgCentroTrabajo ref="centerForm" @saved="savedCenter"><label v-if="links" class="link"><Checkbox v-model="link" binary/><span>Añadirlo también a los centros de la fase «{{phase.description}}»</span></label></DlgCentroTrabajo>

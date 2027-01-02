@@ -1,5 +1,5 @@
 <script setup>
-import {computed,ref,watch,onMounted,defineAsyncComponent} from 'vue'
+import {computed,nextTick,ref,watch,onMounted,defineAsyncComponent} from 'vue'
 const Visor=defineAsyncComponent(()=>import('./Visor.vue'))
 const show3D=ref(false)
 import {clasificar,isStep} from './lotes.mjs'
@@ -30,6 +30,7 @@ import SplitterPanel from 'primevue/splitterpanel'
 import { readCadProducts, cadOptions, cadResources, cadProblem, listDossiers, archiveDossier, openDossier } from './consulta'
 import Curso from './Curso.vue'
 import {estrategia,ficha,trabas} from './compatibilidad.mjs'
+import {useMovible} from './movible.js'
 import {avance,deFicha,exigido,idMateria} from './ruta.mjs'
 import {certificatesApi} from '@/services/Calidad/certificatesApi'
 import {isManufacturingStrategy,isSpecializedClass} from '@/services/Productos/supplyRules'
@@ -443,6 +444,7 @@ const nothing=computed(()=>narrowed.value&&!list.value.length)
 const deciding=ref(false),panel=ref('decision')
 let before=null,fromSheet=false
 /** `what`: la decisión del artículo o su ficha de proceso. Las dos se aceptan o se deshacen igual. */
+const listRows=ref(),{box,settle:dragSettle,move,pt:dragPt}=useMovible(()=>deciding.value&&panel.value==='decision')
 function decide(id,what='decision',sheet=false){
   choose(id)
   fromSheet=sheet
@@ -450,6 +452,8 @@ function decide(id,what='decision',sheet=false){
   before={id,node:JSON.stringify(n.value),edits:{...s.value.edits}}
   deciding.value=true
   keeper.mark(s.value)
+  // Que se vea en la lista aunque esté fuera de lo que se enseña; el árbol ya lo hace.
+  void nextTick(()=>listRows.value?.querySelector('.selected')?.scrollIntoView({block:'nearest'}))
 }
 function cancelDecision(){
   if(before?.id===chosen.value){
@@ -890,7 +894,7 @@ function download(){
     </Splitter>
     <div v-if="step===1&&view==='lista'" class="workspace"><article class="catalog">
         <div class="columns match"><span>En el diseño</span><span></span><span>En KiwiKERP</span><span>Suministro</span><span title="Las que hacen falta para un montaje completo, sin descontar existencias">Uds.</span><span></span></div>
-        <div class="rows"><div v-for="item in list" :key="item.id" role="button" tabindex="0" :class="['line','match',{selected:item.id===chosen,inside:!plan.active.has(item.id)}]" :title="matches.get(item.id).why" @click="choose(item.id)" @dblclick="decide(item.id)" @keydown.enter.self="decide(item.id)" @keydown.space.self.prevent="choose(item.id)">
+        <div ref="listRows" class="rows"><div v-for="item in list" :key="item.id" role="button" tabindex="0" :class="['line','match',{selected:item.id===chosen,inside:!plan.active.has(item.id)}]" :title="matches.get(item.id).why" @click="choose(item.id)" @dblclick="decide(item.id)" @keydown.enter.self="decide(item.id)" @keydown.space.self.prevent="choose(item.id)">
           <span><b>{{item.id===s.root?item.name:referencia(item)}}</b><small v-if="!plan.active.has(item.id)">Dentro de un suministro cerrado</small></span>
           <Marca :state="states.get(item.id)"/>
           <span v-if="item.action==='Proponer alta'"><b>{{item.code||'Sin código todavía'}}</b><small>Artículo nuevo</small></span>
@@ -907,7 +911,7 @@ function download(){
   </template>
   </template>
   <Menu ref="rowMenu" :model="rowItems" popup appendTo="body"/>
-  <Dialog appendTo="self" v-if="s?.cad&&n" :visible="deciding&&panel==='decision'" modal class="kiwik-dialog" header="Decisión de Ingeniería" :draggable="false" :style="{width:'1080px',maxWidth:'97vw'}" @update:visible="closeDecision(false)">
+  <Dialog ref="box" appendTo="self" v-if="s?.cad&&n" :visible="deciding&&panel==='decision'" modal class="kiwik-dialog" header="Decisión de Ingeniería" draggable :keepInViewport="false" :pt="dragPt" @dragstart="move" @dragend="dragSettle" :style="{width:'1080px',maxWidth:'97vw'}" @update:visible="closeDecision(false)">
     <div class="deciding"><h3 :title="n.name">{{chosen===s.root?s.ref:referencia(n)}}</h3><small v-if="n.name!==referencia(n)&&chosen!==s.root">{{n.name.slice(0,n.name.lastIndexOf(')_')+1)}}</small><span class="grow"></span><small v-if="pending.length">{{pending.length===1?'Queda 1':'Quedan '+pending.length}} por validar</small></div>
     <Decision v-if="deciding&&panel==='decision'" :key="chosen" :node="n" :cat="cat" :result="matches.get(chosen)" :state="states.get(chosen)" :look="SITUACION[states.get(chosen)]" :enabled="decidable" :excluded="plan.excluded.has(chosen)" :options="options" @fill="fillNew" :session="s" :uses="uses" :canSheet="canOpenSheet" @sheet="openSheet" :blocks="blocks.get(chosen)||[]" v-model:kind="kind" :canClasses="canClasses" @classes="openClasses" :lines="detail" :need="chosen===s.root?1:calc?calc.needs[plan.ids.get(chosen)]??0:'…'" @process="process(chosen)"/>
     <template #footer><div class="dialog-footer"><div class="kiwik-separator"></div><div>

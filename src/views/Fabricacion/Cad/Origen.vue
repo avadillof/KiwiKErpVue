@@ -3,7 +3,11 @@ import {computed} from 'vue'
 import {ORIGEN} from './ruta.mjs'
 /** De dónde sale un dato: verde si está acreditado, ámbar si es una estimación. */
 const props=defineProps(['basis','brief'])
-const look=computed(()=>ORIGEN[props.basis?.kind])
+const look=computed(()=>{
+  const o=ORIGEN[props.basis?.kind]
+  // Sin fuente, quien lo estima es la IA; con ella, es un dato de otra ruta que aquí habría que confirmar.
+  return o&&props.basis.kind==='ESTIMATE'&&!props.basis.source?{...o,label:'Estimado por la IA'}:o
+})
 const title=computed(()=>[look.value?.label,props.basis?.source,props.basis?.reason].filter(Boolean).join('. '))
 </script>
 <template><span v-if="look" class="origin" :class="{ok:look.ok}" :title="title"><i :class="look.icon"></i><template v-if="!brief">{{look.label}}</template></span></template>

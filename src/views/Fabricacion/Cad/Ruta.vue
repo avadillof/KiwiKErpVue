@@ -23,7 +23,7 @@ import Operacion from './Operacion.vue'
 import Origen from './Origen.vue'
 import Recurso from './Recurso.vue'
 import {cadSimilar} from './consulta'
-import {componentes,costeOperacion,desde,faseDe,origenFase,heredada,nueva,operacion,posicion,quitar,revisar,situar,totales} from './ruta.mjs'
+import {componentes,costeOperacion,desde,faseDe,origenFase,heredada,nueva,operacion,posicion,quitar,revisar,situar,totales,propio} from './ruta.mjs'
 /** El borrador de la ruta de una pieza. Se puede empezar a mano o con la IA, y es siempre el mismo borrador. */
 const props=defineProps(['session','node','title','matches','options','shop','about'])
 const emit=defineEmits(['reload'])
@@ -93,6 +93,11 @@ const again=()=>{n.value.ruta={...route.value,applied:null,approved:false,code:(
 const resource=ref(),note=ref('')
 function ask(kind,more){
   const center=props.shop?.centers.find(c=>c.id===op.value.centerId)
+  if(kind==='link'){
+    const phase=props.shop.phases.find(p=>p.id===op.value.phaseId)
+    return confirm.require({header:'Añadir el centro a la fase',icon:'pi pi-building',message:`¿Añades «${more.center.name}» a «${phase.description}»? Vale para todas sus rutas.`,acceptLabel:'Añadir',rejectLabel:'Cancelar',rejectProps:{text:true,severity:'secondary'},
+      accept:()=>{note.value='';resource.value.join(phase,more.center)}})
+  }
   note.value='';resource.value.show(kind,{phase:props.shop?.phases.find(p=>p.id===op.value.phaseId),center,machine:center?.machines.find(m=>m.id===op.value.machineId),...more})
 }
 const waiting=ref(null)
@@ -105,7 +110,10 @@ function created(r){
 watch(()=>props.shop,()=>{
   const r=waiting.value,o=route.value?.operations.find(x=>x.key===r?.key)
   waiting.value=null
-  if(o)situar(o,r.kind==='center'?{centerId:r.id}:{machineId:r.id})
+  if(o){
+    propio(o,route.value.source,...(r.kind==='center'?['center','machine']:['machine']))
+    situar(o,r.kind==='center'?{centerId:r.id}:{machineId:r.id})
+  }
 })
 </script>
 <template>
@@ -137,7 +145,7 @@ watch(()=>props.shop,()=>{
               <p v-if="!route.operations.length" class="none">Sin operaciones todavía.</p>
               <div v-if="!locked" class="more"><Button label="Añadir operación" icon="pi pi-plus" outlined size="small" @click="add"/><Button label="Copiar de otra ruta" icon="pi pi-copy" text size="small" @click="likes"/></div>
             </div>
-            <div class="edit"><Operacion v-if="op" :key="op.key" :route="route" :operation="op" :shop="shop" :parts="parts" :locked="locked" :canCenter="can(PERM.MANUFACTURING_WORK_CENTERS)" :canMachine="can(PERM.MANUFACTURING_MACHINES)" @resource="ask"/><p v-else class="none">Elige una operación.</p></div>
+            <div class="edit"><Operacion v-if="op" :key="op.key" :route="route" :operation="op" :shop="shop" :parts="parts" :locked="locked" :canCenter="can(PERM.MANUFACTURING_WORK_CENTERS)" :canMachine="can(PERM.MANUFACTURING_MACHINES)" :canPhases="can(PERM.MANUFACTURING_PHASES)" @resource="ask"/><p v-else class="none">Elige una operación.</p></div>
           </div>
           <div v-if="!route.applied&&!route.approved" class="approve">
             <details v-if="check.stop.length||check.warn.length"><summary><i :class="check.stop.length?'pi pi-times-circle':'pi pi-info-circle'"></i>{{check.stop.length?(check.stop.length===1?'Falta 1 cosa':'Faltan '+check.stop.length+' cosas')+' para aprobarla':check.warn.length===1?'1 aviso':check.warn.length+' avisos'}}</summary><ul><li v-for="x in check.stop" :key="x" class="stop">{{x}}</li><li v-for="x in check.warn" :key="x">{{x}}</li></ul></details>

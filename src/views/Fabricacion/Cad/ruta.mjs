@@ -36,8 +36,24 @@ export function desde(operations,{basis,refs=new Set()}={}){
     key:keys.get(o.sequence),phaseId:o.phaseId??null,newPhase:o.newPhase?{code:codigo(o.newPhase.description,40),description:o.newPhase.description,category:o.newPhase.category,ai:true}:null,
     centerId:o.centerId??null,machineId:o.machineId??null,setup:num(o.setup),unit:num(o.unit),wait:num(o.wait),waitMandatory:!!o.waitMandatory,operators:o.operators||1,
     after:(o.after||[]).map(s=>keys.get(s)).filter(Boolean),instructions:o.instructions||'',quality:!!o.quality,controls:(o.controls||[]).map(c=>({...c})),materials:(o.materials||[]).filter(m=>refs.has(m)),missing:o.missing||'',
-    basis:o.basis||(basis?{setup:{...basis},unit:{...basis}}:{})
+    basis:o.basis||(basis?{setup:{...basis},unit:{...basis}}:{}),
+    // Lo ha elegido la IA hasta que alguien lo cambie. Copiar otra ruta es una decisión de Ingeniería.
+    ...(basis?{}:{ia:{phase:true,center:o.centerId!=null,machine:o.machineId!=null}})
   }))
+}
+/** ¿La fase, el centro o la máquina los ha elegido la IA y nadie los ha tocado? Los borradores anteriores no lo apuntaban: se sabe por sus tiempos. */
+export const deIa=(o,source,what)=>source==='IA'&&(o.ia?!!o.ia[what]:['setup','unit'].some(k=>['ESTIMATE','HISTORY'].includes(o.basis?.[k]?.kind)))
+/** Alguien lo ha cambiado: ya no es de la IA. */
+export function propio(o,source,...what){
+  const now=Object.fromEntries(['phase','center','machine'].map(k=>[k,deIa(o,source,k)]))
+  o.ia={...now,...Object.fromEntries(what.map(k=>[k,false]))}
+}
+/** Lo que la IA echó en falta, dicho para quien tiene que resolverlo. Si ya se ha elegido máquina, no queda nada que decir. */
+export function avisoRecurso(o,shop){
+  if(!o.missing)return ''
+  const center=shop?.centers.find(c=>c.id===o.centerId)
+  if(center&&/m[aá]quina/i.test(o.missing))return o.machineId?'':center.machines.length?'La IA no ha sabido qué máquina usar. Elige una de «'+center.name+'», o déjalo en «Cualquiera del centro».':'«'+center.name+'» no tiene ninguna máquina dada de alta. Puedes crearla, o seguir sin ella.'
+  return 'La IA ha echado algo en falta: '+legible(o.missing,[o],shop)
 }
 /** Cambiar la fase quita el centro que no le corresponde, y pone el suyo si solo tiene uno preferente. */
 export function centrosDe(o,shop){
@@ -106,7 +122,8 @@ export function revisar(ruta,shop,parts=[]){
     }
     if(num(o.unit)===null&&!externa(o,shop))warn.push(at+'sin tiempo por unidad.')
     if(o.controls.some(c=>!c.name?.trim()))stop.push(at+'hay un control sin nombre.')
-    if(o.missing)warn.push(at+'falta un recurso. '+o.missing)
+    const lack=avisoRecurso(o,shop)
+    if(lack)warn.push(at+lack)
     // Referencias que usaba la IA para hablar de los componentes: en el taller no significan nada.
     const inner=ruta.source==='IA'&&/(?<![\p{L}\d_-])B\d{1,3}(?![\p{L}\d_-])/u.exec(o.instructions)
     if(inner)warn.push(at+'sus instrucciones dicen «'+inner[0]+'». Pon el nombre del componente para que el taller lo entienda.')
