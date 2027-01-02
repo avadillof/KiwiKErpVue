@@ -231,7 +231,30 @@ export const envio=(ruta,valid)=>({code:ruta.code.trim(),description:ruta.descri
   subcontract:num(o.subcontract),operators:o.operators||1,after:o.after.map(k=>posicion(ruta,k)),quality:!!o.quality||!!o.controls.length,instructions:o.instructions||null,
   controls:o.controls.map(c=>({controlId:c.controlId??null,name:c.name,criterion:c.criterion||null})),materials:o.materials.filter(m=>valid.has(m))}))})
 /** Identidad de una materia prima en la propuesta: la misma en todas las piezas que la gastan. */
-export const idMateria=m=>m.productId?'mat:p'+m.productId:'mat:n'+codigo(m.code,80)
+export const idMateria=m=>m.productId?'mat:p'+m.productId:m.alta?'mat:a'+m.alta:'mat:n'+codigo(m.code,80)
+/** La ficha propuesta en el expediente para esa materia prima, si es nueva. Se comparte entre piezas: cambiarla la cambia en todas. */
+export const propuestaDe=(s,m)=>m.productId||!m.alta?null:(s.altas||[]).find(a=>a.id===m.alta)||null
+/** Con el código, la descripción y la unidad que tiene ahora su propuesta. */
+export function alDia(s,m){const a=propuestaDe(s,m);return a?{...m,code:a.code,description:a.description,unit:a.unit}:m}
+/** Las piezas del expediente que gastan esa propuesta. */
+export const quienGasta=(s,id)=>[...s.nodes.values()].filter(n=>(n.materias||[]).some(m=>!m.productId&&m.alta===id))
+const igual=t=>String(t||'').trim().toUpperCase().replace(/\s+/g,' ')
+/** ¿Ya está propuesto en este expediente con ese código o esa descripción? `except`: la propuesta que se está cambiando. */
+export function repetida(s,form,except){
+  const same=x=>igual(x.code)===igual(form.code)||igual(x.description)===igual(form.description)
+  const other=(s.altas||[]).find(a=>a.id!==except&&same(a))
+  if(other)return {alta:other,text:'Ya está propuesto en este expediente como '+other.code+'. Elígelo en vez de crear otro.'}
+  const piece=[...s.nodes.values()].find(n=>n.action==='Proponer alta'&&same(n))
+  return piece?{text:'Ese código o esa descripción ya los lleva '+(piece.code||piece.name)+', otra pieza de este diseño.'}:null
+}
+/** Una materia prima nueva pasa a ser un artículo de KiwiKERP: se cambia en todas las piezas y en sus operaciones. */
+export function enlazar(s,id,product){
+  for(const n of s.nodes.values())for(const m of n.materias||[])if(idMateria(m)===id){
+    Object.assign(m,alDia(s,m),{productId:product.id,...(product.code?{code:product.code}:{}),...(product.description?{description:product.description}:{}),...(product.unit?{unit:product.unit}:{}),alta:null})
+    for(const o of n.ruta?.operations||[])o.materials=[...new Set(o.materials.map(x=>x===id?idMateria(m):x))]
+  }
+  s.altas=(s.altas||[]).filter(a=>'mat:a'+a.id!==id)
+}
 /** Los componentes directos de una pieza: los del diseño y la materia prima añadida. */
 export function componentes(s,n,matches){
   const seen=new Set(),out=[]
@@ -240,7 +263,10 @@ export function componentes(s,n,matches){
     const c=s.nodes.get(f.c)
     if(c.action!=='Excluir')out.push({id:f.c,code:matches?.get(f.c)?.item?.code||c.code||c.name,description:matches?.get(f.c)?.item?.description||c.description,quantity:s.edits[n.id+':'+f.c]??f.q,mode:c.mode})
   }
-  for(const m of n.materias||[])out.push({id:idMateria(m),code:m.code,description:m.description,quantity:num(m.quantity),unit:m.unit,mode:'BUY',raw:true})
+  for(const old of n.materias||[]){
+    const m=alDia(s,old)
+    out.push({id:idMateria(m),code:m.code,description:m.description,quantity:num(m.quantity),unit:m.unit,mode:'BUY',raw:true})
+  }
   return out
 }
 /**

@@ -28,6 +28,8 @@ export const cadOptions = (signal?: AbortSignal) => call<Record<string, any[]>>(
 export const cadHistory = (reference: string, signal?: AbortSignal) => call<any[]>('get', '/proposals?reference=' + encodeURIComponent(reference), undefined, signal)
 /** Solo lee: qué se reutilizaría, qué se crearía y qué falta. */
 export const previewCad = (proposal: object, signal?: AbortSignal) => call<Record<string, any>>('post', '/proposals/preview', proposal, signal)
+/** ¿Valdría esta ficha como materia prima nueva? No crea nada. */
+export const checkProduct = (sheet: object) => call<{ issues: string[]; candidates: { id: number; code: string; name: string; deleted: boolean }[] }>('post', '/proposals/product', sheet)
 /** Todo o nada, en borrador. Con la misma clave no se repite. */
 export const applyCad = (proposal: object, fingerprint: string, requestKey: string, dossier?: number) => call<Record<string, any>>('post', '/proposals/apply' + (dossier ? '?dossier=' + dossier : ''), { ...proposal, fingerprint, requestKey })
 // ---- Expedientes a medias. Guardar no crea nada en KiwiKERP.

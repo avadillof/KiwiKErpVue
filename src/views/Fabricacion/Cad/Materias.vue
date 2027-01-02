@@ -5,16 +5,19 @@ import InputText from 'primevue/inputtext'
 import Menu from 'primevue/menu'
 import Message from 'primevue/message'
 import Select from 'primevue/select'
+import Tag from 'primevue/tag'
 import Material from './Material.vue'
 import Origen from './Origen.vue'
-import {desglose,faseDe,idMateria,posicion} from './ruta.mjs'
+import {alDia,desglose,faseDe,idMateria,posicion} from './ruta.mjs'
 /** Lo que la pieza gasta: lo que dice el diseño y la materia prima que el diseño no dibuja. Añadirla aquí la lleva a su lista de materiales en borrador. */
-const props=defineProps(['node','parts','options','kind','advice','locked','shop','dry','listed','reopens'])
+const props=defineProps(['session','node','parts','options','kind','advice','locked','shop','dry','listed','reopens'])
 const emit=defineEmits(['reopen'])
 const n=computed(()=>props.node),units=computed(()=>props.options?.units||[])
 /** Qué se está rellenando: nada, una desde cero o una que ya está. Las propuestas de la IA tienen cada una la suya. */
 const adding=ref(false),editing=ref(null),open=ref(0)
 watch(()=>props.advice?.length,()=>{open.value=0})
+/** La materia prima con los datos que tiene ahora su propuesta. */
+const raws=computed(()=>n.value.materias.map(m=>({m,now:alDia(props.session,m)})))
 const design=computed(()=>props.parts.filter(p=>!p.raw))
 // ---- Dónde se gasta cada cosa: o se dice de todas, o de ninguna y se entregan en la primera operación.
 const operations=computed(()=>n.value.ruta?.operations||[])
@@ -41,7 +44,7 @@ function save(m,operation){
   adding.value=false;editing.value=null
 }
 const discard=a=>{n.value.descartadas=[...n.value.descartadas||[],a.description]}
-const taken=computed(()=>[...design.value.map(p=>p.code),...n.value.materias.filter(m=>m!==editing.value).map(m=>m.code)])
+const taken=computed(()=>[...design.value.map(p=>p.code),...raws.value.filter(x=>x.m!==editing.value).map(x=>x.now.code)])
 const menu=ref(),chosen=ref(null)
 const items=computed(()=>[{label:'Modificar',icon:'pi pi-pencil',command:()=>{adding.value=false;editing.value=chosen.value}},{separator:true},{label:'Quitar',icon:'pi pi-trash',command:()=>drop(chosen.value)}])
 function drop(m){
@@ -58,23 +61,23 @@ const amount=v=>v==null?'—':Number(v).toLocaleString('es-ES',{maximumFractionD
     <table v-if="parts.length"><thead><tr><th>Componente</th><th>De dónde sale</th><th class="num">Cantidad por unidad</th><th v-if="operations.length">Se gasta en</th><th></th></tr></thead>
       <tbody>
         <tr v-for="p in design" :key="p.id"><td><b>{{p.code}}</b><small>{{p.description}}</small></td><td>Del diseño</td><td class="num">{{amount(p.quantity)}}</td><td v-if="operations.length"><Select :modelValue="where(p.id)" :options="places" optionLabel="label" optionValue="value" placeholder="Sin indicar" size="small" :disabled="locked" :aria-label="'Operación en la que se gasta '+p.code" class="where" @update:modelValue="v=>spend(p.id,v)"/></td><td></td></tr>
-        <tr v-for="m in n.materias" :key="idMateria(m)"><td><b>{{m.code}}</b><small>{{m.description}}</small></td><td>{{m.from?'Propuesta por la IA y aceptada':m.productId?'Añadida por Ingeniería':'Añadida, se crea al confirmar'}}<Origen v-if="m.basis==='ESTIMATE'" :basis="{kind:'ESTIMATE',reason:m.reason}"/></td>
-          <td class="num">{{amount(m.quantity)}} {{m.unit}}<small v-if="desglose(m)">{{desglose(m)}}</small></td>
-          <td v-if="operations.length"><Select :modelValue="where(idMateria(m))" :options="places" optionLabel="label" optionValue="value" placeholder="Sin indicar" size="small" :disabled="locked" :aria-label="'Operación en la que se gasta '+m.code" class="where" @update:modelValue="v=>spend(idMateria(m),v)"/></td>
-          <td><Button icon="pi pi-ellipsis-v" text rounded size="small" severity="secondary" :aria-label="'Acciones de '+m.code" aria-haspopup="true" :disabled="locked" @click="e=>{chosen=m;menu.toggle(e)}"/></td></tr>
+        <tr v-for="{m,now} in raws" :key="idMateria(m)"><td><b>{{now.code}}</b> <Tag v-if="!m.productId" value="Nuevo" severity="success" title="Propuesto en este expediente. Se crea al confirmar"/><small>{{now.description}}</small></td><td>{{m.from?'Propuesta por la IA y aceptada':'Añadida por Ingeniería'}}<Origen v-if="m.basis==='ESTIMATE'" :basis="{kind:'ESTIMATE',reason:m.reason}"/></td>
+          <td class="num">{{amount(m.quantity)}} {{now.unit}}<small v-if="desglose(m)">{{desglose(m)}}</small></td>
+          <td v-if="operations.length"><Select :modelValue="where(idMateria(m))" :options="places" optionLabel="label" optionValue="value" placeholder="Sin indicar" size="small" :disabled="locked" :aria-label="'Operación en la que se gasta '+now.code" class="where" @update:modelValue="v=>spend(idMateria(m),v)"/></td>
+          <td><Button icon="pi pi-ellipsis-v" text rounded size="small" severity="secondary" :aria-label="'Acciones de '+now.code" aria-haspopup="true" :disabled="locked" @click="e=>{chosen=m;menu.toggle(e)}"/></td></tr>
       </tbody></table>
     <section v-else-if="n.sinMaterial" class="empty ok"><i class="pi pi-check-circle"></i><div><b>No gasta material</b><span>{{n.sinMaterial}}</span><small>No tendrá lista de materiales: solo se podrá fabricar como parte de otro conjunto.</small></div><Button label="Quitar" text size="small" severity="secondary" :disabled="locked" @click="n.sinMaterial=null"/></section>
     <section v-else-if="listed" class="empty"><i class="pi pi-list"></i><div><b>Ya tiene su lista de materiales en KiwiKERP</b><span>Si añades materia prima aquí, al confirmar se te preguntará si se conserva o se crea otra revisión.</span></div></section>
     <section v-else class="empty due"><i class="pi pi-exclamation-triangle"></i><div><b>Falta decir de qué se hace</b><span>El diseño no dibuja la materia prima. {{advice?.length?'Abajo está lo que propone la IA: revísalo y acéptalo, o cámbialo.':'Añádela para que la pieza tenga su lista de materiales, o explica por qué no gasta nada.'}}</span>
       <div v-if="excusing" class="why"><InputText v-model="excuse" maxlength="500" size="small" placeholder="Por ejemplo: el cliente entrega el material" aria-label="Por qué no gasta material" fluid @keydown.enter.prevent="excuse.trim()&&justify()"/><Button label="Guardar" size="small" icon="pi pi-check" :disabled="!excuse.trim()" @click="justify"/><Button label="Cancelar" size="small" text severity="secondary" @click="excusing=false"/></div></div></section>
-    <Material v-if="editing" :key="idMateria(editing)" :value="editing" :places="places" :operation="where(idMateria(editing))" :units="units" :kind="kind" :taken="taken" :own="n.code" :locked="locked" @save="save" @cancel="editing=null"/>
+    <Material v-if="editing" :key="idMateria(editing)" :session="session" :value="editing" :places="places" :operation="where(idMateria(editing))" :units="units" :kind="kind" :taken="taken" :own="n.code" :locked="locked" @save="save" @cancel="editing=null"/>
 
     <template v-for="(a,i) in advice" :key="a.description">
-      <Material v-if="open===i&&!adding&&!editing" :hint="a" :places="places" :operation="proposed(a)" :units="units" :kind="kind" :taken="taken" :own="n.code" :locked="locked" @save="save" @discard="discard(a)"/>
+      <Material v-if="open===i&&!adding&&!editing" :session="session" :hint="a" :places="places" :operation="proposed(a)" :units="units" :kind="kind" :taken="taken" :own="n.code" :locked="locked" @save="save" @discard="discard(a)"/>
       <section v-else class="short"><i class="pi pi-sparkles"></i><span><b>{{a.description}}</b><small>{{a.quantity==null?'Cantidad sin dato':amount(a.quantity)+' '+a.unit+' por unidad'}}</small></span><Button label="Revisar" size="small" outlined :disabled="locked" @click="adding=false;editing=null;open=i"/></section>
     </template>
 
-    <Material v-if="adding" :places="places" :operation="spentIn()" :units="units" :kind="kind" :taken="taken" :own="n.code" :locked="locked" @save="save" @cancel="adding=false"/>
+    <Material v-if="adding" :session="session" :places="places" :operation="spentIn()" :units="units" :kind="kind" :taken="taken" :own="n.code" :locked="locked" @save="save" @cancel="adding=false"/>
     <div v-if="!adding&&!editing&&!excusing" class="first"><Button :label="advice?.length?'Añadir otra a mano':'Añadir materia prima'" icon="pi pi-plus" :outlined="!dry||!!advice?.length" size="small" :disabled="locked" @click="adding=true"/><Button v-if="dry" label="No gasta material" text size="small" severity="secondary" :disabled="locked" @click="excuse='';excusing=true"/>
       <Button v-if="n.descartadas?.length" :label="n.descartadas.length===1?'Recuperar la propuesta descartada':'Recuperar las '+n.descartadas.length+' propuestas descartadas'" text size="small" severity="secondary" :disabled="locked" @click="n.descartadas=[]"/></div>
     <Menu ref="menu" :model="items" popup appendTo="body"/>

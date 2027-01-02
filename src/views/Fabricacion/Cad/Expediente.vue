@@ -31,7 +31,7 @@ import { readCadProducts, cadOptions, cadResources, cadProblem, listDossiers, ar
 import Curso from './Curso.vue'
 import {estrategia,ficha,trabas} from './compatibilidad.mjs'
 import {useMovible} from './movible.js'
-import {avance,deFicha,exigido,idMateria} from './ruta.mjs'
+import {avance,deFicha,enlazar,exigido} from './ruta.mjs'
 import {certificatesApi} from '@/services/Calidad/certificatesApi'
 import {isManufacturingStrategy,isSpecializedClass} from '@/services/Productos/supplyRules'
 import ClasesProducto from '@/views/Frm_Products/Clases/ClasesProducto.vue'
@@ -449,7 +449,7 @@ function decide(id,what='decision',sheet=false){
   choose(id)
   fromSheet=sheet
   panel.value=what
-  before={id,node:JSON.stringify(n.value),edits:{...s.value.edits}}
+  before={id,node:JSON.stringify(n.value),edits:{...s.value.edits},altas:JSON.stringify(s.value.altas||[])}
   deciding.value=true
   keeper.mark(s.value)
   // Que se vea en la lista aunque esté fuera de lo que se enseña; el árbol ya lo hace.
@@ -459,6 +459,7 @@ function cancelDecision(){
   if(before?.id===chosen.value){
     Object.assign(n.value,JSON.parse(before.node))
     s.value.edits=before.edits
+    s.value.altas=JSON.parse(before.altas)
   }
   deciding.value=false
 }
@@ -505,7 +506,7 @@ function contar(v){
   return {total:p.decide.size,pending:[...p.decide].filter(id=>trabas(v.nodes.get(id),m.get(id)?.item,options.value,tipo(v)).length||v.nodes.get(id).action!=='Proponer alta'&&m.get(id).state!==0).length}
 }
 const keeper=guardador({editing:v=>deciding.value&&v===s.value?before:null,count:contar,waiting:()=>loadingCatalog.value,signal:lifetime.signal})
-watch([()=>s.value?.nodes,()=>s.value?.edits,()=>s.value?.references,()=>s.value?.tipo,()=>s.value?.ia,deciding,
+watch([()=>s.value?.nodes,()=>s.value?.edits,()=>s.value?.references,()=>s.value?.tipo,()=>s.value?.ia,()=>s.value?.altas,deciding,
   ()=>s.value&&[s.value.ref,s.value.config,s.value.revision,s.value.fixedConfig,s.value.fixedRev,s.value.source,s.value.stepLink,...s.value.docs.map(d=>[d.hash,d.name,d.note,d.error,!!d.file,!!d.sheets].join('|'))].join('¦')
 ],()=>keeper.mark(s.value),{deep:true})
 const remote=computed(()=>s.value?.remote)
@@ -737,10 +738,7 @@ async function applied(result){
     const node=s.value.nodes.get(a.id)
     if(node)Object.assign(node,{action:'Reutilizar',link:a.productId,code:a.code,ack:true})
     // La materia prima nueva ya es un artículo: las rutas la siguen citando con su identidad nueva.
-    else for(const n of s.value.nodes.values())for(const m of n.materias||[])if(idMateria(m)===a.id){
-      Object.assign(m,{productId:a.productId})
-      for(const o of n.ruta?.operations||[])o.materials=o.materials.map(x=>x===a.id?idMateria(m):x)
-    }
+    else enlazar(s.value,a.id,{id:a.productId,code:a.code,description:a.description})
   }
   for(const r of result.routes||[]){
     const node=s.value.nodes.get(r.id)
@@ -911,7 +909,7 @@ function download(){
         </div><p v-if="!list.length" class="pad">Ninguna referencia coincide.</p></div>
       </article></div>
     <Proceso v-if="step===2" :jump="jump" :session="s" :shop="shop" :options="options" @reload="loadShop" :articles="current" :node="n" :active="active" :matches="matches" :units="porMontaje" :editing="deciding&&panel==='process'" @choose="choose" @edit="id=>decide(id,'process')" @cancel="cancelDecision" @done="deciding=false" :canSheet="canOpenSheet" @sheet="openSheet" @decide="id=>decide(id,'decision',true)" @menu="openMenu"/>
-    <Aplicar v-if="step===3" :key="index" :session="s" :payload="payload" :options="options" v-model:kind="kind" @go="go" @applied="applied" @download="download"/>
+    <Aplicar v-if="step===3" :key="index" :session="s" :payload="payload" :options="options" v-model:kind="kind" @go="go" @applied="applied" @adopt="(id,product)=>enlazar(s,id,product)" @download="download"/>
   </template>
   </template>
   <Menu ref="rowMenu" :model="rowItems" popup appendTo="body"/>

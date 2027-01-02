@@ -1,6 +1,6 @@
 // Lo que se envía al Back: las decisiones de Ingeniería y la estructura del diseño. Allí se valida todo; aquí no se decide nada.
 import {resumir} from './aspecto.mjs'
-import {componentes,desglose,envio,idMateria} from './ruta.mjs'
+import {alDia,componentes,propuestaDe,desglose,envio,idMateria} from './ruta.mjs'
 export const SEGUIMIENTO={'Por lote':'LOT','Por número de serie':'SERIAL','No aplica':'NONE'}
 const DECISION={Reutilizar:'REUSE','Proponer alta':'CREATE',Excluir:'EXCLUDE'}
 const text=(v,max)=>String(v??'').trim().slice(0,max)
@@ -32,12 +32,12 @@ export function propuesta(s,matches,tipo={}){
   }
   // La materia prima que Ingeniería ha añadido no está en el diseño: es una pieza más de la propuesta y una línea de quien la gasta.
   const raw=new Map()
-  for(const n of s.nodes.values())if(n.mode==='MAKE'&&n.list!=='KEEP')for(const m of n.materias||[]){
-    const id=idMateria(m)
+  for(const n of s.nodes.values())if(n.mode==='MAKE'&&n.list!=='KEEP')for(const old of n.materias||[]){
+    const m=alDia(s,old),id=idMateria(m),own=propuestaDe(s,m)
     if(!raw.has(id)){
       raw.set(id,m)
       articles.push({id,name:text(m.description||m.code,255),decision:m.productId?'REUSE':'CREATE',mode:'BUY',reason:text(m.reason,1001)||'Materia prima que no está en el diseño',list:null,listRevision:null,
-        ...(m.productId?{productId:m.productId,productCode:m.code,reviewed:true}:{article:{code:text(m.code,100),description:text(m.description,255),technicalClassId:m.classId??null,uomId:m.uomId??null,tracking:m.tracking??null,values:{}}})})
+        ...(m.productId?{productId:m.productId,productCode:m.code,reviewed:true}:own?{article:{code:text(m.code,100),description:text(m.description,255),sheet:own.form}}:{article:{code:text(m.code,100),description:text(m.description,255),technicalClassId:m.classId??null,uomId:m.uomId??null,tracking:m.tracking??null,values:{}}})})
     }
     const key=n.id+':'+id
     if(!seen.has(key)){seen.add(key);lines.push({parent:n.id,component:id,quantity:Number(m.quantity)||0,original:null,...(desglose(m)?{note:text(desglose(m),300)}:{})})}

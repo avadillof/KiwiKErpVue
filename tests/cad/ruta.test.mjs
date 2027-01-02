@@ -1,11 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {ahorro,avance,avisoRecurso,circular,costeOperacion,deIa,desde,envio,exigido,heredada,heredados,legible,medida,nueva,operacion,origenFase,pendientes,propio,quitar,revisar,situar,totales,sumaMateria,desglose} from '../../src/views/Fabricacion/Cad/ruta.mjs'
+import {ahorro,avance,avisoRecurso,circular,costeOperacion,deIa,desde,envio,exigido,heredada,heredados,legible,medida,nueva,operacion,origenFase,pendientes,propio,quitar,revisar,situar,totales,sumaMateria,desglose,enlazar,idMateria,repetida,alDia} from '../../src/views/Fabricacion/Cad/ruta.mjs'
 import {cilindros,medidas} from '../../src/views/Fabricacion/Cad/geometria.mjs'
 import {propuesta} from '../../src/views/Fabricacion/Cad/propuesta.mjs'
 import {identificar} from '../../src/views/Fabricacion/Cad/articulos.mjs'
 import {prepare} from '../../src/views/Fabricacion/Cad/modelo.mjs'
+import {estado,restaurar} from '../../src/views/Fabricacion/Cad/guardado.mjs'
 
 const shop={phases:[{id:1,description:'Torneado',centers:[3],hourlyCost:null,subcontracted:false},{id:2,description:'Montaje',centers:[],hourlyCost:20,subcontracted:false}],
   centers:[{id:3,name:'Tornos',hourlyCost:45,machines:[{id:4,name:'CNC',maxOperators:1,operators:[]}]},{id:6,name:'Banco',hourlyCost:null,machines:[]}]}
@@ -160,4 +161,27 @@ test('la cantidad de materia prima se suma aparte y lo que no se sabe se dice',(
   assert.equal(sumaMateria({net:null,allowance:1}),null,'sin la neta no hay total')
   assert.equal(desglose({net:0.1,allowance:0.003,waste:null}),'Neta 0,1, sobrematerial 0,003, merma sin dato')
   assert.equal(desglose({quantity:2}),'','las de antes no traían el reparto')
+})
+
+test('un producto nuevo se propone en el expediente, se comparte entre piezas y nace una sola vez',()=>{
+  const cad={raiz:'r',filas:[{p:'r',c:'c',q:1,ids:['1'],total:1},{p:'r',c:'d',q:1,ids:['2'],total:1}],nodos:{r:{nombre:'R'},c:{nombre:'CUERPO'},d:{nombre:'CASQUILLO'}}},s={...prepare(cad,'R'),ref:'R',edits:{},docs:[]}
+  const matches=new Map(['r','c','d'].map(id=>[id,{bucket:'',why:''}])),form={code:'TUBO',description:'Tubo',purchasePrice:3}
+  s.altas=[{id:'t1',code:'TUBO',description:'Tubo',unit:'m',form}]
+  const c=s.nodes.get('c'),d=s.nodes.get('d')
+  for(const n of [c,d])Object.assign(n,{mode:'MAKE',materias:[{alta:'t1',productId:null,code:'viejo',description:'viejo',quantity:1}]})
+  c.ruta=nueva('C','C',{operations:[operacion({phaseId:1,materials:['mat:at1']})],approved:true})
+  const p=propuesta(s,matches),tube=p.articles.filter(a=>a.id.startsWith('mat:'))
+  assert.equal(tube.length,1,'dos piezas, un alta')
+  assert.deepEqual(tube[0].article,{code:'TUBO',description:'Tubo',sheet:form})
+  assert.deepEqual(p.lines.filter(l=>l.component==='mat:at1').map(l=>l.parent),['c','d'],'no va en el conjunto')
+  assert.equal(alDia(s,c.materias[0]).unit,'m','manda la propuesta, no la copia')
+  assert.match(repetida(s,{code:' tubo ',description:'x'}).text,/Ya está propuesto/)
+  assert.equal(repetida(s,{code:'TUBO',description:'x'},'t1'),null)
+  // Guardar y recuperar. Con la ficha abierta se guarda lo de antes de abrirla.
+  assert.equal(restaurar(JSON.parse(JSON.stringify(estado(s))),cad).altas[0].form.purchasePrice,3)
+  assert.deepEqual(estado(s,{id:'c',node:JSON.stringify(c),edits:{},altas:'[]'}).altas,[])
+  // Al crearse, todas las piezas y sus operaciones pasan a usar el artículo.
+  enlazar(s,'mat:at1',{id:9,code:'TUBO-1',description:'Tubo'})
+  assert.deepEqual([c,d].map(n=>idMateria(n.materias[0])),['mat:p9','mat:p9'])
+  assert.deepEqual([c.materias[0].code,c.ruta.operations[0].materials[0],s.altas.length],['TUBO-1','mat:p9',0])
 })

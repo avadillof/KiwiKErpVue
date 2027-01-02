@@ -175,7 +175,7 @@ watch(()=>props.shop,()=>{
             <Button v-if="homeless.length&&!check.stop.length" label="Aprobar solo para borrador" icon="pi pi-verified" outlined :disabled="!shop" @click="approve"/><Button v-else label="Aprobar ruta" icon="pi pi-verified" :disabled="!!check.stop.length||!shop" @click="approve"/></div>
         </template>
       </TabPanel>
-      <TabPanel value="raw"><Materias :node="n" :parts="parts" :options="options" :advice="advice" :shop="shop" :dry="dry" :kind="session.tipo" :listed="conLista(item)" :locked="fixed" :reopens="!!route?.approved&&!route.applied" @reopen="route.approved=false"/></TabPanel>
+      <TabPanel value="raw"><Materias :session="session" :node="n" :parts="parts" :options="options" :advice="advice" :shop="shop" :dry="dry" :kind="session.tipo" :listed="conLista(item)" :locked="fixed" :reopens="!!route?.approved&&!route.applied" @reopen="route.approved=false"/></TabPanel>
       <TabPanel value="ai"><Asesor :matches="matches" :session="session" :node="n" :title="title" :shop="shop" :parts="parts" v-model:lot="lot" v-model:advice="advised" :locked="locked" @use="useAlternative" @materials="tab='raw'"/></TabPanel>
       <TabPanel value="out"><Maquinaria v-if="tab==='out'" :session="session" :node="n" :shop="shop" :lot="lot" :locked="!!route?.applied"/></TabPanel>
     </TabPanels>

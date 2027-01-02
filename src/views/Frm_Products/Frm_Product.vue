@@ -3,7 +3,7 @@
     v-model:visible="visible"
     modal
     :header="
-      product.pkid ? 'Editar Producto / Servicio' : 'Nuevo Producto / Servicio'
+      proposal ? 'Producto propuesto' : product.pkid ? 'Editar Producto / Servicio' : 'Nuevo Producto / Servicio'
     "
     :style="{ width: '95%', height: '95%' }"
     class="kiwik-dialog"
@@ -15,6 +15,7 @@
     }"
   >
     <div class="pf-scroll">
+      <Message v-if="proposal" severity="info" icon="pi pi-info-circle" class="mb-3">{{ proposal.note }}</Message>
       <Panel v-model:collapsed="headerCollapsed" toggleable class="pf-identity">
         <template #header>
           <div class="pf-title">
@@ -49,6 +50,7 @@
             </div>
 
             <Button
+              v-if="!proposal"
               :label="product.image ? 'Cambiar imagen' : 'Añadir imagen'"
               icon="pi pi-upload"
               severity="secondary"
@@ -1456,8 +1458,9 @@
           <Button label="Cancelar" severity="secondary" text @click="visible = false" />
           <Button
             v-if="securityStore.hasPermission(PERM.PROD_EDIT) || securityStore.hasPermission(PERM.PROD_MASTER_EDIT)"
-            label="Guardar"
+:label="proposal ? 'Guardar en el expediente' : 'Guardar'"
             icon="pi pi-check"
+            :loading="proposing"
             @click="save"
           />
         </div>
@@ -2936,8 +2939,32 @@ const validate = async (): Promise<boolean> => {
   return valid;
 };
 
-const open = async (pkid?: number, initial?: Partial<Product>) => {
+/** Proponer un producto sin crearlo: la misma ficha y las mismas comprobaciones, pero lo guarda quien la abre. Devuelve por qué no vale, o nada. */
+type Proposal = { note: string; save: (form: Record<string, any>) => Promise<string | void> };
+const proposal = ref<Proposal | null>(null);
+const proposing = ref(false);
+const propose = async () => {
+  const applicable = new Set(applicableTechnicalAttributes.value.map((item) => item.pkid));
+  const date = new Date(product.value.dateUp ?? new Date());
+  proposing.value = true;
+  try {
+    const refusal = await proposal.value!.save(JSON.parse(JSON.stringify({
+      ...product.value,
+      pkid: null,
+      image: null,
+      dateUp: `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`,
+      technicalAttributeValues: product.value.technicalAttributeValues.filter((item) => applicable.has(item.attributeId)),
+    })));
+    if (refusal) toast.add({ severity: "warn", summary: "Revisa el producto propuesto", detail: refusal, life: 8000 });
+    else visible.value = false;
+  } finally {
+    proposing.value = false;
+  }
+};
+
+const open = async (pkid?: number, initial?: Partial<Product>, asProposal?: Proposal) => {
   clearErrors();
+  proposal.value = asProposal ?? null;
 
   product.value = createProduct();
   productBoms.value = [];
@@ -4304,6 +4331,8 @@ const save = async () => {
     });
     return;
   }
+
+  if (proposal.value) return propose();
 
   try {
     const materialAvailabilityPolicy =

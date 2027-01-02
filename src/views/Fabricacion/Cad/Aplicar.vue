@@ -11,12 +11,14 @@ import Tabs from 'primevue/tabs'
 import Skeleton from 'primevue/skeleton'
 import Tag from 'primevue/tag'
 import {applyCad,applyControls,cadHistory,cadProblem,previewCad} from './consulta'
+import axios from 'axios'
+import {backendUrl} from '@/services/backendUrl'
 import {createUuid} from '@/libs/createUuid'
 import Lista from './Lista.vue'
 import {MODO} from './aspecto.mjs'
 /** Qué pasaría en KiwiKERP. Lo calcula el Back; aquí solo se enseña, se decide sobre las listas que ya existen y se confirma. */
 const props=defineProps(['session','payload','options','kind','canDownload'])
-const emit=defineEmits(['go','applied','download','update:kind'])
+const emit=defineEmits(['adopt','go','applied','download','update:kind'])
 const review=ref(null),problem=ref(''),loading=ref(false),tab=ref('articles'),open=ref(new Set()),past=ref([]),detail=ref(false)
 const confirming=ref(false),agreed=ref(false),saving=ref(false),done=ref(null),refused=ref('')
 let request=null,timer=null,key=''
@@ -59,7 +61,7 @@ const blocks=computed(()=>{
   const out=new Map()
   const add=(text,piece)=>{if(!out.has(text))out.set(text,[]);if(piece)out.get(text).push(piece)}
   for(const e of review.value?.errors||[])add(e)
-  for(const a of review.value?.articles||[])for(const e of a.errors)add(e,{id:a.id,label:a.action==='PENDING'?a.name:a.code||a.name,to:1})
+  for(const a of review.value?.articles||[])for(const e of a.errors)add(e,{id:a.id,label:a.action==='PENDING'?a.name:a.code||a.name,to:1,found:!node(a.id)&&/^Ya existe/.test(e)?a.candidates?.find(c=>!c.deleted&&e.includes(c.code)):null,unit:a.unit})
   // La que ya existe y no coincide se decide más abajo: no hace falta decirlo dos veces.
   for(const l of review.value?.lists||[])if(l.status!=='DECIDE')for(const e of l.errors)add(e,{id:l.id,label:'Lista de '+l.code,list:true})
   for(const r of review.value?.routes||[])for(const e of r.errors)add(e,{id:r.id,label:'Ruta de '+r.code,to:2,raw:/materia prima/.test(e)})
@@ -90,6 +92,17 @@ async function controls(p){
   applying.value=p.id;outcome.value=null
   try{outcome.value={id:p.id,...await applyControls(p.id)}}catch(e){outcome.value={id:p.id,error:cadProblem(e).message}}finally{applying.value=0}
 }
+/** Otro ha creado entretanto el mismo producto: se pasa a usar el suyo en todas las piezas. Lo decide la persona. */
+const adopting=ref(''),snag=ref('')
+async function adopt(p){
+  adopting.value=p.id;snag.value=''
+  try{
+    const {data}=await axios.get(backendUrl('/WebGetSalesQuoteProduct/'+p.found.id),{params:{mode:'material'}})
+    if(p.unit&&data.uomDescription!==p.unit)snag.value=data.code+' se cuenta en '+data.uomDescription+' y la propuesta está en '+p.unit+'. Ábrelo en la pieza, elígelo allí y corrige las cantidades.'
+    else emit('adopt',p.id,{id:data.pkid,code:data.code,description:data.description,unit:data.uomDescription})
+  }catch(e){snag.value=e.response?.status===404?p.found.code+' existe, pero no sirve como materia prima: tiene que estar activo, llevar almacén y poder comprarse.':'No se ha podido leer '+p.found.code+'. Vuelve a intentarlo.'}
+  finally{adopting.value=''}
+}
 function toggle(id){open.value.has(id)?open.value.delete(id):open.value.add(id)}
 function visit(p){
   if(p.list){
@@ -100,7 +113,7 @@ function visit(p){
   else if(!node(p.id)){
     // La materia prima añadida se corrige en la pieza que la gasta.
     const owner=props.payload.lines.find(l=>l.component===p.id)?.parent
-    if(owner)emit('go',{id:owner,step:2})
+    if(owner)emit('go',{id:owner,step:2,jump:{key:'raw'}})
   }else emit('go',{id:p.id,step:p.to,...(p.raw?{jump:{key:'raw'}}:{})})
 }
 const storable=computed(()=>(props.options?.productCategories||[]).filter(x=>x.storable))
@@ -145,13 +158,15 @@ const day=v=>new Date(v).toLocaleString('es-ES',{dateStyle:'short',timeStyle:'sh
       <section class="gain">
         <p v-if="!gains.length" class="no-gain">{{review.nothingToCreate&&!review.blocked?'No queda nada por crear: lo decidido ya está en KiwiKERP.':'Con lo decidido hasta ahora no se crearía nada.'}}</p>
         <template v-else><h4>{{review.blocked?'Se crearía en borrador':'Se creará en borrador'}}<Tag v-if="!review.blocked" severity="success" icon="pi pi-check" value="Listo para crear borrador"/></h4><div class="chips"><button v-for="x in gains" :key="x.icon" type="button" title="Ver cuáles" @click="tab=x.tab;detail=true"><i :class="x.icon"></i><b>{{x.n}}</b>{{x.text}}</button></div></template>
+        <small v-if="c.create">Se crea todo junto o no se crea nada.</small>
         <small v-if="untouched">{{untouched}}</small>
       </section>
 
       <section v-if="blocks.length" class="stop">
         <h4><i class="pi pi-exclamation-triangle"></i>{{blocks.length===1?'Antes hay que resolver una cosa':'Antes hay que resolver '+blocks.length+' cosas'}}</h4>
         <ul><li v-for="b in blocks" :key="b.text"><span>{{b.text}}</span>
-          <div class="pieces"><Button v-for="x in (full.has(b.text)?b.pieces:b.pieces.slice(0,6))" :key="x.id+x.label" :label="x.label" icon="pi pi-arrow-right" iconPos="right" size="small" outlined severity="secondary" :title="'Ir a '+x.label" @click="visit(x)"/><Button v-if="b.pieces.length>6&&!full.has(b.text)" :label="'Y '+(b.pieces.length-6)+' más'" size="small" text severity="secondary" @click="full.add(b.text)"/></div></li></ul>
+          <div class="pieces"><Button v-for="x in (full.has(b.text)?b.pieces:b.pieces.slice(0,6))" :key="x.id+x.label" :label="x.label" icon="pi pi-arrow-right" iconPos="right" size="small" outlined severity="secondary" :title="'Ir a '+x.label" @click="visit(x)"/><template v-for="x in b.pieces.filter(x=>x.found)" :key="'u'+x.id"><Button :label="'Usar '+x.found.code+' de KiwiKERP'" :title="x.found.name" icon="pi pi-link" size="small" severity="warn" :loading="adopting===x.id" @click="adopt(x)"/></template><Button v-if="b.pieces.length>6&&!full.has(b.text)" :label="'Y '+(b.pieces.length-6)+' más'" size="small" text severity="secondary" @click="full.add(b.text)"/></div></li></ul>
+        <Message v-if="snag" severity="warn" size="small">{{snag}}</Message>
       </section>
 
       <section v-if="existing.length" class="keep">

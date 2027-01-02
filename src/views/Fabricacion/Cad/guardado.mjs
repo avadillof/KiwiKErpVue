@@ -3,7 +3,7 @@ import {prepare} from './modelo.mjs'
 /** Lo decidido y los documentos, sin los archivos ni la estructura, que viajan aparte. `abierta` es la pieza que se está editando: se guarda como estaba hasta aceptarla. */
 export function estado(s,abierta){
   const {cad,nodes,docs,remote,...rest}=s
-  return {v:1,...rest,edits:abierta?abierta.edits:s.edits||{},
+  return {v:1,...rest,edits:abierta?abierta.edits:s.edits||{},altas:abierta?.altas?JSON.parse(abierta.altas):s.altas||[],
     nodes:nodes?[...nodes.values()].map(n=>n.id===abierta?.id?JSON.parse(abierta.node):n):[],
     docs:docs.map(({file,assembly,...d})=>d)}
 }
