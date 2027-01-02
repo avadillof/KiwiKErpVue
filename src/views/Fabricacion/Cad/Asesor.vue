@@ -107,7 +107,7 @@ const fig=(v,d=2)=>Number(v).toLocaleString('es-ES',{maximumFractionDigits:d}),m
             <span><small>Preparación</small><b :class="{best:r.sum.setup===best.setup}">{{fig(r.sum.setup,0)}} min</b></span>
             <span><small>Coste por unidad</small><b v-if="r.sum.cost!==null&&!r.sum.missing" :class="{best:r.sum.cost===best.cost}">{{money(r.sum.cost)}}</b><b v-else class="none" :title="'Falta el coste por hora o el tiempo en '+r.sum.missing+' de '+r.sum.operations+' operaciones'">Sin calcular</b></span>
           </span>
-          <span class="foot">{{r.sum.operations===1?'1 operación':r.sum.operations+' operaciones'}}<em :class="{ok:r.sum.proven}">{{r.sum.proven?r.sum.proven+' de '+r.sum.times+' tiempos acreditados':'Tiempos estimados'}}</em></span>
+          <span class="foot">{{r.sum.operations===1?'1 operación':r.sum.operations+' operaciones'}}<em :class="r.sum.proven?'ok':'ia'"><i v-if="!r.sum.proven" class="pi pi-sparkles"></i>{{r.sum.proven?r.sum.proven+' de '+r.sum.times+' tiempos acreditados':'Tiempos estimados por la IA'}}</em></span>
         </button>
       </div>
 
@@ -163,7 +163,7 @@ h4{display:flex;align-items:center;gap:9px;margin:0 0 10px;font-size:14px;color:
 .option.option[aria-checked=true]{border-color:#9cc10a;background:#f4f9e6;box-shadow:inset 0 0 0 1px #9cc10a}
 .name{display:flex;gap:9px;font-size:14.5px;font-weight:700;line-height:1.35}.name i{margin-top:3px;color:#a9b6a0}.option[aria-checked=true] .name i{color:#719400}
 .keys{display:grid;grid-template-columns:repeat(3,auto);justify-content:space-between;gap:8px}.keys small{font-size:11.5px}.keys b{display:block;font-size:18px;line-height:1.35;font-variant-numeric:tabular-nums;white-space:nowrap}.keys .best{color:#1b7a4c}.keys .none{font-size:13.5px;line-height:1.8;font-weight:500;color:#66788a}
-.foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;font-size:12.5px;font-weight:500;color:#576c81}.foot em{padding:1px 8px;border-radius:6px;background:#fff0d9;color:#8a4c00;font-style:normal;font-weight:600}.foot em.ok{background:#e5f4ea;color:#1b6a43}
+.foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;font-size:12.5px;font-weight:500;color:#576c81}.foot em{padding:1px 8px;border-radius:6px;background:#fff0d9;color:#8a4c00;font-style:normal;font-weight:600}.foot em.ia{display:inline-flex;align-items:center;gap:5px;padding:0;background:none;color:#6a3fab;font-weight:500}.foot em.ia i{font-size:11.5px}.foot em.ok{background:#e5f4ea;color:#1b6a43}
 .plan{display:grid;grid-template-columns:minmax(0,8fr) minmax(270px,4fr);gap:14px;align-items:start}
 .path,.card{border:1px solid #e1e9d8;border-radius:12px;background:#fff;min-width:0}
 .path{padding:15px 18px 8px}
