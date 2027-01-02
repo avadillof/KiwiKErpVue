@@ -10,11 +10,11 @@ import Textarea from 'primevue/textarea'
 import Origen from './Origen.vue'
 import {cadProblem,readSuggestion,suggestRoute} from './consulta'
 import Fase from './Fase.vue'
-import {costeOperacion,deFicha,depurar,series,faseDe,legible,origenFase,pendientes,totales} from './ruta.mjs'
+import {alternativaDe,recomendadas,titular,costeOperacion,deFicha,depurar,series,faseDe,legible,origenFase,pendientes,totales} from './ruta.mjs'
 import {medir} from './medir.js'
 /** Propuesta de la IA: qué se envía, qué ha encontrado y sus alternativas. Elegir una la copia al borrador; nada queda aprobado. */
-const props=defineProps(['session','node','title','shop','parts','lot','locked','advice','matches'])
-const emit=defineEmits(['use','update:advice','update:lot','materials'])
+const props=defineProps(['session','node','title','shop','parts','lot','locked','matches','route','check'])
+const emit=defineEmits(['use','answer','update:lot','materials'])
 const n=computed(()=>props.node),ai=computed(()=>props.shop?.ai)
 const drawings=computed(()=>props.session.docs.filter(d=>d.type==='pdf'&&!d.error&&d.hash).map(d=>({hash:d.hash,name:d.name,saved:props.session.remote?.files?.includes(d.hash),mine:d.name.toUpperCase().includes(String(props.title).toUpperCase())})).sort((a,b)=>b.mine-a.mine))
 const form=reactive({documents:[],notes:''}),problem=ref(''),asking=ref(false),answer=ref(null)
@@ -22,7 +22,7 @@ let timer=null,gone=false
 const dossier=computed(()=>props.session.remote?.id)
 const running=computed(()=>asking.value||answer.value?.status==='RUNNING')
 const result=computed(()=>answer.value?.status==='DONE'?answer.value.result:null)
-watch(result,r=>emit('update:advice',(r?.materials||[]).map(m=>({...m,suggestion:answer.value.id}))))
+watch(result,r=>emit('answer',r&&{...r,id:answer.value.id}))
 function take(a){
   if(gone)return
   answer.value=a
@@ -52,10 +52,10 @@ async function ask(){
 }
 const open=ref(0),again=ref(false)
 watch(()=>answer.value?.id,()=>{open.value=0;again.value=false})
-const rows=computed(()=>(result.value?.alternatives||[]).map(raw=>{
+const rows=computed(()=>(result.value?.alternatives||[]).map((raw,index)=>{
   const a=depurar(raw,props.shop,n.value,kept.value,{parts:props.parts,raws:result.value.materials})
   const sum=totales(a.operations,props.shop,lotSize.value),most=Math.max(...a.operations.map(o=>costeOperacion(o,props.shop,lotSize.value).minutes),0.0001)
-  return {...a,sum,operations:a.operations.map(o=>{
+  return {...a,index,sum,operations:a.operations.map(o=>{
     const center=props.shop?.centers.find(c=>c.id===o.centerId),machine=center?.machines.find(m=>m.id===o.machineId),minutes=costeOperacion(o,props.shop,lotSize.value).minutes
     return {...o,center,machine,minutes,share:minutes*100/most,missing:legible(o.missing,a.operations,props.shop)}
   })}
@@ -76,6 +76,14 @@ const todo=computed(()=>{
   if(!r)return {resources:[],risks:[]}
   const {resources,notes}=pendientes(r.operations,r.warnings,props.shop)
   return {resources,risks:[...notes,...r.risks.filter(x=>!(resources.some(t=>/máquina/.test(t))&&SIN_MAQUINA.test(x))).map(x=>legible(x,r.operations,props.shop))]}
+})
+/** La que se está viendo es la que se copió a la ruta: lo que falta se lee de la ruta de ahora, no de cuando se propuso. */
+const inUse=computed(()=>props.route?.source==='IA'&&props.route.suggestionId===answer.value?.id&&props.route.operations.length>0&&alternativaDe(props.route,rows.value)===open.value)
+const live=computed(()=>inUse.value?[...props.check.stop,...props.check.warn.filter(w=>!/tiempos? (es|son) (una )?estimaci/.test(w))]:[])
+/** Solo la materia prima de la alternativa que se está viendo. */
+const raw=computed(()=>{
+  if(!result.value||!now.value)return []
+  return recomendadas({...result.value,id:answer.value.id},{source:'IA',suggestionId:answer.value.id,alternativa:open.value,operations:inUse.value?props.route.operations:now.value.operations.map(o=>({...o,fisica:o.physical}))},n.value,series(n.value,kept.value)).show
 })
 const fig=(v,d=2)=>Number(v).toLocaleString('es-ES',{maximumFractionDigits:d}),money=v=>Number(v).toLocaleString('es-ES',{style:'currency',currency:'EUR'})
 </script>
@@ -116,14 +124,15 @@ const fig=(v,d=2)=>Number(v).toLocaleString('es-ES',{maximumFractionDigits:d}),m
       <div v-if="now" class="plan">
         <div class="main">
         <section class="path">
-          <div class="bar-title"><div><h4>{{now.name||'Alternativa '+(open+1)}}</h4><small>Lote de {{fig(lotSize)}}{{guessed?'. Todos los tiempos son estimaciones de la IA':''}}</small></div><Button label="Usar esta ruta" icon="pi pi-check" :disabled="locked" @click="emit('use',now,answer.id)"/></div>
+          <div class="bar-title"><div><h4>{{now.name||'Alternativa '+(open+1)}}</h4><small>Lote de {{fig(lotSize)}}{{guessed?'. Todos los tiempos son estimaciones de la IA':''}}</small></div><span v-if="inUse" class="used"><i class="pi pi-check-circle"></i>Es tu ruta actual</span><Button :label="inUse?'Copiarla otra vez':'Usar esta ruta'" :icon="inUse?'pi pi-copy':'pi pi-check'" :outlined="inUse" :disabled="locked" @click="emit('use',now,answer.id)"/></div>
           <p v-if="now.rationale" class="why">{{now.rationale}}</p>
+          <p v-if="inUse" class="why">Aquí ves lo que propuso la IA. Lo que hayas cambiado después está en Operaciones.</p>
           <div class="heads" aria-hidden="true"><span></span><span>Operación</span><span class="num">Preparación</span><span class="num">Por unidad</span></div>
           <ol>
             <li v-for="o in now.operations" :key="o.sequence">
               <span class="dot">{{o.sequence}}</span>
               <span class="what"><strong><Fase :from="origenFase(o,'IA')"/>{{faseDe(o,shop)}}<em v-if="o.newPhase">Fase nueva</em></strong>
-                <span class="where"><span :class="{lack:!o.center}"><i class="pi pi-building"></i>{{o.center?.name||'Sin centro'}}</span><span v-if="o.machine"><i class="pi pi-cog"></i>{{o.machine.name}}</span><span v-else-if="o.center" class="lack"><i class="pi pi-cog"></i>{{o.center.machines.length?'Máquina sin elegir':'Centro sin máquinas'}}</span><span v-if="o.controls.length"><i class="pi pi-verified"></i>{{o.controls.length===1?'1 control':o.controls.length+' controles'}}</span></span>
+                <span class="where"><span v-if="o.center||!inUse" :class="{lack:!o.center}"><i class="pi pi-building"></i>{{o.center?.name||'Sin centro'}}</span><span v-if="o.machine"><i class="pi pi-cog"></i>{{o.machine.name}}</span><span v-else-if="o.center&&!inUse" class="lack"><i class="pi pi-cog"></i>{{o.center.machines.length?'Máquina sin elegir':'Centro sin máquinas'}}</span><span v-if="o.controls.length"><i class="pi pi-verified"></i>{{o.controls.length===1?'1 control':o.controls.length+' controles'}}</span></span>
                 <span class="load" :title="fig(o.minutes)+' min por unidad, con su parte de preparación'"><i :style="{width:o.share+'%'}"></i></span></span>
               <span class="num time" :title="o.basis.setup?.reason">{{o.setup===null?'—':fig(o.setup)+' min'}}<Origen v-if="!guessed&&o.setup!==null" :basis="o.basis.setup" brief/></span>
               <span class="num time" :title="o.basis.unit?.reason">{{o.unit===null?'—':fig(o.unit)+' min'}}<Origen v-if="!guessed&&o.unit!==null" :basis="o.basis.unit" brief/></span>
@@ -137,10 +146,12 @@ const fig=(v,d=2)=>Number(v).toLocaleString('es-ES',{maximumFractionDigits:d}),m
         </div>
 
         <div class="aside">
-          <section v-if="todo.resources.length" class="card warn"><h4><i class="pi pi-wrench"></i>Por resolver en la ruta</h4><ul><li v-for="x in todo.resources" :key="x">{{x}}</li></ul></section>
-          <section v-if="now.automatic?.length" class="card own"><h4><i class="pi pi-check-circle"></i>Ya lo hace KiwiKERP</h4><ul><li v-for="x in now.automatic" :key="x.name"><b>{{x.name}}</b>{{x.text}}</li><li v-for="x in now.moved" :key="x">{{x}}</li><li v-if="now.pending?.length" class="due"><b>Tendrás que decir en qué operación va</b>{{now.pending.map(x=>x.name).join(', ')}}</li></ul><small>No lleva operación, orden de trabajo, tiempo ni coste. Si hay un marcado o grabado físico, añádelo después a mano.</small></section>
-          <section v-if="advice?.length" class="card raw"><h4><i class="pi pi-box"></i>Materia prima que falta</h4><ul><li v-for="m in advice" :key="m.description">{{m.description}}</li></ul><Button label="Revisarla en Materiales" icon="pi pi-arrow-right" iconPos="right" text size="small" @click="emit('materials')"/></section>
-          <section v-if="todo.risks.length" class="card"><h4><i class="pi pi-exclamation-triangle"></i>A tener en cuenta</h4><ul><li v-for="x in todo.risks" :key="x">{{x}}</li></ul></section>
+          <section v-if="inUse" :class="['card',live.length?'warn':'own']"><h4><i :class="live.length?'pi pi-wrench':'pi pi-check-circle'"></i>{{live.length?'Pendiente ahora en tu ruta':'Tu ruta no tiene nada pendiente'}}</h4><ul v-if="live.length"><li v-for="x in live" :key="x">{{x}}</li></ul></section>
+          <section v-else-if="todo.resources.length" class="card warn"><h4><i class="pi pi-wrench"></i>Por resolver si la eliges</h4><ul><li v-for="x in todo.resources" :key="x">{{x}}</li></ul></section>
+          <section v-if="now.automatic?.length" class="card own"><h4><i class="pi pi-check-circle"></i>Ya lo hace KiwiKERP</h4><ul><li v-for="x in now.automatic" :key="x.name"><b>{{x.name}}</b>{{x.text}}</li><li v-for="x in now.moved" :key="x">{{x}}</li><li v-if="now.pending?.length&&!inUse" class="due"><b>Tendrás que decir en qué operación va</b>{{now.pending.map(x=>x.name).join(', ')}}</li></ul><small>No lleva operación, orden de trabajo, tiempo ni coste. Si hay un marcado o grabado físico, añádelo después a mano.</small></section>
+          <section v-if="raw.length" class="card raw"><h4><i class="pi pi-box"></i>Materia prima que falta</h4><ul><li v-for="m in raw" :key="m.description">{{titular(m.description).title}}</li></ul><Button label="Revisarla en Materiales" icon="pi pi-arrow-right" iconPos="right" text size="small" @click="emit('materials')"/></section>
+          <details v-if="inUse&&(todo.resources.length||todo.risks.length)" class="card old"><summary>Lo que avisó la IA al proponerla</summary><small>Es de cuando se hizo la propuesta: no cambia aunque ya lo hayas resuelto.</small><ul><li v-for="x in [...todo.resources,...todo.risks]" :key="x">{{x}}</li></ul></details>
+          <section v-else-if="todo.risks.length" class="card"><h4><i class="pi pi-exclamation-triangle"></i>A tener en cuenta</h4><ul><li v-for="x in todo.risks" :key="x">{{x}}</li></ul></section>
         </div>
       </div>
 
@@ -188,6 +199,7 @@ ol li:not(:last-child)::before{content:"";position:absolute;left:16px;top:42px;b
 .card{padding:13px 15px}.card h4{margin:0 0 7px;font-size:13.5px}.card ul{margin:0;padding:0;list-style:none}.card li{padding:6px 0;border-top:1px solid #f0f3ed;font-size:13px;line-height:1.45;color:#33475b;overflow-wrap:anywhere}.card li:first-child{border:0;padding-top:0}
 .card.warn{border-color:#f3dcb4;background:#fffaf1}.card.warn h4 i{color:#b86a00}.card.warn li{border-color:#f5e8d0}
 .card.own{border-color:#cfe3b0;background:#f8fbef}.card.own h4 i{color:#2f8f5b}.card.own li b{display:block}.card.own li.due{color:#945c00}.card.own small{display:block;margin-top:4px}
+.card.old summary{cursor:pointer;font-weight:600;color:#4f6277}.card.old small{display:block;margin:4px 0}.card.old li{color:#61748a}.used{display:inline-flex;align-items:center;gap:7px;margin-left:auto;margin-right:12px;color:#1b6a43;font-weight:600}
 .card.raw .p-button{margin:5px 0 -4px -9px}
 .card dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 14px;margin:0;font-size:13px}.card dt{color:#576c81}.card dd{display:flex;justify-content:flex-end;gap:7px;margin:0;font-weight:600;color:#213342;text-align:right;overflow-wrap:anywhere}.card dd i{margin-top:4px;font-size:11px;color:#2f9e63}.card dd.unsure,.card dd.unsure i{color:#945c00}
 @media(max-width:960px){.plan{grid-template-columns:minmax(0,1fr)}}

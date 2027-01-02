@@ -16,7 +16,7 @@ export function prepare(cad,ref){
       action:'Pendiente',code:'',unit:n.unit||'',rev:n.rev||'',material:'',reason:'',tracking:'',quality:'',
       route:'',phase:'',center:'',setup:'',minutes:'',depends:'',prepare:'',consume:'',control:'',
       config:'',nature:'',supply:'',properties:'',link:null,classification:'',ack:false,revision:'',description:name,
-      discarded:[],list:null,listRevision:'',ruta:null,materias:[],sinMaterial:null,descartadas:[],certificados:[],lote:null,anual:null,aleacion:'',maquinaria:[],alta:{classId:null,uomId:null,values:{}}})
+      discarded:[],list:null,listRevision:'',ruta:null,materias:[],sinMaterial:null,descartadas:[],recuperadas:[],certificados:[],lote:null,anual:null,aleacion:'',maquinaria:[],alta:{classId:null,uomId:null,values:{}}})
   }
   return {cad,ref,root,nodes,docs:[],edits:{},auma:purchased}
 }

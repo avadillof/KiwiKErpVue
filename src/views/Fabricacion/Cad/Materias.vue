@@ -10,7 +10,7 @@ import Material from './Material.vue'
 import Origen from './Origen.vue'
 import {alDia,desglose,faseDe,idMateria,posicion,porUnidad,titular} from './ruta.mjs'
 /** Lo que la pieza gasta: lo que dice el diseño y la materia prima que el diseño no dibuja. Añadirla aquí la lleva a su lista de materiales en borrador. */
-const props=defineProps(['serial','session','node','parts','options','kind','advice','locked','shop','dry','listed','reopens'])
+const props=defineProps(['aside','session','node','parts','options','kind','advice','locked','shop','dry','listed','reopens'])
 const emit=defineEmits(['reopen'])
 const n=computed(()=>props.node),units=computed(()=>props.options?.units||[])
 /** Qué se está rellenando: nada, una desde cero o una que ya está. Las propuestas de la IA tienen cada una la suya. */
@@ -52,18 +52,20 @@ function save(m,operation){
   n.value.sinMaterial=null
   adding.value=false;editing.value=null
 }
-/** La IA recomienda para todas sus alternativas: si la ruta elegida cita otras y esta no, es de otra alternativa. */
-const idle=a=>{const r=n.value.ruta,cited=(r?.operations||[]).flatMap(o=>o.raw||[]);return !!a.key&&a.suggestion===r?.suggestionId&&cited.length>0&&!cited.includes(a.key)&&!loose(a)}
-/** Lo que conviene saber antes de aceptarla. */
-const advised=a=>props.serial?.serial&&props.serial.labels!=='NO'&&/etiquet|n[uú]mero de serie/i.test(titular(a.description).title)?'KiwiKERP ya imprime la etiqueta del número de serie. Descártala si no hay que grabar ni colocar nada más.'
-  :idle(a)?'La ruta elegida no la gasta: es de otra alternativa.':''
-const discard=a=>{
-  const p=loose(a)
-  if(p)p.descartada=true
-  n.value.descartadas=[...n.value.descartadas||[],a.description]}
-function recover(){
-  n.value.descartadas=[]
-  for(const p of n.value.ruta?.pendientes||[])delete p.descartada
+/** Sin ruta elegida todavía no se sabe cuál hará falta: se dice para qué alternativa es. */
+const advised=a=>a.para?.length?'Para '+(a.para.length===1?'la alternativa ':'las alternativas ')+a.para.map(x=>'«'+x+'»').join(' y ')+'.':''
+const flag=(a,k,v)=>{const p=n.value.ruta?.pendientes?.find(p=>p.kind==='raw'&&p.name===a.description);if(p)p[k]=v}
+function discard(a){
+  flag(a,'descartada',true)
+  n.value.recuperadas=(n.value.recuperadas||[]).filter(x=>x!==a.description)
+  n.value.descartadas=[...n.value.descartadas||[],a.description]
+}
+/** Vuelve a estar por decidir, la apartara quien la apartara. */
+function recover(a){
+  flag(a,'descartada',false);flag(a,'recuperada',true)
+  n.value.descartadas=(n.value.descartadas||[]).filter(x=>x!==a.description)
+  n.value.recuperadas=[...n.value.recuperadas||[],a.description]
+  unfold(a)
 }
 const taken=computed(()=>[...design.value.map(p=>p.code),...raws.value.filter(x=>x.m!==editing.value).map(x=>x.now.code)])
 const menu=ref(),chosen=ref(null)
@@ -101,8 +103,9 @@ const amount=v=>v==null?'—':Number(v).toLocaleString('es-ES',{maximumFractionD
     </template>
 
     <Material v-if="adding" :session="session" :places="places" :operation="spentIn()" :units="units" :kind="kind" :taken="taken" :own="n.code" :locked="locked" @save="save" @cancel="adding=false"/>
-    <div v-if="!adding&&!editing&&!excusing" class="first"><Button :label="advice?.length?'Añadir otra a mano':'Añadir materia prima'" icon="pi pi-plus" :outlined="!dry||!!advice?.length" size="small" :disabled="locked" @click="adding=true"/><Button v-if="dry" label="No gasta material" text size="small" severity="secondary" :disabled="locked" @click="excuse='';excusing=true"/>
-      <Button v-if="n.descartadas?.length" :label="n.descartadas.length===1?'Recuperar la propuesta descartada':'Recuperar las '+n.descartadas.length+' propuestas descartadas'" text size="small" severity="secondary" :disabled="locked" @click="recover"/></div>
+    <div v-if="!adding&&!editing&&!excusing" class="first"><Button :label="advice?.length?'Añadir otra a mano':'Añadir materia prima'" icon="pi pi-plus" :outlined="!dry||!!advice?.length" size="small" :disabled="locked" @click="adding=true"/><Button v-if="dry" label="No gasta material" text size="small" severity="secondary" :disabled="locked" @click="excuse='';excusing=true"/></div>
+    <details v-if="aside?.length" class="gone"><summary>{{aside.length===1?'1 propuesta apartada':aside.length+' propuestas apartadas'}}<small>No están pendientes. Puedes recuperarlas.</small></summary>
+      <ul><li v-for="a in aside" :key="a.description"><span><b>{{titular(a.description).title}}</b><small>{{a.why}}</small></span><Button label="Recuperar" icon="pi pi-undo" text size="small" severity="secondary" :aria-label="'Recuperar '+titular(a.description).title" :disabled="locked" @click="recover(a)"/></li></ul></details>
     <Menu ref="menu" :model="items" popup appendTo="body"/>
   </div>
 </template>
@@ -117,4 +120,5 @@ table{margin:0}td small{display:block}td .origin{margin-left:8px}
 .first{display:flex;gap:8px;justify-self:start}
 .title{display:flex;flex-wrap:wrap;align-items:baseline;gap:3px 12px;margin-top:4px}.title h4{margin:0;font-size:14.5px;color:#213342}.tip{color:#8a4c00}p.tip{display:flex;gap:7px;margin:0}
 .short{display:flex;align-items:center;gap:12px;padding:10px 16px;border:1px solid #d3c2ee;border-radius:12px;background:#f5f0fd}.short>i{display:grid;place-items:center;flex:none;width:32px;height:32px;border-radius:9px;background:#6a3fab;color:#fff}.short>span{flex:1;min-width:0}.short b,.short small{display:block}
+.gone{border:1px solid #e1e9d8;border-radius:11px;background:#fbfcf8}.gone summary{display:flex;flex-wrap:wrap;align-items:baseline;gap:3px 12px;padding:10px 15px;cursor:pointer;font-weight:600;color:#4f6277}.gone summary::before{content:"\e901";font-family:primeicons;font-size:11.5px;color:#719400}.gone[open] summary::before{content:"\e902"}.gone ul{list-style:none;margin:0;padding:0 15px 8px}.gone li{display:flex;align-items:center;gap:12px;padding:7px 0;border-top:1px solid #edf1ec}.gone li>span{flex:1;min-width:0}.gone li small{display:block}
 </style>

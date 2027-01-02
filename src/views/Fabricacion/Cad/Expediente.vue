@@ -706,8 +706,8 @@ const stages=computed(()=>{
   if(!s.value?.cad)return [first,...Array(3).fill({text:'Falta la estructura',tone:''})]
   const states=current.value.map(a=>avance(a,s.value,shop.value,matches.value)),sheets=states.filter(x=>x.complete).length,drafts=states.filter(x=>x.draft).length,all=current.value.length,left=pending.value.length
   return [first,left?{text:left+(found.value===left?' por confirmar':' por validar'),tone:'warn'}:{text:'Todo validado',tone:'ok'},
-    sheets===all?{text:'Fichas completas',tone:'ok'}:drafts===all?{text:'Listo para borrador, falta para fabricar',tone:'warn'}:{text:sheets+' de '+all+' fichas completas',tone:''},
-    remote.value?.status==='APPLIED'?{text:'Borradores creados',tone:'ok'}:{text:'Crear los borradores',tone:''}]
+    sheets===all?{text:'Fichas completas',tone:'ok'}:drafts===all?{text:'Falta para fabricar',tone:'warn'}:{text:sheets+' de '+all+' fichas completas',tone:''},
+    remote.value?.status==='APPLIED'?drafts===all?{text:'Borradores creados',tone:'ok'}:{text:'Creado solo una parte',tone:'warn'}:{text:'Crear los borradores',tone:''}]
 })
 const payload=computed(()=>propuesta(s.value,matches.value,kind.value))
 const reliable=computed(()=>plan.value?fiables(s.value,plan.value,matches.value,(a,item)=>!ficha(a.mode,item)):[])
@@ -772,7 +772,7 @@ function download(){
     <Select v-else-if="s" v-model="index" :options="sessions.map((v,i)=>({label:v.label,value:i}))" optionLabel="label" optionValue="value" aria-label="Expediente" size="small" :disabled="busy" class="which"/>
     <Button v-if="s" :label="remote?.status==='APPLIED'?'Archivar':'Desechar'" :icon="remote?.status==='APPLIED'?'pi pi-box':'pi pi-trash'" severity="secondary" text size="small" title="Sacarlo de los expedientes en curso. Se puede recuperar" :disabled="busy||!!remote?.conflict" @click="discard"/>
     <component :is="keeping.retry?'button':'span'" v-if="keeping" class="keeping" :class="keeping.tone" :title="keeping.title" role="status" @click="keeping.retry&&keeper.upload(s)"><i :class="keeping.icon"></i>{{keeping.text}}</component>
-    <Tag v-if="remote?.status==='APPLIED'" severity="success" value="Borradores creados" icon="pi pi-check"/>
+    <Tag v-if="remote?.status==='APPLIED'" :severity="stages[3]?.tone==='ok'?'success':'warn'" :value="stages[3]?.text" :icon="stages[3]?.tone==='ok'?'pi pi-check':'pi pi-exclamation-triangle'"/>
     <Tag v-else-if="s" severity="secondary" value="Propuesta" icon="pi pi-lock" title="Nada cambia en KiwiKERP hasta que Ingeniería los cree en Confirmar"/>
     <span class="grow"></span>
     <input type="file" ref="zipPicker" hidden multiple accept=".zip,.sldasm,.sldprt,.slddrw,.step,.stp,.pdf,.jpg,.png,.xlsx,.txt,.csv" @change="receive">

@@ -73,10 +73,26 @@ const node=id=>props.session.nodes.get(id)
 /** Crear el borrador pide menos que fabricar. Lo que falta para lo segundo lo dice el Back, con las reglas con las que se confirma una orden. */
 const made=computed(()=>(review.value?.articles||[]).filter(a=>a.manufacture))
 const bad=computed(()=>new Set((review.value?.routes||[]).filter(r=>r.errors.length).map(r=>r.id)))
-const later=computed(()=>made.value.filter(a=>a.manufacture.pending.length&&!bad.value.has(a.id)).map(a=>{
-  const r=node(a.id)?.ruta,waits=r?.operations.length&&!r.approved&&!r.applied
+/** Lo que no se crearía ni está ya en KiwiKERP. Lo cuenta el Back, que tampoco deja crear el resto sin decirlo. */
+const left=computed(()=>review.value?.left||[])
+const outside=computed(()=>{
+  const by=new Map()
+  for(const l of left.value){
+    if(!by.has(l.id))by.set(l.id,{id:l.id,label:l.code,what:[],why:[],jump:/lista/.test(l.what)?{key:'raw'}:{key:'route'}})
+    const r=node(l.id)?.ruta,x=by.get(l.id)
+    x.what.push(l.what)
+    x.why.push(l.what==='la ruta'?r?.operations.length?'Su ruta está sin aprobar: se queda en el expediente.':'No tiene ruta definida.':l.why)
+  }
+  return [...by.values()]
+})
+const both=x=>x.what.join(' ni ')
+/** Con qué palabras se acepta. Con muchas piezas, el recuento: la lista ya está encima. */
+const waived=computed(()=>outside.value.length>3?outside.value.length+' piezas sin ruta o sin lista':outside.value.map(x=>x.what.join(' y ')+' de '+x.label).join(', '))
+const partial=computed(()=>left.value.length>0)
+const later=computed(()=>made.value.map(a=>({...a,manufacture:{...a.manufacture,pending:a.manufacture.pending.filter(t=>!(a.manufacture.left||[]).some(l=>l.why===t))}})).filter(a=>a.manufacture.pending.length&&!bad.value.has(a.id)).map(a=>{
+  const r=node(a.id)?.ruta
   const homeless=a.manufacture.isNew?r?.operations.find(o=>!o.centerId):null
-  return {id:a.id,jump:homeless?{key:'center',op:homeless.key}:{key:'route'},label:a.action==='PENDING'?a.name:a.code||a.name,why:a.manufacture.pending.map(t=>t==='No tiene ruta aprobada.'&&waits?'Su ruta está sin aprobar: se queda en el expediente y no se crea.':t)}
+  return {id:a.id,jump:homeless?{key:'center',op:homeless.key}:{key:'route'},label:a.action==='PENDING'?a.name:a.code||a.name,why:a.manufacture.pending}
 }))
 /** En qué operación se gasta cada material de una ruta. Sin indicarlo, el motor lo entrega en la primera. */
 function spending(id){
@@ -120,12 +136,14 @@ const storable=computed(()=>(props.options?.productCategories||[]).filter(x=>x.s
 const types=computed(()=>(props.options?.categoryTypes||[]).filter(t=>t.parentId===props.kind.category))
 const ready=computed(()=>review.value&&!loading.value&&!review.value.blocked&&!review.value.nothingToCreate&&!review.value.missingPermission)
 const why=computed(()=>!review.value||loading.value?'':review.value.blocked?'Antes hay que resolver lo de arriba.':review.value.nothingToCreate?'':review.value.missingPermission||'')
-function ask(){key=createUuid();agreed.value=false;refused.value='';confirming.value=true}
+const STATE=computed(()=>partial.value?{severity:'warn',icon:'pi pi-exclamation-triangle',value:'Creación parcial'}:later.value.length?{severity:'info',icon:'pi pi-wrench',value:'Se crea todo, falta para fabricar'}:{severity:'success',icon:'pi pi-check',value:'Expediente completo'})
+const accepted=ref(false)
+function ask(){key=createUuid();agreed.value=false;accepted.value=false;refused.value='';confirming.value=true}
 async function apply(){
   saving.value=true
   refused.value=''
   try{
-    const r=await applyCad(JSON.parse(sent.value),review.value.fingerprint,key,props.session.remote?.id)
+    const r=await applyCad({...JSON.parse(sent.value),partial:partial.value&&accepted.value},review.value.fingerprint,key,props.session.remote?.id)
     confirming.value=false
     done.value=r
     history()
@@ -147,7 +165,8 @@ const day=v=>new Date(v).toLocaleString('es-ES',{dateStyle:'short',timeStyle:'sh
 
     <div v-if="done" class="result" role="status">
       <i class="pi pi-check-circle"></i>
-      <div><h3>{{done.repeated?'Ya estaba creado':'Creado en borrador'}}</h3><p>{{done.articles.length}} {{done.articles.length===1?'artículo':'artículos'}}, {{done.boms.length}} {{done.boms.length===1?'lista':'listas'}} de materiales y {{(done.routes||[]).length}} {{(done.routes||[]).length===1?'ruta':'rutas'}}. Propuesta {{done.proposalId}}. Publica las listas desde la ficha de cada artículo y las rutas desde Procesos de fabricación.</p>
+      <div><h3>{{done.repeated?'Ya estaba creado':done.left?.length?'Creado solo una parte, en borrador':'Creado en borrador'}}</h3><p>{{done.articles.length}} {{done.articles.length===1?'artículo':'artículos'}}, {{done.boms.length}} {{done.boms.length===1?'lista':'listas'}} de materiales y {{(done.routes||[]).length}} {{(done.routes||[]).length===1?'ruta':'rutas'}}. Propuesta {{done.proposalId}}. Publica las listas desde la ficha de cada artículo y las rutas desde Procesos de fabricación.</p>
+        <p v-if="done.left?.length"><b>Quedó fuera:</b> {{done.left.map(l=>l.what+' de '+l.code).join(', ')}}.</p>
         <p v-if="done.boms.length" class="codes"><Tag v-for="b in done.boms" :key="b.id" severity="success" :value="b.code+', lista '+b.revision"/></p></div>
       <Button icon="pi pi-times" text rounded size="small" severity="secondary" aria-label="Cerrar aviso" @click="done=null"/>
     </div>
@@ -156,9 +175,9 @@ const day=v=>new Date(v).toLocaleString('es-ES',{dateStyle:'short',timeStyle:'sh
     <div v-if="!review&&loading" class="waiting"><Skeleton v-for="i in 4" :key="i" height="46px"/></div>
     <template v-if="review">
       <section class="gain">
-        <p v-if="!gains.length" class="no-gain">{{review.nothingToCreate&&!review.blocked?'No queda nada por crear: lo decidido ya está en KiwiKERP.':'Con lo decidido hasta ahora no se crearía nada.'}}</p>
-        <template v-else><h4>{{review.blocked?'Se crearía en borrador':'Se creará en borrador'}}<Tag v-if="!review.blocked" severity="success" icon="pi pi-check" value="Listo para crear borrador"/></h4><div class="chips"><button v-for="x in gains" :key="x.icon" type="button" title="Ver cuáles" @click="tab=x.tab;detail=true"><i :class="x.icon"></i><b>{{x.n}}</b>{{x.text}}</button></div></template>
-        <small v-if="c.create">Se crea todo junto o no se crea nada.</small>
+        <p v-if="!gains.length" class="no-gain">{{review.nothingToCreate&&!review.blocked?partial?'Lo aprobado ya está en KiwiKERP, pero el expediente no está completo.':'No queda nada por crear: lo decidido ya está en KiwiKERP.':'Con lo decidido hasta ahora no se crearía nada.'}}</p>
+        <template v-else><h4>{{review.blocked?'Se crearía en borrador':partial?'Se crearía solo esta parte, en borrador':'Se creará en borrador'}}<Tag v-if="!review.blocked" v-bind="STATE"/></h4><div class="chips"><button v-for="x in gains" :key="x.icon" type="button" title="Ver cuáles" @click="tab=x.tab;detail=true"><i :class="x.icon"></i><b>{{x.n}}</b>{{x.text}}</button></div></template>
+        <small v-if="c.create&&!partial">Se crea todo junto o no se crea nada.</small>
         <small v-if="untouched">{{untouched}}</small>
       </section>
 
@@ -174,7 +193,13 @@ const day=v=>new Date(v).toLocaleString('es-ES',{dateStyle:'short',timeStyle:'sh
         <Lista v-for="l in existing" :id="'cad-list-'+l.id" :key="l.id" :list="l" :node="node(l.id)" :open="open.has(l.id)" @toggle="toggle(l.id)"/>
       </section>
 
-      <section v-if="made.length&&!(blocks.length&&!later.length)" class="make" :class="{fine:!later.length}">
+      <section v-if="outside.length" class="stop out">
+        <h4><i class="pi pi-exclamation-triangle"></i>{{review.nothingToCreate?'Todavía falta por crear':outside.length===1?'Una pieza queda fuera':outside.length+' piezas quedan fuera'}}</h4>
+        <ul><li v-for="x in outside" :key="x.id"><span><b>{{x.label}}</b>: no se crea {{both(x)}}.<small>{{x.why.join(' ')}}</small></span><Button label="Completar" icon="pi pi-arrow-right" iconPos="right" size="small" outlined severity="secondary" :aria-label="'Completar '+x.label" @click="emit('go',{id:x.id,step:2,jump:x.jump})"/></li></ul>
+        <p>{{left.some(l=>l.what!=='la ruta nueva')?'Sin eso no se podrá fabricar el conjunto. ':''}}Lo que falte se queda en este expediente y se puede crear más adelante.</p>
+      </section>
+
+      <section v-if="made.length&&(later.length||!partial)&&!(blocks.length&&!later.length)" class="make" :class="{fine:!later.length}">
         <h4><i :class="later.length?'pi pi-wrench':'pi pi-check-circle'"></i>{{later.length?'Para poder fabricar todavía falta':'Listo para fabricar cuando se publique'}}</h4>
         <ul v-if="later.length"><li v-for="x in later" :key="x.id"><Button :label="x.label" icon="pi pi-arrow-right" iconPos="right" size="small" outlined severity="secondary" :title="'Ir a '+x.label" @click="emit('go',{id:x.id,step:2,jump:x.jump})"/><span><template v-for="t in x.why" :key="t">{{t}}<br></template></span></li></ul>
         <p>{{later.length?'No impide crear los borradores. Se puede corregir ahora o después, pero sin eso la ruta no se puede publicar.':'Cada pieza tiene su material, su ruta y sus centros.'}} {{made.some(a=>a.manufacture.publish)?'Las listas y las rutas en borrador hay que publicarlas.':''}}</p>
@@ -228,12 +253,13 @@ const day=v=>new Date(v).toLocaleString('es-ES',{dateStyle:'short',timeStyle:'sh
         <Button label="Descargar copia" icon="pi pi-download" text severity="secondary" size="small" @click="emit('download')"/>
         <span class="grow"></span>
         <small>{{why}}</small>
-        <Button label="Crear borradores en KiwiKERP" icon="pi pi-check" :disabled="!ready" @click="ask"/>
+        <template v-if="partial&&!review.blocked"><Button v-if="!review.nothingToCreate" label="Crear solo una parte" icon="pi pi-exclamation-triangle" outlined severity="warn" :disabled="!ready" @click="ask"/><Button :label="'Completar '+outside[0].label" icon="pi pi-arrow-right" iconPos="right" @click="emit('go',{id:outside[0].id,step:2,jump:outside[0].jump})"/></template>
+        <Button v-else label="Crear borradores en KiwiKERP" icon="pi pi-check" :disabled="!ready" @click="ask"/>
       </div>
     </template>
   </article>
 
-  <Dialog appendTo="self" v-model:visible="confirming" modal class="kiwik-dialog" header="Crear borradores en KiwiKERP" :closable="!saving" :draggable="false" :style="{width:'560px',maxWidth:'95vw'}">
+  <Dialog appendTo="self" v-model:visible="confirming" modal class="kiwik-dialog" :header="partial?'Crear solo una parte':'Crear borradores en KiwiKERP'" :closable="!saving" :draggable="false" :style="{width:'560px',maxWidth:'95vw'}">
     <ul class="sum">
       <li><b>{{c.create}}</b>{{c.create===1?'artículo nuevo':'artículos nuevos'}}</li>
       <li><b>{{c.lists}}</b>{{c.lists===1?'lista de materiales':'listas de materiales'}} en borrador, con {{c.lines}} {{c.lines===1?'línea':'líneas'}}</li>
@@ -241,12 +267,14 @@ const day=v=>new Date(v).toLocaleString('es-ES',{dateStyle:'short',timeStyle:'sh
       <li v-if="c.routes"><b>{{c.routes}}</b>{{c.routes===1?'ruta aprobada':'rutas aprobadas'}}, en borrador y asignadas a su artículo</li>
       <li v-if="c.certificates"><b>{{c.certificates}}</b>{{c.certificates===1?'certificado exigido':'certificados exigidos'}} en Calidad</li>
     </ul>
-    <p>Se guarda todo o nada. No se publica ninguna lista ni ruta, ni se crean órdenes, pedidos o movimientos.</p>
+    <Message v-if="partial" severity="warn" icon="pi pi-exclamation-triangle" class="rest"><b>Queda fuera</b><ul><li v-for="x in outside" :key="x.id">{{x.label}}: {{x.what.join(' y ')}}</li></ul></Message>
+    <p>{{partial?'De lo que se crea, se guarda todo o nada.':'Se guarda todo o nada.'}} No se publica ninguna lista ni ruta, ni se crean órdenes, pedidos o movimientos.</p>
     <label class="inline"><Checkbox v-model="agreed" binary :disabled="saving"/>Ingeniería ha revisado esta propuesta</label>
+    <label v-if="partial" class="inline"><Checkbox v-model="accepted" binary :disabled="saving"/>Acepto crear solo una parte, sin {{waived}}</label>
     <Message v-if="refused" severity="error">{{refused}}</Message>
     <template #footer><div class="dialog-footer"><div class="kiwik-separator"></div><div>
       <Button text severity="secondary" label="Cancelar" :disabled="saving" @click="confirming=false"/>
-      <Button label="Crear borradores" icon="pi pi-check" :loading="saving" :disabled="!agreed" @click="apply"/>
+      <Button :label="partial?'Crear solo una parte':'Crear borradores'" icon="pi pi-check" :severity="partial?'warn':undefined" :loading="saving" :disabled="!agreed||partial&&!accepted" @click="apply"/>
     </div></div></template>
   </Dialog>
 </template>
@@ -267,6 +295,7 @@ header h3{margin:0}
 .stop{margin:0 16px 14px;border:1px solid #f3dcb4;border-radius:12px;background:#fffaf1}.stop h4 i{color:#d97a00}
 .stop ul{margin:8px 0 0;padding:0;list-style:none}.stop li{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:10px 0;border-top:1px solid #f5e8d0}.stop li:last-child{padding-bottom:0}.stop li>span{flex:1 1 320px;color:#4f3a12}
 .pieces{display:flex;flex-wrap:wrap;gap:6px;max-height:230px;overflow:auto}.pieces :deep(.p-button){background:#fff}
+.out li small{display:block;margin-top:2px}.out p{margin:9px 0 0;color:#6b5a2a}.rest{margin-bottom:12px}.rest :deep(.p-message-text){color:#6b4a00}.rest ul{margin:4px 0 0;padding-left:18px}label.inline+label.inline{margin-top:8px}
 .keep{padding-top:0}.keep h4{margin-bottom:10px}.keep h4 i{color:#719400}
 .make{margin:0 16px 14px;padding:13px 16px;border:1px solid #cfe0f3;border-radius:12px;background:#f6fafe}.make h4{display:flex;align-items:center;gap:9px;margin:0;font-size:14.5px;color:#1d3324}.make h4 i{color:#1f5c9c}.make p{margin:8px 0 0;color:#576c81}.make.fine{border-color:#cfe8d8;background:#f4fbf6}.make.fine h4 i{color:#2f9e63}
 .make ul{margin:8px 0 0;padding:0;list-style:none}.make li{display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px 14px;padding:9px 0;border-top:1px solid #dfeaf6}.make li>span{flex:1 1 300px;padding-top:5px;color:#33475b}.make li :deep(.p-button){background:#fff}

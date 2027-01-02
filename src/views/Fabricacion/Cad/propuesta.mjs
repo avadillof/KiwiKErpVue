@@ -20,7 +20,9 @@ export function propuesta(s,matches,tipo={}){
       list:n.list,listRevision:text(n.listRevision,31)||null,
       ...(n.mode==='MAKE'&&n.sinMaterial?.trim()&&!componentes(s,n).length?{noMaterial:text(n.sinMaterial,500)}:{}),
       // Solo lo aprobado y que todavía no se ha creado. Lo demás se queda en el expediente.
-      ...(n.mode==='MAKE'&&n.ruta?.approved&&!n.ruta.applied?{route:envio(n.ruta,new Set(componentes(s,n).map(c=>c.id)))}:{})
+      ...(n.mode==='MAKE'&&n.ruta?.approved&&!n.ruta.applied?{route:envio(n.ruta,new Set(componentes(s,n).map(c=>c.id)))}:{}),
+      // Empezada y sin aprobar: el Back la cuenta entre lo que queda fuera.
+      ...(n.mode==='MAKE'&&n.ruta?.operations?.length&&!n.ruta.approved&&!n.ruta.applied?{routeWaiting:true}:{})
     }
   })
   const seen=new Set(),lines=[]

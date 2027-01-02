@@ -28,15 +28,15 @@ const form=reactive({item:v?{id:v.productId,alta:v.productId?null:v.alta||null,c
 const placed=ref(!!v)
 watch(()=>props.operation,x=>{if(!placed.value)form.operation=x??null})
 const total=computed(()=>sumaMateria(form)),unit=computed(()=>form.item?.unit||unitOf)
-const said=h?titular(h.description):null
 /** Sigue siendo lo que puso la IA: se marca hasta que alguien lo cambia. */
 const first={net:form.net,allowance:form.allowance,waste:form.waste,reason:form.reason},byAi=k=>!!h&&first[k]!=null&&first[k]!==''&&form[k]===first[k]
 const mine=()=>{form.basis='MANUAL'}
+const said=h?titular(h.description):null
 // ---- El producto: primero, lo que ya hay en KiwiKERP.
 const likes=list=>parecidos(list,h.description),near=ref(h?likes(h.candidates):[]),all=ref(false),looking=ref(false)
 if(h&&!near.value.length){
   looking.value=true
-  cadMaterials(h.description).then(r=>{near.value=likes(r)}).catch(()=>{}).finally(()=>{looking.value=false})
+  cadMaterials(said.title).then(r=>{near.value=likes(r)}).catch(()=>{}).finally(()=>{looking.value=false})
 }
 const refused=ref(''),pick=p=>{refused.value='';form.item=p&&{id:p.pkid??p.id,code:p.code,description:p.description,unit:p.uomDescription??p.unit}}
 const other=computed(()=>!!unitOf&&!!form.item?.unit&&medida(form.item.unit).toLowerCase()!==unitOf.toLowerCase())
@@ -106,7 +106,7 @@ const amount=x=>x==null?'sin dato':Number(x).toLocaleString('es-ES',{maximumFrac
         <template v-else-if="near.length"><small>{{near.length===1?'Hay uno parecido en tu catálogo':'Parecidos en tu catálogo'}}. Compruébalo antes de elegir.</small>
           <button v-for="c in all?near:near.slice(0,3)" :key="c.id" type="button" class="cand" :disabled="locked" @click="pick(c)"><b>{{c.code}}</b><span>{{c.description}}</span><small>{{c.unit}}</small><em>Elegir</em></button>
           <Button v-if="near.length>3&&!all" :label="near.length===4?'Ver 1 más':'Ver '+(near.length-3)+' más'" text size="small" class="rest" @click="all=true"/></template>
-        <small v-else>No hay nada parecido en tu catálogo. Búscalo de otra forma o créalo con los datos de la propuesta.</small>
+        <small v-else>No hay nada equivalente en tu catálogo. Búscalo de otra forma o créalo con los datos de la propuesta.</small>
       </div>
       <div class="choice"><ProductLookup :modelValue="form.item?.id??null" :label="form.item?form.item.code+(form.item.description?' — '+form.item.description:''):''" mode="material" :disabled="locked" placeholder="Buscar por código o descripción" @selected="pick" @cleared="pick(null)"/>
         <Button v-if="current" label="Editar propuesta" icon="pi pi-pencil" outlined :disabled="!canCreate||locked" @click="show(current.form,current)"/>

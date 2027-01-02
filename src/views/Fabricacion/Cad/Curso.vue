@@ -32,7 +32,7 @@ async function load(){
 }
 onMounted(load)
 const shown=computed(()=>{const t=find.value.toLowerCase();return (rows.value||[]).filter(r=>!t||[r.reference,r.configuration,r.revision,r.sourceName,r.updatedBy].join(' ').toLowerCase().includes(t))})
-const STATUS={OPEN:['En curso','info','pi pi-pencil'],APPLIED:['Borradores creados','success','pi pi-check-circle'],ARCHIVED:['Desechado','secondary','pi pi-trash']}
+const STATUS={OPEN:['En curso','info','pi pi-pencil'],APPLIED:['Con borradores creados','success','pi pi-check-circle'],ARCHIVED:['Desechado','secondary','pi pi-trash']}
 // Con el que ya se crearon borradores no se desecha: se archiva, y no se puede eliminar.
 const status=r=>r.status==='ARCHIVED'&&r.proposalId?['Archivado','secondary','pi pi-box']:STATUS[r.status]
 const confirmation=useConfirm()

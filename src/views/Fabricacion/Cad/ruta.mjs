@@ -53,6 +53,8 @@ export function avisoRecurso(o,shop){
   if(!o.missing)return ''
   const center=shop?.centers.find(c=>c.id===o.centerId)
   if(center&&/m[aá]quina/i.test(o.missing))return o.machineId?'':center.machines.length?'La IA no ha sabido qué máquina usar. Elige una de «'+center.name+'», o déjalo en «Cualquiera del centro».':'«'+center.name+'» no tiene ninguna máquina dada de alta. Puedes crearla, o seguir sin ella.'
+  // Lo que faltaba era un sitio donde hacerla, y alguien ya lo ha elegido.
+  if(/centro|puesto|secci[oó]n|banco|instalaci|m[aá]quina/i.test(o.missing)&&['center','machine'].some(k=>o[k+'Id']!=null&&!deIa(o,'IA',k)))return ''
   return 'La IA ha echado algo en falta: '+legible(o.missing,[o],shop)
 }
 /** Cambiar la fase quita el centro que no le corresponde, y pone el suyo si solo tiene uno preferente. */
@@ -176,7 +178,7 @@ const pasado=(moved,at)=>moved.map(m=>'«'+m.name+'» pasa a la operación '+at(
 export function porColocar(ruta,parts=[]){
   const ops=ruta?.operations||[],spent=new Set(ops.flatMap(o=>o.materials))
   return (ruta?.pendientes||[]).filter(p=>p.kind==='control'||(p.kind==='material'?parts.some(x=>x.id===p.ref)&&!spent.has(p.ref)
-    :!p.descartada&&!ops.some(o=>o.raw?.includes(p.ref))&&!parts.some(x=>x.from===p.name&&spent.has(x.id))))
+    :!p.descartada&&(p.recuperada||!esEtiqueta(p.name))&&!ops.some(o=>o.raw?.includes(p.ref))&&!parts.some(x=>x.from===p.name&&spent.has(x.id))))
 }
 export function colocar(ruta,p,key){
   const o=ruta.operations.find(x=>x.key===key)
@@ -210,17 +212,24 @@ export function depurar(alternative,shop,a,item,more={}){
 const INTERNA=/(?<![\p{L}\d_-])B\d{1,3}(?![\p{L}\d_-])/gu
 /** La primera referencia interna de la IA («B1») que queda en las instrucciones, o vacío. */
 export const interna=o=>String(o.instructions||'').match(INTERNA)?.[0]||''
-/** Cambia «B1» por el código del componente, con la lista que se le envió a la IA. «B1 a B3» son los tres. Lo que no se sabe, se deja. */
-export function nombrar(text,refs){
-  return String(text??'').replace(/(?<![\p{L}\d_-])B(\d{1,3})\s*(?:-|–|a|al|hasta)\s*B(\d{1,3})(?![\p{L}\d_-])/gu,(all,a,b)=>{
-    const names=[];for(let i=+a;i<=+b&&i-a<200;i++)if(refs['B'+i])names.push(refs['B'+i])
-    return names.length>1&&names.length===b-a+1?names.slice(0,-1).join(', ')+' y '+names.at(-1):all
+export const internas=o=>[...new Set(String(o.instructions||'').match(INTERNA)||[])]
+/** Cambia «B1» por el código del componente, con la lista que se le envió a la IA. «B1 a B3» son los tres. Con `names`, la primera vez pone también su descripción. Lo que no se sabe, se deja. */
+export function nombrar(text,refs,names){
+  const was=String(text??'')
+  let out=was.replace(/(?<![\p{L}\d_-])B(\d{1,3})\s*(?:-|–|a|al|hasta)\s*B(\d{1,3})(?![\p{L}\d_-])/gu,(all,a,b)=>{
+    const list=[];for(let i=+a;i<=+b&&i-a<200;i++)if(refs['B'+i])list.push(refs['B'+i])
+    return list.length>1&&list.length===b-a+1?list.slice(0,-1).join(', ')+' y '+list.at(-1):all
   }).replace(INTERNA,x=>refs[x]||x)
+  for(const [ref,code] of Object.entries(names?refs:{}))if(names[ref]){
+    const whole=new RegExp('(?<![\\p{L}\\d_-])'+code.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(?![\\p{L}\\d_-])','u')
+    if(!whole.test(was))out=out.replace(whole,()=>code+' ('+names[ref]+')')
+  }
+  return out
 }
 /** En toda la operación: instrucciones, motivos de los tiempos, avisos y controles. Devuelve si ha cambiado algo. */
-export function traducir(o,refs){
-  const before=JSON.stringify(o),put=(x,k)=>{if(x?.[k])x[k]=nombrar(x[k],refs)}
-  put(o,'instructions');put(o,'missing');put(o.basis?.setup,'reason');put(o.basis?.unit,'reason')
+export function traducir(o,refs,names){
+  const before=JSON.stringify(o),put=(x,k,full)=>{if(x?.[k])x[k]=nombrar(x[k],refs,full)}
+  put(o,'instructions',names);put(o,'missing');put(o.basis?.setup,'reason');put(o.basis?.unit,'reason')
   for(const c of o.controls||[])put(c,'criterion')
   return JSON.stringify(o)!==before
 }
@@ -299,12 +308,62 @@ export function titular(text){
 }
 /** «1 unidad por unidad» no dice nada. */
 export const porUnidad=(amount,unit)=>{const u=medida(unit);return amount+(!u||/^(uds?\.?|unidad(es)?|unit\(?s?\)?)$/i.test(u)?'':' '+u)+' por unidad'}
-const SIN_VALOR=new Set('para como desde hasta entre sobre segun alternativa corte torno torneado mandrinado aleacion estado dimensiones dimension suministro confirmar cantidad orientativa pieza unidad unidades medida medidas material materia prima partida proponer metodo medio consumible'.split(' '))
-/** Solo los que comparten una palabra entera que diga qué es. «Separador» no se parece a «para». */
+const trozos=x=>llano(x).split(/[^\p{L}\p{N}]+/u).filter(Boolean)
+const singular=w=>w.length>4&&/(?:[lrnd])es$/.test(w)?w.slice(0,-2):w.length>3&&w.endsWith('s')?w.slice(0,-1):w
+/** Formatos de partida: dentro de cada grupo son lo mismo; entre grupos, no. Un remache de aluminio no es un tubo de aluminio. */
+const FORMATOS=['tubo tuberia tubular cano','barra varilla redondo tocho calibrado','chapa plancha lamina fleje','pletina llanta','perfil angulo viga','bloque taco','alambre hilo','granza pellet','pieza blank'].map(x=>x.split(' '))
+const METALES=[['aluminio','alu'],['acero','inox','inoxidable'],['laton'],['bronce'],['cobre'],['titanio'],['hierro','fundicion'],['plastico','pvc','nylon','poliamida','pom','pe','pp'],['madera'],['goma','caucho','nbr','epdm'],['grasa','aceite']]
+const materialesDe=words=>new Set(METALES.flatMap((m,i)=>words.some(w=>m.includes(w))?[i]:[]))
+const formato=words=>FORMATOS.findIndex(f=>words.some(w=>f.includes(w)))
+/** Solo equivalencias razonables: el mismo tipo de cosa y sin un material que lo contradiga. Cuál vale de verdad lo dice Ingeniería. */
 export function parecidos(list,text){
-  const words=new Set(llano(titular(text).title).split(/[^\p{L}\p{N}]+/u).filter(w=>w.length>3&&!SIN_VALOR.has(w)))
-  const hits=c=>new Set(llano(c.code+' '+c.description).split(/[^\p{L}\p{N}]+/u).filter(w=>[...words].some(x=>w===x||w===x+'s'||w===x+'es'||w+'s'===x||w+'es'===x))).size
-  return (list||[]).map(c=>({c,n:hits(c)})).filter(x=>x.n).sort((a,b)=>b.n-a.n).map(x=>x.c)
+  const title=trozos(titular(text).title.replace(/\bpara\b.*$/i,'')).map(singular),kind=formato(title),stuff=materialesDe(title)
+  const head=title.find(w=>w.length>3&&!/^\d/.test(w)&&!METALES.flat().includes(w))
+  return (list||[]).map(c=>{
+    const all=trozos(c.description||c.code).map(singular)
+    // «Abrazadera de tubo» o «tapón para tubo» no son tubos: manda con lo que empieza el nombre.
+    const first=trozos(String(c.description||c.code).split(/\s(?:de|del|para|con|en)\s/i)[0]).map(singular),own=first.every(w=>METALES.flat().includes(w))?all:first
+    const made=materialesDe(all),same=[...stuff].some(x=>made.has(x))
+    if(!(kind>=0?formato(own)===kind:head&&own.includes(head))||stuff.size&&made.size&&!same)return null
+    return {c,n:(same?2:0)+title.filter(w=>all.includes(w)).length}
+  }).filter(Boolean).sort((a,b)=>b.n-a.n).map(x=>x.c)
+}
+// ---- La IA recomienda materia prima para todas sus alternativas juntas. Solo es pendiente la de la ruta elegida.
+const VACIAS=new Set('para alternativa ruta pieza como desde entre sobre'.split(' '))
+const palabras=x=>new Set(trozos(x).map(singular).filter(w=>w.length>3&&!VACIAS.has(w)))
+/** Para qué alternativas es cada materia prima: la que la cita. Las propuestas antiguas no citaban: vale si su nombre solo encaja con una. Si no se sabe, null. */
+export function paraCuales(materials,alternatives){
+  const cites=alternatives.map(a=>new Set([...a.operations,...a.pending||[]].flatMap(o=>o.raw||[]))),names=alternatives.map(a=>palabras(a.name))
+  return (materials||[]).map(m=>{
+    const by=m.key?cites.flatMap((c,i)=>c.has(m.key)?[i]:[]):[]
+    if(by.length)return by
+    const title=[...palabras(titular(m.description).title)],own=names.flatMap((w,i)=>title.some(x=>w.has(x)&&names.every((o,j)=>j===i||!o.has(x)))?[i]:[])
+    return own.length===1?own:null
+  })
+}
+/** Qué alternativa se copió. Los borradores anteriores no lo apuntaban: se reconoce por los motivos de sus tiempos. -1 si no se sabe. */
+export function alternativaDe(ruta,alternatives){
+  if(Number.isInteger(ruta?.alternativa)&&alternatives[ruta.alternativa])return ruta.alternativa
+  const why=o=>['setup','unit'].map(k=>o.basis?.[k]?.reason).filter(Boolean),mine=new Set((ruta?.operations||[]).flatMap(why))
+  const hits=alternatives.map(a=>new Set(a.operations.flatMap(why).filter(x=>mine.has(x))).size),most=Math.max(0,...hits)
+  return most&&hits.filter(h=>h===most).length===1?hits.indexOf(most):-1
+}
+/** Lo que solo sirve para la etiqueta del número de serie. Una placa o un grabado son otra cosa. */
+export const esEtiqueta=text=>{const x=llano(titular(text).title);return /\bserie/.test(x)&&/etiquet|identific|consumible/.test(x)&&!/grab|laser|marcad|placa|troquel/.test(x)}
+/** Lo que queda por decidir y lo que se aparta, con su motivo. Nada se pierde: lo apartado se puede recuperar. */
+export function recomendadas(result,ruta,n,serie){
+  const materials=result?.materials||[],alternatives=result?.alternatives||[],to=paraCuales(materials,alternatives),chosen=ruta&&ruta.source==='IA'&&ruta.suggestionId===result?.id?alternativaDe(ruta,alternatives):-1
+  const show=[],aside=[],back=x=>n.recuperadas?.includes(x)
+  materials.forEach((m,i)=>{
+    if(n.materias?.some(x=>x.from===m.description))return
+    const item={...m,suggestion:result.id,para:chosen<0&&to[i]?to[i].map(k=>alternatives[k].name||'Alternativa '+(k+1)):[]}
+    if(n.descartadas?.includes(m.description))aside.push({...item,why:'La descartaste tú.'})
+    else if(back(m.description))show.push(item)
+    else if(serie?.serial&&serie.labels!=='NO'&&esEtiqueta(m.description)&&!ruta?.operations?.some(o=>o.fisica&&(!m.key||o.raw?.includes(m.key))))aside.push({...item,why:'KiwiKERP ya imprime la etiqueta del número de serie.'})
+    else if(chosen>=0&&to[i]&&!to[i].includes(chosen))aside.push({...item,why:'Es para la alternativa «'+(alternatives[to[i][0]].name||to[i][0]+1)+'», que no has elegido.'})
+    else show.push(item)
+  })
+  return {show,aside}
 }
 export const medida=unit=>String(unit||'').replace(/\s*(\bpor\b|\/).*$/i,'').trim()
 /** El artículo de KiwiKERP que se reutiliza, si ya trae su trazabilidad: lo que dice su ficha no se vuelve a pedir. Un parecido sin confirmar no cuenta. */

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {ahorro,avance,avisoRecurso,circular,costeOperacion,deIa,desde,envio,exigido,heredada,heredados,legible,medida,nueva,operacion,origenFase,pendientes,propio,quitar,revisar,situar,totales,sumaMateria,desglose,enlazar,idMateria,repetida,alDia,yaLoHace,depurar,retirar,repartir,porColocar,colocar,parecidos,porUnidad,titular,interna,nombrar,traducir} from '../../src/views/Fabricacion/Cad/ruta.mjs'
+import {ahorro,avance,avisoRecurso,circular,costeOperacion,deIa,desde,envio,exigido,heredada,heredados,legible,medida,nueva,operacion,origenFase,pendientes,propio,quitar,revisar,situar,totales,sumaMateria,desglose,enlazar,idMateria,repetida,alDia,yaLoHace,depurar,retirar,repartir,porColocar,colocar,parecidos,porUnidad,titular,interna,nombrar,traducir,paraCuales,alternativaDe,recomendadas,esEtiqueta} from '../../src/views/Fabricacion/Cad/ruta.mjs'
 import {cilindros,medidas} from '../../src/views/Fabricacion/Cad/geometria.mjs'
 import {propuesta} from '../../src/views/Fabricacion/Cad/propuesta.mjs'
 import {identificar} from '../../src/views/Fabricacion/Cad/articulos.mjs'
@@ -242,7 +242,7 @@ test('de la materia prima que propone la IA se separa el nombre de las notas y s
   assert.match(titular(text).rest,/^Aleación.*1 blank$/)
   assert.deepEqual(titular('Tubo Ø12 x 2.5'),{title:'Tubo Ø12 x 2.5',rest:''})
   const list=[['REMACHE-ALU-4','Remache de aluminio 4 mm'],['DEMO-TUBO-001','Tubo de aluminio para cuadro'],['600-507-ASSY','Conjunto casquillo separador AG1'],['081-R441','Eje sinfin para reductor 081'],['T-2','Tubos de acero']].map(([code,description])=>({code,description}))
-  assert.deepEqual(parecidos(list,text).map(c=>c.code),['DEMO-TUBO-001','REMACHE-ALU-4','T-2'])
+  assert.deepEqual(parecidos(list,text).map(c=>c.code),['DEMO-TUBO-001'])
   assert.deepEqual([porUnidad('1','blank/unidad'),porUnidad('1','unidad'),porUnidad('0,1','m')],['1 blank por unidad','1 por unidad','0,1 m por unidad'])
 })
 
@@ -255,4 +255,46 @@ test('«B1» se cambia por el código del componente en lo que lee el taller',()
   assert.deepEqual([interna(o),o.instructions,o.basis.unit.reason],['','Monta QA-PM-PUNTA en QA-PM-CUERPO.','Mantener la trazabilidad del cuerpo QA-PM-CUERPO.'])
   assert.equal(traducir(o,refs),false)
   assert.equal(interna({instructions:'Usa la VALV-B1-02'}),'')
+})
+
+// La propuesta de QA-PM-CUERPO tal como quedó guardada: sin decir qué materia prima es de cada alternativa.
+const CUERPO={id:7,materials:[{description:'Tubo de aluminio para la alternativa de corte y torno. Aleación por confirmar'},{description:'Barra maciza de aluminio para la alternativa de torneado y mandrinado. Aleación por confirmar.'},{description:'Consumible o medio para identificación del número de serie, método y cantidad por unidad por confirmar.'}],
+  alternatives:[['Tubo hueco de aluminio, corte y torneado','Corte del tubo'],['Barra maciza de aluminio, torneado y mandrinado','Mandrinado de la barra']].map(([name,reason])=>({name,operations:[{sequence:10,raw:[],basis:{unit:{reason}}}]}))}
+const SERIE={serial:true,labels:'ASK'},names=x=>x.map(m=>m.description.split(' ')[0])
+test('con el tubo elegido, la barra y la etiqueta no están pendientes y se pueden recuperar',()=>{
+  const ruta={source:'IA',suggestionId:7,operations:desde(CUERPO.alternatives[0].operations)},n={materias:[],descartadas:[]}
+  const r=recomendadas(CUERPO,ruta,n,SERIE)
+  assert.deepEqual([names(r.show),names(r.aside)],[['Tubo'],['Barra','Consumible']])
+  assert.match(r.aside[0].why,/Barra maciza/)
+  assert.match(r.aside[1].why,/ya imprime/)
+  assert.deepEqual(names(recomendadas(CUERPO,{...ruta,alternativa:1},n,SERIE).show),['Barra'])
+  // Descartar y recuperar, también lo que se apartó solo.
+  const off=recomendadas(CUERPO,ruta,{...n,descartadas:[CUERPO.materials[0].description],recuperadas:[CUERPO.materials[1].description]},SERIE)
+  assert.deepEqual([names(off.show),names(off.aside)],[['Barra'],['Tubo','Consumible']])
+  // Sin ruta elegida se enseñan las dos y se dice para cuál es cada una. Sin etiquetas automáticas, el consumible sigue.
+  const none=recomendadas(CUERPO,null,n,{serial:true,labels:'NO'})
+  assert.deepEqual([names(none.show),none.show[1].para],[['Tubo','Barra','Consumible'],['Barra maciza de aluminio, torneado y mandrinado']])
+  assert.deepEqual(names(recomendadas(CUERPO,ruta,{...n,materias:[{from:CUERPO.materials[0].description}]},SERIE).show),[],'lo aceptado ya no se ofrece')
+})
+test('si la alternativa cita su materia prima, manda la cita; si no se sabe, no se aparta',()=>{
+  const alternatives=[{name:'A',operations:[{raw:['MP1']}]},{name:'B',operations:[{raw:['MP2']}],pending:[{raw:['MP1']}]}]
+  assert.deepEqual(paraCuales([{key:'MP1',description:'X'},{key:'MP2',description:'Y'},{key:'MP3',description:'Aceite de corte'}],alternatives),[[0,1],[1],null])
+  assert.equal(alternativaDe({operations:[]},alternatives),-1)
+  assert.deepEqual([esEtiqueta('Etiqueta de número de serie'),esEtiqueta('Placa grabada con número de serie'),esEtiqueta('Etiqueta del cliente')],[true,false,false])
+})
+test('las equivalencias son del mismo formato y material',()=>{
+  const list=[['A','Barra de aluminio 6082'],['B','Tocho de aluminio'],['C','Tornillo de aluminio'],['D','Barra de acero'],['E','Abrazadera para barra'],['F','Aluminio en barra Ø20'],['G','Tubo de aluminio']].map(([code,description])=>({code,description}))
+  assert.deepEqual(parecidos(list,'Barra maciza de aluminio Ø12').map(c=>c.code).sort(),['A','B','F'])
+  assert.deepEqual(parecidos(list,'Tornillo M4').map(c=>c.code),['C'])
+})
+test('lo que faltaba deja de estar pendiente cuando alguien lo elige',()=>{
+  const shop={phases:[],centers:[{id:1,name:'Verificación',machines:[{id:9,name:'Mesa'}]}]}
+  const o=operacion({missing:'No hay un puesto de verificación',ia:{center:false}})
+  assert.match(avisoRecurso(o,shop),/echado algo en falta/)
+  assert.equal(avisoRecurso({...o,centerId:1},shop),'')
+  assert.match(avisoRecurso({...o,centerId:1,ia:{center:true}},shop),/en falta/,'si lo puso la IA, sigue el aviso')
+  assert.match(avisoRecurso({...o,missing:'Falta el utillaje de amarre',centerId:1},shop),/utillaje/,'el centro no resuelve el utillaje')
+})
+test('la primera vez que se nombra un componente va también su descripción',()=>{
+  assert.equal(nombrar('Monta B2 en B1. Revisa B1.',{B1:'QA-CUERPO',B2:'QA-CUERPO-2'},{B1:'Cuerpo tubular'}),'Monta QA-CUERPO-2 en QA-CUERPO (Cuerpo tubular). Revisa QA-CUERPO.')
 })
