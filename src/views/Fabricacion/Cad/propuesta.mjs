@@ -18,6 +18,7 @@ export function propuesta(s,matches,tipo={}){
       // Solo en las altas: lo que ya existe tiene los suyos en Calidad.
       ...(decision==='CREATE'&&n.certificados?.length?{certificates:n.certificados.map(c=>({typeId:c.typeId,name:c.name}))}:{}),
       list:n.list,listRevision:text(n.listRevision,31)||null,
+      ...(n.mode==='MAKE'&&n.sinMaterial?.trim()&&!componentes(s,n).length?{noMaterial:text(n.sinMaterial,500)}:{}),
       // Solo lo aprobado y que todavía no se ha creado. Lo demás se queda en el expediente.
       ...(n.mode==='MAKE'&&n.ruta?.approved&&!n.ruta.applied?{route:envio(n.ruta,new Set(componentes(s,n).map(c=>c.id)))}:{})
     }

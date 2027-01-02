@@ -99,13 +99,26 @@ export function totales(operations,shop,lot=1){
     cost:operations.length&&missing<all.length?all.reduce((n,x)=>n+(x.cost||0),0):null,missing,noTime:operations.filter(o=>num(o.unit)===null&&!externa(o,shop)).length,
     proven:times.filter(k=>ORIGEN[k]?.ok).length,times:times.length}
 }
-/** Lo que impide aprobarla y lo que solo conviene saber. `parts`: los componentes de su lista. */
-export function revisar(ruta,shop,parts=[]){
+/** El centro de una operación, con la regla con la que se confirman las órdenes. Vacío si sirve. Aquí solo llegan los centros activos. */
+export function faltaCentro(o,shop){
+  if(!shop)return ''
+  const center=shop.centers.find(c=>c.id===o.centerId)
+  return !center?'sin centro de trabajo':!center.external&&!center.machines.length?'«'+center.name+'» no tiene máquinas dadas de alta':''
+}
+/** ¿Ese artículo ya tiene una lista de materiales que valga? */
+export const conLista=item=>!!item?.bom?.some(b=>b.status!=='OBSOLETE')
+/** Se fabrica, pero nadie ha dicho de qué: ni componentes, ni materia prima, ni por qué no gasta nada. `item`: su artículo, si ya existe. */
+export const sinConsumo=(a,parts,item)=>a.mode==='MAKE'&&a.list!=='KEEP'&&!parts.length&&!conLista(item)&&!a.sinMaterial?.trim()
+/** El artículo de KiwiKERP con el que se queda la pieza. Un parecido sin confirmar no cuenta. */
+export const suyo=(a,m)=>m?.item&&(a.action==='Reutilizar'||a.action==='Pendiente'&&m.bucket==='Código exacto')?m.item:null
+/** Lo que impide aprobarla y lo que solo conviene saber. `parts`: los componentes de su lista. `dry`: no gasta nada y no se ha explicado. */
+export function revisar(ruta,shop,parts=[],dry=false){
   const stop=[],warn=[]
   if(!ruta)return {stop:['Sin ruta.'],warn}
   if(!ruta.code.trim())stop.push('Falta el código de la ruta.')
   if(!ruta.description.trim())stop.push('Falta la descripción de la ruta.')
   if(!ruta.operations.length)stop.push('La ruta no tiene operaciones.')
+  if(dry)stop.push('Falta su materia prima. Añádela en Materiales, o explica allí por qué no gasta nada.')
   for(const o of ruta.operations){
     const at='Operación '+posicion(ruta,o.key)+': ',center=shop?.centers.find(c=>c.id===o.centerId),machine=center?.machines.find(m=>m.id===o.machineId)
     if(!o.phaseId&&!o.newPhase)stop.push(at+'elige su fase.')
@@ -115,7 +128,8 @@ export function revisar(ruta,shop,parts=[]){
       if(o.centerId&&!center)stop.push(at+'su centro ya no existe o está inactivo.')
       else if(center&&!centrosDe(o,shop).includes(center))stop.push(at+center.name+' no es un centro de esa fase.')
       if(o.machineId&&!machine)stop.push(at+'su máquina no es de ese centro o está inactiva.')
-      if(!o.centerId&&!externa(o,shop))warn.push(at+'sin centro de trabajo.')
+      const lacking=!(o.centerId&&!center)&&faltaCentro(o,shop)
+      if(lacking)warn.push(at+lacking+'. Hará falta para fabricar.')
       const most=machine?machine.maxOperators:Math.max(0,...(center?.machines||[]).map(m=>m.maxOperators))
       if(most&&o.operators>most)stop.push(at+'pide '+o.operators+' operarios y '+(machine?'la máquina admite ':'las máquinas admiten ')+most+'.')
       if(machine&&machine.operators.length<o.operators)warn.push(at+(machine.operators.length?'solo hay '+machine.operators.length+' autorizados en ':'nadie está autorizado en ')+machine.name+'.')
@@ -178,21 +192,31 @@ export function heredados(a,shop){
 }
 /** Está decidido qué se exige: nada, un certificado, lo que ya pide su clase o los controles de su ruta. */
 export const exigido=(a,shop)=>a.quality===SIN_EXIGENCIAS||!!a.certificados?.length||!!heredados(a,shop).length||!!a.ruta?.operations.some(o=>o.controls.length)
-/** Lo que le falta a la ficha de una pieza: qué es, cómo se resuelve y, si la ruta tiene fallos, cuáles. De la ruta se dice solo el paso siguiente. */
+/**
+ * Lo que le falta a la ficha de una pieza: qué es, cómo se resuelve y, si la ruta tiene fallos, cuáles. De la ruta se dice solo el paso siguiente.
+ * Aprobarla no la da por buena para siempre: se vuelve a mirar. `later` es lo que no impide crear el borrador, pero sí fabricar.
+ * draft: se puede crear. complete: además, se podría fabricar.
+ */
 export function avance(a,session,shop,matches){
-  if(a.mode==='UNKNOWN')return {missing:[{text:'decidir el suministro',help:'Di si se fabrica, se compra o se encarga.'}],started:false,complete:false}
-  if(a.mode==='PHANTOM')return {missing:[],started:true,complete:true}
+  if(a.mode==='UNKNOWN')return {missing:[{text:'decidir el suministro',help:'Di si se fabrica, se compra o se encarga.'}],started:false,draft:false,complete:false}
+  if(a.mode==='PHANTOM')return {missing:[],started:true,draft:true,complete:true}
   const r=a.ruta,own=deFicha(a,matches?.get(a.id)),missing=[],has=k=>a[k]!==''&&a[k]!=null
   // Un fabricado que ya tiene su ruta no necesita otra.
-  if(a.mode==='MAKE'&&!(own?.process&&!r)&&!r?.approved&&!r?.applied){
-    const check=r?.operations.length?revisar(r,shop,componentes(session,a,matches)):null
-    missing.push(!check?{text:'definir la ruta',help:'No tiene ninguna operación. Ponlas a mano o pide una propuesta.'}
+  const parts=a.mode==='MAKE'?componentes(session,a,matches):[]
+  if(sinConsumo(a,parts,suyo(a,matches?.get(a.id))))missing.push({text:'materia prima',help:'No tiene componentes ni materia prima. Añádela en Materiales, o explica allí por qué no gasta nada.'})
+  if(a.mode==='MAKE'&&!(own?.process&&!r)&&!r?.applied){
+    const check=r?.operations.length?revisar(r,shop,parts):null
+    if(check)check.warn=check.warn.filter(w=>!w.endsWith('Hará falta para fabricar.'))
+    if(r?.approved){if(!check||check.stop.length)missing.push({text:'corregir la ruta',help:'Está aprobada, pero hay que volver a editarla:',list:check?.stop})}
+    else missing.push(!check?{text:'definir la ruta',help:'No tiene ninguna operación. Ponlas a mano o pide una propuesta.'}
       :check.stop.length?{text:'terminar la ruta',help:'Antes de aprobarla hay que arreglar:',list:check.stop}
       :{text:'aprobar la ruta',help:check.warn.length?'Está completa. Repasa estos avisos y apruébala:':'Está completa. Falta que Ingeniería la apruebe.',list:check.warn})
+    const places=(r?.operations||[]).map(o=>({at:posicion(r,o.key),why:faltaCentro(o,shop)})).filter(x=>x.why)
+    if(places.length)missing.push({text:'centro de trabajo',later:true,help:'El borrador se puede crear así, pero no se podrá fabricar:',list:places.map(x=>'Operación '+x.at+': '+x.why+'.')})
   }
   if(!own&&!has('tracking'))missing.push({text:'trazabilidad',help:'Elige por número de serie, por lote o que no aplica.'})
   if(!own&&!exigido(a,shop))missing.push({text:'qué se exige a la pieza',help:(has('quality')?'«'+a.quality+'» es solo una nota. ':'')+(a.mode==='MAKE'?'Elige un certificado o un control de los de Calidad, o marca «Sin certificado».':'Elige un certificado de los de Calidad, o marca «No se exige nada».')})
-  return {missing,started:!!own||!!r?.operations.length||['tracking','quality'].some(has)||!!a.certificados?.length,complete:!missing.length}
+  return {missing,started:!!own||!!r?.operations.length||['tracking','quality'].some(has)||!!a.certificados?.length,draft:missing.every(x=>x.later),complete:!missing.length}
 }
 /** Lo que viaja al Back. */
 export const envio=(ruta,valid)=>({code:ruta.code.trim(),description:ruta.description.trim(),source:ruta.source,suggestionId:ruta.suggestionId,operations:ruta.operations.map(o=>({

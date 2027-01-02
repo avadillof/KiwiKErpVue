@@ -68,8 +68,20 @@ const blocks=computed(()=>{
 const ACTION={REUSE:['Se reutiliza','info'],CREATE:['Nuevo','success'],PENDING:['Sin decidir','warn']}
 const ordered=computed(()=>[...(review.value?.articles||[])].sort((a,b)=>'CREATE PENDING REUSE'.indexOf(a.action)-'CREATE PENDING REUSE'.indexOf(b.action)))
 const node=id=>props.session.nodes.get(id)
-/** Fabricados cuya ruta sigue en el expediente, sin aprobar: no se crean y conviene saberlo. */
-const unready=computed(()=>(review.value?.articles||[]).filter(a=>a.mode==='MAKE'&&node(a.id)&&!node(a.id).ruta?.approved&&!node(a.id).ruta?.applied))
+/** Crear el borrador pide menos que fabricar. Lo que falta para lo segundo lo dice el Back, con las reglas con las que se confirma una orden. */
+const made=computed(()=>(review.value?.articles||[]).filter(a=>a.manufacture))
+const bad=computed(()=>new Set((review.value?.routes||[]).filter(r=>r.errors.length).map(r=>r.id)))
+const later=computed(()=>made.value.filter(a=>a.manufacture.pending.length&&!bad.value.has(a.id)).map(a=>{
+  const r=node(a.id)?.ruta,waits=r?.operations.length&&!r.approved&&!r.applied
+  return {id:a.id,label:a.action==='PENDING'?a.name:a.code||a.name,why:a.manufacture.pending.map(t=>t==='No tiene ruta aprobada.'&&waits?'Su ruta está sin aprobar: se queda en el expediente y no se crea.':t)}
+}))
+/** En qué operación se gasta cada material de una ruta. Sin indicarlo, el motor lo entrega en la primera. */
+function spending(id){
+  const named=x=>{const a=review.value.articles.find(y=>y.id===x);return a?.code||a?.name||x}
+  const all=(props.payload.articles.find(a=>a.id===id)?.route?.operations||[]).filter(o=>o.materials.length).map(o=>'Operación '+o.sequence+': '+o.materials.map(named).join(', '))
+  return all.length?all:props.payload.lines.some(l=>l.parent===id)?['Todo en la primera operación']:['Nada']
+}
+const excused=computed(()=>made.value.filter(a=>a.manufacture.noMaterial))
 /** Motivos desplegados enteros. */
 const full=ref(new Set())
 const applying=ref(0),outcome=ref(null)
@@ -131,7 +143,7 @@ const day=v=>new Date(v).toLocaleString('es-ES',{dateStyle:'short',timeStyle:'sh
     <template v-if="review">
       <section class="gain">
         <p v-if="!gains.length" class="no-gain">{{review.nothingToCreate&&!review.blocked?'No queda nada por crear: lo decidido ya está en KiwiKERP.':'Con lo decidido hasta ahora no se crearía nada.'}}</p>
-        <template v-else><h4>{{review.blocked?'Se crearía en borrador':'Se creará en borrador'}}</h4><div class="chips"><button v-for="x in gains" :key="x.icon" type="button" title="Ver cuáles" @click="tab=x.tab;detail=true"><i :class="x.icon"></i><b>{{x.n}}</b>{{x.text}}</button></div></template>
+        <template v-else><h4>{{review.blocked?'Se crearía en borrador':'Se creará en borrador'}}<Tag v-if="!review.blocked" severity="success" icon="pi pi-check" value="Listo para crear borrador"/></h4><div class="chips"><button v-for="x in gains" :key="x.icon" type="button" title="Ver cuáles" @click="tab=x.tab;detail=true"><i :class="x.icon"></i><b>{{x.n}}</b>{{x.text}}</button></div></template>
         <small v-if="untouched">{{untouched}}</small>
       </section>
 
@@ -146,7 +158,13 @@ const day=v=>new Date(v).toLocaleString('es-ES',{dateStyle:'short',timeStyle:'sh
         <Lista v-for="l in existing" :id="'cad-list-'+l.id" :key="l.id" :list="l" :node="node(l.id)" :open="open.has(l.id)" @toggle="toggle(l.id)"/>
       </section>
 
-      <p v-if="unready.length" class="unready"><i class="pi pi-info-circle"></i><span>{{unready.length===1?'Una ruta sin aprobar se queda en el expediente':unready.length+' rutas sin aprobar se quedan en el expediente'}} y no se {{unready.length===1?'creará':'crearán'}}: <template v-for="(a,i) in unready" :key="a.id">{{i?', ':''}}<button type="button" @click="emit('go',{id:a.id,step:2})">{{a.code||a.name}}</button></template>.</span></p>
+      <section v-if="made.length&&!(blocks.length&&!later.length)" class="make" :class="{fine:!later.length}">
+        <h4><i :class="later.length?'pi pi-wrench':'pi pi-check-circle'"></i>{{later.length?'Para poder fabricar todavía falta':'Listo para fabricar cuando se publique'}}</h4>
+        <ul v-if="later.length"><li v-for="x in later" :key="x.id"><Button :label="x.label" icon="pi pi-arrow-right" iconPos="right" size="small" outlined severity="secondary" :title="'Ir a '+x.label" @click="emit('go',{id:x.id,step:2})"/><span><template v-for="t in x.why" :key="t">{{t}}<br></template></span></li></ul>
+        <p>{{later.length?'No impide crear los borradores. Se puede corregir ahora o después, antes de confirmar una orden.':'Cada pieza tiene su material, su ruta y sus centros.'}} {{made.some(a=>a.manufacture.publish)?'Las listas y las rutas en borrador hay que publicarlas.':''}}</p>
+        <p v-for="a in excused" :key="a.id"><b>{{a.code||a.name}}</b> no gasta material: {{a.manufacture.noMaterial}}</p>
+      </section>
+
 
       <details class="more" :open="detail" @toggle="e=>detail=e.target.open">
         <summary>Ver el detalle</summary>
@@ -174,8 +192,8 @@ const day=v=>new Date(v).toLocaleString('es-ES',{dateStyle:'short',timeStyle:'sh
 
         <template v-else>
           <p v-if="!review.routes?.length" class="clear">Ninguna ruta aprobada pendiente de crear.</p>
-          <table v-else><thead><tr><th>Artículo</th><th>Ruta</th><th class="num">Operaciones</th><th>Cómo se hizo</th><th></th></tr></thead>
-            <tbody><tr v-for="r in review.routes" :key="r.id"><td><button @click="emit('go',{id:r.id,step:2})">{{r.code}}</button></td><td><b>{{r.process}}</b><small>{{r.description}}</small><small v-for="t in r.notes" :key="t" class="aside"><i class="pi pi-info-circle"></i>{{t}}</small></td><td class="num">{{r.operations}}</td><td>{{r.source==='IA'?'Con IA, revisada':'A mano'}}</td><td><Tag :value="r.errors.length?'Con bloqueos':'Nueva en borrador'" :severity="r.errors.length?'danger':'success'"/></td></tr></tbody></table>
+          <table v-else><thead><tr><th>Artículo</th><th>Ruta</th><th class="num">Operaciones</th><th>Qué gasta</th><th>Cómo se hizo</th><th></th></tr></thead>
+            <tbody><tr v-for="r in review.routes" :key="r.id"><td><button @click="emit('go',{id:r.id,step:2})">{{r.code}}</button></td><td><b>{{r.process}}</b><small>{{r.description}}</small><small v-for="t in r.notes" :key="t" class="aside"><i class="pi pi-info-circle"></i>{{t}}</small></td><td class="num">{{r.operations}}</td><td><small v-for="t in spending(r.id)" :key="t">{{t}}</small></td><td>{{r.source==='IA'?'Con IA, revisada':'A mano'}}</td><td><Tag :value="r.errors.length?'Con bloqueos':'Nueva en borrador'" :severity="r.errors.length?'danger':'success'"/></td></tr></tbody></table>
         </template>
         </div>
       </details>
@@ -234,7 +252,8 @@ header h3{margin:0}
 .stop ul{margin:8px 0 0;padding:0;list-style:none}.stop li{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:10px 0;border-top:1px solid #f5e8d0}.stop li:last-child{padding-bottom:0}.stop li>span{flex:1 1 320px;color:#4f3a12}
 .pieces{display:flex;flex-wrap:wrap;gap:6px;max-height:230px;overflow:auto}.pieces :deep(.p-button){background:#fff}
 .keep{padding-top:0}.keep h4{margin-bottom:10px}.keep h4 i{color:#719400}
-.unready{display:flex;gap:9px;margin:0 18px 15px;color:#576c81}.unready i{margin-top:3px;color:#719400}.unready button{padding:0;color:#3f6b00;font-weight:600;text-decoration:underline}
+.make{margin:0 16px 14px;padding:13px 16px;border:1px solid #cfe0f3;border-radius:12px;background:#f6fafe}.make h4{display:flex;align-items:center;gap:9px;margin:0;font-size:14.5px;color:#1d3324}.make h4 i{color:#1f5c9c}.make p{margin:8px 0 0;color:#576c81}.make.fine{border-color:#cfe8d8;background:#f4fbf6}.make.fine h4 i{color:#2f9e63}
+.make ul{margin:8px 0 0;padding:0;list-style:none}.make li{display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px 14px;padding:9px 0;border-top:1px solid #dfeaf6}.make li>span{flex:1 1 300px;padding-top:5px;color:#33475b}.make li :deep(.p-button){background:#fff}
 .more{border-top:1px solid #e8eee2}.more>summary{display:flex;align-items:center;gap:9px;margin:0;padding:13px 18px;color:#33475b;font-weight:600;cursor:pointer}.more>summary::before{content:"\e901";font-family:primeicons;font-size:12px;color:#719400}.more[open]>summary::before{content:"\e902"}.more>summary small{padding:1px 9px;border-radius:999px;background:#eef2ea}
 .more :deep(.p-tablist-tab-list){padding:0 14px}
 .body{padding:14px 16px 18px}

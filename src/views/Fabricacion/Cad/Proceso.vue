@@ -42,8 +42,8 @@ function explain(event,a){
   void nextTick(()=>{if(tip.value?.container)tip.value.alignOverlay()})
 }
 onBeforeUnmount(stay)
-const STATE={done:['Completas','pi pi-check-circle'],begun:['Empezadas','pi pi-pencil'],empty:['Sin empezar','pi pi-circle'],ask:['Por decidir','pi pi-question-circle']}
-const situation=a=>a.mode==='UNKNOWN'?'ask':complete(a)?'done':progress.value.get(a.id).started?'begun':'empty'
+const STATE={done:['Listas para fabricar','pi pi-check-circle'],draft:['Listas para borrador','pi pi-file-edit'],begun:['Empezadas','pi pi-pencil'],empty:['Sin empezar','pi pi-circle'],ask:['Por decidir','pi pi-question-circle']}
+const situation=a=>a.mode==='UNKNOWN'?'ask':complete(a)?'done':progress.value.get(a.id).draft?'draft':progress.value.get(a.id).started?'begun':'empty'
 const totals=computed(()=>Object.fromEntries(Object.keys(STATE).map(k=>[k,props.articles.filter(a=>situation(a)===k).length])))
 const mark=ref(''),mode=ref(null),find=ref('')
 const kinds=computed(()=>Object.entries(MODO).map(([key,label])=>({key,label,total:props.articles.filter(a=>a.mode===key).length})).filter(k=>k.total))
@@ -94,7 +94,7 @@ const time=a=>{const t=totales(a.ruta.operations,props.shop,a.lote||1);return (t
     <IconField class="finder"><InputIcon class="pi pi-search"/><InputText type="search" v-model.trim="find" size="small" placeholder="Buscar artículo" aria-label="Buscar artículo técnico" fluid/></IconField>
     <template v-if="active">
       <i class="badge" :class="[ICON[n.mode],'m-'+n.mode]" :title="MODO[n.mode]"></i>
-      <div class="who"><b :title="n.name">{{name(n)}}</b><small>{{complete(n)?(about===name(n)?'Ficha completa':about):'Falta: '+lacks(n).toLowerCase()}}</small></div>
+      <div class="who"><b :title="n.name">{{name(n)}}</b><small>{{complete(n)?(about===name(n)?'Ficha completa':about):(progress.get(n.id).draft?'Para fabricar falta: ':'Falta: ')+lacks(n).toLowerCase()}}</small></div>
       <Button :label="complete(n)?'Ver ficha':'Completar'" icon="pi pi-sliders-h" size="small" @click="emit('edit',n.id)"/>
     </template>
     <p v-else class="who">{{name(n)}} va dentro de algo que se compra o se encarga completo: no lleva ficha.</p>
@@ -110,7 +110,7 @@ const time=a=>{const t=totales(a.ruta.operations,props.shop,a.lote||1);return (t
         <span class="wide" v-if="a.mode!=='PHANTOM'&&kept(a)"><b>{{kept(a).tracking}}</b><small>{{asks(a)||'Según su ficha'}}</small></span>
         <span class="wide" v-else-if="a.mode!=='PHANTOM'"><b :class="{blank:!a.tracking&&!asks(a)}">{{a.tracking||asks(a)||'Sin definir'}}</b><small v-if="a.tracking&&asks(a)">{{asks(a)}}</small></span>
         <span class="wide blank" v-else>No lleva</span>
-        <span class="filled" :class="'s-'+situation(a)"><template v-if="complete(a)"><i class="pi pi-check-circle"></i>Nada, completa</template><button v-else type="button" class="alert" :aria-label="'Falta: '+lacks(a).toLowerCase()" @mouseenter="explain($event,a)" @mouseleave="leave" @focus="explain($event,a)" @blur="leave" @click.stop="explain($event,a)" @dblclick.stop @keydown.enter.stop @keydown.space.stop @keydown.esc.stop="tip.hide()"><i class="pi pi-exclamation-triangle"></i>{{progress.get(a.id).missing.length===1?'1 pendiente':progress.get(a.id).missing.length+' pendientes'}}</button></span>
+        <span class="filled" :class="'s-'+situation(a)"><template v-if="complete(a)"><i class="pi pi-check-circle"></i>{{a.ruta?.applied?'Nada, creada en borrador':'Nada, completa'}}</template><button v-else type="button" class="alert" :aria-label="'Falta: '+lacks(a).toLowerCase()" @mouseenter="explain($event,a)" @mouseleave="leave" @focus="explain($event,a)" @blur="leave" @click.stop="explain($event,a)" @dblclick.stop @keydown.enter.stop @keydown.space.stop @keydown.esc.stop="tip.hide()"><i class="pi pi-exclamation-triangle"></i>{{progress.get(a.id).missing.length===1?'1 pendiente':progress.get(a.id).missing.length+' pendientes'}}</button></span>
         <Button icon="pi pi-ellipsis-v" text rounded size="small" severity="secondary" class="dots" :aria-label="'Acciones de '+name(a)" aria-haspopup="true" @click.stop="emit('menu',$event,a.id)"/>
       </div>
       <p v-if="!list.length" class="none"><i class="pi pi-search"></i>Ningún artículo coincide. Cambia la búsqueda o el filtro.</p>
@@ -119,11 +119,11 @@ const time=a=>{const t=totales(a.ruta.operations,props.shop,a.lote||1);return (t
 
   <Popover ref="tip" :style="{width:'min(390px,94vw)'}">
     <div v-if="shown" class="globe" @mouseenter="stay" @mouseleave="leave"><strong><i class="pi pi-exclamation-triangle"></i>Falta en {{name(shown)}}</strong>
-      <ul><li v-for="x in progress.get(shown.id)?.missing" :key="x.text"><b>{{up(x.text)}}</b><span>{{x.help}}</span><ul v-if="x.list?.length"><li v-for="t in x.list" :key="t">{{t}}</li></ul></li></ul></div>
+      <ul><li v-for="x in progress.get(shown.id)?.missing" :key="x.text"><b>{{up(x.text)}}</b><em v-if="x.later">Solo para fabricar</em><span>{{x.help}}</span><ul v-if="x.list?.length"><li v-for="t in x.list" :key="t">{{t}}</li></ul></li></ul></div>
   </Popover>
 
   <Dialog ref="box" appendTo="self" :visible="!!editing&&active" modal class="kiwik-dialog" header="Proceso y calidad" draggable :keepInViewport="false" :pt="dragPt" @dragstart="move" @dragend="settle" :style="{width:n.mode==='MAKE'?'1320px':'1080px',maxWidth:'97vw'}" @update:visible="emit('cancel')">
-    <div class="title"><h3 :title="n.name">{{name(n)}}</h3><SelectButton v-if="n.mode==='MAKE'" v-model="side" :options="SIDES" optionLabel="label" optionValue="value" :allowEmpty="false" size="small" class="sides" aria-label="Ruta o datos de la pieza"/><span class="grow"></span><small v-if="complete(n)" class="ready"><i class="pi pi-check-circle"></i> Ficha completa</small><small v-else>Falta: {{lacks(n).toLowerCase()}}</small></div>
+    <div class="title"><h3 :title="n.name">{{name(n)}}</h3><SelectButton v-if="n.mode==='MAKE'" v-model="side" :options="SIDES" optionLabel="label" optionValue="value" :allowEmpty="false" size="small" class="sides" aria-label="Ruta o datos de la pieza"/><span class="grow"></span><small v-if="complete(n)" class="ready"><i class="pi pi-check-circle"></i> Ficha completa</small><small v-else>{{progress.get(n.id).draft?"Lista para el borrador. Para fabricar falta":"Falta"}}: {{lacks(n).toLowerCase()}}</small></div>
     <div v-if="n.mode==='MAKE'&&side==='route'" class="full"><Ruta :key="n.id" :session="session" :node="n" :title="name(n)" :about="about||name(n)" :matches="matches" :options="options" :shop="shop" @reload="emit('reload')"/></div>
     <div v-else class="ficha" :key="'f'+n.id">
       <section class="side">
@@ -157,7 +157,7 @@ const time=a=>{const t=totales(a.ruta.operations,props.shop,a.lote||1);return (t
 <style scoped>
 /* Los mismos colores de suministro que en Estructuras. */
 .m-MAKE{--tone:#3f5c00;--soft:#e4f0cc;--pale:#f1f7e2}.m-BUY{--tone:#1f5c9c;--soft:#e0edfb;--pale:#eff6fd}.m-SUBCONTRACT{--tone:#146b64;--soft:#e0f3f1;--pale:#eef9f8}.m-PHANTOM{--tone:#6a3fab;--soft:#f0eafa;--pale:#f7f3fc}.m-UNKNOWN{--tone:#66788a;--soft:#eef1f4;--pale:#f4f6f8}
-.s-done{--tone:#1b7a4c;--soft:#e5f4ea;--bar:#2f9e63}.s-begun{--tone:#775a00;--soft:#fff7d1;--bar:#e5c234}.s-empty{--tone:#66788a;--soft:#eef1f4;--bar:#9aaaba}.s-ask{--tone:#a35a00;--soft:#fff0d9;--bar:#e88400}
+.s-done{--tone:#1b7a4c;--soft:#e5f4ea;--bar:#2f9e63}.s-draft{--tone:#1f5c9c;--soft:#e0edfb;--bar:#5b9bd8}.s-begun{--tone:#775a00;--soft:#fff7d1;--bar:#e5c234}.s-empty{--tone:#66788a;--soft:#eef1f4;--bar:#9aaaba}.s-ask{--tone:#a35a00;--soft:#fff0d9;--bar:#e88400}
 .grow{flex:1}
 .situation{border:1px solid #dce5d2;border-radius:13px;background:#fff;box-shadow:0 3px 12px #29412505}
 .meter{display:flex;gap:2px;height:6px;margin:13px 16px 0}
@@ -186,7 +186,7 @@ const time=a=>{const t=totales(a.ruta.operations,props.shop,a.lote||1);return (t
 .alert.alert,.alert.alert:hover{display:inline-flex;align-items:center;gap:7px;padding:4px 9px;border:0;border-radius:8px;background:#fff0d9;color:#8a4c00;font-size:12.5px;font-weight:600;white-space:nowrap;cursor:help}.alert.alert:hover,.alert.alert:focus-visible{background:#ffe3b8}.alert i{color:#d97a00;font-size:13px}
 .globe strong{display:flex;align-items:center;gap:8px;margin-bottom:8px;font-size:13.5px;color:#213342}.globe strong i{color:#d97a00}
 .globe ul{margin:0;padding:0;list-style:none}.globe>ul{max-height:min(50vh,340px);overflow:auto}
-.globe>ul>li{padding:7px 0;border-top:1px solid #edf1ec;font-size:13px;line-height:1.45}.globe b{display:block;color:#213342}.globe span{color:#4f6277}
+.globe>ul>li{padding:7px 0;border-top:1px solid #edf1ec;font-size:13px;line-height:1.45}.globe b{display:block;color:#213342}.globe span{color:#4f6277}.globe em{float:right;padding:1px 8px;border-radius:999px;background:#e0edfb;color:#1f5c9c;font-size:11.5px;font-style:normal;font-weight:600}
 .globe li ul{margin-top:4px}.globe li li{position:relative;padding:2px 0 2px 14px;color:#6b4a00}.globe li li::before{content:"";position:absolute;left:2px;top:10px;width:5px;height:5px;border-radius:50%;background:#d97a00}
 .dots{width:28px;height:28px}
 .none{margin:0;padding:22px;text-align:center}.none i{margin-right:8px;color:#9cb35a}

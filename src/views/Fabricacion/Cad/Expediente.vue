@@ -409,7 +409,7 @@ const blockers=computed(()=>{
   for(const a of current.value){
     if(a.mode!=='PHANTOM' && !deFicha(a,matches.value.get(a.id)) && (!a.tracking||!exigido(a,shop.value))) list.push(a.name+' · definir trazabilidad y calidad o indicar que no aplican')
     if(a.mode==='SUBCONTRACT') list.push(a.name+' · verificar cesión de materiales al proveedor')
-    if(a.mode==='MAKE'&&!a.group&&!a.materias.length) list.push(a.name+' · revisar si necesita materia prima')
+    if(a.mode==='MAKE'&&!a.group&&!a.materias.length&&!a.sinMaterial) list.push(a.name+' · revisar si necesita materia prima')
   }
   for(const line of plan.value.lines) if(line.quantity!==line.from && !s.value.nodes.get(line.component).reason.trim()) list.push('Cantidad modificada sin justificación · '+s.value.nodes.get(line.component).name)
   if(!calc.value) list.push('Falta el cálculo de materiales')
@@ -703,9 +703,9 @@ const found=computed(()=>pending.value.filter(a=>states.value.get(a.id)==='exact
 const stages=computed(()=>{
   const docs=s.value?.docs||[],bad=docs.filter(d=>d.error).length,first={text:bad?(bad===1?'1 con error de lectura':bad+' con errores de lectura'):docs.length===1?'1 documento':docs.length+' documentos',tone:bad?'warn':''}
   if(!s.value?.cad)return [first,...Array(3).fill({text:'Falta la estructura',tone:''})]
-  const sheets=current.value.filter(a=>avance(a,s.value,shop.value,matches.value).complete).length,all=current.value.length,left=pending.value.length
+  const states=current.value.map(a=>avance(a,s.value,shop.value,matches.value)),sheets=states.filter(x=>x.complete).length,drafts=states.filter(x=>x.draft).length,all=current.value.length,left=pending.value.length
   return [first,left?{text:left+(found.value===left?' por confirmar':' por validar'),tone:'warn'}:{text:'Todo validado',tone:'ok'},
-    sheets===all?{text:'Fichas completas',tone:'ok'}:{text:sheets+' de '+all+' fichas completas',tone:''},
+    sheets===all?{text:'Fichas completas',tone:'ok'}:drafts===all?{text:'Listo para borrador, falta para fabricar',tone:'warn'}:{text:sheets+' de '+all+' fichas completas',tone:''},
     remote.value?.status==='APPLIED'?{text:'Borradores creados',tone:'ok'}:{text:'Crear los borradores',tone:''}]
 })
 const payload=computed(()=>propuesta(s.value,matches.value,kind.value))
@@ -855,7 +855,7 @@ function download(){
         <small>{{[s.config,s.revision?'Rev. '+s.revision:'Revisión sin indicar',s.source].filter(Boolean).join(', ')}}</small></div></div>
       <button class="progress" :class="{all:!pending.length}" :disabled="!pending.length" :title="pending.length?'Ir a la siguiente pieza por validar':'Todo validado por Ingeniería'" @click="settle(pending[0].id)">
         <svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="18"/><circle class="arc" cx="22" cy="22" r="18" pathLength="100" :stroke-dasharray="validated+' 100'"/></svg>
-        <b>{{validated}}%</b><span><strong>{{pending.length?(found===pending.length?'Por confirmar: ':'Por validar: ')+pending.length:'Todo validado'}}</strong><small v-if="found&&found===pending.length">{{found===1?referencia(pending[0])+': '+reason(pending[0].id):'Ya existen: confirma que son los mismos'}}</small><small v-else>{{current.length-pending.length}} de {{current.length}} artículos decididos</small></span>
+        <b>{{validated}}%</b><span><strong>{{pending.length?(found===pending.length?'Por confirmar: ':'Por validar: ')+pending.length:'Artículos validados'}}</strong><small v-if="found&&found===pending.length">{{found===1?referencia(pending[0])+': '+reason(pending[0].id):'Ya existen: confirma que son los mismos'}}</small><small v-else>{{current.length-pending.length}} de {{current.length}} artículos decididos</small></span>
       </button>
       <dl>
         <div title="Artículos distintos de la propuesta, sin lo que va dentro de un suministro cerrado"><i class="pi pi-tags"></i><dd>{{current.length}}</dd><dt>{{current.length===defs.length?'artículos':'artículos de '+defs.length}}</dt></div>

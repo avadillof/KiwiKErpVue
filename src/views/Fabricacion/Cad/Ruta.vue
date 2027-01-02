@@ -23,7 +23,7 @@ import Operacion from './Operacion.vue'
 import Origen from './Origen.vue'
 import Recurso from './Recurso.vue'
 import {cadSimilar} from './consulta'
-import {componentes,costeOperacion,desde,faseDe,origenFase,heredada,nueva,operacion,posicion,quitar,revisar,situar,totales,propio} from './ruta.mjs'
+import {componentes,conLista,costeOperacion,desde,faseDe,origenFase,heredada,nueva,operacion,posicion,quitar,revisar,sinConsumo,situar,suyo,totales,propio} from './ruta.mjs'
 /** El borrador de la ruta de una pieza. Se puede empezar a mano o con la IA, y es siempre el mismo borrador. */
 const props=defineProps(['session','node','title','matches','options','shop','about'])
 const emit=defineEmits(['reload'])
@@ -36,7 +36,12 @@ const tab=ref(route.value?'ops':props.session.ia?.[n.value.id]?'ai':'ops'),chose
 const advice=computed(()=>advised.value.filter(a=>!n.value.materias.some(m=>m.from===a.description)))
 const op=computed(()=>route.value?.operations.find(o=>o.key===chosen.value))
 const lot=computed({get:()=>n.value.lote||1,set:v=>{n.value.lote=v||1}})
-const sum=computed(()=>route.value?totales(route.value.operations,props.shop,lot.value):null),check=computed(()=>revisar(route.value,props.shop,parts.value))
+const sum=computed(()=>route.value?totales(route.value.operations,props.shop,lot.value):null),item=computed(()=>suyo(n.value,props.matches?.get(n.value.id)))
+const dry=computed(()=>sinConsumo(n.value,parts.value,item.value)),check=computed(()=>revisar(route.value,props.shop,parts.value,dry.value))
+/** Lo que falla en una ruta que ya se había aprobado. */
+const wrong=computed(()=>route.value?.approved&&!route.value.applied?check.value.stop:[])
+/** Una ruta ya creada no se toca, pero si su artículo sigue sin lista todavía se puede decir qué gasta. */
+const fixed=computed(()=>route.value?.applied?conLista(item.value)||parts.value.some(p=>!p.raw):locked.value)
 const fig=(v,d=2)=>Number(v).toLocaleString('es-ES',{maximumFractionDigits:d}),money=v=>Number(v).toLocaleString('es-ES',{style:'currency',currency:'EUR'})
 function manual(){
   n.value.ruta=heredada(n.value,props.title)||nueva(props.title,props.about)
@@ -84,6 +89,8 @@ const items=computed(()=>[
 ])
 function dots(ev,key){target.value=key;menu.value.toggle(ev)}
 // ---- Aprobar: Ingeniería responde de la ruta. Hasta Confirmar no se crea nada.
+/** Nada se pierde: se quita el visto bueno y se va a lo que falta. */
+function reopen(){route.value.approved=false;if(dry.value)tab.value='raw'}
 function approve(){
   const go=()=>{route.value.approved=true}
   if(!check.value.warn.length)return go()
@@ -123,13 +130,14 @@ watch(()=>props.shop,()=>{
     <p><Button label="Partir de la ruta de un artículo parecido" icon="pi pi-copy" text size="small" @click="likes"/></p>
   </section>
   <Tabs v-else v-model:value="tab" class="route">
-    <TabList><Tab value="ops"><i class="pi pi-list"></i>Operaciones</Tab><Tab value="raw"><i class="pi pi-box"></i>Materiales<Tag v-if="advice.length&&!locked" severity="warn" :value="advice.length" title="La IA recomienda materia prima"/></Tab><Tab value="ai"><i class="pi pi-sparkles"></i>Propuesta con IA</Tab><Tab value="out"><i class="pi pi-globe"></i>Maquinaria externa</Tab></TabList>
+    <TabList><Tab value="ops"><i class="pi pi-list"></i>Operaciones</Tab><Tab value="raw"><i class="pi pi-box"></i>Materiales<Tag v-if="dry" severity="warn" value="Falta" title="No tiene componentes ni materia prima"/><Tag v-else-if="advice.length&&!locked" severity="warn" :value="advice.length" title="La IA recomienda materia prima"/></Tab><Tab value="ai"><i class="pi pi-sparkles"></i>Propuesta con IA</Tab><Tab value="out"><i class="pi pi-globe"></i>Maquinaria externa</Tab></TabList>
     <TabPanels>
       <TabPanel value="ops">
         <div v-if="!route" class="choose"><button type="button" @click="manual"><i class="pi pi-pencil"></i><b>Definir manualmente</b><span>Empieza con una operación vacía.</span></button></div>
         <template v-else>
           <Message v-if="route.applied" severity="success" icon="pi pi-check-circle" class="top-note">Creada en KiwiKERP como {{route.applied.process}}, revisión {{route.applied.revision}} en borrador. Se revisa y publica en Procesos de fabricación.<Button label="Preparar otra ruta" text size="small" @click="again"/></Message>
-          <Message v-else-if="route.approved" severity="success" icon="pi pi-verified" class="top-note">Aprobada por Ingeniería. Se creará en borrador desde la pestaña Confirmar.<Button label="Volver a editar" text size="small" @click="route.approved=false"/></Message>
+          <Message v-else-if="wrong.length" severity="warn" icon="pi pi-exclamation-triangle" class="top-note">Está aprobada, pero así no se puede crear. {{wrong.join(' ')}}<Button label="Volver a editar" text size="small" @click="reopen"/></Message>
+          <Message v-else-if="route.approved" severity="success" icon="pi pi-verified" class="top-note">Aprobada por Ingeniería. Se creará en borrador desde la pestaña Confirmar.<Button label="Volver a editar" text size="small" @click="reopen"/></Message>
           <Message v-if="note" severity="warn" class="top-note">{{note}}</Message>
           <div class="head"><div class="entry"><label for="cad-rt-code">Código de la ruta</label><InputText id="cad-rt-code" v-model.trim="route.code" maxlength="50" size="small" :disabled="locked" fluid/></div><div class="entry grow2"><label for="cad-rt-name">Descripción</label><InputText id="cad-rt-name" v-model="route.description" maxlength="145" size="small" :disabled="locked" fluid/></div>
             <div class="entry lot"><label for="cad-rt-lot">Lote para calcular</label><InputNumber inputId="cad-rt-lot" v-model="lot" :min="1" locale="es-ES" size="small" fluid/></div>
@@ -153,7 +161,7 @@ watch(()=>props.shop,()=>{
             <Button label="Aprobar ruta" icon="pi pi-verified" :disabled="!!check.stop.length||!shop" @click="approve"/></div>
         </template>
       </TabPanel>
-      <TabPanel value="raw"><Materias :node="n" :parts="parts" :options="options" :advice="advice" :locked="locked"/></TabPanel>
+      <TabPanel value="raw"><Materias :node="n" :parts="parts" :options="options" :advice="advice" :shop="shop" :dry="dry" :listed="conLista(item)" :locked="fixed" :reopens="!!route?.approved&&!route.applied" @reopen="route.approved=false"/></TabPanel>
       <TabPanel value="ai"><Asesor :matches="matches" :session="session" :node="n" :title="title" :shop="shop" :parts="parts" v-model:lot="lot" v-model:advice="advised" :locked="locked" @use="useAlternative" @materials="tab='raw'"/></TabPanel>
       <TabPanel value="out"><Maquinaria v-if="tab==='out'" :session="session" :node="n" :shop="shop" :lot="lot" :locked="!!route?.applied"/></TabPanel>
     </TabPanels>

@@ -95,16 +95,17 @@ test('se sabe de dónde sale cada fase y al Back solo va lo suyo',()=>{
 })
 test('lo que ya dice la ficha de un artículo reutilizado no se pide otra vez',()=>{
   const item={code:'MINA',tracking:'No aplica',process:''},a={id:'a',mode:'BUY',action:'Reutilizar',tracking:'',quality:'',control:''}
-  const de=(m,x)=>{const r=avance({...a,...x},{},null,new Map([['a',m]]));return {...r,missing:r.missing.map(y=>y.text)}}
-  assert.deepEqual(de({item}),{missing:[],started:true,complete:true})
+  const de=(m,x)=>{const r=avance({...a,...x},{cad:{filas:[]}},null,new Map([['a',m]]));return {...r,missing:r.missing.map(y=>y.text)}}
+  assert.deepEqual(de({item}),{missing:[],started:true,draft:true,complete:true})
   assert.equal(de({item,bucket:'Código exacto'},{action:'Pendiente'}).complete,true)
-  assert.deepEqual(de({item,bucket:'Candidato'},{action:'Pendiente'}),{missing:['trazabilidad','qué se exige a la pieza'],started:false,complete:false},'un parecido no cuenta')
+  assert.deepEqual(de({item,bucket:'Candidato'},{action:'Pendiente'}),{missing:['trazabilidad','qué se exige a la pieza'],started:false,draft:false,complete:false},'un parecido no cuenta')
   assert.equal(de({item,bucket:'Código exacto'},{action:'Proponer alta'}).missing.length,2)
   assert.deepEqual(de({},{tracking:'Por lote',quality:'3.1'}).missing,['qué se exige a la pieza'],'un texto libre no exige nada')
   assert.equal(de({},{tracking:'No aplica',quality:'No aplica',control:'No aplica'}).complete,true)
   assert.equal(de({item:{...item,tracking:''}}).missing.length,2,'sin dato no se da por hecho')
-  assert.deepEqual(de({},{mode:'MAKE',ruta:null,tracking:'Por lote',quality:'No aplica',control:'No aplica'}).missing,['definir la ruta'])
-  assert.equal(de({item:{...item,process:'RUT-1'}},{mode:'MAKE',ruta:null}).complete,true)
+  assert.deepEqual(de({},{mode:'MAKE',ruta:null,tracking:'Por lote',quality:'No aplica',control:'No aplica'}).missing,['materia prima','definir la ruta'])
+  assert.deepEqual(de({item:{...item,process:'RUT-1',bom:[]}},{mode:'MAKE',ruta:null}).missing,['materia prima'],'tiene ruta, pero no lista')
+  assert.equal(de({item:{...item,process:'RUT-1',bom:[{status:'DRAFT'}]}},{mode:'MAKE',ruta:null}).complete,true)
 })
 test('lo que se exige sale de Calidad: certificados elegidos, los de su clase o controles de la ruta',()=>{
   const r=(id,typeId,className,more)=>({id,typeId,className,typeName:'T'+typeId,typeActive:true,excluded:false,onPurchase:true,onManufacture:false,...more})
@@ -136,4 +137,20 @@ test('se sabe qué ha elegido la IA y su aviso se dice para quien lo resuelve',(
   o.machineId=1;assert.equal(avisoRecurso(o,s),'')
   o.missing='C18 necesita mordaza blanda';assert.equal(avisoRecurso(o,s),'La IA ha echado algo en falta: «Torneado» necesita mordaza blanda')
   assert.equal(deIa(desde([{sequence:10,phaseId:1}],{basis:{kind:'HISTORY'}})[0],'IA','phase'),true,'borrador sin apuntar: por sus tiempos')
+})
+
+test('fabricar sin decir de qué queda pendiente aunque la ruta ya esté aprobada',()=>{
+  const shop={phases:[{id:1,centers:[],description:'Tornear'}],centers:[{id:3,name:'Tornos',machines:[{id:4,maxOperators:1,operators:[1]}]}],certificates:{}}
+  const a={id:'b',mode:'MAKE',action:'Proponer alta',tracking:'No aplica',quality:'No aplica',materias:[],sinMaterial:null,ruta:nueva('B','B',{approved:true,operations:[operacion({phaseId:1,centerId:3,setup:1,unit:1})]})}
+  const s={cad:{filas:[]},nodes:new Map(),edits:{}},see=()=>{const r=avance(a,s,shop,new Map());return [r.missing.map(x=>x.text),r.draft,r.complete]}
+  assert.deepEqual(see(),[['materia prima'],false,false])
+  assert.match(revisar(a.ruta,shop,[],true).stop[0],/materia prima/)
+  a.sinMaterial='Lo entrega el cliente';assert.deepEqual(see(),[[],true,true])
+  a.sinMaterial=null;a.materias=[{code:'TUBO',quantity:1}]
+  assert.deepEqual(see(),[[],true,true])
+  // Sin centro hay borrador, pero no se puede fabricar. Un centro propio sin máquinas tampoco sirve.
+  a.ruta.operations[0].centerId=null;assert.deepEqual(see(),[['centro de trabajo'],true,false])
+  a.ruta.operations[0].centerId=3;shop.centers[0].machines=[];assert.deepEqual(see(),[['centro de trabajo'],true,false])
+  // Un fallo que aparece después de aprobar se dice: no queda escondido tras el visto bueno.
+  a.ruta.operations.push(operacion({phaseId:null,centerId:3}));assert.deepEqual(see()[0],['corregir la ruta','centro de trabajo'])
 })
