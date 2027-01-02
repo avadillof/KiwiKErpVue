@@ -53,7 +53,7 @@ async function ask(){
 const open=ref(0),again=ref(false)
 watch(()=>answer.value?.id,()=>{open.value=0;again.value=false})
 const rows=computed(()=>(result.value?.alternatives||[]).map(raw=>{
-  const a=depurar(raw,props.shop,n.value,kept.value)
+  const a=depurar(raw,props.shop,n.value,kept.value,{parts:props.parts,raws:result.value.materials})
   const sum=totales(a.operations,props.shop,lotSize.value),most=Math.max(...a.operations.map(o=>costeOperacion(o,props.shop,lotSize.value).minutes),0.0001)
   return {...a,sum,operations:a.operations.map(o=>{
     const center=props.shop?.centers.find(c=>c.id===o.centerId),machine=center?.machines.find(m=>m.id===o.machineId),minutes=costeOperacion(o,props.shop,lotSize.value).minutes
@@ -138,7 +138,7 @@ const fig=(v,d=2)=>Number(v).toLocaleString('es-ES',{maximumFractionDigits:d}),m
 
         <div class="aside">
           <section v-if="todo.resources.length" class="card warn"><h4><i class="pi pi-wrench"></i>Por resolver en la ruta</h4><ul><li v-for="x in todo.resources" :key="x">{{x}}</li></ul></section>
-          <section v-if="now.automatic?.length" class="card own"><h4><i class="pi pi-check-circle"></i>Ya lo hace KiwiKERP</h4><ul><li v-for="x in now.automatic" :key="x.name"><b>{{x.name}}</b>{{x.text}}<small v-if="x.controls?.length">Sin esa operación tampoco va su control: {{x.controls.join(', ')}}.</small></li></ul><small>No lleva operación, orden de trabajo, tiempo ni coste. Si hay un marcado o grabado físico, añádelo después a mano.</small></section>
+          <section v-if="now.automatic?.length" class="card own"><h4><i class="pi pi-check-circle"></i>Ya lo hace KiwiKERP</h4><ul><li v-for="x in now.automatic" :key="x.name"><b>{{x.name}}</b>{{x.text}}</li><li v-for="x in now.moved" :key="x">{{x}}</li><li v-if="now.pending?.length" class="due"><b>Tendrás que decir en qué operación va</b>{{now.pending.map(x=>x.name).join(', ')}}</li></ul><small>No lleva operación, orden de trabajo, tiempo ni coste. Si hay un marcado o grabado físico, añádelo después a mano.</small></section>
           <section v-if="advice?.length" class="card raw"><h4><i class="pi pi-box"></i>Materia prima que falta</h4><ul><li v-for="m in advice" :key="m.description">{{m.description}}</li></ul><Button label="Revisarla en Materiales" icon="pi pi-arrow-right" iconPos="right" text size="small" @click="emit('materials')"/></section>
           <section v-if="todo.risks.length" class="card"><h4><i class="pi pi-exclamation-triangle"></i>A tener en cuenta</h4><ul><li v-for="x in todo.risks" :key="x">{{x}}</li></ul></section>
         </div>
@@ -187,7 +187,7 @@ ol li:not(:last-child)::before{content:"";position:absolute;left:16px;top:42px;b
 .main,.aside{display:grid;gap:12px;min-width:0}.pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(290px,100%),1fr));gap:12px;align-items:start}
 .card{padding:13px 15px}.card h4{margin:0 0 7px;font-size:13.5px}.card ul{margin:0;padding:0;list-style:none}.card li{padding:6px 0;border-top:1px solid #f0f3ed;font-size:13px;line-height:1.45;color:#33475b;overflow-wrap:anywhere}.card li:first-child{border:0;padding-top:0}
 .card.warn{border-color:#f3dcb4;background:#fffaf1}.card.warn h4 i{color:#b86a00}.card.warn li{border-color:#f5e8d0}
-.card.own{border-color:#cfe3b0;background:#f8fbef}.card.own h4 i{color:#2f8f5b}.card.own li b{display:block}.card.own small{display:block;margin-top:4px}
+.card.own{border-color:#cfe3b0;background:#f8fbef}.card.own h4 i{color:#2f8f5b}.card.own li b{display:block}.card.own li.due{color:#945c00}.card.own small{display:block;margin-top:4px}
 .card.raw .p-button{margin:5px 0 -4px -9px}
 .card dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 14px;margin:0;font-size:13px}.card dt{color:#576c81}.card dd{display:flex;justify-content:flex-end;gap:7px;margin:0;font-weight:600;color:#213342;text-align:right;overflow-wrap:anywhere}.card dd i{margin-top:4px;font-size:11px;color:#2f9e63}.card dd.unsure,.card dd.unsure i{color:#945c00}
 @media(max-width:960px){.plan{grid-template-columns:minmax(0,1fr)}}

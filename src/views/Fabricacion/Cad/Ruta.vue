@@ -6,6 +6,7 @@ import InputNumber from 'primevue/inputnumber'
 import InputText from 'primevue/inputtext'
 import Menu from 'primevue/menu'
 import Message from 'primevue/message'
+import Select from 'primevue/select'
 import Tab from 'primevue/tab'
 import TabList from 'primevue/tablist'
 import TabPanel from 'primevue/tabpanel'
@@ -23,7 +24,7 @@ import Operacion from './Operacion.vue'
 import Origen from './Origen.vue'
 import Recurso from './Recurso.vue'
 import {cadSimilar} from './consulta'
-import {componentes,conLista,costeOperacion,deFicha,faltaCentro,desde,faseDe,origenFase,heredada,nueva,operacion,posicion,quitar,retirar,revisar,yaLoHace,deIa,sinConsumo,situar,suyo,totales,propio} from './ruta.mjs'
+import {componentes,conLista,costeOperacion,deFicha,faltaCentro,desde,faseDe,origenFase,heredada,nueva,operacion,posicion,quitar,retirar,colocar,porColocar,revisar,yaLoHace,deIa,sinConsumo,situar,suyo,totales,propio} from './ruta.mjs'
 /** El borrador de la ruta de una pieza. Se puede empezar a mano o con la IA, y es siempre el mismo borrador. */
 const props=defineProps(['jump','session','node','title','matches','options','shop','about'])
 const emit=defineEmits(['reload'])
@@ -44,11 +45,16 @@ const dry=computed(()=>sinConsumo(n.value,parts.value,item.value)),check=compute
 })
 /** Operaciones de la IA que KiwiKERP ya hace por su cuenta. Las que añade una persona no se discuten. */
 const extra=computed(()=>new Map(route.value?.applied||!props.shop?[]:(route.value?.operations||[]).filter(o=>!o.fisica&&deIa(o,route.value.source,'phase')).map(o=>[o.key,yaLoHace(o,props.shop,n.value,deFicha(n.value,props.matches?.get(n.value.id)))]).filter(x=>x[1])))
+/** Lo que llevaba una operación quitada y no tiene un sitio claro. */
+const loose=computed(()=>route.value?.applied?[]:porColocar(route.value,parts.value))
+const spots=computed(()=>(route.value?.operations||[]).map(o=>({value:o.key,label:posicion(route.value,o.key)+' '+(faseDe(o,props.shop)||'Sin fase')})))
+const WHAT={material:'Material',raw:'Materia prima recomendada',control:'Control'}
+const waive=p=>{route.value.pendientes=route.value.pendientes.filter(x=>x!==p)}
 function settle(o,keep){
   route.value.approved=false
   if(keep){o.fisica=true;return}
   const i=route.value.operations.indexOf(o)
-  retirar(route.value,o.key)
+  note.value=retirar(route.value,o.key,{parts:parts.value,raws:advised.value.filter(a=>a.suggestion===route.value.suggestionId),shop:props.shop}).join(' ')
   chosen.value=route.value.operations[Math.max(0,i-1)]?.key
 }
 /** Lo que le falta a cada operación, con las mismas comprobaciones que la ruta. Hasta tener los recursos de la empresa no se puede decir. */
@@ -92,14 +98,14 @@ function add(){
 }
 function replace(operations,more,what){
   const put=()=>{
-    n.value.ruta={...(route.value||nueva(props.title,props.about)),...more,operations,approved:false}
+    n.value.ruta={...(route.value||nueva(props.title,props.about)),...more,operations,pendientes:more.pendientes||[],approved:false}
     chosen.value=operations[0]?.key
     tab.value='ops'
   }
   if(!route.value?.operations.length)return put()
   confirm.require({header:'Sustituir la ruta',icon:'pi pi-exclamation-triangle',message:`Ya hay ${route.value.operations.length===1?'una operación':route.value.operations.length+' operaciones'} en el borrador. Se sustituyen por ${what}.`,acceptLabel:'Sustituir',rejectLabel:'Cancelar',rejectProps:{severity:'secondary',text:true},accept:put})
 }
-const useAlternative=(a,id)=>replace(desde(a.operations,{refs:new Set(parts.value.map(p=>p.id))}),{source:'IA',suggestionId:id},'las de «'+(a.name||'la alternativa elegida')+'»')
+const useAlternative=(a,id)=>replace(desde(a.operations,{refs:new Set(parts.value.map(p=>p.id))}),{source:'IA',suggestionId:id,pendientes:a.pending||[]},'las de «'+(a.name||'la alternativa elegida')+'»')
 // ---- Partir de una ruta que ya existe
 const similar=ref(null),copying=ref(false),failed=ref(false)
 async function likes(){
@@ -179,6 +185,9 @@ watch(()=>props.shop,()=>{
           <Message v-if="homeless.length&&!route.applied" severity="warn" icon="pi pi-building" class="top-note">{{homeless.length===1?'Una operación no tiene dónde hacerse':homeless.length+' operaciones no tienen dónde hacerse'}}. Se puede crear el borrador, pero no fabricar.{{route.approved?' La ruta está aprobada: para cambiarla, vuelve a editarla.':''}}<Button v-if="route.approved" label="Volver a editar" icon="pi pi-pencil" size="small" severity="warn" @click="visit({tab:'ops',op:homeless[0].key})"/><Button v-for="o in homeless" :key="o.key" :label="posicion(route,o.key)+' '+(faseDe(o,shop)||'Sin fase')" icon="pi pi-arrow-right" iconPos="right" size="small" outlined severity="warn" @click="visit({tab:'ops',op:o.key})"/></Message>
           <Message v-else-if="route.approved" severity="success" icon="pi pi-verified" class="top-note">Aprobada por Ingeniería. Se creará en borrador desde la pestaña Confirmar.<Button label="Volver a editar" text size="small" @click="reopen"/></Message>
           <Message v-if="note" severity="warn" class="top-note">{{note}}</Message>
+          <Message v-if="loose.length" severity="warn" icon="pi pi-user-edit" class="loose"><b>Pendiente de Ingeniería: en qué operación va</b>
+            <ul><li v-for="(p,i) in loose" :key="p.kind+p.name+i"><span><b>{{p.name}}</b><small>{{WHAT[p.kind]}}{{p.control?.criterion?', '+p.control.criterion:''}}. Estaba en «{{p.from}}».</small></span>
+              <Select :modelValue="null" :options="spots" optionLabel="label" optionValue="value" placeholder="Elige la operación" size="small" :disabled="locked" :aria-label="'Operación para '+p.name" @update:modelValue="k=>colocar(route,p,k)"/><Button v-if="p.kind==='control'" label="No hace falta" text size="small" severity="secondary" :disabled="locked" :aria-label="'No hace falta '+p.name" @click="waive(p)"/></li></ul></Message>
           <div class="head"><div class="entry"><label for="cad-rt-code">Código de la ruta</label><InputText id="cad-rt-code" v-model.trim="route.code" maxlength="50" size="small" :disabled="locked" fluid/></div><div class="entry grow2"><label for="cad-rt-name">Descripción</label><InputText id="cad-rt-name" v-model="route.description" maxlength="145" size="small" :disabled="locked" fluid/></div>
             <div class="entry lot"><label for="cad-rt-lot">Lote para calcular</label><InputNumber inputId="cad-rt-lot" v-model="lot" :min="1" locale="es-ES" size="small" fluid/></div>
             <dl><div><dt>Por unidad</dt><dd>{{fig(sum.minutes)}} min</dd></div><div><dt>Coste</dt><dd :title="sum.missing?'Falta el tiempo o el coste por hora de '+sum.missing+' operaciones':'Sin material'">{{sum.cost===null||sum.missing?'Sin calcular':money(sum.cost)}}</dd></div></dl></div>
@@ -237,6 +246,7 @@ watch(()=>props.shop,()=>{
 .head dl{display:flex;gap:20px;margin:0;padding:0 4px 3px}dt{font-size:12px;color:#576c81}dd{margin:0;font-size:16px;font-weight:700;color:#274632;font-variant-numeric:tabular-nums;white-space:nowrap}
 .work{display:grid;grid-template-columns:minmax(240px,4fr) minmax(0,8fr);gap:14px;align-items:start}
 .steps{display:grid;gap:10px;padding:0 9px 0 0;position:sticky;top:0}
+.loose{margin-bottom:11px}.loose :deep(.p-message-text){flex:1;min-width:0}.loose ul{list-style:none;margin:7px 0 0;padding:0}.loose li{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:7px 0;border-top:1px solid #f0dfae}.loose li>span{flex:1 1 220px;min-width:0;overflow-wrap:anywhere}.loose small{display:block;color:#6b5a2a}.loose .p-select{flex:0 1 250px}
 .fix{margin-bottom:12px}.fix .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:9px}
 /* En la esquina: se ve igual en la elegida, que tapa el fondo naranja. */
 .mark{position:absolute;top:-10px;right:-9px;display:grid;place-items:center;width:26px;height:26px;border:2px solid #fff;border-radius:50%;box-shadow:0 1px 4px rgb(33 51 66/.28);color:#fff;font-size:12px;font-style:normal;font-weight:700;line-height:1;cursor:help}.mark.ko{font-size:16px}.mark.ok{background:#2f9e63}.mark.ko{background:#d97a00}

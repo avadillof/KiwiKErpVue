@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {ahorro,avance,avisoRecurso,circular,costeOperacion,deIa,desde,envio,exigido,heredada,heredados,legible,medida,nueva,operacion,origenFase,pendientes,propio,quitar,revisar,situar,totales,sumaMateria,desglose,enlazar,idMateria,repetida,alDia,yaLoHace,depurar,retirar} from '../../src/views/Fabricacion/Cad/ruta.mjs'
+import {ahorro,avance,avisoRecurso,circular,costeOperacion,deIa,desde,envio,exigido,heredada,heredados,legible,medida,nueva,operacion,origenFase,pendientes,propio,quitar,revisar,situar,totales,sumaMateria,desglose,enlazar,idMateria,repetida,alDia,yaLoHace,depurar,retirar,repartir,porColocar,colocar} from '../../src/views/Fabricacion/Cad/ruta.mjs'
 import {cilindros,medidas} from '../../src/views/Fabricacion/Cad/geometria.mjs'
 import {propuesta} from '../../src/views/Fabricacion/Cad/propuesta.mjs'
 import {identificar} from '../../src/views/Fabricacion/Cad/articulos.mjs'
@@ -201,17 +201,37 @@ test('una propuesta ya guardada se enseña y se copia sin la operación que sobr
   const a={name:'CNC',warnings:['Operación 20: aviso suyo.','Operación 30: sin centro.'],operations:[op(10,'Torneado'),op(20,'Etiquetado de número de serie',{raw:['MP1'],controls:[{name:'Etiqueta legible'},{name:'Longitud'}]}),op(30,'Embalaje')]}
   const clean=depurar(a,null,{tracking:'Por número de serie'})
   assert.deepEqual(clean.operations.map(o=>[o.sequence,o.newPhase.description,o.after]),[[10,'Torneado',[]],[20,'Embalaje',[10]]])
-  assert.deepEqual([clean.operations[0].raw,clean.operations[0].controls.map(c=>c.name)],[['MP1'],['Longitud']])
+  assert.deepEqual(clean.operations.map(o=>[o.raw,o.controls]),[[[],[]],[[],[]]],'estar al lado no es un motivo')
+  assert.deepEqual(clean.pending.map(p=>p.name),['MP1','Etiqueta legible','Longitud'])
   assert.deepEqual(clean.warnings,['Operación 20: sin centro.'])
-  assert.deepEqual(clean.automatic[0].controls,['Etiqueta legible'])
   assert.equal(a.operations.length,3,'la propuesta guardada no cambia')
   assert.equal(depurar(a,null,{tracking:'Por lote'}),a)
   const fisica={...a,operations:[a.operations[0],{...a.operations[1],physical:true}]}
   assert.equal(depurar(fisica,null,{tracking:'Por número de serie'}),fisica)
   assert.equal(desde(fisica.operations)[1].fisica,true)
 })
-test('quitar la que sobra no pierde lo que gastaba ni el orden',()=>{
-  const r={operations:[operacion({key:'a'}),operacion({key:'b',after:['a'],materials:['x'],controls:[{name:'Etiqueta legible'},{name:'Longitud'}]}),operacion({key:'c',after:['b']})]}
-  retirar(r,'b')
-  assert.deepEqual(r.operations.map(o=>[o.key,o.after,o.materials,o.controls.map(c=>c.name)]),[['a',[],['x'],['Longitud']],['c',['a'],[],[]]])
+test('lo que llevaba la operación quitada solo cambia de sitio con un motivo',()=>{
+  const ops=()=>[operacion({key:'a',newPhase:{description:'Torneado'},instructions:'Tornea el tubo de aluminio. Comprueba la longitud total.'}),operacion({key:'b',newPhase:{description:'Montaje'},instructions:'Coloca el QA-MUELLE y el clip.'}),operacion({key:'c',newPhase:{description:'Embalaje'},instructions:'Revisa que el clip no se mueve.'})]
+  const parts=[{id:'1',code:'QA-MUELLE',description:'Resorte'},{id:'2',code:'X-9',description:'Clip'},{id:'3',code:'QA-MUELLE-2',description:'Resorte corto'},{id:'4',code:'QA-GOMA',description:'Goma'}],raws=[{key:'MP1',description:'Tubo de aluminio'},{key:'MP2',description:'Grasa'}]
+  const o=ops(),gone={materials:['1','2','3'],raw:['MP1','MP2'],controls:[{name:'Longitud total',criterion:'100'},{name:'Estanqueidad'},{name:'Etiqueta legible'}]}
+  const r=repartir(gone,'Etiquetado',o,{parts,raws})
+  assert.deepEqual(o.map(x=>[x.materials,x.raw,x.controls.map(c=>c.name)]),[[[],['MP1'],['Longitud total']],[['1'],[],[]],[[],[],[]]])
+  assert.deepEqual(r.pending.map(p=>p.name),['X-9','QA-MUELLE-2','Grasa','Estanqueidad','Etiqueta legible'],'dos lo nombran, o ninguna: decide Ingeniería')
+  const all=[...r.pending,...r.moved].length
+  assert.equal(all,8,'nada se pierde')
+  // Si otra ya lo lleva, no se duplica. Con otro criterio, es otro control.
+  const own=ops();own[2].materials=['4'];own[2].controls=[{name:'Peso',criterion:'10 g'}]
+  assert.deepEqual(repartir({materials:['4'],controls:[{name:'Peso',criterion:'10 g'},{name:'Peso',criterion:'12 g'}]},'E',own,{parts}).pending.map(p=>p.control.criterion),['12 g'])
+  // Con una sola operación, el material no puede ir a otra; un control puede que sobre.
+  const one=[ops()[0]]
+  assert.deepEqual([repartir({materials:['4'],controls:[{name:'Estanqueidad'}]},'E',one,{parts}).pending.map(p=>p.name),one[0].materials],[['Estanqueidad'],['4']])
+})
+test('lo pendiente impide aprobar hasta que Ingeniería lo coloca',()=>{
+  const r=nueva('CUERPO','Cuerpo',{operations:[operacion({key:'a',newPhase:{code:'T',description:'Torneado',category:'MEC'}}),operacion({key:'b',newPhase:{code:'E',description:'Etiquetado de número de serie',category:'MEC'},after:['a'],materials:['x'],raw:['MP1'],controls:[{name:'Longitud'}]}),operacion({key:'c',newPhase:{code:'M',description:'Embalaje',category:'MEC'},after:['b']})]}),parts=[{id:'x',code:'QA-TAPA',description:'Tapa'}]
+  retirar(r,'b',{parts})
+  assert.deepEqual(r.operations.map(o=>[o.key,o.after,o.materials,o.controls]),[['a',[],[],[]],['c',['a'],[],[]]])
+  assert.equal(revisar(r,null,parts).stop.filter(x=>/di en qué operación va/.test(x)).length,3)
+  for(const p of porColocar(r,parts))colocar(r,p,'c')
+  assert.deepEqual([r.operations[1].materials,r.operations[1].raw,r.operations[1].controls.map(c=>c.name),r.operations[1].quality],[['x'],['MP1'],['Longitud'],true])
+  assert.deepEqual([porColocar(r,parts),revisar(r,null,parts).stop],[[],[]])
 })

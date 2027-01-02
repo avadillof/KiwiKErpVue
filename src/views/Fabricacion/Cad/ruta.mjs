@@ -138,31 +138,74 @@ export function yaLoHace(o,shop,a,item){
   return !label?'KiwiKERP da un número de serie a cada unidad al terminar la orden.':'KiwiKERP numera cada unidad al terminar la orden y '+(labels==='ALWAYS'?'abre la impresión de sus etiquetas.':'ofrece imprimir sus etiquetas.')
 }
 const deEtiqueta=c=>/etiquet|\bserie/.test(llano(c.name+' '+(c.criterion||'')))
-/** Lo que llevaba una operación que sobra pasa a la de al lado: materiales, materia prima y los controles que no son de la etiqueta. */
-function pasar(gone,to){
-  if(!to)return
-  to.materials=[...to.materials||[],...gone.materials||[]];to.raw=[...new Set([...to.raw||[],...gone.raw||[]])]
-  const kept=(gone.controls||[]).filter(c=>!deEtiqueta(c))
-  if(kept.length){to.controls=[...to.controls||[],...kept];to.quality=true}
+const nombra=(o,shop,names)=>{
+  const text=llano(faseDe(o,shop)+'. '+(o.instructions||''))
+  return names.map(x=>llano(x).trim()).some(x=>x.length>3&&new RegExp('(?<![\\p{L}\\p{N}_-])'+x.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(?![\\p{L}\\p{N}_-])','u').test(text))
 }
-export function retirar(ruta,key){
-  const i=ruta.operations.findIndex(o=>o.key===key)
-  pasar(ruta.operations[i],ruta.operations[i-1]||ruta.operations[i+1])
+/**
+ * Lo que llevaba una operación que sobra. Solo cambia de sitio con un motivo que se puede comprobar: otra ya lo lleva, es la única que lo nombra
+ * o es la única que queda. Estar al lado no es un motivo: lo demás queda pendiente de Ingeniería. Un control de la etiqueta nunca se mueve solo.
+ */
+export function repartir(gone,from,operations,{parts=[],raws=[],shop}={}){
+  const pending=[],moved=[]
+  const place=(names,alone=true)=>{
+    if(alone&&operations.length===1)return {to:operations[0],why:'es la única que queda'}
+    const hits=operations.filter(o=>nombra(o,shop,names))
+    return hits.length===1?{to:hits[0],why:'es la única que lo nombra'}:null
+  }
+  const settle=(found,item,put)=>{if(found){put(found.to);moved.push({...found,name:item.name})}else pending.push({...item,from})}
+  for(const id of gone.materials||[]){
+    if(operations.some(o=>o.materials?.includes(id)))continue
+    const p=parts.find(x=>x.id===id)
+    settle(place([p?.code,p?.description]),{kind:'material',ref:id,name:p?.code||p?.description||id},to=>{to.materials=[...to.materials||[],id]})
+  }
+  for(const key of gone.raw||[]){
+    const name=raws.find(r=>r.key===key)?.description||key
+    // Si ya se aceptó, está entre los materiales de arriba.
+    if(operations.some(o=>o.raw?.includes(key))||parts.some(p=>p.from===name))continue
+    settle(place([name]),{kind:'raw',ref:key,name},to=>{to.raw=[...to.raw||[],key]})
+  }
+  for(const c of gone.controls||[]){
+    if(operations.some(o=>o.controls?.some(x=>(c.controlId?x.controlId===c.controlId:llano(x.name)===llano(c.name))&&(!c.criterion||llano(x.criterion)===llano(c.criterion)))))continue
+    settle(deEtiqueta(c)?null:place([c.name],false),{kind:'control',name:c.name,control:{...c}},to=>{to.controls=[...to.controls||[],{...c}];to.quality=true})
+  }
+  return {pending,moved}
+}
+const pasado=(moved,at)=>moved.map(m=>'«'+m.name+'» pasa a la operación '+at(m.to)+': '+m.why+'.')
+/** Lo que Ingeniería todavía no ha colocado. */
+export function porColocar(ruta,parts=[]){
+  const ops=ruta?.operations||[],spent=new Set(ops.flatMap(o=>o.materials))
+  return (ruta?.pendientes||[]).filter(p=>p.kind==='control'||(p.kind==='material'?parts.some(x=>x.id===p.ref)&&!spent.has(p.ref)
+    :!p.descartada&&!ops.some(o=>o.raw?.includes(p.ref))&&!parts.some(x=>x.from===p.name&&spent.has(x.id))))
+}
+export function colocar(ruta,p,key){
+  const o=ruta.operations.find(x=>x.key===key)
+  if(!o)return
+  if(p.kind==='material')o.materials=[...o.materials,p.ref]
+  else if(p.kind==='raw')o.raw=[...o.raw||[],p.ref]
+  else{o.controls=[...o.controls,p.control];o.quality=true;ruta.pendientes=ruta.pendientes.filter(x=>x!==p)}
+}
+/** Quita la operación que sobra. Devuelve lo que ha cambiado de sitio, para decirlo. */
+export function retirar(ruta,key,more={}){
+  const gone=ruta.operations.find(o=>o.key===key)
   quitar(ruta,key)
+  const {pending,moved}=repartir(gone,faseDe(gone,more.shop),ruta.operations,more)
+  if(pending.length)ruta.pendientes=[...ruta.pendientes||[],...pending]
+  return pasado(moved,o=>posicion(ruta,o.key))
 }
-/** Las propuestas guardadas antes de que el Back lo filtrara: se enseñan y se copian ya sin lo que sobra. */
-export function depurar(alternative,shop,a,item){
+/** La propuesta sin lo que sobra, también las guardadas antes de que el Back lo filtrara. `more`: componentes y materia prima recomendada. */
+export function depurar(alternative,shop,a,item,more={}){
   const gone=new Map(),automatic=[...alternative.automatic||[]],operations=alternative.operations.map(o=>({...o}))
   for(const o of operations){const text=!o.physical&&yaLoHace(o,shop,a,item);if(text)gone.set(o.sequence,{o,text})}
-  if(!gone.size||gone.size===operations.length)return alternative
-  const left=operations.filter(o=>!gone.has(o.sequence)),now=new Map(left.map((o,i)=>[o.sequence,(i+1)*10]))
-  for(const {o,text} of gone.values()){
-    pasar(o,left.filter(x=>x.sequence<o.sequence).at(-1)||left[0])
-    automatic.push({name:faseDe(o,shop),text,controls:(o.controls||[]).filter(deEtiqueta).map(c=>c.name)})
-  }
+  if(gone.size===operations.length)gone.clear()
+  if(!gone.size&&!alternative.pending?.length)return alternative
+  const left=operations.filter(o=>!gone.has(o.sequence)),now=new Map(left.map((o,i)=>[o.sequence,(i+1)*10])),pending=[],moved=[]
+  const share=(g,from)=>{const r=repartir(g,from,left,{...more,shop});pending.push(...r.pending);moved.push(...r.moved)}
+  for(const g of alternative.pending||[])share(g,g.from)
+  for(const {o,text} of gone.values()){share(o,faseDe(o,shop));automatic.push({name:faseDe(o,shop),text})}
   const behind=(list,seen=new Set())=>list.flatMap(s=>!gone.has(s)?[now.get(s)]:seen.has(s)?[]:behind(gone.get(s).o.after||[],seen.add(s)))
   const warnings=(alternative.warnings||[]).flatMap(w=>{const m=/^Operación (\d+)(:.*)$/s.exec(w);return !m?[w]:now.has(+m[1])?['Operación '+now.get(+m[1])+m[2]]:[]})
-  return {...alternative,automatic,warnings,operations:left.map(o=>({...o,after:[...new Set(behind(o.after||[]))].filter(Boolean),sequence:now.get(o.sequence)}))}
+  return {...alternative,automatic,warnings,pending,moved:pasado(moved,o=>now.get(o.sequence)),operations:left.map(o=>({...o,after:[...new Set(behind(o.after||[]))].filter(Boolean),sequence:now.get(o.sequence)}))}
 }
 /** Lo que impide aprobarla y lo que solo conviene saber. `parts`: los componentes de su lista. `dry`: no gasta nada y no se ha explicado. */
 export function revisar(ruta,shop,parts=[],dry=false){
@@ -171,6 +214,7 @@ export function revisar(ruta,shop,parts=[],dry=false){
   if(!ruta.code.trim())stop.push('Falta el código de la ruta.')
   if(!ruta.description.trim())stop.push('Falta la descripción de la ruta.')
   if(!ruta.operations.length)stop.push('La ruta no tiene operaciones.')
+  for(const p of porColocar(ruta,parts))stop.push('«'+p.name+'», de la operación quitada «'+p.from+'»: di en qué operación va.')
   if(dry)stop.push('Falta su materia prima. Añádela en Materiales, o explica allí por qué no gasta nada.')
   for(const o of ruta.operations){
     const at='Operación '+posicion(ruta,o.key)+': ',center=shop?.centers.find(c=>c.id===o.centerId),machine=center?.machines.find(m=>m.id===o.machineId)
@@ -311,7 +355,7 @@ export function componentes(s,n,matches){
   }
   for(const old of n.materias||[]){
     const m=alDia(s,old)
-    out.push({id:idMateria(m),code:m.code,description:m.description,quantity:num(m.quantity),unit:m.unit,mode:'BUY',raw:true})
+    out.push({id:idMateria(m),code:m.code,description:m.description,quantity:num(m.quantity),unit:m.unit,mode:'BUY',raw:true,from:m.from})
   }
   return out
 }

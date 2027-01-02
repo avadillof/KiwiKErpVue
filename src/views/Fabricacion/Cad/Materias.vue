@@ -32,18 +32,27 @@ const spentIn=()=>props.parts.length?props.parts.map(p=>where(p.id)).find(Boolea
 const excusing=ref(false),excuse=ref('')
 function justify(){n.value.sinMaterial=excuse.value.trim();excusing.value=false}
 /** La operación que dijo la IA, si es la ruta de esa misma propuesta. Si no, donde se gasta lo demás. */
-const proposed=a=>operations.value.find(o=>a.key&&a.suggestion===n.value.ruta?.suggestionId&&o.raw?.includes(a.key))?.key??spentIn()
+const loose=a=>n.value.ruta?.pendientes?.find(p=>p.kind==='raw'&&p.name===a.description&&!operations.value.some(o=>o.raw?.includes(p.ref)))
+const proposed=a=>loose(a)?null:operations.value.find(o=>a.key&&a.suggestion===n.value.ruta?.suggestionId&&o.raw?.includes(a.key))?.key??spentIn()
 function save(m,operation){
   const old=editing.value
   if(old){
     spend(idMateria(old),null)
+    for(const p of n.value.ruta?.pendientes||[])if(p.kind==='material'&&p.ref===idMateria(old))p.ref=idMateria(m)
     n.value.materias=n.value.materias.map(x=>x===old?m:x)
   }else n.value.materias.push(m)
   spend(idMateria(m),operation)
   n.value.sinMaterial=null
   adding.value=false;editing.value=null
 }
-const discard=a=>{n.value.descartadas=[...n.value.descartadas||[],a.description]}
+const discard=a=>{
+  const p=loose(a)
+  if(p)p.descartada=true
+  n.value.descartadas=[...n.value.descartadas||[],a.description]}
+function recover(){
+  n.value.descartadas=[]
+  for(const p of n.value.ruta?.pendientes||[])delete p.descartada
+}
 const taken=computed(()=>[...design.value.map(p=>p.code),...raws.value.filter(x=>x.m!==editing.value).map(x=>x.now.code)])
 const menu=ref(),chosen=ref(null)
 const items=computed(()=>[{label:'Modificar',icon:'pi pi-pencil',command:()=>{adding.value=false;editing.value=chosen.value}},{separator:true},{label:'Quitar',icon:'pi pi-trash',command:()=>drop(chosen.value)}])
@@ -79,7 +88,7 @@ const amount=v=>v==null?'—':Number(v).toLocaleString('es-ES',{maximumFractionD
 
     <Material v-if="adding" :session="session" :places="places" :operation="spentIn()" :units="units" :kind="kind" :taken="taken" :own="n.code" :locked="locked" @save="save" @cancel="adding=false"/>
     <div v-if="!adding&&!editing&&!excusing" class="first"><Button :label="advice?.length?'Añadir otra a mano':'Añadir materia prima'" icon="pi pi-plus" :outlined="!dry||!!advice?.length" size="small" :disabled="locked" @click="adding=true"/><Button v-if="dry" label="No gasta material" text size="small" severity="secondary" :disabled="locked" @click="excuse='';excusing=true"/>
-      <Button v-if="n.descartadas?.length" :label="n.descartadas.length===1?'Recuperar la propuesta descartada':'Recuperar las '+n.descartadas.length+' propuestas descartadas'" text size="small" severity="secondary" :disabled="locked" @click="n.descartadas=[]"/></div>
+      <Button v-if="n.descartadas?.length" :label="n.descartadas.length===1?'Recuperar la propuesta descartada':'Recuperar las '+n.descartadas.length+' propuestas descartadas'" text size="small" severity="secondary" :disabled="locked" @click="recover"/></div>
     <Menu ref="menu" :model="items" popup appendTo="body"/>
   </div>
 </template>
