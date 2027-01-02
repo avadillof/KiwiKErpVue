@@ -24,7 +24,7 @@ const shown=computed({
 })
 function confirm(){
   const chosen=all.value.filter(r=>marked.value.includes(r.id))
-  for(const r of chosen)reutilizar(r.n,r.item,reason.value.trim())
+  for(const r of chosen)reutilizar(r.n,r.item,reason.value.trim(),true)
   emit('done',chosen.length)
   emit('update:visible',false)
 }
@@ -44,10 +44,10 @@ function confirm(){
       <Column field="units" header="Uds." sortable style="text-align:right"/>
       <template #empty>No queda ninguna coincidencia exacta por revisar.</template>
     </DataTable>
-    <div class="why"><label for="cad-bulk-why">Justificación, común a todas</label><Textarea id="cad-bulk-why" v-model="reason" rows="2" autoResize placeholder="Por ejemplo: códigos y medidas comprobados con la lista del plano, revisión B" fluid/></div>
+    <div class="why"><label for="cad-bulk-why">Justificación, común a todas (opcional)</label><Textarea id="cad-bulk-why" v-model="reason" rows="2" autoResize placeholder="Por ejemplo: códigos y medidas comprobados con la lista del plano, revisión B" fluid/></div>
     <template #footer><div class="dialog-footer"><div class="kiwik-separator"></div><div>
       <Button text severity="secondary" label="Cancelar" @click="emit('update:visible',false)"/>
-      <Button :label="marked.length?'Confirmar '+marked.length:'Confirmar'" icon="pi pi-check" :disabled="!marked.length||!reason.trim()" @click="confirm"/>
+      <Button :label="marked.length?'Confirmar '+marked.length:'Confirmar'" icon="pi pi-check" :disabled="!marked.length" @click="confirm"/>
     </div></div></template>
   </Dialog>
 </template>

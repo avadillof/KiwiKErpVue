@@ -30,7 +30,8 @@ import SplitterPanel from 'primevue/splitterpanel'
 import { readCadProducts, cadOptions, cadResources, cadProblem, listDossiers, archiveDossier, openDossier } from './consulta'
 import Curso from './Curso.vue'
 import {estrategia,ficha,trabas} from './compatibilidad.mjs'
-import {avance,deFicha,idMateria} from './ruta.mjs'
+import {avance,deFicha,exigido,idMateria} from './ruta.mjs'
+import {certificatesApi} from '@/services/Calidad/certificatesApi'
 import {isManufacturingStrategy,isSpecializedClass} from '@/services/Productos/supplyRules'
 import ClasesProducto from '@/views/Frm_Products/Clases/ClasesProducto.vue'
 import {guardador} from './guardar.js'
@@ -405,7 +406,7 @@ const blockers=computed(()=>{
   if(!s.value.fixedConfig||!s.value.fixedRev||[s.value.config,s.value.revision].includes('Sin verificar')) list.unshift('Configuración y revisión de origen sin verificar')
   for(const a of routes.value) if(!a.ruta?.approved&&!(!a.ruta&&deFicha(a,matches.value.get(a.id))?.process)) list.push(a.name+' · ruta sin aprobar')
   for(const a of current.value){
-    if(a.mode!=='PHANTOM' && !deFicha(a,matches.value.get(a.id)) && (!a.quality||!a.tracking||!a.control)) list.push(a.name+' · definir trazabilidad y calidad o indicar que no aplican')
+    if(a.mode!=='PHANTOM' && !deFicha(a,matches.value.get(a.id)) && (!a.tracking||!exigido(a,shop.value))) list.push(a.name+' · definir trazabilidad y calidad o indicar que no aplican')
     if(a.mode==='SUBCONTRACT') list.push(a.name+' · verificar cesión de materiales al proveedor')
     if(a.mode==='MAKE'&&!a.group&&!a.materias.length) list.push(a.name+' · revisar si necesita materia prima')
   }
@@ -684,7 +685,11 @@ onMounted(loadOptions)
 // Los recursos del taller se leen al entrar en Proceso y calidad.
 const shop=shallowRef(null)
 async function loadShop(){
-  try{shop.value=await cadResources(lifetime.signal)}
+  try{
+    // Sin permiso para verlos en Calidad, la ficha lo dice y lo demás sigue igual.
+    const [found,types,classes]=await Promise.all([cadResources(lifetime.signal),certificatesApi.types().catch(()=>null),certificatesApi.classes().catch(()=>null)])
+    shop.value={...found,certificates:types&&classes?{types,...classes}:null}
+  }
   catch{if(!lifetime.signal.aborted)notice.value='No se han podido leer las fases y los centros de trabajo. Comprueba la conexión y vuelve a entrar en Proceso y calidad.'}
 }
 watch(step,v=>{if(v===2)void loadShop()})

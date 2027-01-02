@@ -1,10 +1,12 @@
 <script setup>
-import {computed,ref} from 'vue'
+import {computed,nextTick,ref,watch} from 'vue'
 import Button from 'primevue/button'
-import InputText from 'primevue/inputtext'
-import Textarea from 'primevue/textarea'
-import {faseDe,posicion} from './ruta.mjs'
-/** Cómo se sigue la pieza y qué tiene que cumplir. Los controles de cada operación se ven aquí, pero se ponen en la ruta. */
+import Select from 'primevue/select'
+import {ORIGIN,STEP,certificatesApi,moment} from '@/services/Calidad/certificatesApi'
+import {PERM} from '@/services/Frm_Main/permissions'
+import {useSecurityStore} from '@/stores/securityStore'
+import {SIN_EXIGENCIAS,exigido,faseDe,heredados,posicion} from './ruta.mjs'
+/** Cómo se sigue la pieza y qué se le exige, elegido de lo que hay en Calidad: certificados y controles en fábrica. */
 const props=defineProps(['node','shop','kept','canSheet'])
 const emit=defineEmits(['route','sheet'])
 const n=computed(()=>props.node)
@@ -14,46 +16,100 @@ const WAYS=[
   {value:'No aplica',icon:'pi pi-minus-circle',help:'Solo se cuentan existencias.'}
 ]
 const way=computed(()=>WAYS.find(w=>w.value===props.kept?.tracking))
-/** Lo que se exige: nada, que es una decisión y queda escrita, o un ensayo o certificado con su criterio. */
-const NONE='No aplica'
-const ASKS=[
-  {value:'none',icon:'pi pi-minus-circle',label:'No se exige nada',help:'Ni ensayo ni certificado. Basta con recibirla o montarla bien.'},
-  {value:'some',icon:'pi pi-verified',label:'Exige ensayo o certificado',help:'Di cuál y cuándo se acepta.'}
-]
-const wanted=ref(false)
-const asks=computed(()=>n.value.quality===NONE&&n.value.control===NONE?'none':wanted.value||n.value.quality||n.value.control?'some':'')
-let typed={quality:'',control:''}
+/** Lo que se exige a la pieza: nada, que es una decisión, o certificados de los tipos configurados en Calidad. */
+const security=useSecurityStore(),canAdd=computed(()=>security.hasPermission(PERM.CERTIFICATES_SETUP))
+const makes=computed(()=>n.value.mode==='MAKE')
+const inherited=computed(()=>heredados(n.value,props.shop)),own=computed(()=>n.value.certificados||[])
+const types=computed(()=>props.shop?.certificates?.types.filter(t=>t.active&&!own.value.some(c=>c.typeId===t.id)&&!inherited.value.some(r=>r.typeId===t.id)))
+const wanted=ref(false),pick=ref(null)
+const ASKS=computed(()=>[
+  {value:'none',icon:'pi pi-minus-circle',label:makes.value?'Sin certificado':'No se exige nada',help:makes.value?'Bastan los controles de su ruta, si los lleva.':'Basta con recibirla bien.'},
+  {value:'some',icon:'pi pi-verified',label:'Exige certificado',help:'De los tipos configurados en Calidad.'}
+])
+const asks=computed(()=>own.value.length||wanted.value?'some':n.value.quality===SIN_EXIGENCIAS?'none':'')
+let before=[]
 function demand(v){
   if(v===asks.value)return
-  // Lo escrito se recupera si se vuelve atrás.
-  if(v==='none')typed={quality:n.value.quality,control:n.value.control}
   wanted.value=v==='some'
-  Object.assign(n.value,v==='none'?{quality:NONE,control:NONE}:typed)
+  // Lo elegido se recupera si se vuelve atrás.
+  if(v==='none'){before=own.value;n.value.certificados=[]}
+  else n.value.certificados=before
+  Object.assign(n.value,v==='none'?{quality:SIN_EXIGENCIAS,control:SIN_EXIGENCIAS}:{quality:'',control:''})
 }
-const controls=computed(()=>(n.value.ruta?.operations||[]).flatMap(o=>o.controls.map(c=>({...c,at:posicion(n.value.ruta,o.key),phase:faseDe(o,props.shop)||'Sin fase'}))))
+function add(id){
+  const t=types.value.find(x=>x.id===id)
+  n.value.certificados=[...own.value,{typeId:t.id,code:t.code,name:t.name}]
+  void nextTick(()=>{pick.value=null})
+}
+const drop=id=>{wanted.value=true;n.value.certificados=own.value.filter(c=>c.typeId!==id)}
+const typeOf=id=>props.shop?.certificates?.types.find(t=>t.id===id)
+/** De quién es el documento y qué se para mientras falta. */
+const says=id=>{const t=typeOf(id);return t?ORIGIN[t.origin]+'. '+(t.duePending==='NEVER'?'Si falta, solo avisa.':'Sin él no se puede '+STEP[t.duePending].toLowerCase()+'.'):''}
+/** Lo escrito a mano en la versión anterior. */
+const note=computed(()=>[n.value.quality,n.value.control].filter(x=>x&&x!==SIN_EXIGENCIAS).join('. '))
+const forget=()=>Object.assign(n.value,{quality:'',control:''})
+/** Los de un artículo que ya existe, tal como los resuelve Calidad. */
+const live=ref(null)
+watch(()=>props.kept?.id,async id=>{
+  live.value=null
+  if(!id||!props.shop?.certificates)return
+  const found=await certificatesApi.product(id).catch(()=>null)
+  if(id===props.kept?.id)live.value=found
+},{immediate:true})
+// ---- Controles en fábrica: se hacen dentro de una fase, así que cuelgan de una operación de su ruta.
+const ops=computed(()=>(n.value.ruta?.operations||[]).map(o=>({key:o.key,label:posicion(n.value.ruta,o.key)+' '+(faseDe(o,props.shop)||'Sin fase')})))
+const fixed=computed(()=>!!(n.value.ruta?.approved||n.value.ruta?.applied))
+const controls=computed(()=>(n.value.ruta?.operations||[]).flatMap(o=>o.controls.map((c,i)=>({...c,i,key:o.key,at:posicion(n.value.ruta,o.key),phase:faseDe(o,props.shop)||'Sin fase',checks:props.shop?.controls.find(x=>x.id===c.controlId)?.checks}))))
+const control=ref(null),where=ref(null)
+watch(ops,v=>{if(!v.some(o=>o.key===where.value))where.value=v.length===1?v[0].key:null},{immediate:true})
+const repeated=computed(()=>controls.value.some(c=>c.controlId===control.value&&c.key===where.value))
+function place(){
+  const c=props.shop.controls.find(x=>x.id===control.value)
+  n.value.ruta.operations.find(o=>o.key===where.value).controls.push({controlId:c.id,name:c.name,criterion:''})
+  control.value=null
+}
+const lift=c=>n.value.ruta.operations.find(o=>o.key===c.key).controls.splice(c.i,1)
 </script>
 <template>
   <div class="quality">
     <section class="block">
       <h4><i class="pi pi-sitemap"></i>Trazabilidad<small v-if="kept">La de su ficha en KiwiKERP</small><small v-else-if="!n.tracking">Sin decidir</small></h4>
-      <div v-if="kept" class="from"><i :class="way.icon"></i><span><b>{{way.value}}</b><small>{{way.help}} Los certificados y ensayos que exija son los configurados en Calidad para este artículo.</small></span><Button v-if="canSheet" label="Abrir ficha" icon="pi pi-tag" text size="small" @click="emit('sheet')"/></div>
+      <div v-if="kept" class="from"><i :class="way.icon"></i><span><b>{{way.value}}</b><small>{{way.help}}</small></span><Button v-if="canSheet" label="Abrir ficha" icon="pi pi-tag" text size="small" @click="emit('sheet')"/></div>
       <div v-else class="ways" role="radiogroup" aria-label="Trazabilidad">
         <button v-for="w in WAYS" :key="w.value" type="button" role="radio" :aria-checked="n.tracking===w.value" class="way" @click="n.tracking=n.tracking===w.value?'':w.value"><i :class="w.icon"></i><span><b>{{w.value}}</b><small>{{w.help}}</small></span><i class="tick pi pi-check-circle"></i></button>
       </div>
     </section>
-    <section class="block">
-      <h4><i class="pi pi-verified"></i>Qué se exige a la pieza terminada<small v-if="kept">Opcional, solo para este diseño</small><small v-else-if="!asks">Sin decidir</small></h4>
-      <div class="ways two" role="radiogroup" aria-label="Qué se exige a la pieza terminada">
+    <section v-if="kept" class="block">
+      <h4><i class="pi pi-verified"></i>Certificados<small>Los de Calidad</small></h4>
+      <ul v-if="live?.lines.some(l=>!l.excluded)"><li v-for="l in live.lines.filter(x=>!x.excluded)" :key="l.id"><span><b>{{l.typeName}}</b><small>{{l.inherited?'Lo pide su clase, '+l.className:'Propio del artículo'}}</small></span><span class="crit">{{moment(l)}}</span></li></ul>
+      <p v-else class="empty">{{live?'No se le exige ninguno.':'No puedes ver los certificados de este artículo, o no se han podido leer.'}}</p>
+      <p v-if="note" class="note"><i class="pi pi-pencil"></i><span>Nota de este expediente: {{note}}</span><Button icon="pi pi-times" text rounded size="small" severity="secondary" aria-label="Quitar la nota" @click="forget"/></p>
+    </section>
+    <section v-else class="block">
+      <h4><i class="pi pi-verified"></i>Certificados<small v-if="!asks&&!exigido(n,shop)">Sin decidir</small></h4>
+      <ul v-if="inherited.length"><li v-for="r in inherited" :key="r.id"><span><b>{{r.typeName}}</b><small>{{says(r.typeId)}}</small></span><span class="crit">Lo pide su clase</span></li></ul>
+      <div v-else class="ways two" role="radiogroup" aria-label="Certificados que se exigen">
         <button v-for="w in ASKS" :key="w.value" type="button" role="radio" :aria-checked="asks===w.value" class="way" @click="demand(w.value)"><i :class="w.icon"></i><span><b>{{w.label}}</b><small>{{w.help}}</small></span><i class="tick pi pi-check-circle"></i></button>
       </div>
-      <div v-if="asks==='some'" class="ask"><div class="entry"><label for="cad-quality">Ensayo o certificado</label><InputText id="cad-quality" v-model="n.quality" placeholder="Qué documento o prueba se pide" fluid/></div>
-        <div class="entry"><label for="cad-control">Criterio de aceptación</label><Textarea id="cad-control" v-model="n.control" rows="1" autoResize placeholder="Qué tiene que cumplir para darlo por bueno" fluid/></div></div>
+      <template v-if="asks==='some'||inherited.length">
+        <ul v-if="own.length" class="own"><li v-for="c in own" :key="c.typeId"><span><b>{{c.name}}</b><small>{{says(c.typeId)}}</small></span><span class="crit">{{makes?'Al fabricarla':'Al recibirla'}}</span><Button icon="pi pi-times" text rounded size="small" severity="secondary" :aria-label="'Quitar '+c.name" @click="drop(c.typeId)"/></li></ul>
+        <Select v-if="types?.length&&canAdd" v-model="pick" :options="types" optionLabel="name" optionValue="id" filter :placeholder="own.length||inherited.length?'Añadir otro tipo de certificado':'Elige el tipo de certificado'" aria-label="Tipo de certificado" class="pick" fluid @update:modelValue="v=>v&&add(v)"><template #option="{option}"><span class="opt">{{option.name}}<small>{{says(option.id)}}</small></span></template></Select>
+        <p v-else-if="!inherited.length||!canAdd" class="empty">{{!shop?'Leyendo los tipos de certificado…':!shop.certificates?'No tienes permiso para ver los tipos de certificado de Calidad.':!canAdd?'Exigir un certificado necesita el permiso de configurarlos en Calidad.':own.length?'Ya están todos los tipos activos.':'No hay ningún tipo de certificado activo. Se crean en Calidad, en Tipos de certificado.'}}</p>
+        <p v-if="own.length" class="hint">Queda puesto en Calidad al crear el artículo.</p>
+      </template>
+      <p v-if="note" class="note"><i class="pi pi-pencil"></i><span>Nota anterior, que no exige nada: {{note}}</span><Button icon="pi pi-times" text rounded size="small" severity="secondary" aria-label="Quitar la nota" @click="forget"/></p>
     </section>
-    <section v-if="n.mode==='MAKE'" class="block">
-      <h4><i class="pi pi-list-check"></i>Controles durante la fabricación<small v-if="controls.length">{{controls.length}}</small></h4>
-      <ul v-if="controls.length"><li v-for="(c,i) in controls" :key="i"><span class="seq">{{c.at}}</span><span><b>{{c.name||'Sin nombre'}}</b><small>{{c.phase}}</small></span><span class="crit" :class="{none:!c.criterion}">{{c.criterion||'Sin criterio de aceptación'}}</span></li></ul>
-      <p v-else class="empty">{{n.ruta?.operations.length?'Ninguna operación de la ruta lleva controles.':'Aparecerán aquí cuando definas la ruta.'}}</p>
-      <Button :label="n.ruta?.operations.length?'Editarlos en la ruta':'Definir la ruta'" icon="pi pi-arrow-right" iconPos="right" text size="small" @click="emit('route')"/>
+    <section v-if="makes" class="block">
+      <h4><i class="pi pi-list-check"></i>Controles en fábrica<small v-if="controls.length">{{controls.length}}</small></h4>
+      <ul v-if="controls.length"><li v-for="c in controls" :key="c.key+c.i"><span class="seq">{{c.at}}</span><span><b>{{c.name||'Sin nombre'}}</b><small>{{c.phase}}</small></span><span class="crit">{{c.criterion||c.checks||''}}</span><Button v-if="!fixed" icon="pi pi-times" text rounded size="small" severity="secondary" :aria-label="'Quitar '+c.name" @click="lift(c)"/></li></ul>
+      <p v-else class="empty">{{ops.length?'Su ruta no lleva ninguno.':'Se hacen dentro de una operación: primero hay que definir la ruta.'}}</p>
+      <div v-if="ops.length&&!fixed" class="put">
+        <Select v-model="control" :options="shop?.controls||[]" optionLabel="name" optionValue="id" filter :filterFields="['name','code','checks']" placeholder="Control de Calidad" aria-label="Control de Calidad" fluid><template #option="{option}"><span class="opt">{{option.name}}<small>{{[option.external&&'Inspección externa',option.checks].filter(Boolean).join('. ')||option.code}}</small></span></template><template #empty>No hay controles activos. Se crean en Calidad.</template></Select>
+        <Select v-model="where" :options="ops" optionLabel="label" optionValue="key" placeholder="¿En qué operación?" aria-label="Operación" fluid/>
+        <Button label="Añadir" icon="pi pi-plus" outlined :disabled="!control||!where||repeated" :title="repeated?'Esa operación ya lo lleva':undefined" @click="place"/>
+      </div>
+      <p v-else-if="ops.length" class="hint">La ruta está aprobada. Para cambiarlos, pulsa «Volver a editar» en la ruta.</p>
+      <Button v-if="!ops.length||fixed" :label="ops.length?'Ir a la ruta':'Definir la ruta'" icon="pi pi-arrow-right" iconPos="right" text size="small" @click="emit('route')"/>
     </section>
   </div>
 </template>
@@ -68,9 +124,11 @@ h4{display:flex;align-items:center;gap:9px;margin:0 0 11px;font-size:14px;color:
 .way.way[aria-checked=true]{border-color:#9cc10a;background:#f4f9e6;box-shadow:inset 0 0 0 1px #9cc10a}.way[aria-checked=true]>i:first-child{background:#e4f0cc;color:#3f5c00}.way[aria-checked=true] .tick{visibility:visible}
 .from{display:flex;align-items:center;gap:12px}.from>i{display:grid;place-items:center;flex:none;width:34px;height:34px;border-radius:9px;background:#e4f0cc;color:#3f5c00}.from>span{flex:1;min-width:0}.from b{display:block;font-size:13.5px}
 .two{grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr))}
-.ask{margin-top:13px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.entry{min-width:0}.entry :deep(textarea){min-height:36px;padding-block:8px;line-height:1.35}.entry label{display:block;margin:0 0 4px;font-size:12px;font-weight:600;color:#576c81}
-ul{list-style:none;margin:0;padding:0}li{display:flex;align-items:center;gap:12px;padding:8px 0;border-top:1px solid #f0f3ed;font-size:13px}li:first-child{border:0;padding-top:0}li>span:nth-child(2){flex:1 1 40%;min-width:0}
+.pick{margin-top:12px}.own{margin-top:12px!important}.opt small{display:block;white-space:normal}.hint{margin:8px 0 0;font-size:12.5px;color:#576c81}
+.put{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,4fr) auto;gap:10px;margin-top:12px}
+.note{display:flex;align-items:center;gap:9px;margin:12px 0 0;padding:6px 6px 6px 12px;border-radius:9px;background:#f4f6f3;font-size:13px;color:#4f6277}.note span{flex:1;min-width:0;overflow-wrap:anywhere}
+ul{list-style:none;margin:0;padding:0}li{display:flex;align-items:center;gap:12px;padding:8px 0;border-top:1px solid #f0f3ed;font-size:13px}li:first-child{border:0;padding-top:0}li>span:not(.seq){flex:1 1 40%;min-width:0}
 .seq{display:grid;place-items:center;flex:none;width:32px;height:26px;border-radius:8px;background:#e4f0cc;color:#3f5c00;font-weight:700;font-size:12.5px}
 .crit{flex:1 1 45%;text-align:right;overflow-wrap:anywhere}.crit.none{color:#945c00}.empty{margin:0 0 4px}.block>.p-button{margin:5px 0 -5px -9px}
-@media(max-width:620px){.ask{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:620px){.put{grid-template-columns:minmax(0,1fr)}}
 </style>

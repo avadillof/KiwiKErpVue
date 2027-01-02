@@ -15,6 +15,8 @@ export function propuesta(s,matches,tipo={}){
       ...(decision==='PENDING'&&wrong?{conflict:(m.excluded||m.item?.code||'')+'. '+resumir('conflicto',m)}:{}),
       ...(decision==='CREATE'?{article:{code:text(n.code,100),description:text(n.description,255),technicalClassId:n.alta.classId,uomId:n.alta.uomId,
         tracking:n.mode==='PHANTOM'?'NONE':SEGUIMIENTO[n.tracking]??null,values:Object.fromEntries(Object.entries(n.alta.values).filter(([,v])=>v!==''&&v!=null).map(([k,v])=>[k,String(v)]))}}:{}),
+      // Solo en las altas: lo que ya existe tiene los suyos en Calidad.
+      ...(decision==='CREATE'&&n.certificados?.length?{certificates:n.certificados.map(c=>({typeId:c.typeId,name:c.name}))}:{}),
       list:n.list,listRevision:text(n.listRevision,31)||null,
       // Solo lo aprobado y que todavía no se ha creado. Lo demás se queda en el expediente.
       ...(n.mode==='MAKE'&&n.ruta?.approved&&!n.ruta.applied?{route:envio(n.ruta,new Set(componentes(s,n).map(c=>c.id)))}:{})
@@ -51,9 +53,10 @@ export function fiables(s,plan,matches,admite=()=>true){
   })
 }
 /** Queda elegido. Si no se había decidido cómo se consigue, manda su ficha. */
-export function reutilizar(n,item,reason){
+export function reutilizar(n,item,reason,seen=!!reason){
   Object.assign(n,{link:item.id,code:item.code,action:'Reutilizar',revision:''})
-  if(reason)Object.assign(n,{reason,ack:true})
+  if(reason)n.reason=reason
+  if(seen)n.ack=true
   if(n.mode==='UNKNOWN'&&['BUY','MAKE','SUBCONTRACT'].includes(item.supply))n.mode=item.supply
   if(n.group&&n.mode==='MAKE'&&item.nature==='PHANTOM')n.mode='PHANTOM'
 }

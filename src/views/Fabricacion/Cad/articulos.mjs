@@ -50,8 +50,8 @@ export function identificar(n,cat){
   const reason=item.code===ref?'Código exacto':selected?'Selección manual · código diferente':'Diferencia de mayúsculas'
   if(conflicts.length)return result(3,reason+' · Incompatibilidad en '+conflicts.join(', '))
   if(!item.description)return result(3,'Falta descripción del artículo')
-  // Confirmado es una decisión escrita: este artículo, con los datos contrastados y su porqué.
-  if(n.action==='Reutilizar'&&selected&&n.ack&&clean(n.reason))return result(0,reason+' · Contrastado por Ingeniería')
+  // Confirmado es una decisión: este artículo, con los datos contrastados. Si el código no es el del diseño, hay que decir por qué.
+  if(n.action==='Reutilizar'&&selected&&n.ack&&(clean(n.reason)||item.code===ref))return result(0,reason+' · Contrastado por Ingeniería')
   if(missing.length)return result(3,reason+' · Verificar '+missing.join(', '))
   if(item.code!==ref||!n.ack||n.action!=='Reutilizar')return result(1,reason+' · Confirmar equivalencia en Ingeniería')
   return result(0,'Código y datos técnicos compatibles revisados por Ingeniería')

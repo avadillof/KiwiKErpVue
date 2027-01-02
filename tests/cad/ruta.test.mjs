@@ -1,9 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {ahorro,avance,circular,costeOperacion,desde,envio,heredada,legible,medida,nueva,operacion,origenFase,pendientes,quitar,revisar,situar,totales} from '../../src/views/Fabricacion/Cad/ruta.mjs'
+import {ahorro,avance,circular,costeOperacion,desde,envio,exigido,heredada,heredados,legible,medida,nueva,operacion,origenFase,pendientes,quitar,revisar,situar,totales} from '../../src/views/Fabricacion/Cad/ruta.mjs'
 import {cilindros,medidas} from '../../src/views/Fabricacion/Cad/geometria.mjs'
 import {propuesta} from '../../src/views/Fabricacion/Cad/propuesta.mjs'
+import {identificar} from '../../src/views/Fabricacion/Cad/articulos.mjs'
 import {prepare} from '../../src/views/Fabricacion/Cad/modelo.mjs'
 
 const shop={phases:[{id:1,description:'Torneado',centers:[3],hourlyCost:null,subcontracted:false},{id:2,description:'Montaje',centers:[],hourlyCost:20,subcontracted:false}],
@@ -99,9 +100,28 @@ test('lo que ya dice la ficha de un artículo reutilizado no se pide otra vez',(
   assert.equal(de({item,bucket:'Código exacto'},{action:'Pendiente'}).complete,true)
   assert.deepEqual(de({item,bucket:'Candidato'},{action:'Pendiente'}),{missing:['trazabilidad','qué se exige a la pieza'],started:false,complete:false},'un parecido no cuenta')
   assert.equal(de({item,bucket:'Código exacto'},{action:'Proponer alta'}).missing.length,2)
-  assert.deepEqual(de({},{tracking:'Por lote',quality:'3.1'}).missing,['criterio de aceptación'])
+  assert.deepEqual(de({},{tracking:'Por lote',quality:'3.1'}).missing,['qué se exige a la pieza'],'un texto libre no exige nada')
   assert.equal(de({},{tracking:'No aplica',quality:'No aplica',control:'No aplica'}).complete,true)
   assert.equal(de({item:{...item,tracking:''}}).missing.length,2,'sin dato no se da por hecho')
-  assert.deepEqual(de({},{mode:'MAKE',ruta:null,tracking:'Por lote',quality:'3.1',control:'Ok'}).missing,['definir la ruta'])
+  assert.deepEqual(de({},{mode:'MAKE',ruta:null,tracking:'Por lote',quality:'No aplica',control:'No aplica'}).missing,['definir la ruta'])
   assert.equal(de({item:{...item,process:'RUT-1'}},{mode:'MAKE',ruta:null}).complete,true)
+})
+test('lo que se exige sale de Calidad: certificados elegidos, los de su clase o controles de la ruta',()=>{
+  const r=(id,typeId,className,more)=>({id,typeId,className,typeName:'T'+typeId,typeActive:true,excluded:false,onPurchase:true,onManufacture:false,...more})
+  const shop={certificates:{classes:[{id:1,name:'Pieza / Muelle'},{id:2,name:'Piezas raras'}],requirements:[r(1,7,'Pieza'),r(2,8,'Pieza'),r(3,8,'Pieza / Muelle',{excluded:true}),r(4,9,'Pieza',{onPurchase:false,onManufacture:true})]}}
+  const a={mode:'BUY',alta:{classId:1},quality:'',certificados:[]}
+  assert.deepEqual(heredados(a,shop).map(x=>x.typeId),[7],'la clase más cercana manda')
+  assert.deepEqual(heredados({...a,mode:'MAKE'},shop).map(x=>x.typeId),[9])
+  assert.deepEqual(heredados({...a,alta:{classId:2}},shop),[],'«Piezas raras» no cuelga de «Pieza»')
+  assert.equal(exigido(a,null),false)
+  assert.equal(exigido({...a,certificados:[{typeId:7}]},null),true)
+  assert.equal(exigido({...a,mode:'MAKE',ruta:{operations:[operacion({controls:[{controlId:1}]})]}},null),true)
+})
+test('un código idéntico contrastado no necesita justificación; otro código, sí',()=>{
+  const cat={rows:[{id:1,code:'MINA',description:'Mina',attrs:[],active:true,classification:'',unit:'ud'},{id:2,code:'OTRA',description:'Otra',attrs:[],active:true,classification:'',unit:'ud'}],complete:true}
+  const n={name:'MINA',action:'Reutilizar',link:1,ack:true,reason:''}
+  assert.equal(identificar(n,cat).state,0)
+  assert.notEqual(identificar({...n,ack:false},cat).state,0)
+  assert.notEqual(identificar({...n,link:2},cat).state,0)
+  assert.equal(identificar({...n,link:2,reason:'Equivalente'},cat).state,0)
 })

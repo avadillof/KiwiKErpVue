@@ -14,7 +14,7 @@ import {referencia} from './articulos.mjs'
 import {MODO} from './aspecto.mjs'
 import Calidad from './Calidad.vue'
 import Ruta from './Ruta.vue'
-import {avance,deFicha,faseDe,totales} from './ruta.mjs'
+import {SIN_EXIGENCIAS,avance,deFicha,faseDe,heredados,totales} from './ruta.mjs'
 /** Ficha preliminar de cada artículo, con la misma forma que Estructuras: lista a todo el ancho y ficha en su diálogo. */
 const props=defineProps(['session','articles','node','active','matches','units','editing','shop','options','canSheet'])
 // `edit` abre la ficha y toma nota de cómo estaba; `cancel` la deja así; `done` la acepta.
@@ -25,7 +25,10 @@ const kept=a=>deFicha(a,props.matches.get(a.id))
 const progress=computed(()=>new Map(props.articles.map(a=>[a.id,avance(a,props.session,props.shop,props.matches)])))
 const complete=a=>progress.value.get(a.id).complete
 /** «Aprobar la ruta, trazabilidad y criterio de aceptación». */
-const asks=a=>a.quality==='No aplica'?'Sin exigencias':a.quality
+const asks=a=>{
+  const certs=[...a.certificados||[],...heredados(a,props.shop).map(r=>({name:r.typeName}))].map(c=>c.name)
+  return certs.length?certs.join(', '):a.quality===SIN_EXIGENCIAS?'Sin exigencias':''
+}
 const up=t=>t.charAt(0).toUpperCase()+t.slice(1)
 const lacks=a=>up(new Intl.ListFormat('es').format(progress.value.get(a.id).missing.map(x=>x.text)))
 // El globo con lo que falta: al pasar el cursor, con el teclado o tocando. Se puede entrar en él para leerlo entero.
@@ -102,7 +105,7 @@ const time=a=>{const t=totales(a.ruta.operations,props.shop,a.lote||1);return (t
         <span class="wide" v-if="a.mode==='MAKE'"><b :class="{blank:stage(a)==='none'&&!kept(a)?.process}" :title="phases(a)">{{phases(a)||kept(a)?.process||'Sin definir'}}</b><small v-if="stage(a)==='none'&&kept(a)?.process">La de su ficha</small><small v-if="stage(a)!=='none'"><Tag :value="PHASE[stage(a)][0]" :severity="PHASE[stage(a)][1]"/> {{time(a)}}</small></span>
         <span class="wide blank" v-else>{{a.mode==='UNKNOWN'?'':'No lleva'}}</span>
         <span class="wide" v-if="a.mode!=='PHANTOM'&&kept(a)"><b>{{kept(a).tracking}}</b><small>{{asks(a)||'Según su ficha'}}</small></span>
-        <span class="wide" v-else-if="a.mode!=='PHANTOM'"><b :class="{blank:!a.tracking&&!a.quality}">{{a.tracking||asks(a)||'Sin definir'}}</b><small v-if="a.tracking&&a.quality">{{asks(a)}}</small></span>
+        <span class="wide" v-else-if="a.mode!=='PHANTOM'"><b :class="{blank:!a.tracking&&!asks(a)}">{{a.tracking||asks(a)||'Sin definir'}}</b><small v-if="a.tracking&&asks(a)">{{asks(a)}}</small></span>
         <span class="wide blank" v-else>No lleva</span>
         <span class="filled" :class="'s-'+situation(a)"><template v-if="complete(a)"><i class="pi pi-check-circle"></i>Nada, completa</template><button v-else type="button" class="alert" :aria-label="'Falta: '+lacks(a).toLowerCase()" @mouseenter="explain($event,a)" @mouseleave="leave" @focus="explain($event,a)" @blur="leave" @click.stop="explain($event,a)" @dblclick.stop @keydown.enter.stop @keydown.space.stop @keydown.esc.stop="tip.hide()"><i class="pi pi-exclamation-triangle"></i>{{progress.get(a.id).missing.length===1?'1 pendiente':progress.get(a.id).missing.length+' pendientes'}}</button></span>
         <Button icon="pi pi-ellipsis-v" text rounded size="small" severity="secondary" class="dots" :aria-label="'Acciones de '+name(a)" aria-haspopup="true" @click.stop="emit('menu',$event,a.id)"/>

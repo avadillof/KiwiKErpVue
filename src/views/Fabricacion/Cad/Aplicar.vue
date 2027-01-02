@@ -47,7 +47,8 @@ const plural=(n,one,many)=>n===1?one:many
 const gains=computed(()=>[
   {n:c.value.create,text:plural(c.value.create,'artículo nuevo','artículos nuevos'),icon:'pi pi-tag',tab:'articles'},
   {n:c.value.lists,text:plural(c.value.lists,'lista de materiales','listas de materiales'),icon:'pi pi-list',tab:'lists'},
-  {n:c.value.routes,text:plural(c.value.routes,'ruta de fabricación','rutas de fabricación'),icon:'pi pi-cog',tab:'routes'}
+  {n:c.value.routes,text:plural(c.value.routes,'ruta de fabricación','rutas de fabricación'),icon:'pi pi-cog',tab:'routes'},
+  {n:c.value.certificates,text:plural(c.value.certificates,'certificado exigido','certificados exigidos'),icon:'pi pi-verified',tab:'articles'}
 ].filter(x=>x.n))
 const untouched=computed(()=>[c.value.reuse&&c.value.reuse+plural(c.value.reuse,' artículo que ya existe se reutiliza',' artículos que ya existen se reutilizan')+' sin tocar su ficha.',c.value.excluded&&c.value.excluded+plural(c.value.excluded,' excluido.',' excluidos.')].filter(Boolean).join(' '))
 /** Conjuntos que ya tienen una lista distinta: si se conserva o se revisa solo se decide aquí. */
@@ -130,7 +131,7 @@ const day=v=>new Date(v).toLocaleString('es-ES',{dateStyle:'short',timeStyle:'sh
     <template v-if="review">
       <section class="gain">
         <p v-if="!gains.length" class="no-gain">{{review.nothingToCreate&&!review.blocked?'No queda nada por crear: lo decidido ya está en KiwiKERP.':'Con lo decidido hasta ahora no se crearía nada.'}}</p>
-        <template v-else><h4>{{review.blocked?'Se crearía en borrador':'Se creará en borrador'}}</h4><div class="chips"><button v-for="x in gains" :key="x.tab" type="button" title="Ver cuáles" @click="tab=x.tab;detail=true"><i :class="x.icon"></i><b>{{x.n}}</b>{{x.text}}</button></div></template>
+        <template v-else><h4>{{review.blocked?'Se crearía en borrador':'Se creará en borrador'}}</h4><div class="chips"><button v-for="x in gains" :key="x.icon" type="button" title="Ver cuáles" @click="tab=x.tab;detail=true"><i :class="x.icon"></i><b>{{x.n}}</b>{{x.text}}</button></div></template>
         <small v-if="untouched">{{untouched}}</small>
       </section>
 
@@ -204,6 +205,7 @@ const day=v=>new Date(v).toLocaleString('es-ES',{dateStyle:'short',timeStyle:'sh
       <li><b>{{c.lists}}</b>{{c.lists===1?'lista de materiales':'listas de materiales'}} en borrador, con {{c.lines}} {{c.lines===1?'línea':'líneas'}}</li>
       <li><b>{{c.reuse}}</b>{{c.reuse===1?'artículo existente':'artículos existentes'}}, sin tocar su ficha</li>
       <li v-if="c.routes"><b>{{c.routes}}</b>{{c.routes===1?'ruta aprobada':'rutas aprobadas'}}, en borrador y asignadas a su artículo</li>
+      <li v-if="c.certificates"><b>{{c.certificates}}</b>{{c.certificates===1?'certificado exigido':'certificados exigidos'}} en Calidad</li>
     </ul>
     <p>Se guarda todo o nada. No se publica ninguna lista ni ruta, ni se crean órdenes, pedidos o movimientos.</p>
     <label class="inline"><Checkbox v-model="agreed" binary :disabled="saving"/>Ingeniería ha revisado esta propuesta</label>

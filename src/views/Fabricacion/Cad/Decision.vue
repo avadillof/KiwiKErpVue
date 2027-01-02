@@ -62,7 +62,9 @@ function search(){
 // Cada decisión enseña lo que hace falta después: los datos del alta, o la comparación que hay que contrastar.
 const tab=ref(n.value.action==='Proponer alta'?'alta':props.enabled?'supply':'tech')
 watch(()=>n.value.action,a=>{tab.value=a==='Proponer alta'?'alta':a==='Reutilizar'?'tech':props.enabled?'supply':'tech'})
-const lacking=computed(()=>[chosen.value&&!n.value.ack&&'contrastar los datos',!n.value.reason.trim()&&'la justificación'].filter(Boolean).join(' y '))
+/** Hay que explicarlo si el código elegido no es el del diseño o si se ha cambiado una cantidad. Un alta o un código idéntico se explican solos. */
+const explain=computed(()=>chosen.value&&props.result.bucket!=='Código exacto'||(props.lines||[]).some(l=>l.from!==l.quantity))
+const lacking=computed(()=>[chosen.value&&!n.value.ack&&'contrastar los datos',explain.value&&!n.value.reason.trim()&&'la justificación'].filter(Boolean).join(' y '))
 const isNew=computed(()=>n.value.action==='Proponer alta')
 /** Lo que no admite la ficha del artículo no se puede escoger; en una alta se avisa, porque la clase aún se puede cambiar. */
 const clash=value=>value==='UNKNOWN'?'':isNew.value?revisar({...n.value,mode:value},props.options,props.kind).find(b=>b.field!=='tracking')?.text||'':chosen.value||props.result.bucket==='Código exacto'?ficha(value,item.value):''
@@ -110,7 +112,7 @@ const HOW={BUY:'Se compra completo, sin desglosar.',MAKE:'Lleva su propia lista 
         </div>
         <div v-if="n.action!=='Pendiente'" class="settle">
           <label v-if="chosen" class="check"><Checkbox v-model="n.ack" binary/>He contrastado los datos técnicos</label>
-          <FloatField label="Justificación"><Textarea v-model="n.reason" rows="2" autoResize placeholder="Plano, ficha o comprobación en la que te basas" aria-label="Justificación" fluid/></FloatField>
+          <FloatField :label="explain?'Justificación':'Justificación (opcional)'"><Textarea v-model="n.reason" rows="2" autoResize placeholder="Plano, ficha o comprobación en la que te basas" aria-label="Justificación" fluid/></FloatField>
           <p v-if="lacking" class="lacking"><i class="pi pi-info-circle"></i>Falta {{lacking}}.</p>
         </div>
       </template>

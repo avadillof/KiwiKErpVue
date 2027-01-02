@@ -38,7 +38,7 @@ export function resumir(key,m,n){
   if(key==='confirmado')return 'Datos técnicos contrastados por Ingeniería.'
   if(n?.action==='Reutilizar'&&n.link&&(key==='exacto'||key==='posible')){
     const reason=!!n.reason?.trim()
-    return n.ack?(reason?'Falta completar los datos técnicos.':'Datos contrastados. Solo falta la justificación.'):'Elegido. Falta marcar que has contrastado los datos'+(reason?'.':' y la justificación.')
+    return n.ack?'El código no es el del diseño. Falta la justificación.':'Elegido. Falta marcar que has contrastado los datos'+(reason||key==='exacto'?'.':' y la justificación.')
   }
   if(key==='exacto')return 'Ya existe en KiwiKERP. Falta confirmar que es el mismo.'
   if(missing)return 'Falta validar los datos técnicos.'

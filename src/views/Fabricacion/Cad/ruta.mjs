@@ -150,6 +150,17 @@ export function pendientes(operations,warnings,shop){
 export const medida=unit=>String(unit||'').replace(/\s*(\bpor\b|\/).*$/i,'').trim()
 /** El artículo de KiwiKERP que se reutiliza, si ya trae su trazabilidad: lo que dice su ficha no se vuelve a pedir. Un parecido sin confirmar no cuenta. */
 export const deFicha=(a,m)=>m?.item?.tracking&&(a.action==='Reutilizar'||a.action==='Pendiente'&&m.bucket==='Código exacto')?m.item:null
+export const SIN_EXIGENCIAS='No aplica'
+/** Los certificados que una pieza nueva hereda de su clase técnica, como los resuelve Calidad: manda la clase más cercana y solo cuentan los de comprar o los de fabricar. */
+export function heredados(a,shop){
+  const {classes,requirements}=shop?.certificates||{},path=classes?.find(c=>c.id===a.alta?.classId)?.name
+  if(!path)return []
+  const near=new Map()
+  for(const r of requirements)if((path===r.className||path.startsWith(r.className+' / '))&&!(near.get(r.typeId)?.className.length>=r.className.length))near.set(r.typeId,r)
+  return [...near.values()].filter(r=>!r.excluded&&r.typeActive&&(a.mode==='MAKE'?r.onManufacture:a.mode==='SUBCONTRACT'?r.onPurchase||r.onManufacture:r.onPurchase))
+}
+/** Está decidido qué se exige: nada, un certificado, lo que ya pide su clase o los controles de su ruta. */
+export const exigido=(a,shop)=>a.quality===SIN_EXIGENCIAS||!!a.certificados?.length||!!heredados(a,shop).length||!!a.ruta?.operations.some(o=>o.controls.length)
 /** Lo que le falta a la ficha de una pieza: qué es, cómo se resuelve y, si la ruta tiene fallos, cuáles. De la ruta se dice solo el paso siguiente. */
 export function avance(a,session,shop,matches){
   if(a.mode==='UNKNOWN')return {missing:[{text:'decidir el suministro',help:'Di si se fabrica, se compra o se encarga.'}],started:false,complete:false}
@@ -162,10 +173,9 @@ export function avance(a,session,shop,matches){
       :check.stop.length?{text:'terminar la ruta',help:'Antes de aprobarla hay que arreglar:',list:check.stop}
       :{text:'aprobar la ruta',help:check.warn.length?'Está completa. Repasa estos avisos y apruébala:':'Está completa. Falta que Ingeniería la apruebe.',list:check.warn})
   }
-  const open=!own&&!has('quality')&&!has('control')
-  if(!own)for(const [k,text,help] of [['tracking','trazabilidad','Elige por número de serie, por lote o que no aplica.'],...open?[['quality','qué se exige a la pieza','Marca «No se exige nada», o el ensayo o certificado que necesita.']]:[['quality','ensayo o certificado','Escribe cuál se exige.'],['control','criterio de aceptación','Escribe qué valor, tolerancia o norma debe cumplir.']]])
-    if(!has(k))missing.push({text,help})
-  return {missing,started:!!own||!!r?.operations.length||['tracking','quality','control'].some(has),complete:!missing.length}
+  if(!own&&!has('tracking'))missing.push({text:'trazabilidad',help:'Elige por número de serie, por lote o que no aplica.'})
+  if(!own&&!exigido(a,shop))missing.push({text:'qué se exige a la pieza',help:(has('quality')?'«'+a.quality+'» es solo una nota. ':'')+(a.mode==='MAKE'?'Elige un certificado o un control de los de Calidad, o marca «Sin certificado».':'Elige un certificado de los de Calidad, o marca «No se exige nada».')})
+  return {missing,started:!!own||!!r?.operations.length||['tracking','quality'].some(has)||!!a.certificados?.length,complete:!missing.length}
 }
 /** Lo que viaja al Back. */
 export const envio=(ruta,valid)=>({code:ruta.code.trim(),description:ruta.description.trim(),source:ruta.source,suggestionId:ruta.suggestionId,operations:ruta.operations.map(o=>({
