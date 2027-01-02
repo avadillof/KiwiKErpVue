@@ -146,7 +146,7 @@ const fig=(v,d=2)=>Number(v).toLocaleString('es-ES',{maximumFractionDigits:d}),m
   </div>
 </template>
 <style scoped>
-.advisor{display:grid;gap:14px;align-content:start}
+.advisor{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;align-content:start}
 .ask,.wait{padding:14px 15px;border:1px solid #e1e9d8;border-radius:11px;background:#fbfcf8;min-width:0}
 h4{display:flex;align-items:center;gap:9px;margin:0 0 10px;font-size:14px;color:#213342}h4 i{color:#719400}
 .fields{display:grid;grid-template-columns:2fr 1fr 1fr;gap:12px 14px}.wide{grid-column:1/-1}

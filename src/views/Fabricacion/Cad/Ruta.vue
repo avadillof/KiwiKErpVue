@@ -111,6 +111,7 @@ function approve(){
 }
 const again=()=>{n.value.ruta={...route.value,applied:null,approved:false,code:(route.value.code+'-B').slice(0,50)}}
 const resource=ref(),note=ref('')
+const placeOf=computed(()=>props.shop?.centers.find(c=>c.id===op.value?.centerId))
 function ask(kind,more){
   const center=props.shop?.centers.find(c=>c.id===op.value.centerId)
   if(kind==='link'){
@@ -125,7 +126,10 @@ function created(r){
   const o=route.value.operations.find(x=>x.key===chosen.value)
   // En la ficha de la máquina se puede cambiar el centro: entonces ya no es la de esta operación.
   if(r.kind==='machine'&&r.centerId!==o?.centerId){note.value='La máquina se ha creado en otro centro, así que no se ha puesto en esta operación.';return emit('reload')}
-  note.value=r.note;waiting.value={...r,key:chosen.value};emit('reload')
+  note.value=r.note
+  // En una ruta aprobada no se cambia nada: la máquina queda disponible en su centro, que es lo que faltaba.
+  if(!locked.value)waiting.value={...r,key:chosen.value}
+  emit('reload')
 }
 watch(()=>props.shop,()=>{
   const r=waiting.value,o=route.value?.operations.find(x=>x.key===r?.key)
@@ -150,7 +154,7 @@ watch(()=>props.shop,()=>{
         <template v-else>
           <Message v-if="route.applied" severity="success" icon="pi pi-check-circle" class="top-note">Creada en KiwiKERP como {{route.applied.process}}, revisión {{route.applied.revision}} en borrador. Se revisa y publica en Procesos de fabricación.<Button label="Preparar otra ruta" text size="small" @click="again"/></Message>
           <Message v-else-if="lost.length&&check.stop.length" severity="warn" icon="pi pi-exclamation-triangle" class="top-note">Se aprobó sin estar completa, así que vuelve a estar abierta. No se ha perdido nada. {{check.stop.join(' ')}}<Button v-if="dry" label="Ir a Materiales" text size="small" @click="tab='raw'"/></Message>
-          <Message v-if="homeless.length&&!route.applied" severity="warn" icon="pi pi-building" class="top-note">{{homeless.length===1?'Una operación no tiene dónde hacerse':homeless.length+' operaciones no tienen dónde hacerse'}}. Se puede crear el borrador, pero no fabricar.<Button v-for="o in homeless" :key="o.key" :label="posicion(route,o.key)+' '+(faseDe(o,shop)||'Sin fase')" icon="pi pi-arrow-right" iconPos="right" size="small" outlined severity="warn" @click="visit({tab:'ops',op:o.key})"/></Message>
+          <Message v-if="homeless.length&&!route.applied" severity="warn" icon="pi pi-building" class="top-note">{{homeless.length===1?'Una operación no tiene dónde hacerse':homeless.length+' operaciones no tienen dónde hacerse'}}. Se puede crear el borrador, pero no fabricar.{{route.approved?' La ruta está aprobada: para cambiarla, vuelve a editarla.':''}}<Button v-if="route.approved" label="Volver a editar" icon="pi pi-pencil" size="small" severity="warn" @click="visit({tab:'ops',op:homeless[0].key})"/><Button v-for="o in homeless" :key="o.key" :label="posicion(route,o.key)+' '+(faseDe(o,shop)||'Sin fase')" icon="pi pi-arrow-right" iconPos="right" size="small" outlined severity="warn" @click="visit({tab:'ops',op:o.key})"/></Message>
           <Message v-else-if="route.approved" severity="success" icon="pi pi-verified" class="top-note">Aprobada por Ingeniería. Se creará en borrador desde la pestaña Confirmar.<Button label="Volver a editar" text size="small" @click="reopen"/></Message>
           <Message v-if="note" severity="warn" class="top-note">{{note}}</Message>
           <div class="head"><div class="entry"><label for="cad-rt-code">Código de la ruta</label><InputText id="cad-rt-code" v-model.trim="route.code" maxlength="50" size="small" :disabled="locked" fluid/></div><div class="entry grow2"><label for="cad-rt-name">Descripción</label><InputText id="cad-rt-name" v-model="route.description" maxlength="145" size="small" :disabled="locked" fluid/></div>
@@ -167,7 +171,9 @@ watch(()=>props.shop,()=>{
               <p v-if="!route.operations.length" class="none">Sin operaciones todavía.</p>
               <div v-if="!locked" class="more"><Button label="Añadir operación" icon="pi pi-plus" outlined size="small" @click="add"/><Button label="Copiar de otra ruta" icon="pi pi-copy" text size="small" @click="likes"/></div>
             </div>
-            <div class="edit"><Operacion v-if="op" :key="op.key" :route="route" :operation="op" :shop="shop" :parts="parts" :locked="locked" :canCenter="can(PERM.MANUFACTURING_WORK_CENTERS)" :canMachine="can(PERM.MANUFACTURING_MACHINES)" :canPhases="can(PERM.MANUFACTURING_PHASES)" @resource="ask"/><p v-else class="none">Elige una operación.</p></div>
+            <div class="edit"><Message v-if="op&&!route.applied&&faltaCentro(op,shop)" severity="warn" icon="pi pi-exclamation-triangle" class="fix"><template v-if="placeOf"><b>{{placeOf.name}}</b> no tiene ninguna máquina activa. {{can(PERM.MANUFACTURING_MACHINES)?'Da de alta una, aunque sea un puesto o una mesa de trabajo, o elige otro centro.':'Elige otro centro, o pide a quien lleve las máquinas que dé de alta una.'}}</template><template v-else>Elige en qué centro se hace esta operación.</template>
+              <span class="acts"><Button v-if="placeOf&&can(PERM.MANUFACTURING_MACHINES)" label="Crear máquina en este centro" icon="pi pi-plus" size="small" severity="warn" @click="ask('machine')"/><Button :label="placeOf?'Elegir otro centro':'Elegir centro'" icon="pi pi-building" size="small" outlined severity="warn" @click="visit({tab:'ops',op:op.key})"/></span></Message>
+            <Operacion v-if="op" :key="op.key" :route="route" :operation="op" :shop="shop" :parts="parts" :locked="locked" :canCenter="can(PERM.MANUFACTURING_WORK_CENTERS)" :canMachine="can(PERM.MANUFACTURING_MACHINES)" :canPhases="can(PERM.MANUFACTURING_PHASES)" @resource="ask"/><p v-else class="none">Elige una operación.</p></div>
           </div>
           <div v-if="!route.applied&&!route.approved" class="approve">
             <details v-if="check.stop.length||check.warn.length"><summary><i :class="check.stop.length?'pi pi-times-circle':'pi pi-info-circle'"></i>{{check.stop.length?(check.stop.length===1?'Falta 1 cosa':'Faltan '+check.stop.length+' cosas')+' para aprobarla':check.warn.length===1?'1 aviso':check.warn.length+' avisos'}}</summary><ul><li v-for="x in check.stop" :key="x" class="stop">{{x}}</li><li v-for="x in check.warn" :key="x">{{x}}</li></ul></details>
@@ -205,6 +211,7 @@ watch(()=>props.shop,()=>{
 .head dl{display:flex;gap:20px;margin:0;padding:0 4px 3px}dt{font-size:12px;color:#576c81}dd{margin:0;font-size:16px;font-weight:700;color:#274632;font-variant-numeric:tabular-nums;white-space:nowrap}
 .work{display:grid;grid-template-columns:minmax(240px,4fr) minmax(0,8fr);gap:14px;align-items:start}
 .steps{display:grid;gap:6px;position:sticky;top:0}
+.fix{margin-bottom:12px}.fix .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:9px}
 .step{display:flex;align-items:flex-start;gap:10px;padding:9px 6px 9px 11px;border:1px solid #e1e9d8;border-radius:10px;background:#fff;cursor:pointer}.step:hover{background:#f8fce8}.step.homeless{border-color:#f0c98a;background:#fffaf1}.step em{display:inline-flex;align-items:center;gap:5px;margin-left:6px;color:#a35a00;font-style:normal;font-weight:600}.step em i{font-size:11.5px}.step.on{border-color:#9cc10a;background:#f1f7e2;box-shadow:inset 3px 0 #9cc10a}
 .step>b{min-width:24px;color:#576c81;font-variant-numeric:tabular-nums}.step>span{flex:1;min-width:0}.step strong{display:flex;align-items:flex-start;gap:7px;line-height:21px;font-size:13.5px;color:#213342;overflow-wrap:anywhere}.blank{font-weight:400!important;color:#945c00!important}.step .t{display:flex;flex-wrap:wrap;align-items:center;gap:3px 8px;font-variant-numeric:tabular-nums}
 .legend{display:flex;flex-wrap:wrap;gap:4px 14px;margin:2px 0 0;padding:0 3px}

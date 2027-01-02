@@ -84,7 +84,7 @@ const amount=v=>v==null?'—':Number(v).toLocaleString('es-ES',{maximumFractionD
   </div>
 </template>
 <style scoped>
-.stuff{display:grid;gap:14px;align-content:start}
+.stuff{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;align-content:start}
 table{margin:0}td small{display:block}td .origin{margin-left:8px}
 .num{text-align:right;font-variant-numeric:tabular-nums}.num :deep(input){width:150px;text-align:right}
 .where{width:min(230px,100%)}
