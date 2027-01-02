@@ -46,8 +46,8 @@ const controls=computed(()=>(n.value.ruta?.operations||[]).flatMap(o=>o.controls
       <div class="ways two" role="radiogroup" aria-label="Qué se exige a la pieza terminada">
         <button v-for="w in ASKS" :key="w.value" type="button" role="radio" :aria-checked="asks===w.value" class="way" @click="demand(w.value)"><i :class="w.icon"></i><span><b>{{w.label}}</b><small>{{w.help}}</small></span><i class="tick pi pi-check-circle"></i></button>
       </div>
-      <div v-if="asks==='some'" class="ask"><div class="entry"><label for="cad-quality">Ensayo o certificado</label><InputText id="cad-quality" v-model="n.quality" placeholder="Certificado 3.1, prueba de estanquidad…" fluid/></div>
-        <div class="entry"><label for="cad-control">Criterio de aceptación</label><Textarea id="cad-control" v-model="n.control" rows="1" autoResize placeholder="Valor, tolerancia o norma que debe cumplir" fluid/></div></div>
+      <div v-if="asks==='some'" class="ask"><div class="entry"><label for="cad-quality">Ensayo o certificado</label><InputText id="cad-quality" v-model="n.quality" placeholder="Qué documento o prueba se pide" fluid/></div>
+        <div class="entry"><label for="cad-control">Criterio de aceptación</label><Textarea id="cad-control" v-model="n.control" rows="1" autoResize placeholder="Qué tiene que cumplir para darlo por bueno" fluid/></div></div>
     </section>
     <section v-if="n.mode==='MAKE'" class="block">
       <h4><i class="pi pi-list-check"></i>Controles durante la fabricación<small v-if="controls.length">{{controls.length}}</small></h4>
