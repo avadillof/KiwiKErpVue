@@ -213,6 +213,8 @@ const INTERNA=/(?<![\p{L}\d_-])B\d{1,3}(?![\p{L}\d_-])/gu
 /** La primera referencia interna de la IA («B1») que queda en las instrucciones, o vacío. */
 export const interna=o=>String(o.instructions||'').match(INTERNA)?.[0]||''
 export const internas=o=>[...new Set(String(o.instructions||'').match(INTERNA)||[])]
+/** Las piezas con un borrador de la IA, sin aprobar ni crear, que todavía usa esos nombres. */
+export const porNombrar=nodes=>nodes.filter(a=>a.ruta?.source==='IA'&&a.ruta.suggestionId&&!a.ruta.approved&&!a.ruta.applied&&a.ruta.operations.some(interna))
 /** Cambia «B1» por el código del componente, con la lista que se le envió a la IA. «B1 a B3» son los tres. Con `names`, la primera vez pone también su descripción. Lo que no se sabe, se deja. */
 export function nombrar(text,refs,names){
   const was=String(text??'')

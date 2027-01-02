@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {ahorro,avance,avisoRecurso,circular,costeOperacion,deIa,desde,envio,exigido,heredada,heredados,legible,medida,nueva,operacion,origenFase,pendientes,propio,quitar,revisar,situar,totales,sumaMateria,desglose,enlazar,idMateria,repetida,alDia,yaLoHace,depurar,retirar,repartir,porColocar,colocar,parecidos,porUnidad,titular,interna,nombrar,traducir,paraCuales,alternativaDe,recomendadas,esEtiqueta} from '../../src/views/Fabricacion/Cad/ruta.mjs'
+import {ahorro,avance,avisoRecurso,circular,costeOperacion,deIa,desde,envio,exigido,heredada,heredados,legible,medida,nueva,operacion,origenFase,pendientes,propio,quitar,revisar,situar,totales,sumaMateria,desglose,enlazar,idMateria,repetida,alDia,yaLoHace,depurar,retirar,repartir,porColocar,colocar,parecidos,porUnidad,titular,interna,nombrar,traducir,paraCuales,alternativaDe,recomendadas,esEtiqueta,porNombrar} from '../../src/views/Fabricacion/Cad/ruta.mjs'
 import {cilindros,medidas} from '../../src/views/Fabricacion/Cad/geometria.mjs'
 import {propuesta} from '../../src/views/Fabricacion/Cad/propuesta.mjs'
 import {identificar} from '../../src/views/Fabricacion/Cad/articulos.mjs'
@@ -297,4 +297,9 @@ test('lo que faltaba deja de estar pendiente cuando alguien lo elige',()=>{
 })
 test('la primera vez que se nombra un componente va también su descripción',()=>{
   assert.equal(nombrar('Monta B2 en B1. Revisa B1.',{B1:'QA-CUERPO',B2:'QA-CUERPO-2'},{B1:'Cuerpo tubular'}),'Monta QA-CUERPO-2 en QA-CUERPO (Cuerpo tubular). Revisa QA-CUERPO.')
+})
+
+test('solo se renombran los borradores de la IA que nadie ha aprobado',()=>{
+  const a=(id,more,instructions='Monta B1.')=>({id,ruta:{source:'IA',suggestionId:7,approved:false,applied:null,operations:[operacion({instructions})],...more}})
+  assert.deepEqual(porNombrar([a('si'),a('aprobada',{approved:true}),a('creada',{applied:{}}),a('a mano',{source:'MANUAL'}),a('limpia',{},'Monta el cuerpo.'),{id:'sin ruta',ruta:null}]).map(x=>x.id),['si'])
 })

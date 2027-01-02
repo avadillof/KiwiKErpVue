@@ -8,7 +8,7 @@ const WAIT=1500,RETRY=15000
  * Guarda solo los expedientes abiertos. Cada uno lleva en `remote` lo que KiwiKERP sabe de él; lo de aquí dentro no se ve en pantalla.
  * Las decisiones y los archivos van por separado: si un archivo no sube, las decisiones se guardan igual.
  */
-export function guardador({editing,count,waiting,signal}){
+export function guardador({editing,count,waiting,known=()=>true,signal}){
   const inner=new WeakMap()
   const of=s=>{
     const raw=toRaw(s)
@@ -19,7 +19,7 @@ export function guardador({editing,count,waiting,signal}){
   /** Ya guardado: lo que se acaba de abrir. */
   function adopt(s,head,files){
     s.remote=fresh({key:head.requestKey,id:head.id,version:head.version,at:head.updatedAt,by:head.updatedBy,status:head.status,files})
-    Object.assign(of(s),{last:huella(estado(s)),cad:toRaw(s.cad)})
+    Object.assign(of(s),{last:huella(estado(s)),cad:toRaw(s.cad),count:{total:head.total,pending:head.pending}})
   }
   function mark(s,delay=WAIT){
     if(!s||!s.cad&&!s.docs.length)return
@@ -45,8 +45,12 @@ export function guardador({editing,count,waiting,signal}){
       k.again=false
       if(r.conflict)return false
       const data=estado(s,editing(s)),text=huella(data)
-      if(r.id&&text===k.last)break
-      const body={requestKey:r.key,reference:s.ref+(s.copia?' (copia)':''),configuration:s.config,revision:s.revision,sourceName:s.source,sourceHash:s.stepLink,...count(s),version:r.version,state:data}
+      // Sin el catálogo leído no se sabe qué está decidido: se deja el recuento que había.
+      const counted=!known()&&k.count?k.count:count(s)
+      // Con los borradores recién creados, el recuento cambia al releer el catálogo aunque no se haya decidido nada más.
+      const stale=r.status==='APPLIED'&&!!k.count&&(counted.total!==k.count.total||counted.pending!==k.count.pending)
+      if(r.id&&text===k.last&&!stale)break
+      const body={requestKey:r.key,reference:s.ref+(s.copia?' (copia)':''),configuration:s.config,revision:s.revision,sourceName:s.source,sourceHash:s.stepLink,...counted,version:r.version,state:data}
       const cad=toRaw(s.cad)
       if(cad&&k.cad!==cad)body.structure=cad
       r.saving=true
@@ -55,7 +59,7 @@ export function guardador({editing,count,waiting,signal}){
         Object.assign(r,{id:head.id,version:head.version,at:head.updatedAt,by:head.updatedBy,status:head.status,error:''})
         // Si el primer envío se quedó sin respuesta, lo guardado puede ser aquel: se vuelve a enviar.
         if(created&&k.unsure){k.last='';k.cad=null;k.again=true}
-        else {k.last=text;k.cad=cad}
+        else {k.last=text;k.cad=cad;k.count=counted}
         k.unsure=false
       }catch(e){
         const current=e?.response?.status===409&&e.response.data?.current

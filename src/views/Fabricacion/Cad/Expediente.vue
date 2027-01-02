@@ -27,11 +27,11 @@ import Menu from 'primevue/menu'
 import SelectButton from 'primevue/selectbutton'
 import Splitter from 'primevue/splitter'
 import SplitterPanel from 'primevue/splitterpanel'
-import { readCadProducts, cadOptions, cadResources, cadProblem, listDossiers, archiveDossier, openDossier } from './consulta'
+import { readCadProducts, cadOptions, cadResources, cadProblem, listDossiers, archiveDossier, openDossier, readSuggestion } from './consulta'
 import Curso from './Curso.vue'
 import {estrategia,ficha,trabas} from './compatibilidad.mjs'
 import {useMovible} from './movible.js'
-import {avance,deFicha,enlazar,exigido} from './ruta.mjs'
+import {avance,deFicha,enlazar,exigido,porNombrar,traducir} from './ruta.mjs'
 import {certificatesApi} from '@/services/Calidad/certificatesApi'
 import {isManufacturingStrategy,isSpecializedClass} from '@/services/Productos/supplyRules'
 import ClasesProducto from '@/views/Frm_Products/Clases/ClasesProducto.vue'
@@ -505,7 +505,8 @@ function contar(v){
   const p=proyecto({...v,catalog:cat.value}),m=conciliar(v,cat.value)
   return {total:p.decide.size,pending:[...p.decide].filter(id=>trabas(v.nodes.get(id),m.get(id)?.item,options.value,tipo(v)).length||v.nodes.get(id).action!=='Proponer alta'&&m.get(id).state!==0).length}
 }
-const keeper=guardador({editing:v=>deciding.value&&v===s.value?before:null,count:contar,waiting:()=>loadingCatalog.value,signal:lifetime.signal})
+const catalogued=computed(()=>!!cat.value.complete&&!loadingCatalog.value&&!!options.value)
+const keeper=guardador({editing:v=>deciding.value&&v===s.value?before:null,count:contar,waiting:()=>loadingCatalog.value,known:()=>catalogued.value,signal:lifetime.signal})
 watch([()=>s.value?.nodes,()=>s.value?.edits,()=>s.value?.references,()=>s.value?.tipo,()=>s.value?.ia,()=>s.value?.altas,deciding,
   ()=>s.value&&[s.value.ref,s.value.config,s.value.revision,s.value.fixedConfig,s.value.fixedRev,s.value.source,s.value.stepLink,...s.value.docs.map(d=>[d.hash,d.name,d.note,d.error,!!d.file,!!d.sheets].join('|'))].join('¦')
 ],()=>keeper.mark(s.value),{deep:true})
@@ -672,6 +673,8 @@ onBeforeRouteLeave(async()=>{
 
 // ---- De la propuesta a KiwiKERP
 const options=ref(null),bulk=ref(false)
+// El recuento de la lista de expedientes se corrige al releer el catálogo con los artículos recién creados.
+watch(()=>[catalogued.value,remote.value?.id,remote.value?.status,pending.value.length].join(),()=>{if(catalogued.value&&remote.value?.status==='APPLIED')keeper.mark(s.value)})
 // Tipo de los artículos nuevos: uno para todo el expediente, y se guarda con él. Solo se propone cuando no hay otro posible.
 const only=ref({category:null,type:null})
 const tipo=v=>v?.tipo||only.value
@@ -698,6 +701,22 @@ async function loadShop(){
   catch{if(!lifetime.signal.aborted)notice.value='No se han podido leer las fases y los centros de trabajo. Comprueba la conexión y vuelve a entrar en Proceso y calidad.'}
 }
 watch(step,v=>{if(v===2)void loadShop()})
+/** Los borradores que aún llaman «B1» a un componente se corrigen al abrir el expediente, sin tener que entrar en cada pieza. Una ruta aprobada no se toca. */
+const naming=new Set()
+async function nameParts(){
+  const v=s.value,id=v?.remote?.id
+  if(!id||!v.nodes||v.remote.conflict||naming.has(id))return
+  naming.add(id)
+  try{
+    for(const a of porNombrar([...v.nodes.values()])){
+      const from=a.ruta.suggestionId,r=await readSuggestion(id,from,lifetime.signal).catch(()=>null)
+      // Mientras llegaba la respuesta la han podido abrir, aprobar o cambiar.
+      if(!r?.refs||v.remote?.conflict||deciding.value&&n.value?.id===a.id||a.ruta?.suggestionId!==from||!porNombrar([a]).length)continue
+      for(const o of a.ruta.operations)traducir(o,r.refs,r.refNames)
+    }
+  }finally{naming.delete(id)}
+}
+watch(()=>[step.value===2&&!deciding.value,s.value?.remote?.id,!!s.value?.nodes],([here])=>{if(here)void nameParts()},{immediate:true})
 /** Los pendientes que ya se han encontrado por su código: solo falta que Ingeniería diga que son los mismos. */
 const found=computed(()=>pending.value.filter(a=>states.value.get(a.id)==='exacto').length)
 /** Cómo va cada apartado, para verlo sin entrar. */
