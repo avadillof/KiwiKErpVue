@@ -49,12 +49,14 @@ const mark=ref(''),mode=ref(null),find=ref('')
 const kinds=computed(()=>Object.entries(MODO).map(([key,label])=>({key,label,total:props.articles.filter(a=>a.mode===key).length})).filter(k=>k.total))
 // Si el último de un tipo cambia de suministro, su filtro deja de existir.
 watch(kinds,v=>{if(mode.value&&!v.some(k=>k.key===mode.value))mode.value=null})
-const name=a=>a.id===props.session.root?props.session.ref:referencia(a)
+/** Un artículo nuevo se llama como se le ha puesto, no como venía en el diseño. */
+const name=a=>a.action==='Proponer alta'&&a.code?.trim()||(a.id===props.session.root?props.session.ref:referencia(a))
+const says=a=>{const t=props.matches.get(a.id)?.item?.description||(a.action==='Proponer alta'?a.description:'');return t!==name(a)?t:''}
 // Primero el conjunto y lo que se fabrica: es lo que lleva ruta.
 const ORDER=['MAKE','SUBCONTRACT','BUY','UNKNOWN','PHANTOM']
 const sorted=computed(()=>[...props.articles].sort((a,b)=>(b.id===props.session.root)-(a.id===props.session.root)||ORDER.indexOf(a.mode)-ORDER.indexOf(b.mode)))
 const about=computed(()=>item.value?.description||n.value.description||n.value.name)
-const list=computed(()=>sorted.value.filter(a=>(!mark.value||situation(a)===mark.value)&&(!mode.value||a.mode===mode.value)&&(name(a)+' '+a.name+' '+(props.matches.get(a.id)?.item?.description||'')).toLowerCase().includes(find.value.toLowerCase())))
+const list=computed(()=>sorted.value.filter(a=>(!mark.value||situation(a)===mark.value)&&(!mode.value||a.mode===mode.value)&&(name(a)+' '+a.name+' '+says(a)).toLowerCase().includes(find.value.toLowerCase())))
 const next=computed(()=>{
   const at=list.value.findIndex(a=>a.id===n.value.id)
   return [...list.value.slice(at+1),...list.value.slice(0,Math.max(at,0))].find(a=>!complete(a))
@@ -101,7 +103,7 @@ const time=a=>{const t=totales(a.ruta.operations,props.shop,a.lote||1);return (t
     <div class="columns cells"><span>Artículo</span><span class="supply">Suministro</span><span class="wide">Ruta</span><span class="wide">Trazabilidad y calidad</span><span>Qué falta</span><span></span></div>
     <div ref="rows" class="rows">
       <div v-for="a in list" :key="a.id" role="button" tabindex="0" :class="['line','cells',{selected:active&&a.id===n.id}]" :title="a.name" @click="emit('choose',a.id)" @dblclick="emit('edit',a.id)" @keydown.enter.self="emit('edit',a.id)" @keydown.space.self.prevent="emit('choose',a.id)">
-        <span class="first"><i class="badge" :class="[ICON[a.mode],'m-'+a.mode]"></i><span><b>{{name(a)}}</b><small v-if="matches.get(a.id)?.item">{{matches.get(a.id).item.description}}</small></span></span>
+        <span class="first"><i class="badge" :class="[ICON[a.mode],'m-'+a.mode]"></i><span><b>{{name(a)}}</b><small v-if="says(a)">{{says(a)}}</small></span></span>
         <span class="supply"><em class="mode" :class="'m-'+a.mode">{{MODO[a.mode]}}</em></span>
         <span class="wide" v-if="a.mode==='MAKE'"><b :class="{blank:stage(a)==='none'&&!kept(a)?.process}" :title="phases(a)">{{phases(a)||kept(a)?.process||'Sin definir'}}</b><small v-if="stage(a)==='none'&&kept(a)?.process">La de su ficha</small><small v-if="stage(a)!=='none'"><Tag :value="PHASE[stage(a)][0]" :severity="PHASE[stage(a)][1]"/> {{time(a)}}</small></span>
         <span class="wide blank" v-else>{{a.mode==='UNKNOWN'?'':'No lleva'}}</span>
@@ -130,6 +132,7 @@ const time=a=>{const t=totales(a.ruta.operations,props.shop,a.lote||1);return (t
           <p><i class="badge" :class="ICON[n.mode]"></i><b>{{MODO[n.mode]}}</b></p>
           <strong>{{item?.code||(n.action==='Proponer alta'&&n.code)||'Sin artículo en KiwiKERP'}}</strong>
           <span v-if="about&&about!==item?.code&&about!==n.code">{{about}}</span><small v-if="!item&&n.action==='Proponer alta'">Artículo nuevo, se crea al confirmar</small>
+          <Button v-if="!item&&n.action==='Proponer alta'" label="Cambiar código o nombre" icon="pi pi-pencil" text size="small" class="rename" @click="emit('decide',n.id)"/>
         </div>
         <dl><dt>Por montaje</dt><dd>{{units.get(n.id)||0}} uds.</dd><dt>Ruta que ya tiene</dt><dd>{{item?.process||'Ninguna'}}</dd></dl>
         <div class="entry"><label for="cad-class">Clase técnica</label><b v-if="kept(n)||n.alta?.classId" class="fixed">{{kept(n)?kept(n).classification||'Sin clasificar':n.classification}}</b><InputText v-else id="cad-class" v-model="n.classification" placeholder="Sin clasificar" fluid/></div>
@@ -205,7 +208,7 @@ const time=a=>{const t=totales(a.ruta.operations,props.shop,a.lote||1);return (t
 .side dt,.entry label{font-size:12px;font-weight:600;color:#576c81}
 .side dd{margin:0;font-weight:600;color:#213342;overflow-wrap:anywhere}
 .entry{min-width:0}.entry label{display:block;margin:0 0 4px}
-.side .p-message{margin-top:4px}.ready{color:#3f6b00}
+.side .p-message{margin-top:4px}.ready{color:#3f6b00}.rename.rename{justify-self:start;align-self:flex-start;margin:6px 0 -6px -9px}
 .fixed{display:block;font-size:13.5px;color:#213342;overflow-wrap:anywhere}
 .decide{display:grid;justify-items:start;gap:9px}
 @media(max-width:1050px){.cells{grid-template-columns:minmax(0,1fr) 118px 142px 28px}.wide{display:none}}

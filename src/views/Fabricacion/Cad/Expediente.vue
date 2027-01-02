@@ -484,7 +484,7 @@ function process(id){
 }
 const rowMenu=ref()
 const rowItems=computed(()=>[
-  {label:decidable.value||plan.value?.excluded.has(chosen.value)?'Decidir artículo y suministro':'Ver datos',icon:'pi pi-sliders-h',command:()=>step.value===1?decide(chosen.value):settle(chosen.value)},
+  {label:n.value?.action==='Proponer alta'&&decidable.value?'Cambiar nombre, código o suministro':decidable.value||plan.value?.excluded.has(chosen.value)?'Decidir artículo y suministro':'Ver datos',icon:'pi pi-sliders-h',command:()=>step.value===1?decide(chosen.value):settle(chosen.value)},
   {label:'Proceso y calidad',icon:'pi pi-cog',disabled:!active.value,command:()=>process(chosen.value)},
   ...step.value===2?[{label:'Ver en Estructuras',icon:'pi pi-sitemap',command:()=>goto(1)}]:[],
   {label:'Ver en 3D',icon:'pi pi-box',disabled:!stepSource.value,command:()=>{show3D.value=true}},
