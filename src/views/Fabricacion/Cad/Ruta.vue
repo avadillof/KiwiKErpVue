@@ -23,8 +23,8 @@ import Materias from './Materias.vue'
 import Operacion from './Operacion.vue'
 import Origen from './Origen.vue'
 import Recurso from './Recurso.vue'
-import {cadSimilar} from './consulta'
-import {componentes,conLista,costeOperacion,deFicha,faltaCentro,desde,faseDe,origenFase,heredada,nueva,operacion,posicion,quitar,retirar,colocar,porColocar,revisar,yaLoHace,deIa,sinConsumo,situar,suyo,totales,propio} from './ruta.mjs'
+import {cadSimilar,readSuggestion} from './consulta'
+import {componentes,conLista,costeOperacion,deFicha,faltaCentro,desde,faseDe,origenFase,heredada,nueva,operacion,posicion,quitar,retirar,colocar,porColocar,interna,traducir,series,avisoRecurso,revisar,yaLoHace,deIa,sinConsumo,situar,suyo,totales,propio} from './ruta.mjs'
 /** El borrador de la ruta de una pieza. Se puede empezar a mano o con la IA, y es siempre el mismo borrador. */
 const props=defineProps(['jump','session','node','title','matches','options','shop','about'])
 const emit=defineEmits(['reload'])
@@ -45,6 +45,24 @@ const dry=computed(()=>sinConsumo(n.value,parts.value,item.value)),check=compute
 })
 /** Operaciones de la IA que KiwiKERP ya hace por su cuenta. Las que añade una persona no se discuten. */
 const extra=computed(()=>new Map(route.value?.applied||!props.shop?[]:(route.value?.operations||[]).filter(o=>!o.fisica&&deIa(o,route.value.source,'phase')).map(o=>[o.key,yaLoHace(o,props.shop,n.value,deFicha(n.value,props.matches?.get(n.value.id)))]).filter(x=>x[1])))
+// ---- «B1» es como llamó la IA a un componente. Se cambia por su código con la lista que se le envió.
+const refs=ref(null)
+watch(()=>!route.value?.applied&&route.value?.source==='IA'&&route.value.operations.some(interna)?route.value.suggestionId:null,async id=>{
+  if(!id||!props.session.remote?.id)return
+  const got=await readSuggestion(props.session.remote.id,id).then(r=>r.refs).catch(()=>null)
+  if(!got||route.value?.suggestionId!==id)return
+  refs.value=got
+  if(!locked.value)translate()
+},{immediate:true})
+function translate(){
+  route.value.approved=false
+  const was=[...new Set(route.value.operations.map(interna).filter(Boolean))]
+  if(route.value.operations.filter(o=>traducir(o,refs.value)).length&&was.some(x=>refs.value[x]))renamed.value=was.filter(x=>refs.value[x]).map(x=>'«'+x+'» por «'+refs.value[x]+'»').join(', ')
+}
+const renamed=ref('')
+const write=()=>{const el=document.getElementById('cad-op-how');el?.scrollIntoView({block:'center'});el?.focus()}
+/** Los avisos de la operación elegida que no tienen ya su propio mensaje con arreglo. */
+const others=computed(()=>op.value?(faults.value.get(op.value.key)||[]).filter(t=>!t.endsWith('Hará falta para fabricar.')&&!t.startsWith('Puede sobrar')&&!t.startsWith('Las instrucciones llaman')&&t.toLowerCase()!==avisoRecurso(op.value,props.shop).toLowerCase()):[])
 /** Lo que llevaba una operación quitada y no tiene un sitio claro. */
 const loose=computed(()=>route.value?.applied?[]:porColocar(route.value,parts.value))
 const spots=computed(()=>(route.value?.operations||[]).map(o=>({value:o.key,label:posicion(route.value,o.key)+' '+(faseDe(o,props.shop)||'Sin fase')})))
@@ -185,6 +203,7 @@ watch(()=>props.shop,()=>{
           <Message v-if="homeless.length&&!route.applied" severity="warn" icon="pi pi-building" class="top-note">{{homeless.length===1?'Una operación no tiene dónde hacerse':homeless.length+' operaciones no tienen dónde hacerse'}}. Se puede crear el borrador, pero no fabricar.{{route.approved?' La ruta está aprobada: para cambiarla, vuelve a editarla.':''}}<Button v-if="route.approved" label="Volver a editar" icon="pi pi-pencil" size="small" severity="warn" @click="visit({tab:'ops',op:homeless[0].key})"/><Button v-for="o in homeless" :key="o.key" :label="posicion(route,o.key)+' '+(faseDe(o,shop)||'Sin fase')" icon="pi pi-arrow-right" iconPos="right" size="small" outlined severity="warn" @click="visit({tab:'ops',op:o.key})"/></Message>
           <Message v-else-if="route.approved" severity="success" icon="pi pi-verified" class="top-note">Aprobada por Ingeniería. Se creará en borrador desde la pestaña Confirmar.<Button label="Volver a editar" text size="small" @click="reopen"/></Message>
           <Message v-if="note" severity="warn" class="top-note">{{note}}</Message>
+          <Message v-if="renamed" severity="secondary" icon="pi pi-pencil" closable class="top-note" @close="renamed=''">La IA usaba nombres internos. Se han cambiado en las instrucciones: {{renamed}}.</Message>
           <Message v-if="loose.length" severity="warn" icon="pi pi-user-edit" class="loose"><b>Pendiente de Ingeniería: en qué operación va</b>
             <ul><li v-for="(p,i) in loose" :key="p.kind+p.name+i"><span><b>{{p.name}}</b><small>{{WHAT[p.kind]}}{{p.control?.criterion?', '+p.control.criterion:''}}. Estaba en «{{p.from}}».</small></span>
               <Select :modelValue="null" :options="spots" optionLabel="label" optionValue="value" placeholder="Elige la operación" size="small" :disabled="locked" :aria-label="'Operación para '+p.name" @update:modelValue="k=>colocar(route,p,k)"/><Button v-if="p.kind==='control'" label="No hace falta" text size="small" severity="secondary" :disabled="locked" :aria-label="'No hace falta '+p.name" @click="waive(p)"/></li></ul></Message>
@@ -206,6 +225,9 @@ watch(()=>props.shop,()=>{
             </div>
             <div class="edit"><Message v-if="op&&!route.applied&&faltaCentro(op,shop)" severity="warn" icon="pi pi-exclamation-triangle" class="fix"><template v-if="placeOf"><b>{{placeOf.name}}</b> no tiene ninguna máquina activa. {{can(PERM.MANUFACTURING_MACHINES)?'Da de alta una, aunque sea un puesto o una mesa de trabajo, o elige otro centro.':'Elige otro centro, o pide a quien lleve las máquinas que dé de alta una.'}}</template><template v-else>Elige en qué centro se hace esta operación.</template>
               <span class="acts"><Button v-if="placeOf&&can(PERM.MANUFACTURING_MACHINES)" label="Crear máquina en este centro" icon="pi pi-plus" size="small" severity="warn" @click="ask('machine')"/><Button :label="placeOf?'Elegir otro centro':'Elegir centro'" icon="pi pi-building" size="small" outlined severity="warn" @click="visit({tab:'ops',op:op.key})"/></span></Message>
+            <Message v-if="op&&!route.applied&&route.source==='IA'&&interna(op)" severity="warn" icon="pi pi-pencil" class="fix"><b>Las instrucciones llaman «{{interna(op)}}» a un componente.</b> Es un nombre interno de la IA{{refs?.[interna(op)]?': se refiere a '+refs[interna(op)]:''}}. El taller no lo entendería.
+              <span class="acts"><Button v-if="refs?.[interna(op)]" :label="(route.approved?'Volver a editar y poner ':'Poner ')+refs[interna(op)]" icon="pi pi-check" size="small" severity="warn" @click="translate"/><Button v-else-if="!locked" label="Ir a las instrucciones" icon="pi pi-arrow-down" size="small" outlined severity="warn" @click="write"/></span></Message>
+            <Message v-if="others.length" severity="warn" icon="pi pi-exclamation-triangle" class="fix"><b>Falta en esta operación</b><ul class="others"><li v-for="x in others" :key="x">{{x}}</li></ul></Message>
             <Message v-if="op&&extra.has(op.key)" severity="warn" icon="pi pi-clone" class="fix"><b>Esta operación puede sobrar.</b> {{extra.get(op.key)}} Dejarla añade una orden de trabajo, tiempo y coste. Consérvala solo si hay que grabar, marcar o colocar algo en la pieza.
               <span class="acts"><Button :label="route.approved?'Volver a editar y quitarla':'Quitar la operación'" icon="pi pi-trash" size="small" severity="warn" :disabled="route.operations.length<2" @click="settle(op)"/><Button v-if="!route.approved" label="Es trabajo físico, dejarla" icon="pi pi-wrench" size="small" outlined severity="warn" @click="settle(op,true)"/></span></Message>
             <Operacion v-if="op" :key="op.key" :route="route" :operation="op" :shop="shop" :parts="parts" :locked="locked" :canCenter="can(PERM.MANUFACTURING_WORK_CENTERS)" :canMachine="can(PERM.MANUFACTURING_MACHINES)" :canPhases="can(PERM.MANUFACTURING_PHASES)" @resource="ask"/><p v-else class="none">Elige una operación.</p></div>
@@ -216,7 +238,7 @@ watch(()=>props.shop,()=>{
             <Button v-if="homeless.length&&!check.stop.length" label="Aprobar solo para borrador" icon="pi pi-verified" outlined :disabled="!shop" @click="approve"/><Button v-else label="Aprobar ruta" icon="pi pi-verified" :disabled="!!check.stop.length||!shop" @click="approve"/></div>
         </template>
       </TabPanel>
-      <TabPanel value="raw"><Materias :session="session" :node="n" :parts="parts" :options="options" :advice="advice" :shop="shop" :dry="dry" :kind="session.tipo" :listed="conLista(item)" :locked="fixed" :reopens="!!route?.approved&&!route.applied" @reopen="route.approved=false"/></TabPanel>
+      <TabPanel value="raw"><Materias :session="session" :node="n" :parts="parts" :options="options" :advice="advice" :shop="shop" :dry="dry" :serial="series(n,deFicha(n,matches?.get(n.id)))" :kind="session.tipo" :listed="conLista(item)" :locked="fixed" :reopens="!!route?.approved&&!route.applied" @reopen="route.approved=false"/></TabPanel>
       <TabPanel value="ai"><Asesor :matches="matches" :session="session" :node="n" :title="title" :shop="shop" :parts="parts" v-model:lot="lot" v-model:advice="advised" :locked="locked" @use="useAlternative" @materials="tab='raw'"/></TabPanel>
       <TabPanel value="out"><Maquinaria v-if="tab==='out'" :session="session" :node="n" :shop="shop" :lot="lot" :locked="!!route?.applied"/></TabPanel>
     </TabPanels>
@@ -247,10 +269,13 @@ watch(()=>props.shop,()=>{
 .work{display:grid;grid-template-columns:minmax(240px,4fr) minmax(0,8fr);gap:14px;align-items:start}
 .steps{display:grid;gap:10px;padding:0 9px 0 0;position:sticky;top:0}
 .loose{margin-bottom:11px}.loose :deep(.p-message-text){flex:1;min-width:0}.loose ul{list-style:none;margin:7px 0 0;padding:0}.loose li{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:7px 0;border-top:1px solid #f0dfae}.loose li>span{flex:1 1 220px;min-width:0;overflow-wrap:anywhere}.loose small{display:block;color:#6b5a2a}.loose .p-select{flex:0 1 250px}
-.fix{margin-bottom:12px}.fix .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:9px}
+.fix{margin-bottom:12px}.others{margin:5px 0 0;padding-left:18px}
+/* El amarillo de PrimeVue sobre amarillo no se lee. */
+.route :deep(.p-message-warn .p-message-text){color:#6b4a00}
+.fix .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:9px}
 /* En la esquina: se ve igual en la elegida, que tapa el fondo naranja. */
 .mark{position:absolute;top:-10px;right:-9px;display:grid;place-items:center;width:26px;height:26px;border:2px solid #fff;border-radius:50%;box-shadow:0 1px 4px rgb(33 51 66/.28);color:#fff;font-size:12px;font-style:normal;font-weight:700;line-height:1;cursor:help}.mark.ko{font-size:16px}.mark.ok{background:#2f9e63}.mark.ko{background:#d97a00}
-.step{position:relative;display:flex;align-items:flex-start;gap:10px;padding:9px 6px 9px 11px;border:1px solid #e1e9d8;border-radius:10px;background:#fff;cursor:pointer}.step:hover{background:#f8fce8}.step.homeless{border-color:#f0c98a;background:#fffaf1}.step em{display:inline-flex;align-items:center;gap:5px;margin-left:6px;color:#a35a00;font-style:normal;font-weight:600}.step small>em:first-child{margin-left:0}.step.on{border-color:#9cc10a;background:#f1f7e2;box-shadow:inset 3px 0 #9cc10a}
+.step{position:relative;display:flex;align-items:flex-start;gap:10px;padding:9px 6px 9px 11px;border:1px solid #e1e9d8;border-radius:10px;background:#fff;cursor:pointer}.step:hover{background:#f8fce8}.step.homeless{border-color:#f0c98a;background:#fffaf1}.step em{display:inline-flex;align-items:center;gap:5px;margin-left:6px;color:#a35a00;font-style:normal;font-weight:600}.step em.first{margin-left:0}.step.on{border-color:#9cc10a;background:#f1f7e2;box-shadow:inset 3px 0 #9cc10a}
 .step>b{min-width:24px;color:#576c81;font-variant-numeric:tabular-nums}.step>span{flex:1;min-width:0}.step strong{display:flex;align-items:flex-start;gap:7px;line-height:21px;font-size:13.5px;color:#213342;overflow-wrap:anywhere}.blank{font-weight:400!important;color:#945c00!important}.step .t{display:flex;flex-wrap:wrap;align-items:center;gap:3px 8px;font-variant-numeric:tabular-nums}
 .legend{display:flex;flex-wrap:wrap;gap:4px 14px;margin:2px 0 0;padding:0 3px}
 .more{display:flex;flex-wrap:wrap;gap:6px}.none{margin:0;padding:14px}

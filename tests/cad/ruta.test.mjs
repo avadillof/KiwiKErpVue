@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {ahorro,avance,avisoRecurso,circular,costeOperacion,deIa,desde,envio,exigido,heredada,heredados,legible,medida,nueva,operacion,origenFase,pendientes,propio,quitar,revisar,situar,totales,sumaMateria,desglose,enlazar,idMateria,repetida,alDia,yaLoHace,depurar,retirar,repartir,porColocar,colocar} from '../../src/views/Fabricacion/Cad/ruta.mjs'
+import {ahorro,avance,avisoRecurso,circular,costeOperacion,deIa,desde,envio,exigido,heredada,heredados,legible,medida,nueva,operacion,origenFase,pendientes,propio,quitar,revisar,situar,totales,sumaMateria,desglose,enlazar,idMateria,repetida,alDia,yaLoHace,depurar,retirar,repartir,porColocar,colocar,parecidos,porUnidad,titular,interna,nombrar,traducir} from '../../src/views/Fabricacion/Cad/ruta.mjs'
 import {cilindros,medidas} from '../../src/views/Fabricacion/Cad/geometria.mjs'
 import {propuesta} from '../../src/views/Fabricacion/Cad/propuesta.mjs'
 import {identificar} from '../../src/views/Fabricacion/Cad/articulos.mjs'
@@ -234,4 +234,25 @@ test('lo pendiente impide aprobar hasta que Ingeniería lo coloca',()=>{
   for(const p of porColocar(r,parts))colocar(r,p,'c')
   assert.deepEqual([r.operations[1].materials,r.operations[1].raw,r.operations[1].controls.map(c=>c.name),r.operations[1].quality],[['x'],['MP1'],['Longitud'],true])
   assert.deepEqual([porColocar(r,parts),revisar(r,null,parts).stop],[[],[]])
+})
+
+test('de la materia prima que propone la IA se separa el nombre de las notas y solo se enseña lo que se parece',()=>{
+  const text='Tubo de aluminio para la alternativa de corte y torno. Aleación, estado y dimensiones de suministro por confirmar; cantidad orientativa: 1 blank'
+  assert.equal(titular(text).title,'Tubo de aluminio para la alternativa de corte y torno')
+  assert.match(titular(text).rest,/^Aleación.*1 blank$/)
+  assert.deepEqual(titular('Tubo Ø12 x 2.5'),{title:'Tubo Ø12 x 2.5',rest:''})
+  const list=[['REMACHE-ALU-4','Remache de aluminio 4 mm'],['DEMO-TUBO-001','Tubo de aluminio para cuadro'],['600-507-ASSY','Conjunto casquillo separador AG1'],['081-R441','Eje sinfin para reductor 081'],['T-2','Tubos de acero']].map(([code,description])=>({code,description}))
+  assert.deepEqual(parecidos(list,text).map(c=>c.code),['DEMO-TUBO-001','REMACHE-ALU-4','T-2'])
+  assert.deepEqual([porUnidad('1','blank/unidad'),porUnidad('1','unidad'),porUnidad('0,1','m')],['1 blank por unidad','1 por unidad','0,1 m por unidad'])
+})
+
+test('«B1» se cambia por el código del componente en lo que lee el taller',()=>{
+  const refs={B1:'QA-PM-CUERPO',B2:'QA-PM-PUNTA',B3:'QA-LAPIZ-MINA'}
+  assert.equal(nombrar('Recoge B1 a B3. Anota la serie de B1; no VALV-B1-02 ni B9.',refs),'Recoge QA-PM-CUERPO, QA-PM-PUNTA y QA-LAPIZ-MINA. Anota la serie de QA-PM-CUERPO; no VALV-B1-02 ni B9.')
+  const o=operacion({instructions:'Monta B2 en B1.',basis:{unit:{kind:'ESTIMATE',reason:'Mantener la trazabilidad del cuerpo B1.'}}})
+  assert.equal(interna(o),'B2')
+  assert.equal(traducir(o,refs),true)
+  assert.deepEqual([interna(o),o.instructions,o.basis.unit.reason],['','Monta QA-PM-PUNTA en QA-PM-CUERPO.','Mantener la trazabilidad del cuerpo QA-PM-CUERPO.'])
+  assert.equal(traducir(o,refs),false)
+  assert.equal(interna({instructions:'Usa la VALV-B1-02'}),'')
 })

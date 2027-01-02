@@ -207,6 +207,23 @@ export function depurar(alternative,shop,a,item,more={}){
   const warnings=(alternative.warnings||[]).flatMap(w=>{const m=/^Operación (\d+)(:.*)$/s.exec(w);return !m?[w]:now.has(+m[1])?['Operación '+now.get(+m[1])+m[2]]:[]})
   return {...alternative,automatic,warnings,pending,moved:pasado(moved,o=>now.get(o.sequence)),operations:left.map(o=>({...o,after:[...new Set(behind(o.after||[]))].filter(Boolean),sequence:now.get(o.sequence)}))}
 }
+const INTERNA=/(?<![\p{L}\d_-])B\d{1,3}(?![\p{L}\d_-])/gu
+/** La primera referencia interna de la IA («B1») que queda en las instrucciones, o vacío. */
+export const interna=o=>String(o.instructions||'').match(INTERNA)?.[0]||''
+/** Cambia «B1» por el código del componente, con la lista que se le envió a la IA. «B1 a B3» son los tres. Lo que no se sabe, se deja. */
+export function nombrar(text,refs){
+  return String(text??'').replace(/(?<![\p{L}\d_-])B(\d{1,3})\s*(?:-|–|a|al|hasta)\s*B(\d{1,3})(?![\p{L}\d_-])/gu,(all,a,b)=>{
+    const names=[];for(let i=+a;i<=+b&&i-a<200;i++)if(refs['B'+i])names.push(refs['B'+i])
+    return names.length>1&&names.length===b-a+1?names.slice(0,-1).join(', ')+' y '+names.at(-1):all
+  }).replace(INTERNA,x=>refs[x]||x)
+}
+/** En toda la operación: instrucciones, motivos de los tiempos, avisos y controles. Devuelve si ha cambiado algo. */
+export function traducir(o,refs){
+  const before=JSON.stringify(o),put=(x,k)=>{if(x?.[k])x[k]=nombrar(x[k],refs)}
+  put(o,'instructions');put(o,'missing');put(o.basis?.setup,'reason');put(o.basis?.unit,'reason')
+  for(const c of o.controls||[])put(c,'criterion')
+  return JSON.stringify(o)!==before
+}
 /** Lo que impide aprobarla y lo que solo conviene saber. `parts`: los componentes de su lista. `dry`: no gasta nada y no se ha explicado. */
 export function revisar(ruta,shop,parts=[],dry=false){
   const stop=[],warn=[]
@@ -236,8 +253,8 @@ export function revisar(ruta,shop,parts=[],dry=false){
     const lack=avisoRecurso(o,shop)
     if(lack)warn.push(at+lack)
     // Referencias que usaba la IA para hablar de los componentes: en el taller no significan nada.
-    const inner=ruta.source==='IA'&&/(?<![\p{L}\d_-])B\d{1,3}(?![\p{L}\d_-])/u.exec(o.instructions)
-    if(inner)warn.push(at+'sus instrucciones dicen «'+inner[0]+'». Pon el nombre del componente para que el taller lo entienda.')
+    const inner=ruta.source==='IA'&&interna(o)
+    if(inner)warn.push(at+'las instrucciones llaman «'+inner+'» a un componente. Es un nombre interno de la IA: cámbialo por su código para que el taller lo entienda.')
   }
   const spent=new Set(ruta.operations.flatMap(o=>o.materials)),left=parts.filter(p=>!spent.has(p.id)).length
   if(left&&left<parts.length)stop.push(left===1?'Falta decir en qué operación se gasta 1 componente.':'Falta decir en qué operación se gastan '+left+' componentes.')
@@ -275,6 +292,20 @@ export function pendientes(operations,warnings,shop){
   return {resources:[...by].map(([text,at])=>text+(at.length?' ('+(at.length===1?'operación ':'operaciones ')+at.join(', ')+')':'')+'.'),notes}
 }
 /** «unidad por portaminas» es «unidad»: el «por unidad» ya lo pone la pantalla. */
+/** La IA a veces mete en el nombre todo lo que sabe: la primera frase es el material y lo demás son notas. */
+export function titular(text){
+  const m=/^(.+?)(?:\.\s+|;\s+)(.+)$/s.exec(String(text||'').trim())
+  return m?{title:m[1],rest:m[2][0].toUpperCase()+m[2].slice(1)}:{title:String(text||'').trim().replace(/\.$/,''),rest:''}
+}
+/** «1 unidad por unidad» no dice nada. */
+export const porUnidad=(amount,unit)=>{const u=medida(unit);return amount+(!u||/^(uds?\.?|unidad(es)?|unit\(?s?\)?)$/i.test(u)?'':' '+u)+' por unidad'}
+const SIN_VALOR=new Set('para como desde hasta entre sobre segun alternativa corte torno torneado mandrinado aleacion estado dimensiones dimension suministro confirmar cantidad orientativa pieza unidad unidades medida medidas material materia prima partida proponer metodo medio consumible'.split(' '))
+/** Solo los que comparten una palabra entera que diga qué es. «Separador» no se parece a «para». */
+export function parecidos(list,text){
+  const words=new Set(llano(titular(text).title).split(/[^\p{L}\p{N}]+/u).filter(w=>w.length>3&&!SIN_VALOR.has(w)))
+  const hits=c=>new Set(llano(c.code+' '+c.description).split(/[^\p{L}\p{N}]+/u).filter(w=>[...words].some(x=>w===x||w===x+'s'||w===x+'es'||w+'s'===x||w+'es'===x))).size
+  return (list||[]).map(c=>({c,n:hits(c)})).filter(x=>x.n).sort((a,b)=>b.n-a.n).map(x=>x.c)
+}
 export const medida=unit=>String(unit||'').replace(/\s*(\bpor\b|\/).*$/i,'').trim()
 /** El artículo de KiwiKERP que se reutiliza, si ya trae su trazabilidad: lo que dice su ficha no se vuelve a pedir. Un parecido sin confirmar no cuenta. */
 export const deFicha=(a,m)=>m?.item?.tracking&&(a.action==='Reutilizar'||a.action==='Pendiente'&&m.bucket==='Código exacto')?m.item:null

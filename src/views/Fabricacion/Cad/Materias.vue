@@ -1,5 +1,5 @@
 <script setup>
-import {computed,ref,watch} from 'vue'
+import {computed,ref,watch,nextTick} from 'vue'
 import Button from 'primevue/button'
 import InputText from 'primevue/inputtext'
 import Menu from 'primevue/menu'
@@ -8,14 +8,21 @@ import Select from 'primevue/select'
 import Tag from 'primevue/tag'
 import Material from './Material.vue'
 import Origen from './Origen.vue'
-import {alDia,desglose,faseDe,idMateria,posicion} from './ruta.mjs'
+import {alDia,desglose,faseDe,idMateria,posicion,porUnidad,titular} from './ruta.mjs'
 /** Lo que la pieza gasta: lo que dice el diseño y la materia prima que el diseño no dibuja. Añadirla aquí la lleva a su lista de materiales en borrador. */
-const props=defineProps(['session','node','parts','options','kind','advice','locked','shop','dry','listed','reopens'])
+const props=defineProps(['serial','session','node','parts','options','kind','advice','locked','shop','dry','listed','reopens'])
 const emit=defineEmits(['reopen'])
 const n=computed(()=>props.node),units=computed(()=>props.options?.units||[])
 /** Qué se está rellenando: nada, una desde cero o una que ya está. Las propuestas de la IA tienen cada una la suya. */
-const adding=ref(false),editing=ref(null),open=ref(0)
-watch(()=>props.advice?.length,()=>{open.value=0})
+const adding=ref(false),editing=ref(null)
+const open=ref(''),seen=ref(new Set()),cards={}
+// La primera sale abierta. Al aceptar o descartar una, se abre la siguiente; si se pliega, se queda plegada.
+watch(()=>(props.advice||[]).map(a=>a.description),(now,old)=>{if(!now.includes(open.value)&&(open.value||!old?.length))open.value=now[0]||''},{immediate:true})
+watch(open,d=>{if(d)seen.value.add(d)},{immediate:true})
+function unfold(a){
+  adding.value=false;editing.value=null;open.value=a.description
+  void nextTick(()=>cards[a.description]?.scrollIntoView({block:'start'}))
+}
 /** La materia prima con los datos que tiene ahora su propuesta. */
 const raws=computed(()=>n.value.materias.map(m=>({m,now:alDia(props.session,m)})))
 const design=computed(()=>props.parts.filter(p=>!p.raw))
@@ -45,6 +52,11 @@ function save(m,operation){
   n.value.sinMaterial=null
   adding.value=false;editing.value=null
 }
+/** La IA recomienda para todas sus alternativas: si la ruta elegida cita otras y esta no, es de otra alternativa. */
+const idle=a=>{const r=n.value.ruta,cited=(r?.operations||[]).flatMap(o=>o.raw||[]);return !!a.key&&a.suggestion===r?.suggestionId&&cited.length>0&&!cited.includes(a.key)&&!loose(a)}
+/** Lo que conviene saber antes de aceptarla. */
+const advised=a=>props.serial?.serial&&props.serial.labels!=='NO'&&/etiquet|n[uú]mero de serie/i.test(titular(a.description).title)?'KiwiKERP ya imprime la etiqueta del número de serie. Descártala si no hay que grabar ni colocar nada más.'
+  :idle(a)?'La ruta elegida no la gasta: es de otra alternativa.':''
 const discard=a=>{
   const p=loose(a)
   if(p)p.descartada=true
@@ -81,9 +93,11 @@ const amount=v=>v==null?'—':Number(v).toLocaleString('es-ES',{maximumFractionD
       <div v-if="excusing" class="why"><InputText v-model="excuse" maxlength="500" size="small" placeholder="Por ejemplo: el cliente entrega el material" aria-label="Por qué no gasta material" fluid @keydown.enter.prevent="excuse.trim()&&justify()"/><Button label="Guardar" size="small" icon="pi pi-check" :disabled="!excuse.trim()" @click="justify"/><Button label="Cancelar" size="small" text severity="secondary" @click="excusing=false"/></div></div></section>
     <Material v-if="editing" :key="idMateria(editing)" :session="session" :value="editing" :places="places" :operation="where(idMateria(editing))" :units="units" :kind="kind" :taken="taken" :own="n.code" :locked="locked" @save="save" @cancel="editing=null"/>
 
-    <template v-for="(a,i) in advice" :key="a.description">
-      <Material v-if="open===i&&!adding&&!editing" :session="session" :hint="a" :places="places" :operation="proposed(a)" :units="units" :kind="kind" :taken="taken" :own="n.code" :locked="locked" @save="save" @discard="discard(a)"/>
-      <section v-else class="short"><i class="pi pi-sparkles"></i><span><b>{{a.description}}</b><small>{{a.quantity==null?'Cantidad sin dato':amount(a.quantity)+' '+a.unit+' por unidad'}}</small></span><Button label="Revisar" size="small" outlined :disabled="locked" @click="adding=false;editing=null;open=i"/></section>
+    <div v-if="advice?.length&&!adding&&!editing" class="title"><h4>{{advice.length===1?'1 propuesta de la IA sin decidir':advice.length+' propuestas de la IA sin decidir'}}</h4><small>No entran en la lista hasta que las aceptes.</small></div>
+    <template v-for="a in advice" :key="a.description">
+      <!-- Se queda montada aunque se pliegue: lo escrito no se pierde al mirar otra. -->
+      <Material v-if="seen.has(a.description)" v-show="open===a.description&&!adding&&!editing" :ref="el=>{cards[a.description]=el?.$el}" :session="session" :hint="a" :places="places" :operation="proposed(a)" :units="units" :kind="kind" :taken="taken" :own="n.code" :locked="locked" @save="save" @fold="open=''" @discard="discard(a)"><p v-if="advised(a)" class="tip"><i class="pi pi-info-circle"></i>{{advised(a)}}</p></Material>
+      <section v-show="open!==a.description||adding||editing" class="short"><i class="pi pi-sparkles"></i><span><b>{{titular(a.description).title}}</b><small>{{a.quantity==null?'Cantidad sin dato':porUnidad(amount(a.quantity),a.unit)}}</small><small v-if="advised(a)" class="tip">{{advised(a)}}</small></span><Button label="Descartar" text size="small" severity="secondary" :aria-label="'Descartar '+titular(a.description).title" :disabled="locked" @click="discard(a)"/><Button label="Revisar" icon="pi pi-chevron-down" iconPos="right" size="small" outlined :aria-label="'Revisar '+titular(a.description).title" :disabled="locked" @click="unfold(a)"/></section>
     </template>
 
     <Material v-if="adding" :session="session" :places="places" :operation="spentIn()" :units="units" :kind="kind" :taken="taken" :own="n.code" :locked="locked" @save="save" @cancel="adding=false"/>
@@ -101,5 +115,6 @@ table{margin:0}td small{display:block}td .origin{margin-left:8px}
 .empty.due{border-color:#f3dcb4;background:#fffaf1}.empty.due>i{color:#d97a00}
 .why{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.why :deep(input){flex:1 1 260px;width:auto}
 .first{display:flex;gap:8px;justify-self:start}
-.short{display:flex;align-items:center;gap:11px;padding:10px 15px;border:1px solid #dccdf3;border-radius:11px;background:#fcfaff}.short>i{color:#6a3fab}.short>span{flex:1;min-width:0}.short b,.short small{display:block}
+.title{display:flex;flex-wrap:wrap;align-items:baseline;gap:3px 12px;margin-top:4px}.title h4{margin:0;font-size:14.5px;color:#213342}.tip{color:#8a4c00}p.tip{display:flex;gap:7px;margin:0}
+.short{display:flex;align-items:center;gap:12px;padding:10px 16px;border:1px solid #d3c2ee;border-radius:12px;background:#f5f0fd}.short>i{display:grid;place-items:center;flex:none;width:32px;height:32px;border-radius:9px;background:#6a3fab;color:#fff}.short>span{flex:1;min-width:0}.short b,.short small{display:block}
 </style>
