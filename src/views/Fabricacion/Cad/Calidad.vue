@@ -1,5 +1,5 @@
 <script setup>
-import {computed} from 'vue'
+import {computed,ref} from 'vue'
 import Button from 'primevue/button'
 import InputText from 'primevue/inputtext'
 import Textarea from 'primevue/textarea'
@@ -14,6 +14,22 @@ const WAYS=[
   {value:'No aplica',icon:'pi pi-minus-circle',help:'Solo se cuentan existencias.'}
 ]
 const way=computed(()=>WAYS.find(w=>w.value===props.kept?.tracking))
+/** Lo que se exige: nada, que es una decisión y queda escrita, o un ensayo o certificado con su criterio. */
+const NONE='No aplica'
+const ASKS=[
+  {value:'none',icon:'pi pi-minus-circle',label:'No se exige nada',help:'Ni ensayo ni certificado. Basta con recibirla o montarla bien.'},
+  {value:'some',icon:'pi pi-verified',label:'Exige ensayo o certificado',help:'Di cuál y cuándo se acepta.'}
+]
+const wanted=ref(false)
+const asks=computed(()=>n.value.quality===NONE&&n.value.control===NONE?'none':wanted.value||n.value.quality||n.value.control?'some':'')
+let typed={quality:'',control:''}
+function demand(v){
+  if(v===asks.value)return
+  // Lo escrito se recupera si se vuelve atrás.
+  if(v==='none')typed={quality:n.value.quality,control:n.value.control}
+  wanted.value=v==='some'
+  Object.assign(n.value,v==='none'?{quality:NONE,control:NONE}:typed)
+}
 const controls=computed(()=>(n.value.ruta?.operations||[]).flatMap(o=>o.controls.map(c=>({...c,at:posicion(n.value.ruta,o.key),phase:faseDe(o,props.shop)||'Sin fase'}))))
 </script>
 <template>
@@ -26,8 +42,11 @@ const controls=computed(()=>(n.value.ruta?.operations||[]).flatMap(o=>o.controls
       </div>
     </section>
     <section class="block">
-      <h4><i class="pi pi-verified"></i>Qué se exige a la pieza terminada<small v-if="kept">Opcional, solo para este diseño</small></h4>
-      <div class="ask"><div class="entry"><label for="cad-quality">Ensayo o certificado</label><InputText id="cad-quality" v-model="n.quality" placeholder="Certificado 3.1, estanquidad, «No aplica»…" fluid/></div>
+      <h4><i class="pi pi-verified"></i>Qué se exige a la pieza terminada<small v-if="kept">Opcional, solo para este diseño</small><small v-else-if="!asks">Sin decidir</small></h4>
+      <div class="ways two" role="radiogroup" aria-label="Qué se exige a la pieza terminada">
+        <button v-for="w in ASKS" :key="w.value" type="button" role="radio" :aria-checked="asks===w.value" class="way" @click="demand(w.value)"><i :class="w.icon"></i><span><b>{{w.label}}</b><small>{{w.help}}</small></span><i class="tick pi pi-check-circle"></i></button>
+      </div>
+      <div v-if="asks==='some'" class="ask"><div class="entry"><label for="cad-quality">Ensayo o certificado</label><InputText id="cad-quality" v-model="n.quality" placeholder="Certificado 3.1, prueba de estanquidad…" fluid/></div>
         <div class="entry"><label for="cad-control">Criterio de aceptación</label><Textarea id="cad-control" v-model="n.control" rows="1" autoResize placeholder="Valor, tolerancia o norma que debe cumplir" fluid/></div></div>
     </section>
     <section v-if="n.mode==='MAKE'" class="block">
@@ -48,7 +67,8 @@ h4{display:flex;align-items:center;gap:9px;margin:0 0 11px;font-size:14px;color:
 .way>span{flex:1;min-width:0}.way b{font-size:13.5px}.way .tick{visibility:hidden;margin-top:2px;color:#719400}
 .way.way[aria-checked=true]{border-color:#9cc10a;background:#f4f9e6;box-shadow:inset 0 0 0 1px #9cc10a}.way[aria-checked=true]>i:first-child{background:#e4f0cc;color:#3f5c00}.way[aria-checked=true] .tick{visibility:visible}
 .from{display:flex;align-items:center;gap:12px}.from>i{display:grid;place-items:center;flex:none;width:34px;height:34px;border-radius:9px;background:#e4f0cc;color:#3f5c00}.from>span{flex:1;min-width:0}.from b{display:block;font-size:13.5px}
-.ask{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.entry{min-width:0}.entry :deep(textarea){min-height:36px;padding-block:8px;line-height:1.35}.entry label{display:block;margin:0 0 4px;font-size:12px;font-weight:600;color:#576c81}
+.two{grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr))}
+.ask{margin-top:13px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.entry{min-width:0}.entry :deep(textarea){min-height:36px;padding-block:8px;line-height:1.35}.entry label{display:block;margin:0 0 4px;font-size:12px;font-weight:600;color:#576c81}
 ul{list-style:none;margin:0;padding:0}li{display:flex;align-items:center;gap:12px;padding:8px 0;border-top:1px solid #f0f3ed;font-size:13px}li:first-child{border:0;padding-top:0}li>span:nth-child(2){flex:1 1 40%;min-width:0}
 .seq{display:grid;place-items:center;flex:none;width:32px;height:26px;border-radius:8px;background:#e4f0cc;color:#3f5c00;font-weight:700;font-size:12.5px}
 .crit{flex:1 1 45%;text-align:right;overflow-wrap:anywhere}.crit.none{color:#945c00}.empty{margin:0 0 4px}.block>.p-button{margin:5px 0 -5px -9px}

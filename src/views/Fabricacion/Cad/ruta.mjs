@@ -162,7 +162,8 @@ export function avance(a,session,shop,matches){
       :check.stop.length?{text:'terminar la ruta',help:'Antes de aprobarla hay que arreglar:',list:check.stop}
       :{text:'aprobar la ruta',help:check.warn.length?'Está completa. Repasa estos avisos y apruébala:':'Está completa. Falta que Ingeniería la apruebe.',list:check.warn})
   }
-  if(!own)for(const [k,text,help] of [['tracking','trazabilidad','Elige por número de serie, por lote o que no aplica.'],['quality','ensayo o certificado','Escribe cuál se exige, o «No aplica».'],['control','criterio de aceptación','Escribe qué valor, tolerancia o norma debe cumplir, o «No aplica».']])
+  const open=!own&&!has('quality')&&!has('control')
+  if(!own)for(const [k,text,help] of [['tracking','trazabilidad','Elige por número de serie, por lote o que no aplica.'],...open?[['quality','qué se exige a la pieza','Marca «No se exige nada», o el ensayo o certificado que necesita.']]:[['quality','ensayo o certificado','Escribe cuál se exige.'],['control','criterio de aceptación','Escribe qué valor, tolerancia o norma debe cumplir.']]])
     if(!has(k))missing.push({text,help})
   return {missing,started:!!own||!!r?.operations.length||['tracking','quality','control'].some(has),complete:!missing.length}
 }
