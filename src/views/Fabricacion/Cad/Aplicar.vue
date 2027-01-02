@@ -15,6 +15,7 @@ import axios from 'axios'
 import {backendUrl} from '@/services/backendUrl'
 import {createUuid} from '@/libs/createUuid'
 import Lista from './Lista.vue'
+import Naturaleza from './Naturaleza.vue'
 import {MODO} from './aspecto.mjs'
 /** Qué pasaría en KiwiKERP. Lo calcula el Back; aquí solo se enseña, se decide sobre las listas que ya existen y se confirma. */
 const props=defineProps(['session','payload','options','kind','canDownload'])
@@ -103,6 +104,7 @@ function spending(id){
 const excused=computed(()=>made.value.filter(a=>a.manufacture.noMaterial))
 /** Motivos desplegados enteros. */
 const full=ref(new Set())
+const natures=ref(false)
 const applying=ref(0),outcome=ref(null)
 async function controls(p){
   applying.value=p.id;outcome.value=null
@@ -183,7 +185,7 @@ const day=v=>new Date(v).toLocaleString('es-ES',{dateStyle:'short',timeStyle:'sh
 
       <section v-if="blocks.length" class="stop">
         <h4><i class="pi pi-exclamation-triangle"></i>{{blocks.length===1?'Antes hay que resolver una cosa':'Antes hay que resolver '+blocks.length+' cosas'}}</h4>
-        <ul><li v-for="b in blocks" :key="b.text"><span>{{b.text}}</span>
+        <ul><li v-for="b in blocks" :key="b.text"><span>{{b.text}}</span><Button v-if="b.text==='Naturaleza de fabricación: sin elegir.'" label="Revisar las sugerencias" icon="pi pi-list-check" size="small" severity="warn" @click="natures=true"/>
           <div class="pieces"><Button v-for="x in (full.has(b.text)?b.pieces:b.pieces.slice(0,6))" :key="x.id+x.label" :label="x.label" icon="pi pi-arrow-right" iconPos="right" size="small" outlined severity="secondary" :title="'Ir a '+x.label" @click="visit(x)"/><template v-for="x in b.pieces.filter(x=>x.found)" :key="'u'+x.id"><Button :label="'Usar '+x.found.code+' de KiwiKERP'" :title="x.found.name" icon="pi pi-link" size="small" severity="warn" :loading="adopting===x.id" @click="adopt(x)"/></template><Button v-if="b.pieces.length>6&&!full.has(b.text)" :label="'Y '+(b.pieces.length-6)+' más'" size="small" text severity="secondary" @click="full.add(b.text)"/></div></li></ul>
         <Message v-if="snag" severity="warn" size="small">{{snag}}</Message>
       </section>
@@ -259,6 +261,7 @@ const day=v=>new Date(v).toLocaleString('es-ES',{dateStyle:'short',timeStyle:'sh
     </template>
   </article>
 
+  <Naturaleza v-model:visible="natures" :session="session"/>
   <Dialog appendTo="self" v-model:visible="confirming" modal class="kiwik-dialog" :header="partial?'Crear solo una parte':'Crear borradores en KiwiKERP'" :closable="!saving" :draggable="false" :style="{width:'560px',maxWidth:'95vw'}">
     <ul class="sum">
       <li><b>{{c.create}}</b>{{c.create===1?'artículo nuevo':'artículos nuevos'}}</li>

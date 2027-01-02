@@ -24,7 +24,7 @@ import Operacion from './Operacion.vue'
 import Origen from './Origen.vue'
 import Recurso from './Recurso.vue'
 import {cadSimilar,readSuggestion} from './consulta'
-import {componentes,conLista,costeOperacion,deFicha,faltaCentro,desde,faseDe,origenFase,heredada,nueva,operacion,posicion,quitar,retirar,colocar,porColocar,interna,internas,recomendadas,traducir,series,avisoRecurso,revisar,yaLoHace,deIa,sinConsumo,situar,suyo,totales,propio} from './ruta.mjs'
+import {tituloDe,componentes,conLista,costeOperacion,deFicha,faltaCentro,desde,faseDe,origenFase,heredada,nueva,operacion,posicion,quitar,retirar,colocar,porColocar,interna,internas,recomendadas,traducir,series,avisoRecurso,revisar,yaLoHace,deIa,sinConsumo,situar,suyo,totales,propio} from './ruta.mjs'
 /** El borrador de la ruta de una pieza. Se puede empezar a mano o con la IA, y es siempre el mismo borrador. */
 const props=defineProps(['jump','session','node','title','matches','options','shop','about'])
 const emit=defineEmits(['reload'])
@@ -148,7 +148,7 @@ function swap(d){
 }
 const items=computed(()=>[
   {label:'Subir',icon:'pi pi-arrow-up',disabled:at.value<=0,command:()=>swap(-1)},{label:'Bajar',icon:'pi pi-arrow-down',disabled:at.value>=(route.value?.operations.length||0)-1,command:()=>swap(1)},
-  {label:'Duplicar',icon:'pi pi-copy',command:()=>{const from=route.value.operations[at.value],o=operacion({...JSON.parse(JSON.stringify(from)),key:undefined,materials:[]});o.key=operacion().key;route.value.operations.splice(at.value+1,0,o);chosen.value=o.key}},
+  {label:'Duplicar',icon:'pi pi-copy',command:()=>{const from=route.value.operations[at.value],o=operacion({...JSON.parse(JSON.stringify(from)),key:undefined,materials:[],delivered:[]});o.key=operacion().key;route.value.operations.splice(at.value+1,0,o);chosen.value=o.key}},
   {separator:true},{label:'Quitar',icon:'pi pi-trash',command:()=>{const i=at.value;quitar(route.value,target.value);chosen.value=route.value.operations[Math.min(i,route.value.operations.length-1)]?.key}}
 ])
 function dots(ev,key){target.value=key;menu.value.toggle(ev)}
@@ -218,7 +218,7 @@ watch(()=>props.shop,()=>{
             <div class="steps">
               <div v-for="o in route.operations" :key="o.key" role="button" tabindex="0" :class="['step',{on:o.key===chosen,homeless:faults.get(o.key).length}]" @click="chosen=o.key" @keydown.enter.self="chosen=o.key">
                 <i v-if="shop" role="img" :class="['mark',faults.get(o.key).length?'ko':'ok pi pi-check']" :title="faults.get(o.key).length?'Falta algo:\n'+faults.get(o.key).join('\n'):'Todo correcto'" :aria-label="faults.get(o.key).length?'Falta algo: '+faults.get(o.key).join(' '):'Todo correcto'">{{faults.get(o.key).length?'!':''}}</i>
-                <b>{{posicion(route,o.key)}}</b><span><strong :class="{blank:!faseDe(o,shop)}"><Fase :from="origenFase(o,route.source)"/>{{faseDe(o,shop)||'Sin fase'}}</strong><small>{{[shop?.centers.find(c=>c.id===o.centerId)?.name,shop?.centers.flatMap(c=>c.machines).find(m=>m.id===o.machineId)?.name].filter(Boolean).join(', ')}}<em v-if="faltaCentro(o,shop)">{{o.centerId?'Centro sin máquinas':'Falta el centro'}}</em></small>
+                <b>{{posicion(route,o.key)}}</b><span><strong :class="{blank:!faseDe(o,shop)}"><Fase :from="origenFase(o,route.source)"/>{{tituloDe(o,shop)||'Sin fase'}}</strong><small v-if="o.titulo&&o.titulo!==faseDe(o,shop)">Fase {{faseDe(o,shop)||'sin elegir'}}</small><small>{{[shop?.centers.find(c=>c.id===o.centerId)?.name,shop?.centers.flatMap(c=>c.machines).find(m=>m.id===o.machineId)?.name].filter(Boolean).join(', ')}}<em v-if="faltaCentro(o,shop)">{{o.centerId?'Centro sin máquinas':'Falta el centro'}}</em></small>
                   <small v-if="!faltaCentro(o,shop)&&faults.get(o.key).length"><em class="first">{{faults.get(o.key)[0].split(". ")[0].replace(/\.$/,"")}}</em></small>
                   <small class="t">{{o.setup===null?'—':fig(o.setup)}} + {{o.unit===null?'—':fig(o.unit)}} min/ud. <Origen v-if="o.basis?.unit" :basis="o.basis.unit" brief/><template v-if="costeOperacion(o,shop,lot).cost!==null">{{money(costeOperacion(o,shop,lot).cost)}}</template></small>
                   <small v-if="o.after.length&&!(o.after.length===1&&posicion(route,o.after[0])===posicion(route,o.key)-10)">Tras {{o.after.map(k=>posicion(route,k)).sort((a,b)=>a-b).join(', ')}}</small><small v-else-if="!o.after.length&&posicion(route,o.key)>10">En paralelo desde el principio</small></span>

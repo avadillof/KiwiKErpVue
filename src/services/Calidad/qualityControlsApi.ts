@@ -40,9 +40,9 @@ export const STAGE: { value: Stage; label: string; help: string }[] = [
 export type TestConfig = Omit<QualityControl, "id" | "version" | "code" | "name" | "active" | "uses">;
 export type ControlInput = Omit<QualityControl, "id" | "version" | "uses"> & { version?: number };
 /** A qué clase o artículo se le hace un control y en qué fase. excluded: el artículo se quita uno que hereda. */
-export type ControlRule = { id: number; version: number; controlId: number; classId: number | null; productId: number | null; owner: string; phaseId: number | null; phase: string | null; excluded: boolean; controlCode: string; controlName: string; /** Configuración propia de esta aplicación; sin ella, la del catálogo. */ config: TestConfig | null };
+export type ControlRule = { id: number; version: number; controlId: number; classId: number | null; productId: number | null; owner: string; phaseId: number | null; phase: string | null; /** Solo en esa operación; vacío, en todas las de la fase. */ operation?: number | null; excluded: boolean; controlCode: string; controlName: string; /** Configuración propia de esta aplicación; sin ella, la del catálogo. */ config: TestConfig | null };
 /** Fases en las que se le puede hacer un ensayo a un artículo. Si no hay ninguna, problem dice por qué. */
-export type RoutePhases = { route: string | null; problem: string | null; phases: { id: number; name: string }[] };
+export type RoutePhases = { route: string | null; problem: string | null; phases: { id: number; name: string; /** Las veces que sale en su ruta. */ operations?: { sequence: number; name: string }[] }[] };
 export type QualitySetup = { controls: QualityControl[]; rules: ControlRule[]; phases: { id: number; name: string }[] };
 export type ResultState = "WAITING" | "OK" | "NOK" | "REPEAT" | "CONCESSION" | "WAIVED" | "SCRAPPED" | "RUNNING" | "INTERRUPTED";
 export type Result = {
@@ -208,7 +208,7 @@ export const qualityApi = {
   saveControl: (id: number | null, input: ControlInput) => call<QualitySetup>(id ? "PUT" : "POST", `/setup/controls${id ? `/${id}` : ""}`, input),
   deleteControl: (id: number) => call<QualitySetup>("DELETE", `/setup/controls/${id}`),
   routePhases: (productId: number) => call<RoutePhases>("GET", `/setup/products/${productId}/phases`),
-  saveRule: (id: number | null, input: { version?: number; controlId?: number; classId?: number; productId?: number; phaseId: number | null; excluded: boolean; config?: TestConfig | null }) => call<QualitySetup>(id ? "PUT" : "POST", `/setup/rules${id ? `/${id}` : ""}`, input),
+  saveRule: (id: number | null, input: { version?: number; controlId?: number; classId?: number; productId?: number; phaseId: number | null; operation?: number | null; excluded: boolean; config?: TestConfig | null }) => call<QualitySetup>(id ? "PUT" : "POST", `/setup/rules${id ? `/${id}` : ""}`, input),
   deleteRule: (id: number, version: number) => call<QualitySetup>("DELETE", `/setup/rules/${id}?version=${version}`),
   board: () => call<BoardRow[]>("GET", "/board"),
   order: (id: number) => call<OrderControls>("GET", `/orders/${id}`),

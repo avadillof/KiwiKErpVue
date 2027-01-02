@@ -10,7 +10,7 @@ import Textarea from 'primevue/textarea'
 import Origen from './Origen.vue'
 import {cadProblem,readSuggestion,suggestRoute} from './consulta'
 import Fase from './Fase.vue'
-import {alternativaDe,recomendadas,titular,costeOperacion,deFicha,depurar,series,faseDe,legible,origenFase,pendientes,totales} from './ruta.mjs'
+import {tituloDe,alternativaDe,recomendadas,titular,costeOperacion,deFicha,depurar,series,faseDe,legible,origenFase,pendientes,totales} from './ruta.mjs'
 import {medir} from './medir.js'
 /** Propuesta de la IA: qué se envía, qué ha encontrado y sus alternativas. Elegir una la copia al borrador; nada queda aprobado. */
 const props=defineProps(['session','node','title','shop','parts','lot','locked','matches','route','check'])
@@ -131,7 +131,7 @@ const fig=(v,d=2)=>Number(v).toLocaleString('es-ES',{maximumFractionDigits:d}),m
           <ol>
             <li v-for="o in now.operations" :key="o.sequence">
               <span class="dot">{{o.sequence}}</span>
-              <span class="what"><strong><Fase :from="origenFase(o,'IA')"/>{{faseDe(o,shop)}}<em v-if="o.newPhase">Fase nueva</em></strong>
+              <span class="what"><strong><Fase :from="origenFase(o,'IA')"/>{{tituloDe(o,shop)}}<em v-if="o.newPhase">Fase nueva</em></strong>
                 <span class="where"><span v-if="o.center||!inUse" :class="{lack:!o.center}"><i class="pi pi-building"></i>{{o.center?.name||'Sin centro'}}</span><span v-if="o.machine"><i class="pi pi-cog"></i>{{o.machine.name}}</span><span v-else-if="o.center&&!inUse" class="lack"><i class="pi pi-cog"></i>{{o.center.machines.length?'Máquina sin elegir':'Centro sin máquinas'}}</span><span v-if="o.controls.length"><i class="pi pi-verified"></i>{{o.controls.length===1?'1 control':o.controls.length+' controles'}}</span></span>
                 <span class="load" :title="fig(o.minutes)+' min por unidad, con su parte de preparación'"><i :style="{width:o.share+'%'}"></i></span></span>
               <span class="num time" :title="o.basis.setup?.reason">{{o.setup===null?'—':fig(o.setup)+' min'}}<Origen v-if="!guessed&&o.setup!==null" :basis="o.basis.setup" brief/></span>

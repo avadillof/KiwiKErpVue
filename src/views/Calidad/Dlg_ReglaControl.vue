@@ -14,6 +14,10 @@
           <FloatLabel variant="on"><Select v-model="phaseId" inputId="qr-phase" :options="offered" optionLabel="name" optionValue="id" fluid :filter="offered.length > 8" :loading="loading" :disabled="!forClass && !offered.length" :invalid="tried && !phaseId" /><label for="qr-phase">En qué fase de la ruta *</label></FloatLabel>
           <small v-if="!forClass && !routeProblem" class="qr-hint">{{ loading ? "Buscando las fases de su ruta…" : route?.route ? `Fases de su ruta vigente, ${route.route}.` : "Elige antes el artículo: salen solo las fases de su ruta vigente." }}</small>
         </div>
+        <div v-if="repeated.length > 1">
+          <FloatLabel variant="on"><Select v-model="operation" inputId="qr-operation" :options="[{ sequence: 0, name: 'En todas' }, ...repeated]" optionLabel="name" optionValue="sequence" fluid /><label for="qr-operation">En qué operación</label></FloatLabel>
+          <small class="qr-hint">Esa fase se repite en su ruta. Elige dónde se hace para que no se pida dos veces.</small>
+        </div>
         <Message v-if="routeProblem" severity="warn" :closable="false" icon="pi pi-directions">{{ routeProblem }}</Message>
         <Message v-else-if="lost" severity="warn" :closable="false" icon="pi pi-exclamation-triangle">Se hacía en {{ rule?.phase }}, que ya no está en la ruta vigente. Hasta que elijas otra fase o quites el ensayo, sus órdenes nuevas no se pueden confirmar.</Message>
       </template>
@@ -53,6 +57,8 @@ const classId = ref<number | null>(null);
 const product = ref<{ id: number; code: string; name: string } | null>(null);
 const found = ref<{ id: number; code: string; name: string }[]>([]);
 const phaseId = ref<number | null>(null);
+/** Número de la operación; 0, en todas las de esa fase. */
+const operation = ref(0);
 const excluded = ref(false);
 const own = ref(false);
 const config = ref(emptyConfig(false));
@@ -67,6 +73,9 @@ const loading = ref(false);
 const failed = ref("");
 const routeProblem = computed(() => (forClass.value || !productId.value ? "" : failed.value || route.value?.problem || ""));
 const offered = computed(() => (forClass.value ? props.phases : route.value?.phases ?? []));
+/** Las operaciones de la ruta con la fase elegida, si se repite. */
+const repeated = computed(() => (forClass.value ? [] : route.value?.phases.find((f) => f.id === phaseId.value)?.operations ?? []));
+watch(phaseId, (id) => { operation.value = id && id === props.rule?.phaseId ? props.rule?.operation ?? 0 : 0; });
 /** La fase que tenía guardada ya no está en la ruta. */
 const lost = computed(() => !!props.rule?.productId && !!props.rule.phaseId && !!route.value && !route.value.phases.some((f) => f.id === props.rule!.phaseId));
 let turn = 0;
@@ -100,6 +109,7 @@ watch(visible, (open) => {
   classId.value = null;
   product.value = null;
   phaseId.value = props.rule?.phaseId ?? null;
+  operation.value = props.rule?.operation ?? 0;
   excluded.value = props.rule?.excluded ?? false;
   if (props.rule?.config) config.value = editable(props.rule.config);
   own.value = !!props.rule?.config;
@@ -118,7 +128,7 @@ async function save() {
   saving.value = true;
   error.value = "";
   try {
-    const setup = await qualityApi.saveRule(props.rule?.id ?? null, { phaseId: excluded.value ? null : phaseId.value, excluded: excluded.value, config: mine ? config.value : null, ...(props.rule ? { version: props.rule.version } : { controlId: controlId.value!, ...(byClass.value ? { classId: classId.value! } : { productId: product.value!.id }) }) });
+    const setup = await qualityApi.saveRule(props.rule?.id ?? null, { phaseId: excluded.value ? null : phaseId.value, operation: !excluded.value && repeated.value.some((x) => x.sequence === operation.value) && repeated.value.length > 1 ? operation.value : null, excluded: excluded.value, config: mine ? config.value : null, ...(props.rule ? { version: props.rule.version } : { controlId: controlId.value!, ...(byClass.value ? { classId: classId.value! } : { productId: product.value!.id }) }) });
     visible.value = false;
     emit("saved", setup);
   } catch (e) {

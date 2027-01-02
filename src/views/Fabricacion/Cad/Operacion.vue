@@ -11,7 +11,7 @@ import ToggleSwitch from 'primevue/toggleswitch'
 import Origen from './Origen.vue'
 import Fase from './Fase.vue'
 import Controles from './Controles.vue'
-import {origenFase,avisoRecurso,centrosDe,deIa,propio,circular,codigo,externa,faseDe,posicion,situar} from './ruta.mjs'
+import {antes,gastaEn,gastar,preparar,origenFase,avisoRecurso,centrosDe,deIa,propio,circular,codigo,externa,faseDe,posicion,situar} from './ruta.mjs'
 /** Una operación de la ruta. Todo se puede corregir: lo que se cambia pasa a ser un dato de Ingeniería. */
 const props=defineProps(['route','operation','shop','parts','locked','canCenter','canMachine','canPhases'])
 const emit=defineEmits(['resource'])
@@ -67,8 +67,14 @@ function byHand(){
 const checksOf=id=>props.shop?.controls.find(c=>c.id===id)?.checks
 /** Un material se gasta en una sola operación: elegirlo aquí lo quita de la otra. */
 function spend(list){
-  for(const x of props.route.operations)if(x!==o.value)x.materials=x.materials.filter(m=>!list.includes(m))
-  o.value.materials=list
+  for(const id of o.value.materials.filter(x=>!list.includes(x)))gastar(props.route,id,null)
+  for(const id of list)if(!o.value.materials.includes(id))gastar(props.route,id,o.value.key)
+}
+/** Lo que se puede preparar aquí: lo que se gasta en una operación de las que van detrás. */
+const ahead=computed(()=>parts.value.filter(p=>o.value.delivered?.includes(p.id)||gastaEn(props.route,p.id)&&antes(props.route,o.value.key,gastaEn(props.route,p.id))).map(p=>({...p,label:p.code+(gastaEn(props.route,p.id)?', se gasta en la '+posicion(props.route,gastaEn(props.route,p.id)):'')})))
+function deliver(list){
+  for(const id of (o.value.delivered||[]).filter(x=>!list.includes(x)))preparar(props.route,id,null)
+  for(const id of list)if(!o.value.delivered?.includes(id))preparar(props.route,id,o.value.key)
 }
 const TIMES=[['setup','Preparación por lote'],['unit','Ejecución por unidad']]
 </script>
@@ -85,6 +91,7 @@ const TIMES=[['setup','Preparación por lote'],['unit','Ejecución por unidad']]
         <div class="entry"><label for="cad-op-cat">Categoría</label><Select labelId="cad-op-cat" v-model="o.newPhase.category" :options="shop?.categories||[]" optionLabel="label" optionValue="code" placeholder="Sin elegir" aria-label="Categoría" :disabled="locked" fluid/></div>
         <p class="hint wide"><i class="pi pi-info-circle"></i>Se crea en el maestro cuando se apruebe la ruta y se confirmen los borradores.</p>
       </template>
+      <div class="entry wide"><label for="cad-op-title">Qué se hace en esta operación</label><InputText id="cad-op-title" v-model="o.titulo" maxlength="145" :placeholder="faseDe(o,shop)||'Montaje de mina y punta, prueba de escritura…'" :disabled="locked" fluid/><small>Sale en la ruta, las órdenes y los informes. Vacío, sale el nombre de la fase.</small></div>
       <div class="entry"><label for="cad-op-center" class="from">Centro de trabajo<span v-if="o.centerId&&deIa(o,route.source,'center')" class="by"><i class="pi pi-sparkles"></i>Elegido por la IA</span></label>
         <div class="with"><Select labelId="cad-op-center" :modelValue="o.centerId" :options="choices||centers" optionLabel="name" optionValue="id" :optionGroupLabel="choices?'label':undefined" :optionGroupChildren="choices?'items':undefined" filter showClear placeholder="Sin elegir" aria-label="Centro de trabajo" :invalid="!fits||!o.centerId" :disabled="locked" fluid @update:modelValue="choose"><template #empty>Esta fase no tiene centros activos.</template></Select>
           <Button v-if="canCenter" icon="pi pi-plus" outlined severity="secondary" title="Dar de alta un centro" aria-label="Dar de alta un centro" :disabled="locked" @click="emit('resource','center')"/></div>
@@ -104,11 +111,12 @@ const TIMES=[['setup','Preparación por lote'],['unit','Ejecución por unidad']]
         <InputNumber :inputId="'cad-op-'+field" :modelValue="o[field]" :min="0" :maxFractionDigits="4" locale="es-ES" suffix=" min" placeholder="Sin definir" :disabled="locked" fluid @update:modelValue="v=>time(field,v)"/>
         <small v-if="o.basis?.[field]?.reason||o.basis?.[field]?.source">{{[o.basis[field].source,o.basis[field].reason].filter(Boolean).join('. ')}}</small></div>
       <div class="entry"><label for="cad-op-people">Operarios a la vez</label><InputNumber inputId="cad-op-people" v-model="o.operators" :min="1" :max="50" showButtons :disabled="locked" fluid/></div>
-      <div class="entry"><label for="cad-op-wait">Espera al terminar</label><InputNumber inputId="cad-op-wait" v-model="o.wait" :min="0" :maxFractionDigits="2" locale="es-ES" suffix=" min" placeholder="Ninguna" :disabled="locked" fluid/>
+      <div class="entry"><label for="cad-op-wait">Espera al terminar</label><InputNumber inputId="cad-op-wait" v-model="o.wait" :min="0" :maxFractionDigits="2" locale="es-ES" suffix=" min" placeholder="Sin definir" :disabled="locked" fluid/><small v-if="o.wait==null">No se sabe si hace falta.<Button v-if="!locked" label="No hay que esperar" text size="small" @click="o.wait=0"/></small>
         <span v-if="o.wait" class="switch"><ToggleSwitch v-model="o.waitMandatory" inputId="cad-op-must" :disabled="locked"/><label for="cad-op-must">Obligatoria (secado, curado)</label></span></div>
       <div v-if="outside" class="entry"><label for="cad-op-sub">Plazo del proveedor</label><InputNumber inputId="cad-op-sub" v-model="o.subcontract" :min="0" locale="es-ES" suffix=" min" placeholder="Sin definir" :disabled="locked" fluid/></div>
       <div class="entry wide"><label for="cad-op-after">Va después de</label><MultiSelect labelId="cad-op-after" inputId="cad-op-after" v-model="o.after" :options="before" optionLabel="label" optionValue="key" optionDisabled="off" display="chip" :showToggleAll="false" placeholder="Nada: puede empezar al principio" aria-label="Va después de" :disabled="locked" fluid><template #empty>No hay otras operaciones.</template></MultiSelect></div>
-      <div v-if="parts.length" class="entry wide"><label for="cad-op-parts">Materiales que se gastan aquí</label><MultiSelect inputId="cad-op-parts" :modelValue="o.materials" :options="parts" optionLabel="label" optionValue="id" display="chip" :filter="parts.length>8" placeholder="Ninguno" aria-label="Materiales que se gastan aquí" :disabled="locked" fluid @update:modelValue="spend"/></div>
+      <div v-if="parts.length" class="entry"><label for="cad-op-ready">Se prepara antes de empezar</label><MultiSelect inputId="cad-op-ready" :modelValue="o.delivered||[]" :options="ahead" optionLabel="label" optionValue="id" display="chip" :filter="ahead.length>8" placeholder="Solo lo que se gasta aquí" aria-label="Se prepara antes de empezar" :disabled="locked" fluid @update:modelValue="deliver"><template #empty>Nada de lo que se gasta después.</template></MultiSelect><small>Para gastarlo en una operación posterior.</small></div>
+      <div v-if="parts.length" class="entry"><label for="cad-op-parts">Se gasta aquí</label><MultiSelect inputId="cad-op-parts" :modelValue="o.materials" :options="parts" optionLabel="label" optionValue="id" display="chip" :filter="parts.length>8" placeholder="Ninguno" aria-label="Materiales que se gastan aquí" :disabled="locked" fluid @update:modelValue="spend"/></div>
     </section>
 
     <section>

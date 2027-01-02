@@ -15,7 +15,7 @@
           <div class="tf-phase">
             <span class="tf-name"><b class="tf-number">{{ data.sequence }}</b><b>{{ data.phaseCode }}</b><label v-if="data.optional" :for="`tf-on-${data.operationId}`"><Checkbox :modelValue="data.enabled" binary :inputId="`tf-on-${data.operationId}`" size="small" @update:modelValue="emit('enable', data, $event)" />{{ data.enabled ? "Opcional, se aplica" : "Opcional, no se aplica" }}</label></span>
             <span class="tf-text">{{ data.description || data.phaseDescription }}</span>
-            <PruebasFase :tests="testsOf(tests, data.phaseCode)" compact />
+            <PruebasFase :tests="testsOf(tests, data.phaseCode, data.sequence)" compact />
             <Message v-if="problem(data)" severity="error" size="small" variant="simple">{{ problem(data) }}</Message>
           </div>
         </template>

@@ -43,7 +43,7 @@
               <strong>{{ operation.phaseCode }}</strong>
             </span>
             <span class="route-description">{{ operation.description || operation.phaseDescription }}</span>
-            <PruebasFase :tests="testsOf(tests ?? [], operation.phaseCode)" />
+            <PruebasFase :tests="testsOf(tests ?? [], operation.phaseCode, operation.sequence)" />
             <span class="route-dependency" :class="{ 'route-dependency--join': operation.effectivePredecessorSequences.length > 1 }">
               <i :class="operation.effectivePredecessorSequences.length ? 'pi pi-link' : 'pi pi-play'" aria-hidden="true"></i>
               {{ dependencyLabel(operation.effectivePredecessorSequences) }}

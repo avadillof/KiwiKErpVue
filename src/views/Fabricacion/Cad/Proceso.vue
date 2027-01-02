@@ -155,7 +155,7 @@ watch(()=>props.jump,j=>{if(j)solve(j.id,j.key,j.op)},{immediate:true})
         <Message v-else-if="n.mode==='SUBCONTRACT'" severity="warn" icon="pi pi-truck">Falta definir proveedor, plazo, materiales cedidos y recepción.</Message>
       </section>
       <div class="cards">
-        <Calidad v-if="n.mode!=='PHANTOM'" :node="n" :shop="shop" :kept="kept(n)" :canSheet="canSheet" @sheet="emit('sheet',item.id)" @route="side='route'"/>
+        <Calidad v-if="n.mode!=='PHANTOM'" :session="session" :node="n" :shop="shop" :kept="kept(n)" :canSheet="canSheet" @sheet="emit('sheet',item.id)" @route="side='route'"/>
         <p v-else class="none">No hay datos que completar.</p>
       </div>
     </div>

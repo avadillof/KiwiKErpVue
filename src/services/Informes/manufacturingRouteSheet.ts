@@ -54,6 +54,9 @@ interface RouteOperation {
   minutes: number;
   predecessors: number[];
   requiredMaterials?: string[];
+  /** Lo que hay que tener preparado al empezar y lo que se gasta. Un Back anterior no los separa. */
+  deliveredMaterials?: string[];
+  consumedMaterials?: string[];
   /** Pruebas que se hacen en esta fase. Un Back anterior no las envía. */
   tests?: SheetTest[];
 }
@@ -73,6 +76,21 @@ interface RouteOrder extends PlanOrder {
   materialPolicy: "COMPLETE" | "BY_OPERATION";
   notes: string[];
   operations: RouteOperation[];
+}
+
+export interface MaterialState { code: string; forProductCode: string | null; required: number; available: number; missing: number; action: "RESERVE" | "MAKE" | "PURCHASE"; tracking?: "SERIAL" | "LOT" | "NONE" }
+export interface MaterialAvailability { complete: boolean; missing: number; total: number; materials: MaterialState[] }
+/** «Hoy falta material: 0,1 DEMO-TUBO-001 por comprar». Nulo si no se puede decir. */
+export function availabilityToday(availability: MaterialAvailability | null | undefined, productCode?: string): { text: string; complete: boolean } | null {
+  const own = (availability?.materials ?? []).filter((m) => !productCode || m.forProductCode === productCode);
+  if (!own.length) return null;
+  const missing = own.filter((m) => m.missing > 0);
+  if (!missing.length) return { complete: true, text: "Situación hoy: hay existencias libres de todo su material." };
+  const list = (action: string, verb: string) => {
+    const items = missing.filter((m) => (action === "MAKE") === (m.action === "MAKE")).map((m) => `${fmtNumber(m.missing)} ${m.code}`);
+    return items.length ? `${verb} ${items.join(", ")}` : "";
+  };
+  return { complete: false, text: `Situación hoy: falta ${missing.length === 1 ? "1 material" : `${missing.length} materiales`} de ${own.length}. ${[list("PURCHASE", "Comprar"), list("MAKE", "Fabricar")].filter(Boolean).join(". ")}.` };
 }
 
 export interface RoutePlan {
@@ -98,6 +116,8 @@ export interface RoutePlan {
   stockColumns: { code: string; description: string }[];
   stockRows: PlanRow[];
   traceability: TraceCard[];
+  /** Lo que hay hoy de cada material, que no es lo mismo que la norma de cuándo se exige. Nulo sin permiso de existencias. */
+  materialAvailability?: MaterialAvailability | null;
   checks: string[];
   warnings: string[];
   blockedByPurchase: boolean | null;
@@ -694,6 +714,14 @@ export function splitValue(name: string): { title: string; value: string } {
   return match ? { title: match[1], value: match[2] } : { title: name, value: "" };
 }
 
+/** «Preparar: A, B» y «Gasta: C». Lo que se prepara y se gasta en la misma fase se dice una vez. */
+export function materialLines(operation: Pick<RouteOperation, "requiredMaterials" | "deliveredMaterials" | "consumedMaterials">): string[] {
+  const delivered = operation.deliveredMaterials ?? [], consumed = operation.consumedMaterials ?? [];
+  if (!delivered.length && !consumed.length) return operation.requiredMaterials?.length ? [`Material: ${operation.requiredMaterials.join(", ")}`] : [];
+  const early = delivered.filter((code) => !consumed.includes(code));
+  return [early.length ? `Preparar: ${early.join(", ")}` : "", consumed.length ? `Gasta: ${consumed.join(", ")}` : ""].filter(Boolean);
+}
+
 function drawOrderRoutes(canvas: SheetCanvas, plan: RoutePlan, orders: RouteOrder[], options: SheetOptions): void {
   const width = canvas.width - 2 * M;
   const gap = 9;
@@ -720,11 +748,12 @@ function drawOrderRoutes(canvas: SheetCanvas, plan: RoutePlan, orders: RouteOrde
       let y = CONTENT_TOP;
       if (firstPage) {
         const note = netNeed ? `${netNeed}.` : order.materialPolicy === "BY_OPERATION"
-          ? "Disponibilidad por operación. Consulta el abastecimiento previsto en el detalle de la simulación."
-          : "Disponibilidad completa. Los materiales se comprueban y reservan antes de iniciar la orden.";
+          ? "Norma: disponibilidad por operación. Cada fase exige su material al empezar."
+          : "Norma: disponibilidad completa. La orden no empieza hasta tener reservado todo su material.";
         const reading = "Las fases de una misma etapa pueden ir en paralelo. «Tras 20 + 30» exige terminar ambas.";
         const identity = orderIdentity(orders, order, !!netNeed);
-        canvas.rect(M, y, width, 68, { fill: COLORS.rowA, radius: 5 });
+        const today = netNeed ? null : availabilityToday(plan.materialAvailability, order.productCode);
+        canvas.rect(M, y, width, today ? 82 : 68, { fill: COLORS.rowA, radius: 5 });
         // El número no existe hasta crear las órdenes: se deja sitio para anotarlo a mano.
         const slot = 190;
         if (main || !netNeed) {
@@ -735,8 +764,9 @@ function drawOrderRoutes(canvas: SheetCanvas, plan: RoutePlan, orders: RouteOrde
         canvas.text(fit(canvas, identity.title, width - slot - 24, 11.5, true), M + 11, y + 17, { size: 11.5, bold: true, color: COLORS.ink });
         canvas.text(fit(canvas, identity.relation, width - slot - 24, 9.5), M + 11, y + 31, { size: 9.5, color: COLORS.body });
         canvas.text(note, M + 11, y + 46, { size: 9.5, bold: true, color: COLORS.brandDark });
-        canvas.text(reading, M + 11, y + 60, { size: 9.5, color: COLORS.body });
-        y += 81;
+        if (today) canvas.text(fit(canvas, today.text, width - 22, 9.5, true), M + 11, y + 60, { size: 9.5, bold: true, color: today.complete ? COLORS.brandDark : COLORS.warn });
+        canvas.text(reading, M + 11, y + (today ? 74 : 60), { size: 9.5, color: COLORS.body });
+        y += today ? 95 : 81;
       }
       firstPage = false;
       return y;
@@ -757,9 +787,7 @@ function drawOrderRoutes(canvas: SheetCanvas, plan: RoutePlan, orders: RouteOrde
             ? `Tras ${operation.predecessors.join(" + ")}`
             : "Sin fases previas";
           const conditions = wrapText(canvas, depends, columnWidth - 20, 9.3, true);
-          const materials = operation.requiredMaterials?.length
-            ? wrapText(canvas, `Material: ${operation.requiredMaterials.join(", ")}`, columnWidth - 20, 9.3, true)
-            : [];
+          const materials = materialLines(operation).flatMap((text) => wrapText(canvas, text, columnWidth - 20, 9.3, true));
           const tests = testGroups(operation.tests ?? []).flatMap((group) => [
             ...wrapText(canvas, group.title, columnWidth - 20, 9.3, true).map((text) => ({ text, bold: true })),
             ...group.items.flatMap((item) => wrapText(canvas, item, columnWidth - 28, 9.3, false).map((text) => ({ text, bold: false }))),
@@ -905,7 +933,7 @@ function drawCondensed(canvas: SheetCanvas, plan: RoutePlan, orders: RouteOrder[
   const size = 8.6;
   const leading = 10.4;
   // La columna de material solo ocupa sitio si alguna fase lo pide.
-  const withMaterial = orders.some((order) => order.operations.some((operation) => operation.requiredMaterials?.length));
+  const withMaterial = orders.some((order) => order.operations.some((operation) => materialLines(operation).length));
   const columns = [
     { label: "N.º", share: 5 }, { label: "Fase", share: 11 }, { label: "Descripción", share: withMaterial ? 36 : 62 },
     { label: "Tras", share: 11 }, { label: "Tiempo", share: 11 }, ...(withMaterial ? [{ label: "Material de la fase", share: 26 }] : []),
@@ -922,7 +950,7 @@ function drawCondensed(canvas: SheetCanvas, plan: RoutePlan, orders: RouteOrder[
   drawHeader(canvas, plan, options, "Hoja de ruta condensada", [
     `${plan.header.productCode} - ${plan.header.productDescription}`,
     `${fmtNumber(plan.header.quantity)} ud · ${overview} · ${formatDate(options.date ?? new Date())}${options.warehouseName ? ` · Almacén ${options.warehouseName}` : ""}`,
-    netNeed ?? "Las fases con el mismo «Tras» pueden ir en paralelo. «20 + 30» exige terminar ambas.",
+    netNeed ?? availabilityToday(plan.materialAvailability)?.text ?? "Las fases con el mismo «Tras» pueden ir en paralelo. «20 + 30» exige terminar ambas.",
   ]);
   let y = CONTENT_TOP;
   // Desde la segunda página basta una línea de cabecera: el sitio es para las fases.
@@ -958,7 +986,7 @@ function drawCondensed(canvas: SheetCanvas, plan: RoutePlan, orders: RouteOrder[
         [{ lines: wrap(operation.description, 2) }],
         [{ lines: wrap(operation.predecessors.join(" + ") || "Inicio", 3) }],
         [{ lines: [operation.minutes > 0 ? `${fmtNumber(operation.minutes)} min` : "Sin definir"], color: operation.minutes > 0 ? undefined : COLORS.muted }],
-        ...(withMaterial ? [operation.requiredMaterials?.length ? [{ lines: wrap(operation.requiredMaterials.join(", "), 5), color: COLORS.warn }] : []] : []),
+        ...(withMaterial ? [materialLines(operation).map((text) => ({ lines: wrap(text, 5), color: COLORS.warn }))] : []),
       ];
       const textHeight = Math.max(...cells.map((cell) => cell.reduce((sum, part) => sum + part.lines.length, 0))) * leading + 5;
       // Las pruebas van debajo de la fase, a lo ancho.

@@ -8,7 +8,7 @@ import Select from 'primevue/select'
 import Tag from 'primevue/tag'
 import Material from './Material.vue'
 import Origen from './Origen.vue'
-import {alDia,desglose,faseDe,idMateria,posicion,porUnidad,titular} from './ruta.mjs'
+import {antes,gastaEn,gastar,preparaEn,preparar,alDia,desglose,faseDe,idMateria,posicion,porUnidad,titular} from './ruta.mjs'
 /** Lo que la pieza gasta: lo que dice el diseño y la materia prima que el diseño no dibuja. Añadirla aquí la lleva a su lista de materiales en borrador. */
 const props=defineProps(['aside','session','node','parts','options','kind','advice','locked','shop','dry','listed','reopens'])
 const emit=defineEmits(['reopen'])
@@ -29,11 +29,10 @@ const design=computed(()=>props.parts.filter(p=>!p.raw))
 // ---- Dónde se gasta cada cosa: o se dice de todas, o de ninguna y se entregan en la primera operación.
 const operations=computed(()=>n.value.ruta?.operations||[])
 const places=computed(()=>[{value:null,label:'Sin indicar'},...operations.value.map(o=>({value:o.key,label:posicion(n.value.ruta,o.key)+' '+(faseDe(o,props.shop)||'Sin fase')}))])
-const where=id=>operations.value.find(o=>o.materials.includes(id))?.key??null
-function spend(id,key){
-  for(const o of operations.value)o.materials=o.materials.filter(x=>x!==id)
-  operations.value.find(o=>o.key===key)?.materials.push(id)
-}
+const where=id=>gastaEn({operations:operations.value},id),ready=id=>preparaEn({operations:operations.value},id)
+const spend=(id,key)=>{if(n.value.ruta)gastar(n.value.ruta,id,key)}
+/** Se puede preparar donde se gasta o en cualquiera de las que van antes. */
+const earlier=id=>places.value.filter(p=>p.value&&(p.value===where(id)||antes(n.value.ruta,p.value,where(id))))
 const spentIn=()=>props.parts.length?props.parts.map(p=>where(p.id)).find(Boolean)??null:operations.value[0]?.key??null
 // ---- Una pieza que de verdad no gasta nada lo dice por escrito.
 const excusing=ref(false),excuse=ref('')
@@ -74,19 +73,19 @@ function drop(m){
   const id=idMateria(m)
   if(editing.value===m)editing.value=null
   n.value.materias=n.value.materias.filter(x=>x!==m)
-  for(const o of n.value.ruta?.operations||[])o.materials=o.materials.filter(x=>x!==id)
+  if(n.value.ruta)gastar(n.value.ruta,id,null)
 }
 const amount=v=>v==null?'—':Number(v).toLocaleString('es-ES',{maximumFractionDigits:6})
 </script>
 <template>
   <div class="stuff">
     <Message v-if="reopens" :severity="dry?'warn':'secondary'" :icon="dry?'pi pi-exclamation-triangle':'pi pi-lock'">{{dry?'La ruta está aprobada, pero no dice de qué se hace la pieza. Vuelve a editarla para añadir su materia prima: no se pierde nada.':'La ruta está aprobada. Vuelve a editarla para cambiar sus materiales.'}}<Button label="Volver a editar" text size="small" @click="emit('reopen')"/></Message>
-    <table v-if="parts.length"><thead><tr><th>Componente</th><th>De dónde sale</th><th class="num">Cantidad por unidad</th><th v-if="operations.length">Se gasta en</th><th></th></tr></thead>
+    <table v-if="parts.length"><thead><tr><th>Componente</th><th>De dónde sale</th><th class="num">Cantidad por unidad</th><th v-if="operations.length">Se prepara en</th><th v-if="operations.length">Se gasta en</th><th></th></tr></thead>
       <tbody>
-        <tr v-for="p in design" :key="p.id"><td><b>{{p.code}}</b><small>{{p.description}}</small></td><td>Del diseño</td><td class="num">{{amount(p.quantity)}}</td><td v-if="operations.length"><Select :modelValue="where(p.id)" :options="places" optionLabel="label" optionValue="value" placeholder="Sin indicar" size="small" :disabled="locked" :aria-label="'Operación en la que se gasta '+p.code" class="where" @update:modelValue="v=>spend(p.id,v)"/></td><td></td></tr>
+        <tr v-for="p in design" :key="p.id"><td><b>{{p.code}}</b><small>{{p.description}}</small></td><td>Del diseño</td><td class="num">{{amount(p.quantity)}}</td><td v-if="operations.length"><Select v-if="where(p.id)" :modelValue="ready(p.id)" :options="earlier(p.id)" optionLabel="label" optionValue="value" size="small" :disabled="locked||earlier(p.id).length<2" :aria-label="'Operación en la que se prepara '+p.code" class="where" @update:modelValue="v=>preparar(n.ruta,p.id,v)"/></td><td v-if="operations.length"><Select :modelValue="where(p.id)" :options="places" optionLabel="label" optionValue="value" placeholder="Sin indicar" size="small" :disabled="locked" :aria-label="'Operación en la que se gasta '+p.code" class="where" @update:modelValue="v=>spend(p.id,v)"/></td><td></td></tr>
         <tr v-for="{m,now} in raws" :key="idMateria(m)"><td><b>{{now.code}}</b> <Tag v-if="!m.productId" value="Nuevo" severity="success" title="Propuesto en este expediente. Se crea al confirmar"/><small>{{now.description}}</small></td><td>{{m.from?'Propuesta por la IA y aceptada':'Añadida por Ingeniería'}}<Origen v-if="m.basis==='ESTIMATE'" :basis="{kind:'ESTIMATE',reason:m.reason}"/></td>
           <td class="num">{{amount(m.quantity)}} {{now.unit}}<small v-if="desglose(m)">{{desglose(m)}}</small></td>
-          <td v-if="operations.length"><Select :modelValue="where(idMateria(m))" :options="places" optionLabel="label" optionValue="value" placeholder="Sin indicar" size="small" :disabled="locked" :aria-label="'Operación en la que se gasta '+now.code" class="where" @update:modelValue="v=>spend(idMateria(m),v)"/></td>
+          <td v-if="operations.length"><Select v-if="where(idMateria(m))" :modelValue="ready(idMateria(m))" :options="earlier(idMateria(m))" optionLabel="label" optionValue="value" size="small" :disabled="locked||earlier(idMateria(m)).length<2" :aria-label="'Operación en la que se prepara '+now.code" class="where" @update:modelValue="v=>preparar(n.ruta,idMateria(m),v)"/></td><td v-if="operations.length"><Select :modelValue="where(idMateria(m))" :options="places" optionLabel="label" optionValue="value" placeholder="Sin indicar" size="small" :disabled="locked" :aria-label="'Operación en la que se gasta '+now.code" class="where" @update:modelValue="v=>spend(idMateria(m),v)"/></td>
           <td><Button icon="pi pi-ellipsis-v" text rounded size="small" severity="secondary" :aria-label="'Acciones de '+now.code" aria-haspopup="true" :disabled="locked" @click="e=>{chosen=m;menu.toggle(e)}"/></td></tr>
       </tbody></table>
     <section v-else-if="n.sinMaterial" class="empty ok"><i class="pi pi-check-circle"></i><div><b>No gasta material</b><span>{{n.sinMaterial}}</span><small>No tendrá lista de materiales: solo se podrá fabricar como parte de otro conjunto.</small></div><Button label="Quitar" text size="small" severity="secondary" :disabled="locked" @click="n.sinMaterial=null"/></section>

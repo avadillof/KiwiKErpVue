@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { drawRouteSheet, supplyRow } from "../src/services/Informes/manufacturingRouteSheet.ts";
+import { availabilityToday, drawRouteSheet, materialLines, supplyRow } from "../src/services/Informes/manufacturingRouteSheet.ts";
 
 class RecordingCanvas {
   width = 841.89;
@@ -108,4 +108,30 @@ test("una orden sin fases se avisa y no vuelve al diagrama antiguo", () => {
   const all = canvas.pages.flat().map(({ text }) => text);
   assert.ok(all.includes("Esta orden no tiene fases definidas en su proceso de fabricación."));
   assert.ok(!all.some((text) => text.startsWith("sigue en")));
+});
+
+test("la norma de disponibilidad y lo que hay hoy se dicen aparte", () => {
+  const materials = [
+    { code: "QA-PM-CUERPO", forProductCode: "QA-PORTAMINAS", required: 1, available: 0, missing: 1, action: "MAKE" },
+    { code: "QA-PM-PUNTA", forProductCode: "QA-PORTAMINAS", required: 1, available: 1, missing: 0, action: "RESERVE" },
+    { code: "DEMO-TUBO-001", forProductCode: "QA-PM-CUERPO", required: 0.1, available: 0, missing: 0.1, action: "PURCHASE", tracking: "LOT" },
+  ];
+  const now = { complete: false, missing: 2, total: 3, materials };
+  assert.equal(availabilityToday(now, "QA-PM-CUERPO").text, "Situación hoy: falta 1 material de 1. Comprar 0,1 DEMO-TUBO-001.");
+  assert.match(availabilityToday(now, "QA-PORTAMINAS").text, /falta 1 material de 2\. Fabricar 1 QA-PM-CUERPO/);
+  assert.equal(availabilityToday({ ...now, materials: [materials[1]] }).complete, true);
+  assert.equal(availabilityToday(null), null, "sin permiso no se dice nada");
+  const canvas = new RecordingCanvas();
+  const plan = fixture([operation(10, "MON")]);
+  plan.materialAvailability = { ...now, materials: materials.map((m) => ({ ...m, forProductCode: m.forProductCode === "QA-PORTAMINAS" ? "PC-PRO-I5-001" : "SUB-PLACA-I5-001" })) };
+  drawRouteSheet(canvas, plan, {});
+  const all = canvas.pages.flat().map((x) => x.text).join("\n");
+  assert.match(all, /Norma: disponibilidad completa/);
+  assert.match(all, /Comprar 0,1 DEMO-TUBO-001/);
+});
+
+test("cada fase dice qué se prepara y qué gasta", () => {
+  assert.deepEqual(materialLines({ deliveredMaterials: ["A", "B"], consumedMaterials: [] }), ["Preparar: A, B"]);
+  assert.deepEqual(materialLines({ deliveredMaterials: ["C"], consumedMaterials: ["A", "C"] }), ["Gasta: A, C"]);
+  assert.deepEqual(materialLines({ requiredMaterials: ["A"] }), ["Material: A"], "con un Back anterior, como siempre");
 });

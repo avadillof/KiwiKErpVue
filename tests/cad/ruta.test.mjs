@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {ahorro,avance,avisoRecurso,circular,costeOperacion,deIa,desde,envio,exigido,heredada,heredados,legible,medida,nueva,operacion,origenFase,pendientes,propio,quitar,revisar,situar,totales,sumaMateria,desglose,enlazar,idMateria,repetida,alDia,yaLoHace,depurar,retirar,repartir,porColocar,colocar,parecidos,porUnidad,titular,interna,nombrar,traducir,paraCuales,alternativaDe,recomendadas,esEtiqueta,porNombrar} from '../../src/views/Fabricacion/Cad/ruta.mjs'
+import {ahorro,avance,avisoRecurso,circular,costeOperacion,deIa,desde,envio,exigido,heredada,heredados,legible,medida,nueva,operacion,origenFase,pendientes,propio,quitar,revisar,situar,totales,sumaMateria,desglose,enlazar,idMateria,repetida,alDia,yaLoHace,depurar,retirar,repartir,porColocar,colocar,parecidos,porUnidad,titular,interna,nombrar,traducir,paraCuales,alternativaDe,recomendadas,esEtiqueta,porNombrar,antes,gastar,preparar,preparaEn,gastaEn,naturalezaSugerida,pideNaturaleza,tituloDe} from '../../src/views/Fabricacion/Cad/ruta.mjs'
 import {cilindros,medidas} from '../../src/views/Fabricacion/Cad/geometria.mjs'
 import {propuesta} from '../../src/views/Fabricacion/Cad/propuesta.mjs'
 import {identificar} from '../../src/views/Fabricacion/Cad/articulos.mjs'
@@ -142,7 +142,7 @@ test('se sabe qué ha elegido la IA y su aviso se dice para quien lo resuelve',(
 
 test('fabricar sin decir de qué queda pendiente aunque la ruta ya esté aprobada',()=>{
   const shop={phases:[{id:1,centers:[],description:'Tornear'}],centers:[{id:3,name:'Tornos',machines:[{id:4,maxOperators:1,operators:[1]}]}],certificates:{}}
-  const a={id:'b',mode:'MAKE',action:'Proponer alta',tracking:'No aplica',quality:'No aplica',materias:[],sinMaterial:null,ruta:nueva('B','B',{approved:true,operations:[operacion({phaseId:1,centerId:3,setup:1,unit:1})]})}
+  const a={id:'b',mode:'MAKE',naturaleza:'MATERIAL',action:'Proponer alta',tracking:'No aplica',quality:'No aplica',materias:[],sinMaterial:null,ruta:nueva('B','B',{approved:true,operations:[operacion({phaseId:1,centerId:3,setup:1,unit:1})]})}
   const s={cad:{filas:[]},nodes:new Map(),edits:{}},see=()=>{const r=avance(a,s,shop,new Map());return [r.missing.map(x=>x.text),r.draft,r.complete]}
   assert.deepEqual(see(),[['materia prima'],false,false])
   assert.match(revisar(a.ruta,shop,[],true).stop[0],/materia prima/)
@@ -302,4 +302,40 @@ test('la primera vez que se nombra un componente va también su descripción',()
 test('solo se renombran los borradores de la IA que nadie ha aprobado',()=>{
   const a=(id,more,instructions='Monta B1.')=>({id,ruta:{source:'IA',suggestionId:7,approved:false,applied:null,operations:[operacion({instructions})],...more}})
   assert.deepEqual(porNombrar([a('si'),a('aprobada',{approved:true}),a('creada',{applied:{}}),a('a mano',{source:'MANUAL'}),a('limpia',{},'Monta el cuerpo.'),{id:'sin ruta',ruta:null}]).map(x=>x.id),['si'])
+})
+
+// El portaminas real: recopilar en la 10, montar en la 20 y probar la escritura en la 30 con la misma fase que el montaje.
+const PORTA=()=>nueva('QA-PORTAMINAS','Portaminas',{source:'IA',operations:[operacion({key:'a',newPhase:{code:'105',description:'Recopilar piezas según hoja de trazabilidad',category:'MAN'}}),operacion({key:'b',after:['a'],phaseId:9}),operacion({key:'c',after:['b'],phaseId:9,wait:null})]})
+const TALLER={phases:[{id:9,description:'Montaje y acabado del lápiz',centers:[]}],centers:[],categories:[]},PIEZAS=[{id:'1',code:'QA-PM-CUERPO'},{id:'2',code:'QA-PM-PUNTA'}]
+test('preparar y gastar son dos asignaciones, editables y que llegan al ERP',()=>{
+  const r=PORTA()
+  for(const p of PIEZAS){gastar(r,p.id,'b');preparar(r,p.id,'a')}
+  assert.deepEqual(PIEZAS.map(p=>[preparaEn(r,p.id),gastaEn(r,p.id)]),[['a','b'],['a','b']])
+  const sent=envio(r,new Set(['1','2'])).operations
+  assert.deepEqual(sent.map(o=>[o.delivered,o.materials]),[[['1','2'],[]],[[],['1','2']],[[],[]]])
+  // Si se gasta donde se preparaba, o antes, la preparación deja de tener sentido.
+  gastar(r,'1','a');assert.equal(preparaEn(r,'1'),'a');assert.deepEqual(r.operations[0].delivered,['2'])
+  gastar(r,'1','c');assert.equal(preparaEn(r,'1'),'c','sin decirlo, donde se gasta')
+  // Cambiar el orden después no lo deja mal en silencio.
+  r.operations[1].after=[];assert.match(revisar(r,TALLER,PIEZAS).stop.join(),/prepara «QA-PM-PUNTA», que se gasta en la 20/)
+  assert.deepEqual([antes(PORTA(),'a','c'),antes(PORTA(),'c','a')],[true,false])
+})
+test('recopilar no gasta, la misma fase dos veces pide decir qué se hace y una espera sin definir no es cero',()=>{
+  const r=PORTA()
+  gastar(r,'1','a');gastar(r,'2','a')
+  const warn=revisar(r,TALLER,PIEZAS).warn.join('\n')
+  assert.match(warn,/Operación 10: solo reúne las piezas/)
+  assert.match(warn,/Operación 20: usa la misma fase que la 30/)
+  assert.match(warn,/Operación 30: no dice si hay que esperar/)
+  r.operations[1].titulo='Montaje de mina y punta';r.operations[2].titulo='Prueba funcional de escritura'
+  assert.doesNotMatch(revisar(r,TALLER,PIEZAS).warn.join(),/misma fase/)
+  const sent=envio(r,new Set()).operations
+  assert.deepEqual(sent.map(o=>[o.title,o.wait]),[[null,0],['Montaje de mina y punta',0],['Prueba funcional de escritura',null]])
+  assert.equal(tituloDe(r.operations[0],TALLER),'Recopilar piezas según hoja de trazabilidad')
+})
+test('la naturaleza se sugiere, pero la elige Ingeniería',()=>{
+  const n=(id,more)=>({id,action:'Proponer alta',mode:'MAKE',...more}),nodes=new Map([n('raiz'),n('cuerpo'),n('punta',{mode:'BUY'})].map(x=>[x.id,x])),s={root:'raiz',nodes,cad:{filas:[{p:'raiz',c:'cuerpo'},{p:'raiz',c:'punta'}]}}
+  assert.deepEqual(['raiz','cuerpo'].map(id=>naturalezaSugerida(s,nodes.get(id))),['ASSEMBLY','MATERIAL'])
+  assert.deepEqual([...nodes.values()].map(pideNaturaleza),[true,true,false],'un comprado es siempre producto físico')
+  assert.equal(nodes.get('cuerpo').naturaleza,undefined)
 })

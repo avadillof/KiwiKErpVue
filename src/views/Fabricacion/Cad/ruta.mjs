@@ -19,7 +19,7 @@ export const origenFase=(o,source)=>o.newPhase?(o.newPhase.ai??source==='IA'?'ia
 const num=v=>v===''||v===null||v===undefined||!Number.isFinite(Number(v))?null:Number(v)
 export const codigo=(text,max=50)=>String(text||'').normalize('NFD').replace(/\p{M}/gu,'').toUpperCase().replace(/[^A-Z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,max)
 export const nueva=(ref,description,more)=>({code:('RUT-'+codigo(ref,46)).slice(0,50),description:String(description||ref).slice(0,145),source:'MANUAL',suggestionId:null,operations:[],approved:false,applied:null,...more})
-export const operacion=more=>({key:uid(),phaseId:null,newPhase:null,centerId:null,machineId:null,setup:null,unit:null,wait:null,waitMandatory:false,subcontract:null,operators:1,after:[],instructions:'',quality:false,controls:[],materials:[],raw:[],missing:'',basis:{},...more})
+export const operacion=more=>({key:uid(),phaseId:null,newPhase:null,centerId:null,machineId:null,titulo:'',setup:null,unit:null,wait:0,waitMandatory:false,subcontract:null,operators:1,after:[],instructions:'',quality:false,controls:[],materials:[],delivered:[],raw:[],missing:'',basis:{},...more})
 /** La posición es el orden en la lista: 10, 20, 30… */
 export const posicion=(ruta,key)=>(ruta.operations.findIndex(o=>o.key===key)+1)*10
 /** Lo de la versión anterior, una sola operación escrita a mano, no se pierde. */
@@ -27,13 +27,14 @@ export function heredada(n,ref){
   if(!n.phase&&num(n.setup)===null&&num(n.minutes)===null)return null
   const text=[n.route&&'Ruta: '+n.route,n.phase&&'Operación: '+n.phase,n.center&&'Centro: '+n.center].filter(Boolean).join('. ')
   const basis=Object.fromEntries([['setup',n.setup],['unit',n.minutes]].filter(([,v])=>num(v)!==null).map(([k])=>[k,{kind:'MANUAL'}]))
-  return nueva(ref,n.description,{operations:[operacion({setup:num(n.setup),unit:num(n.minutes),instructions:text,basis})]})
+  return nueva(ref,n.description,{operations:[operacion({wait:null,setup:num(n.setup),unit:num(n.minutes),instructions:text,basis})]})
 }
 /** Otra ruta (la de un artículo parecido o una alternativa de la IA) convertida en borrador propio. */
 export function desde(operations,{basis,refs=new Set()}={}){
   const keys=new Map(operations.map(o=>[o.sequence,uid()]))
   return operations.map(o=>operacion({
     key:keys.get(o.sequence),phaseId:o.phaseId??null,newPhase:o.newPhase?{code:codigo(o.newPhase.description,40),description:o.newPhase.description,category:o.newPhase.category,ai:true}:null,
+    titulo:o.title||o.titulo||'',delivered:(o.delivered||[]).filter(m=>refs.has(m)),
     centerId:o.centerId??null,machineId:o.machineId??null,setup:num(o.setup),unit:num(o.unit),wait:num(o.wait),waitMandatory:!!o.waitMandatory,operators:o.operators||1,
     after:(o.after||[]).map(s=>keys.get(s)).filter(Boolean),instructions:o.instructions||'',quality:!!o.quality,controls:(o.controls||[]).map(c=>({...c})),materials:(o.materials||[]).filter(m=>refs.has(m)),raw:o.raw||[],missing:o.missing||'',...(o.physical||o.fisica?{fisica:true}:{}),
     basis:o.basis||(basis?{setup:{...basis},unit:{...basis}}:{}),
@@ -64,6 +65,30 @@ export function centrosDe(o,shop){
 }
 export const externa=(o,shop)=>o.newPhase?o.newPhase.category==='SUB':!!shop?.phases.find(p=>p.id===o.phaseId)?.subcontracted
 export const faseDe=(o,shop)=>o.newPhase?.description||shop?.phases.find(p=>p.id===o.phaseId)?.description||''
+/** Qué se hace en esa operación: lo suyo o, si no se ha dicho, el nombre de su fase. */
+export const tituloDe=(o,shop)=>o.titulo?.trim()||o.title?.trim()||faseDe(o,shop)
+// ---- Preparar y gastar son dos cosas: `materials` se gasta aquí; `delivered` tiene que estar preparado al empezar, aunque se gaste más adelante.
+/** ¿Termina `a` antes de que empiece `b`? */
+export function antes(ruta,a,b){
+  const by=new Map(ruta.operations.map(o=>[o.key,o])),seen=new Set(),todo=[...by.get(b)?.after||[]]
+  while(todo.length){const k=todo.pop();if(k===a)return true;if(!seen.has(k)){seen.add(k);todo.push(...by.get(k)?.after||[])}}
+  return false
+}
+export const gastaEn=(ruta,id)=>ruta.operations.find(o=>o.materials.includes(id))?.key??null
+/** Dónde se prepara. Sin decirlo, donde se gasta. */
+export const preparaEn=(ruta,id)=>ruta.operations.find(o=>o.delivered?.includes(id))?.key??gastaEn(ruta,id)
+export function preparar(ruta,id,key){
+  for(const o of ruta.operations)o.delivered=(o.delivered||[]).filter(x=>x!==id)
+  if(key&&key!==gastaEn(ruta,id))ruta.operations.find(o=>o.key===key)?.delivered.push(id)
+}
+export function gastar(ruta,id,key){
+  for(const o of ruta.operations)o.materials=o.materials.filter(x=>x!==id)
+  ruta.operations.find(o=>o.key===key)?.materials.push(id)
+  // Preparar algo donde ya no va antes, o donde mismo se gasta, no dice nada.
+  const at=ruta.operations.find(o=>o.delivered?.includes(id))
+  if(at&&(!key||at.key===key||!antes(ruta,at.key,key)))at.delivered=at.delivered.filter(x=>x!==id)
+}
+const REUNE=/^(?:recopil|recog|reun|acopi|picking|kitting|prepara\w* (?:de )?(?:las |los )?(?:pieza|material|component|kit))/
 /** Cambiar dónde se hace: un tiempo tomado de otra ruta deja de estar acreditado para el sitio nuevo. */
 export function situar(o,{centerId=o.centerId,machineId=null}){
   if(centerId!==o.centerId||o.machineId&&machineId!==o.machineId)for(const k of ['setup','unit'])if(o.basis?.[k]?.kind==='HISTORY')
@@ -260,6 +285,15 @@ export function revisar(ruta,shop,parts=[],dry=false){
       if(machine&&machine.operators.length<o.operators)warn.push(at+(machine.operators.length?'solo hay '+machine.operators.length+' autorizados en ':'nadie está autorizado en ')+machine.name+'.')
     }
     if(num(o.unit)===null&&!externa(o,shop))warn.push(at+'sin tiempo por unidad.')
+    if(num(o.wait)===null)warn.push(at+'no dice si hay que esperar al terminar. Si no hace falta, pon 0.')
+    if(externa(o,shop)&&num(o.subcontract)===null)warn.push(at+'sin plazo del proveedor.')
+    if(o.materials.length&&REUNE.test(llano(faseDe(o,shop)))&&ruta.operations.length>1)warn.push(at+'solo reúne las piezas, pero dice que las gasta. Elige dónde se montan; aquí, solo prepararlas.')
+    for(const id of o.delivered||[]){
+      const used=gastaEn(ruta,id)
+      if(used&&used!==o.key&&!antes(ruta,o.key,used))stop.push(at+'prepara «'+(parts.find(p=>p.id===id)?.code||id)+'», que se gasta en la '+posicion(ruta,used)+', y esa no va después.')
+    }
+    const twins=ruta.operations.filter(x=>(x.phaseId?x.phaseId===o.phaseId:x.newPhase?.code&&x.newPhase.code===o.newPhase?.code)),same=twins.filter(x=>llano(tituloDe(x,shop))===llano(tituloDe(o,shop)))
+    if(same.length>1&&same[0]===o)warn.push(at+'usa la misma fase que la '+same.slice(1).map(x=>posicion(ruta,x.key)).join(' y la ')+' y se llaman igual. Describe qué se hace en cada una.')
     if(o.controls.some(c=>!c.name?.trim()))stop.push(at+'hay un control sin nombre.')
     const lack=avisoRecurso(o,shop)
     if(lack)warn.push(at+lack)
@@ -403,6 +437,7 @@ export function avance(a,session,shop,matches){
     const places=(r?.operations||[]).map(o=>({op:o.key,at:posicion(r,o.key),name:faseDe(o,shop),why:faltaCentro(o,shop)})).filter(x=>x.why)
     if(places.length)missing.push({key:'center',text:'centro de trabajo',later:true,ops:places.map(x=>({op:x.op,text:x.at+' '+(x.name||'Sin fase')+': '+x.why})),help:'El borrador se puede crear así, pero no se podrá fabricar:'})
   }
+  if(pideNaturaleza(a)&&!a.naturaleza)missing.push({key:'data',text:'naturaleza',help:'Di si es un conjunto montado, un componente o un producto final.'})
   if(!own&&!has('tracking'))missing.push({key:'data',text:'trazabilidad',help:'Elige por número de serie, por lote o que no aplica.'})
   if(!own&&!exigido(a,shop))missing.push({key:'data',text:'qué se exige a la pieza',help:(has('quality')?'«'+a.quality+'» es solo una nota. ':'')+(a.mode==='MAKE'?'Elige un certificado o un control de los de Calidad, o marca «Sin certificado».':'Elige un certificado de los de Calidad, o marca «No se exige nada».')})
   return {missing,started:!!own||!!r?.operations.length||['tracking','quality'].some(has)||!!a.certificados?.length,draft:missing.every(x=>x.later),complete:!missing.length}
@@ -410,8 +445,8 @@ export function avance(a,session,shop,matches){
 /** Lo que viaja al Back. */
 export const envio=(ruta,valid)=>({code:ruta.code.trim(),description:ruta.description.trim(),source:ruta.source,suggestionId:ruta.suggestionId,operations:ruta.operations.map(o=>({
   sequence:posicion(ruta,o.key),phaseId:o.newPhase?null:o.phaseId,newPhase:o.newPhase&&{code:o.newPhase.code,description:o.newPhase.description,category:o.newPhase.category},centerId:o.centerId,machineId:o.machineId,setup:num(o.setup),unit:num(o.unit),wait:num(o.wait),waitMandatory:!!o.waitMandatory,
-  subcontract:num(o.subcontract),operators:o.operators||1,after:o.after.map(k=>posicion(ruta,k)),quality:!!o.quality||!!o.controls.length,instructions:o.instructions||null,
-  controls:o.controls.map(c=>({controlId:c.controlId??null,name:c.name,criterion:c.criterion||null})),materials:o.materials.filter(m=>valid.has(m))}))})
+  title:o.titulo?.trim()||null,subcontract:num(o.subcontract),operators:o.operators||1,after:o.after.map(k=>posicion(ruta,k)),quality:!!o.quality||!!o.controls.length,instructions:o.instructions||null,
+  controls:o.controls.map(c=>({controlId:c.controlId??null,name:c.name,criterion:c.criterion||null})),materials:o.materials.filter(m=>valid.has(m)),delivered:(o.delivered||[]).filter(m=>valid.has(m)&&gastaEn(ruta,m)&&gastaEn(ruta,m)!==o.key)}))})
 /** Identidad de una materia prima en la propuesta: la misma en todas las piezas que la gastan. */
 export const idMateria=m=>m.productId?'mat:p'+m.productId:m.alta?'mat:a'+m.alta:'mat:n'+codigo(m.code,80)
 /** La ficha propuesta en el expediente para esa materia prima, si es nueva. Se comparte entre piezas: cambiarla la cambia en todas. */
@@ -433,10 +468,16 @@ export function repetida(s,form,except){
 export function enlazar(s,id,product){
   for(const n of s.nodes.values())for(const m of n.materias||[])if(idMateria(m)===id){
     Object.assign(m,alDia(s,m),{productId:product.id,...(product.code?{code:product.code}:{}),...(product.description?{description:product.description}:{}),...(product.unit?{unit:product.unit}:{}),alta:null})
-    for(const o of n.ruta?.operations||[])o.materials=[...new Set(o.materials.map(x=>x===id?idMateria(m):x))]
+    for(const o of n.ruta?.operations||[])for(const k of ['materials','delivered'])o[k]=[...new Set((o[k]||[]).map(x=>x===id?idMateria(m):x))]
   }
   s.altas=(s.altas||[]).filter(a=>'mat:a'+a.id!==id)
 }
+/** Las naturalezas del maestro que se pueden elegir en lo que se fabrica. El fantasma ya se decide en el suministro. */
+export const NATURALEZAS=[{value:'ASSEMBLY',label:'Conjunto fabricado o montado',help:'Se monta con otras piezas y puede tener su propia orden.'},{value:'MATERIAL',label:'Componente o materia prima',help:'Una pieza que consume otro producto o conjunto.'},{value:'PHYSICAL',label:'Producto físico',help:'Producto final, que se vende o se entrega.'}]
+/** Solo lo fabricado o subcontratado la distingue: en KiwiKERP un comprado es siempre «Producto físico». */
+export const pideNaturaleza=n=>n.action==='Proponer alta'&&['MAKE','SUBCONTRACT'].includes(n.mode)
+/** Lo que parece por su sitio en el diseño. Es una sugerencia: la elige Ingeniería. */
+export const naturalezaSugerida=(s,n)=>s.cad.filas.some(f=>f.p===n.id&&s.nodes.get(f.c)?.action!=='Excluir')?'ASSEMBLY':n.id===s.root?'PHYSICAL':'MATERIAL'
 /** Los componentes directos de una pieza: los del diseño y la materia prima añadida. */
 export function componentes(s,n,matches){
   const seen=new Set(),out=[]
