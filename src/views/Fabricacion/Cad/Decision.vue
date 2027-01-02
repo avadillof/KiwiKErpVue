@@ -146,10 +146,11 @@ const HOW={BUY:'Se compra completo, sin desglosar.',MAKE:'Lleva su propia lista 
             <thead><tr><th></th><th>Diseño</th><th>KiwiKERP</th></tr></thead>
             <tbody><tr v-for="[label,cad,erp] in sides" :key="label" :class="{differs:cad&&erp&&cad!==erp}"><th scope="row">{{label}}</th><td>{{cad||'—'}}</td><td>{{erp||'—'}}</td></tr></tbody>
           </table>
-          <details v-if="enabled"><summary>Completar los datos del diseño</summary>
+          <details v-if="enabled"><summary>Añadir datos del diseño (opcional)</summary>
+            <p class="hint">Sirve para que KiwiKERP los compare con la ficha. Si cambias alguno, vuelve a marcar que los has contrastado.</p>
             <div class="pair"><FloatField v-for="(label,k) in {unit:'Unidad',rev:'Revisión',config:'Configuración',nature:'Naturaleza',supply:'Suministro',material:'Material',properties:'Atributos técnicos'}" :key="k" :label="label"><InputText v-model.trim="n[k]" size="small" :aria-label="label" fluid @update:modelValue="n.ack=false"/></FloatField></div>
           </details>
-          <p class="hint">{{result.why}}</p>
+          <p class="hint">{{/Verificar/.test(result.why)?'El guion indica que el dato no consta. Comprueba con el plano los que puedas; no hace falta rellenarlos.':result.why}}</p>
         </TabPanel>
         <TabPanel v-if="item" value="erp">
           <dl>
