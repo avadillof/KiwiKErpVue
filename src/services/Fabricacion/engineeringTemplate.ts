@@ -95,7 +95,7 @@ const TREE: [string, string, string][] = [
 
 const EXAMPLE_NOTES: Record<string, string> = {
   Centros: "Solo los centros nuevos. Los que ya existen se citan en Fases por su código.",
-  Fases: "EJ-PINTAR no tiene centro: es un aviso y se puede importar, pero hay que asignarlo antes de confirmar una OF.",
+  Fases: "EJ-PINTAR no tiene centro: es un aviso y se puede importar, pero hay que asignarlo antes de publicar la ruta.",
   Procesos: "EJ-MECANIZADO sirve para dos piezas: una fila por artículo. Cada una tendrá su ruta propia: EJ-MECANIZADO-EJ-CUERPO y EJ-MECANIZADO-EJ-TAPA.",
   Operaciones: "En el proceso compartido, cada operación dice de qué artículo es. En la válvula, 10 y 20 empiezan a la vez (INICIO) y la 30 espera a las dos (10;20). El eje viene de otro sistema: sin secuencia, sus filas desordenadas quedan 010 Tornear (prioridad 0), 020 Taladrar (3) y 030 Montar (7).",
   Materiales: "La cantidad es por cada unidad del artículo padre. EJ-CIERRE es el fantasma: aparece como componente de la válvula y como padre de sus piezas.",
@@ -170,7 +170,7 @@ const GUIDE: Block[] = [
   { title: "Columnas opcionales vacías", head: ["Hoja", "Columna", "Si la dejas vacía"], rows: [
     ["Todas", "Cualquiera", "Vaciar una celda no borra nada de KiwiKERP."],
     ["Centros", "Tipo y Capacidad", "Obligatorias si el centro es nuevo. Si ya existe, no se comparan."],
-    ["Fases", "Centro de trabajo", "Aviso. Hay que asignarlo antes de confirmar una OF. Si la fase ya existe, no cambia."],
+    ["Fases", "Centro de trabajo", "Aviso. Hay que asignarlo antes de publicar la ruta. Si la fase ya existe, no cambia."],
     ["Fases", "Categoría", "Se usa la que elijas en el primer paso del asistente. Si tampoco la eliges, es un error en las fases nuevas."],
     ["Procesos", "Artículo asociado", "La ruta es general y lleva solo el código del proceso."],
     ["Procesos", "Notas", "El proceso se crea sin notas propias."],

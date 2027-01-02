@@ -9,7 +9,7 @@
       <Message severity="warn" :closable="false" icon="pi pi-exclamation-triangle">
         <b>Publicar una ruta la da por buena para fabricar.</b> Mientras siga en borrador, el artículo de la orden no se puede confirmar y los componentes cuentan como material que falta, sin crear su OF.
       </Message>
-      <p class="pr-lead">Despliega cada ruta para comprobar el orden y los tiempos: el sistema no puede saber si son correctos. Vienen marcadas las que no tienen avisos.</p>
+      <p class="pr-lead">Despliega cada ruta para comprobar el orden y los tiempos: el sistema no puede saber si son correctos. Vienen marcadas las que no tienen avisos. Una ruta con alguna fase sin centro utilizable no se publica hasta corregirla.</p>
       <DataTable v-model:selection="selection" v-model:expandedRows="expanded" :value="rows" dataKey="revisionId" size="small" :paginator="rows.length > 8" :rows="8">
         <Column selectionMode="multiple" style="width: 3rem" />
         <Column expander style="width: 3rem" />

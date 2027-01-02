@@ -270,6 +270,14 @@
               ></FloatLabel
             >
           </div>
+          <Message v-if="editable && centerProblems.length" :severity="blockedByCenter ? 'error' : 'warn'" :closable="false" icon="pi pi-building">
+            <div class="center-problems">
+              <span>{{ blockedByCenter ? "No se puede publicar" : revision.status === "ACTIVE" ? "Revisa antes de publicar" : "Puedes guardarla como borrador, pero no publicarla" }}: {{ centerProblems.length === 1 ? "una fase no tiene" : `${centerProblems.length} fases no tienen` }} un centro de trabajo válido.</span>
+              <Button v-for="x in centerProblems.slice(0, 8)" :key="x.step.clientKey || x.step.sequence" :label="`${x.step.sequence} ${phaseName(x.step.phaseId)}: ${x.problem.toLowerCase()}${x.maybe ? ' (opcional)' : ''}`" size="small" outlined severity="secondary" @click="openOperationConfiguration(x.step)" />
+              <small v-if="centerProblems.length > 8">y {{ centerProblems.length - 8 }} más</small>
+              <small v-if="centerProblems.some((x) => x.maybe)">Una opcional no lo necesita si todos los artículos de la ruta la omiten.</small>
+            </div>
+          </Message>
           <Message v-if="!editable" severity="info" :closable="false"
             >Esta revisión está
             {{ statusLabel(revision.status).toLowerCase() }} y se muestra sólo
@@ -431,6 +439,7 @@
                         :ref="(element) => setOperationNodeRef(operation, element)"
                         class="flow-operation"
                         :class="{
+                          'has-no-center': editable && !!centerProblem(operation, workCenters),
                           'is-path-highlighted':
                             highlightedOperationSequences.has(operation.sequence),
                         }"
@@ -515,7 +524,8 @@
             label="Guardar proceso"
             icon="pi pi-check"
             :loading="saving"
-            :disabled="!editable"
+:disabled="!editable || blockedByCenter"
+            :title="blockedByCenter ? 'Pon un centro válido en cada fase, o guárdala como borrador' : undefined"
             @click="saveProcess"
           /></div
       ></template>
@@ -697,6 +707,7 @@
       </template>
     </Dialog>
 
+    <Dlg_RutasSinCentro ref="noCenterDialog" @open="openEdit" />
     <Dialog
       v-model:visible="notesVisible"
       modal
@@ -716,6 +727,8 @@
 </template>
 
 <script setup lang="ts">
+import { centerProblem, routeCenterProblems } from "@/services/Fabricacion/routeCenters";
+import Dlg_RutasSinCentro from "./Dlg_RutasSinCentro.vue";
 import { testTimeProblem } from "@/services/Fabricacion/phaseQuality";
 import {
   computed,
@@ -844,6 +857,10 @@ const form = reactive<any>({
   revisions: [],
 });
 const revision = reactive<Revision>(blankRevision());
+/** Fases sin dónde hacerse: en borrador avisan; para publicar, lo impiden. El Back comprueba lo mismo. */
+const centerProblems = computed(() => routeCenterProblems(revision.operations, workCenters.value));
+const blockedByCenter = computed(() => revision.status === "ACTIVE" && centerProblems.value.some((x) => !x.maybe));
+const noCenterDialog = ref<any>(null);
 const revisionStatuses = [
   { label: "Borrador", value: "DRAFT" },
   { label: "Vigente", value: "ACTIVE" },
@@ -1912,6 +1929,11 @@ const tableMenuItems = computed(() => [
     icon: "pi pi-file-excel",
     command: () => processTable.value?.exportToExcel?.(),
   },
+  {
+    label: "Rutas en uso sin centro válido",
+    icon: "pi pi-building",
+    command: () => noCenterDialog.value?.open(),
+  },
 ]);
 const rowMenuItems = computed(() => {
   const process = selectedProcess.value;
@@ -2487,6 +2509,9 @@ onBeforeUnmount(() => {
   gap: 8px;
 }
 .operation-wait-mandatory { display: flex; align-items: center; gap: 0.5rem; font-size: 0.9rem; cursor: help; }
+.center-problems { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.6rem; }
+.center-problems small { flex-basis: 100%; }
+.flow-operation.has-no-center { border-color: var(--p-orange-400); }
 .optional-operation-badge {
   padding: 3px 7px;
   border: 1px solid #d5dfb8;

@@ -177,7 +177,7 @@ const day=v=>new Date(v).toLocaleString('es-ES',{dateStyle:'short',timeStyle:'sh
       <section v-if="made.length&&!(blocks.length&&!later.length)" class="make" :class="{fine:!later.length}">
         <h4><i :class="later.length?'pi pi-wrench':'pi pi-check-circle'"></i>{{later.length?'Para poder fabricar todavía falta':'Listo para fabricar cuando se publique'}}</h4>
         <ul v-if="later.length"><li v-for="x in later" :key="x.id"><Button :label="x.label" icon="pi pi-arrow-right" iconPos="right" size="small" outlined severity="secondary" :title="'Ir a '+x.label" @click="emit('go',{id:x.id,step:2,jump:x.jump})"/><span><template v-for="t in x.why" :key="t">{{t}}<br></template></span></li></ul>
-        <p>{{later.length?'No impide crear los borradores. Se puede corregir ahora o después, antes de confirmar una orden.':'Cada pieza tiene su material, su ruta y sus centros.'}} {{made.some(a=>a.manufacture.publish)?'Las listas y las rutas en borrador hay que publicarlas.':''}}</p>
+        <p>{{later.length?'No impide crear los borradores. Se puede corregir ahora o después, pero sin eso la ruta no se puede publicar.':'Cada pieza tiene su material, su ruta y sus centros.'}} {{made.some(a=>a.manufacture.publish)?'Las listas y las rutas en borrador hay que publicarlas.':''}}</p>
         <p v-for="a in excused" :key="a.id"><b>{{a.code||a.name}}</b> no gasta material: {{a.manufacture.noMaterial}}</p>
       </section>
 

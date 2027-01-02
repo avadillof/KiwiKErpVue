@@ -13,11 +13,12 @@ export function draftRows(order: OrderDraftRoutes, routes: DraftRoute[]): DraftR
   return routes.map((r) => {
     const noTime = r.operations.filter((o) => o.noTime).length;
     const noCenter = r.operations.filter((o) => o.centerProblem).length;
-    const blocked = !r.operations.length;
+    // Sin dónde hacerse no se publica: el Back tampoco lo admite.
+    const blocked = !r.operations.length || !!noCenter;
     const warnings = [
-      blocked && "Sin fases: no se puede publicar",
+      !r.operations.length && "Sin fases: no se puede publicar",
       noTime && `${plural(noTime, "fase", "fases")} sin tiempo`,
-      noCenter && `${plural(noCenter, "fase", "fases")} sin centro utilizable`,
+      noCenter && `${plural(noCenter, "fase", "fases")} sin centro utilizable: no se puede publicar`,
       (drafts.get(r.processId) ?? 0) > 1 && "Hay otro borrador del mismo proceso",
     ].filter((w): w is string => !!w);
     return { ...r, products: products.get(r.revisionId) ?? [], warnings, blocked };
