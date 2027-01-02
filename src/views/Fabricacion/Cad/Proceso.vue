@@ -13,28 +13,20 @@ import {referencia} from './articulos.mjs'
 import {MODO} from './aspecto.mjs'
 import Calidad from './Calidad.vue'
 import Ruta from './Ruta.vue'
-import {componentes,faseDe,revisar,totales} from './ruta.mjs'
+import {avance,deFicha,faseDe,totales} from './ruta.mjs'
 /** Ficha preliminar de cada artículo, con la misma forma que Estructuras: lista a todo el ancho y ficha en su diálogo. */
-const props=defineProps(['session','articles','node','active','matches','units','editing','shop','options'])
+const props=defineProps(['session','articles','node','active','matches','units','editing','shop','options','canSheet'])
 // `edit` abre la ficha y toma nota de cómo estaba; `cancel` la deja así; `done` la acepta.
-const emit=defineEmits(['choose','edit','cancel','done','decide','menu','reload'])
+const emit=defineEmits(['choose','edit','cancel','done','decide','menu','reload','sheet'])
 const n=computed(()=>props.node),item=computed(()=>props.matches.get(n.value.id)?.item)
 const ICON={MAKE:'pi pi-wrench',BUY:'pi pi-shopping-cart',SUBCONTRACT:'pi pi-truck',PHANTOM:'pi pi-clone',UNKNOWN:'pi pi-question-circle'}
-const QUALITY={title:'Trazabilidad y calidad',icon:'pi pi-verified',fields:[
-  {key:'tracking',label:'Trazabilidad',hint:'Lote, serie…',options:['Por lote','Por número de serie','No aplica']},
-  {key:'quality',label:'Control o certificado',hint:'Ensayo, certificado 3.1…'},
-  {key:'control',label:'Criterio de aceptación',hint:'Cuándo es válido'}]}
-const groups=a=>a.mode==='PHANTOM'?[]:[QUALITY]
-const filled=(a,f)=>a[f.key]!==''&&a[f.key]!=null
-const progress=computed(()=>new Map(props.articles.map(a=>{
-  const all=groups(a).flatMap(g=>g.fields),r=a.ruta
-  // La ruta cuenta como tres pasos: empezada, sin nada que lo impida y aprobada.
-  const steps=a.mode!=='MAKE'?[]:[!!r?.operations.length,!!r?.operations.length&&!revisar(r,props.shop,componentes(props.session,a,props.matches)).stop.length,!!(r?.approved||r?.applied)]
-  return [a.id,{done:all.filter(f=>filled(a,f)).length+steps.filter(Boolean).length,total:all.length+steps.length}]
-})))
-const complete=a=>{const p=progress.value.get(a.id);return a.mode!=='UNKNOWN'&&p.done===p.total}
+const kept=a=>deFicha(a,props.matches.get(a.id))
+const progress=computed(()=>new Map(props.articles.map(a=>[a.id,avance(a,props.session,props.shop,props.matches)])))
+const complete=a=>progress.value.get(a.id).complete
+/** «Aprobar la ruta, trazabilidad y criterio de aceptación». */
+const lacks=a=>{const t=new Intl.ListFormat('es').format(progress.value.get(a.id).missing);return t.charAt(0).toUpperCase()+t.slice(1)}
 const STATE={done:['Completas','pi pi-check-circle'],begun:['Empezadas','pi pi-pencil'],empty:['Sin empezar','pi pi-circle'],ask:['Por decidir','pi pi-question-circle']}
-const situation=a=>a.mode==='UNKNOWN'?'ask':complete(a)?'done':progress.value.get(a.id).done?'begun':'empty'
+const situation=a=>a.mode==='UNKNOWN'?'ask':complete(a)?'done':progress.value.get(a.id).started?'begun':'empty'
 const totals=computed(()=>Object.fromEntries(Object.keys(STATE).map(k=>[k,props.articles.filter(a=>situation(a)===k).length])))
 const mark=ref(''),mode=ref(null),find=ref('')
 const kinds=computed(()=>Object.entries(MODO).map(([key,label])=>({key,label,total:props.articles.filter(a=>a.mode===key).length})).filter(k=>k.total))
@@ -78,23 +70,23 @@ const time=a=>{const t=totales(a.ruta.operations,props.shop,a.lote||1);return (t
     <IconField class="finder"><InputIcon class="pi pi-search"/><InputText type="search" v-model.trim="find" size="small" placeholder="Buscar artículo" aria-label="Buscar artículo técnico" fluid/></IconField>
     <template v-if="active">
       <i class="badge" :class="[ICON[n.mode],'m-'+n.mode]" :title="MODO[n.mode]"></i>
-      <div class="who"><b :title="n.name">{{name(n)}}</b><small>{{about&&about!==name(n)?about:'Faltan '+(progress.get(n.id).total-progress.get(n.id).done)+' datos'}}</small></div>
+      <div class="who"><b :title="n.name">{{name(n)}}</b><small>{{complete(n)?(about===name(n)?'Ficha completa':about):'Falta: '+lacks(n).toLowerCase()}}</small></div>
       <Button :label="complete(n)?'Ver ficha':'Completar'" icon="pi pi-sliders-h" size="small" @click="emit('edit',n.id)"/>
     </template>
     <p v-else class="who">{{name(n)}} va dentro de algo que se compra o se encarga completo: no lleva ficha.</p>
   </section>
   <article class="tree sheets">
-    <div class="columns cells"><span>Artículo</span><span class="supply">Suministro</span><span class="wide">Ruta</span><span class="wide">Trazabilidad y calidad</span><span>Ficha</span><span></span></div>
+    <div class="columns cells"><span>Artículo</span><span class="supply">Suministro</span><span class="wide">Ruta</span><span class="wide">Trazabilidad y calidad</span><span>Qué falta</span><span></span></div>
     <div ref="rows" class="rows">
       <div v-for="a in list" :key="a.id" role="button" tabindex="0" :class="['line','cells',{selected:active&&a.id===n.id}]" :title="a.name" @click="emit('choose',a.id)" @dblclick="emit('edit',a.id)" @keydown.enter.self="emit('edit',a.id)" @keydown.space.self.prevent="emit('choose',a.id)">
         <span class="first"><i class="badge" :class="[ICON[a.mode],'m-'+a.mode]"></i><span><b>{{name(a)}}</b><small v-if="matches.get(a.id)?.item">{{matches.get(a.id).item.description}}</small></span></span>
         <span class="supply"><em class="mode" :class="'m-'+a.mode">{{MODO[a.mode]}}</em></span>
-        <span class="wide" v-if="a.mode==='MAKE'"><b :class="{blank:stage(a)==='none'}" :title="phases(a)">{{phases(a)||'Sin definir'}}</b><small v-if="stage(a)!=='none'"><Tag :value="PHASE[stage(a)][0]" :severity="PHASE[stage(a)][1]"/> {{time(a)}}</small></span>
+        <span class="wide" v-if="a.mode==='MAKE'"><b :class="{blank:stage(a)==='none'&&!kept(a)?.process}" :title="phases(a)">{{phases(a)||kept(a)?.process||'Sin definir'}}</b><small v-if="stage(a)==='none'&&kept(a)?.process">La de su ficha</small><small v-if="stage(a)!=='none'"><Tag :value="PHASE[stage(a)][0]" :severity="PHASE[stage(a)][1]"/> {{time(a)}}</small></span>
         <span class="wide blank" v-else>{{a.mode==='UNKNOWN'?'':'No lleva'}}</span>
-        <span class="wide" v-if="a.mode!=='PHANTOM'"><b :class="{blank:!a.tracking&&!a.quality}">{{a.tracking||a.quality||'Sin definir'}}</b><small v-if="a.tracking&&a.quality">{{a.quality}}</small></span>
+        <span class="wide" v-if="a.mode!=='PHANTOM'&&kept(a)"><b>{{kept(a).tracking}}</b><small>{{a.quality||'Según su ficha'}}</small></span>
+        <span class="wide" v-else-if="a.mode!=='PHANTOM'"><b :class="{blank:!a.tracking&&!a.quality}">{{a.tracking||a.quality||'Sin definir'}}</b><small v-if="a.tracking&&a.quality">{{a.quality}}</small></span>
         <span class="wide blank" v-else>No lleva</span>
-        <span class="filled" :class="'s-'+situation(a)"><template v-if="a.mode==='UNKNOWN'">Por decidir</template><template v-else-if="complete(a)"><i class="pi pi-check-circle"></i>Completa</template>
-          <template v-else><span class="track"><i :style="{width:progress.get(a.id).done*100/progress.get(a.id).total+'%'}"></i></span>{{progress.get(a.id).done}} de {{progress.get(a.id).total}}</template></span>
+        <span class="filled" :class="'s-'+situation(a)"><template v-if="complete(a)"><i class="pi pi-check-circle"></i>Nada, completa</template><template v-else>{{lacks(a)}}</template></span>
         <Button icon="pi pi-ellipsis-v" text rounded size="small" severity="secondary" class="dots" :aria-label="'Acciones de '+name(a)" aria-haspopup="true" @click.stop="emit('menu',$event,a.id)"/>
       </div>
       <p v-if="!list.length" class="none"><i class="pi pi-search"></i>Ningún artículo coincide. Cambia la búsqueda o el filtro.</p>
@@ -102,7 +94,7 @@ const time=a=>{const t=totales(a.ruta.operations,props.shop,a.lote||1);return (t
   </article>
 
   <Dialog appendTo="self" :visible="!!editing&&active" modal class="kiwik-dialog" header="Proceso y calidad" :draggable="false" :style="{width:n.mode==='MAKE'?'1320px':'1080px',maxWidth:'97vw'}" @update:visible="emit('cancel')">
-    <div class="title"><h3 :title="n.name">{{name(n)}}</h3><SelectButton v-if="n.mode==='MAKE'" v-model="side" :options="SIDES" optionLabel="label" optionValue="value" :allowEmpty="false" size="small" class="sides" aria-label="Ruta o datos de la pieza"/><span class="grow"></span><small>{{totals.done}} de {{articles.length}} fichas completas</small></div>
+    <div class="title"><h3 :title="n.name">{{name(n)}}</h3><SelectButton v-if="n.mode==='MAKE'" v-model="side" :options="SIDES" optionLabel="label" optionValue="value" :allowEmpty="false" size="small" class="sides" aria-label="Ruta o datos de la pieza"/><span class="grow"></span><small v-if="complete(n)" class="ready"><i class="pi pi-check-circle"></i> Ficha completa</small><small v-else>Falta: {{lacks(n).toLowerCase()}}</small></div>
     <div v-if="n.mode==='MAKE'&&side==='route'" class="full"><Ruta :key="n.id" :session="session" :node="n" :title="name(n)" :about="about||name(n)" :matches="matches" :options="options" :shop="shop" @reload="emit('reload')"/></div>
     <div v-else class="ficha" :key="'f'+n.id">
       <section class="side">
@@ -113,7 +105,7 @@ const time=a=>{const t=totales(a.ruta.operations,props.shop,a.lote||1);return (t
           <span v-if="about&&about!==item?.code&&about!==n.code">{{about}}</span><small v-if="!item&&n.action==='Proponer alta'">Artículo nuevo, se crea al confirmar</small>
         </div>
         <dl><dt>Por montaje</dt><dd>{{units.get(n.id)||0}} uds.</dd><dt>Ruta que ya tiene</dt><dd>{{item?.process||'Ninguna'}}</dd></dl>
-        <div class="entry"><label for="cad-class">Clase técnica</label><b v-if="n.alta?.classId" class="fixed">{{n.classification}}</b><InputText v-else id="cad-class" v-model="n.classification" placeholder="Sin clasificar" fluid/></div>
+        <div class="entry"><label for="cad-class">Clase técnica</label><b v-if="kept(n)||n.alta?.classId" class="fixed">{{kept(n)?kept(n).classification||'Sin clasificar':n.classification}}</b><InputText v-else id="cad-class" v-model="n.classification" placeholder="Sin clasificar" fluid/></div>
         <Message v-if="n.mode==='UNKNOWN'" severity="warn" icon="pi pi-question-circle">
           <div class="decide"><span>Falta decidir si se fabrica, se compra o se encarga.</span><Button label="Decidirlo" icon="pi pi-arrow-right" size="small" outlined severity="warn" @click="emit('decide',n.id)"/></div>
         </Message>
@@ -121,7 +113,7 @@ const time=a=>{const t=totales(a.ruta.operations,props.shop,a.lote||1);return (t
         <Message v-else-if="n.mode==='SUBCONTRACT'" severity="warn" icon="pi pi-truck">Falta definir proveedor, plazo, materiales cedidos y recepción.</Message>
       </section>
       <div class="cards">
-        <Calidad v-if="groups(n).length" :node="n" :shop="shop" @route="side='route'"/>
+        <Calidad v-if="n.mode!=='PHANTOM'" :node="n" :shop="shop" :kept="kept(n)" :canSheet="canSheet" @sheet="emit('sheet',item.id)" @route="side='route'"/>
         <p v-else class="none">No hay datos que completar.</p>
       </div>
     </div>
@@ -151,7 +143,7 @@ const time=a=>{const t=totales(a.ruta.operations,props.shop,a.lote||1);return (t
 .badge{display:grid;place-items:center;flex:none;width:28px;height:28px;border-radius:8px;background:var(--soft);color:var(--tone);font-size:13px}
 .sheets{display:flex;flex-direction:column;height:clamp(360px,calc(100dvh - 275px),1100px);overflow:hidden}
 .sheets .rows{flex:1}
-.cells{display:grid!important;grid-template-columns:minmax(0,1.5fr) 128px minmax(0,1fr) minmax(0,1fr) 150px 28px;gap:14px!important;align-items:center}
+.cells{display:grid!important;grid-template-columns:minmax(0,1.3fr) 122px minmax(0,1.15fr) minmax(0,.75fr) minmax(0,1.05fr) 28px;gap:14px!important;align-items:center}
 .columns.cells{padding:7px 16px}.columns.cells>span{font-size:12px}
 .line.cells{min-height:50px;padding:7px 16px;cursor:default}
 .cells b,.cells small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -160,9 +152,7 @@ const time=a=>{const t=totales(a.ruta.operations,props.shop,a.lote||1);return (t
 .cells .blank,.cells b.blank{font-weight:400;color:#728292}
 .mode{padding:3px 10px;border-radius:7px;background:var(--soft);color:var(--tone);font-size:12.5px;font-style:normal;font-weight:600;white-space:nowrap}
 .mode.m-UNKNOWN{padding-left:0;background:none;font-weight:400}
-.filled{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--tone);white-space:nowrap;font-variant-numeric:tabular-nums}
-.track{flex:1;height:6px;border-radius:3px;background:#e8ede2;overflow:hidden}
-.track i{display:block;height:100%;background:#8fb800}
+.filled{display:flex;align-items:center;gap:8px;min-width:0;font-size:12.5px;line-height:1.4;color:var(--tone)}.filled.s-empty{color:#576c81}
 .dots{width:28px;height:28px}
 .none{margin:0;padding:22px;text-align:center}.none i{margin-right:8px;color:#9cb35a}
 .title{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;margin-bottom:6px}
@@ -183,9 +173,10 @@ const time=a=>{const t=totales(a.ruta.operations,props.shop,a.lote||1);return (t
 .side dt,.entry label{font-size:12px;font-weight:600;color:#576c81}
 .side dd{margin:0;font-weight:600;color:#213342;overflow-wrap:anywhere}
 .entry{min-width:0}.entry label{display:block;margin:0 0 4px}
-.fixed{font-size:13.5px;color:#213342;overflow-wrap:anywhere}
+.side .p-message{margin-top:4px}.ready{color:#3f6b00}
+.fixed{display:block;font-size:13.5px;color:#213342;overflow-wrap:anywhere}
 .decide{display:grid;justify-items:start;gap:9px}
-@media(max-width:1050px){.cells{grid-template-columns:minmax(0,1.5fr) 118px 140px 28px}.wide{display:none}}
+@media(max-width:1050px){.cells{grid-template-columns:minmax(0,1.2fr) 118px minmax(0,1fr) 28px}.wide{display:none}}
 @media(max-width:820px){.ficha{grid-template-columns:minmax(0,1fr);grid-template-rows:none;height:auto;min-height:540px;align-content:start}.side,.cards{overflow:visible}}
-@media(max-width:620px){.cells{grid-template-columns:minmax(0,1fr) 104px 28px;gap:10px!important}.supply{display:none}.track{display:none}}
+@media(max-width:620px){.cells{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 28px;gap:10px!important}.supply{display:none}}
 </style>

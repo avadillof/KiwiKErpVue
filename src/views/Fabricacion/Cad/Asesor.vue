@@ -10,10 +10,10 @@ import Textarea from 'primevue/textarea'
 import Origen from './Origen.vue'
 import {cadProblem,readSuggestion,suggestRoute} from './consulta'
 import Fase from './Fase.vue'
-import {costeOperacion,faseDe,legible,origenFase,pendientes,totales} from './ruta.mjs'
+import {costeOperacion,deFicha,faseDe,legible,origenFase,pendientes,totales} from './ruta.mjs'
 import {medir} from './medir.js'
 /** Propuesta de la IA: qué se envía, qué ha encontrado y sus alternativas. Elegir una la copia al borrador; nada queda aprobado. */
-const props=defineProps(['session','node','title','shop','parts','lot','locked','advice'])
+const props=defineProps(['session','node','title','shop','parts','lot','locked','advice','matches'])
 const emit=defineEmits(['use','update:advice','update:lot','materials'])
 const n=computed(()=>props.node),ai=computed(()=>props.shop?.ai)
 const drawings=computed(()=>props.session.docs.filter(d=>d.type==='pdf'&&!d.error&&d.hash).map(d=>({hash:d.hash,name:d.name,saved:props.session.remote?.files?.includes(d.hash),mine:d.name.toUpperCase().includes(String(props.title).toUpperCase())})).sort((a,b)=>b.mine-a.mine))
@@ -42,7 +42,7 @@ async function ask(){
   asking.value=true;problem.value=''
   try{
     const geometry=await medir(props.session,n.value)
-    const a=await suggestRoute(dossier.value,{partId:n.value.id,code:props.title,description:n.value.description,classId:n.value.alta?.classId||null,technicalClass:n.value.classification,tracking:n.value.tracking,material:n.value.aleacion,notes:form.notes,assembly:props.parts.some(p=>!p.raw),
+    const a=await suggestRoute(dossier.value,{partId:n.value.id,code:props.title,description:n.value.description,classId:n.value.alta?.classId||null,technicalClass:n.value.classification,tracking:deFicha(n.value,props.matches?.get(n.value.id))?.tracking||n.value.tracking,material:n.value.aleacion,notes:form.notes,assembly:props.parts.some(p=>!p.raw),
       annualUnits:n.value.anual||null,lotSize:props.lot||null,geometry,components:props.parts.map(p=>({id:p.id,code:p.code,description:p.description,quantity:p.quantity,mode:p.mode})),documents:form.documents})
     props.session.ia={...props.session.ia,[n.value.id]:a.id}
     take(a)

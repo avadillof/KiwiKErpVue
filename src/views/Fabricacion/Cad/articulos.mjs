@@ -4,6 +4,7 @@ export const vacio={rows:[],complete:false,origin:'Sin catálogo verificado',has
 const clean=x=>String(x??'').trim().normalize('NFC')
 const known=x=>!!clean(x)&&!/^(?:UNKNOWN|ANY|NONE|N\/A|SIN VERIFICAR|\?)$/i.test(clean(x))
 const key=x=>clean(x).toUpperCase()
+const TRAZA={SERIAL:'Por número de serie',LOT:'Por lote',NONE:'No aplica'}
 export function importar(data,hash){
   const seen=new Set()
   const rows=data.products.map(p=>{
@@ -14,7 +15,7 @@ export function importar(data,hash){
     return {id:p.pkid,code:clean(p.code),description:clean(p.description),unit:clean(p.uom),
       classification:clean(p.technicalClassPath),nature:clean(p.manufacturingNature),supply:clean(p.supplyStrategy),
       attrs,config:clean(p.configuration),rev:clean(p.revision),active:p.active,
-      revisions:p.revisions??[],bom:p.boms??[],process:clean(p.manufacturingProcessLabel)}
+      revisions:p.revisions??[],bom:p.boms??[],process:clean(p.manufacturingProcessLabel),tracking:TRAZA[p.tracking]||''}
   })
   return {origin:data.origin,date:data.date,hash,rows,coverage:data.coverage?.catalogue,deleted:new Map((data.deleted||[]).map(d=>[key(d.code),d])),complete:data.complete===true&&data.totalElements===rows.length}
 }

@@ -10,7 +10,7 @@ export const ORIGEN={
 }
 /** De dónde sale la fase de una operación. */
 export const FASE={
-  master:{label:'Fase del catálogo',icon:'pi pi-book'},
+  master:{label:'Fase de KiwiKERP',icon:'pi pi-database'},
   ia:{label:'Fase nueva, propuesta por la IA',icon:'pi pi-sparkles'},
   own:{label:'Fase nueva, de Ingeniería',icon:'pi pi-user-edit'}
 }
@@ -148,6 +148,18 @@ export function pendientes(operations,warnings,shop){
 }
 /** «unidad por portaminas» es «unidad»: el «por unidad» ya lo pone la pantalla. */
 export const medida=unit=>String(unit||'').replace(/\s*(\bpor\b|\/).*$/i,'').trim()
+/** El artículo de KiwiKERP que se reutiliza, si ya trae su trazabilidad: lo que dice su ficha no se vuelve a pedir. Un parecido sin confirmar no cuenta. */
+export const deFicha=(a,m)=>m?.item?.tracking&&(a.action==='Reutilizar'||a.action==='Pendiente'&&m.bucket==='Código exacto')?m.item:null
+/** Lo que le falta a la ficha de una pieza, con sus palabras, y si ya tiene algo hecho. De la ruta se dice solo el paso siguiente. */
+export function avance(a,session,shop,matches){
+  if(a.mode==='UNKNOWN')return {missing:['decidir el suministro'],started:false,complete:false}
+  if(a.mode==='PHANTOM')return {missing:[],started:true,complete:true}
+  const r=a.ruta,own=deFicha(a,matches?.get(a.id)),missing=[],has=k=>a[k]!==''&&a[k]!=null
+  // Un fabricado que ya tiene su ruta no necesita otra.
+  if(a.mode==='MAKE'&&!(own?.process&&!r)&&!r?.approved&&!r?.applied)missing.push(!r?.operations.length?'definir la ruta':revisar(r,shop,componentes(session,a,matches)).stop.length?'terminar la ruta':'aprobar la ruta')
+  if(!own)for(const [k,label] of [['tracking','trazabilidad'],['quality','ensayo o certificado'],['control','criterio de aceptación']])if(!has(k))missing.push(label)
+  return {missing,started:!!own||!!r?.operations.length||['tracking','quality','control'].some(has),complete:!missing.length}
+}
 /** Lo que viaja al Back. */
 export const envio=(ruta,valid)=>({code:ruta.code.trim(),description:ruta.description.trim(),source:ruta.source,suggestionId:ruta.suggestionId,operations:ruta.operations.map(o=>({
   sequence:posicion(ruta,o.key),phaseId:o.newPhase?null:o.phaseId,newPhase:o.newPhase&&{code:o.newPhase.code,description:o.newPhase.description,category:o.newPhase.category},centerId:o.centerId,machineId:o.machineId,setup:num(o.setup),unit:num(o.unit),wait:num(o.wait),waitMandatory:!!o.waitMandatory,

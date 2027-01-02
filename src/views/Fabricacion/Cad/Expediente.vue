@@ -30,7 +30,7 @@ import SplitterPanel from 'primevue/splitterpanel'
 import { readCadProducts, cadOptions, cadResources, cadProblem, listDossiers, archiveDossier, openDossier } from './consulta'
 import Curso from './Curso.vue'
 import {estrategia,ficha,trabas} from './compatibilidad.mjs'
-import {idMateria} from './ruta.mjs'
+import {avance,deFicha,idMateria} from './ruta.mjs'
 import {isManufacturingStrategy,isSpecializedClass} from '@/services/Productos/supplyRules'
 import ClasesProducto from '@/views/Frm_Products/Clases/ClasesProducto.vue'
 import {guardador} from './guardar.js'
@@ -403,9 +403,9 @@ const blockers=computed(()=>{
   if(s.value.docs.some(d=>d.error)) list.push('Verificar los errores de documentación')
   for(const a of pending.value)list.push(a.name+" · "+matches.value.get(a.id).why)
   if(!s.value.fixedConfig||!s.value.fixedRev||[s.value.config,s.value.revision].includes('Sin verificar')) list.unshift('Configuración y revisión de origen sin verificar')
-  for(const a of routes.value) if(!a.ruta?.approved) list.push(a.name+' · ruta sin aprobar')
+  for(const a of routes.value) if(!a.ruta?.approved&&!(!a.ruta&&deFicha(a,matches.value.get(a.id))?.process)) list.push(a.name+' · ruta sin aprobar')
   for(const a of current.value){
-    if(a.mode!=='PHANTOM' && (!a.quality||!a.tracking||!a.control)) list.push(a.name+' · definir trazabilidad y calidad o indicar que no aplican')
+    if(a.mode!=='PHANTOM' && !deFicha(a,matches.value.get(a.id)) && (!a.quality||!a.tracking||!a.control)) list.push(a.name+' · definir trazabilidad y calidad o indicar que no aplican')
     if(a.mode==='SUBCONTRACT') list.push(a.name+' · verificar cesión de materiales al proveedor')
     if(a.mode==='MAKE'&&!a.group&&!a.materias.length) list.push(a.name+' · revisar si necesita materia prima')
   }
@@ -440,10 +440,11 @@ const nothing=computed(()=>narrowed.value&&!list.value.length)
 
 // ---- Decisión de una pieza, en su diálogo. Cancelar la deja como estaba al abrirlo.
 const deciding=ref(false),panel=ref('decision')
-let before=null
+let before=null,fromSheet=false
 /** `what`: la decisión del artículo o su ficha de proceso. Las dos se aceptan o se deshacen igual. */
-function decide(id,what='decision'){
+function decide(id,what='decision',sheet=false){
   choose(id)
+  fromSheet=sheet
   panel.value=what
   before={id,node:JSON.stringify(n.value),edits:{...s.value.edits}}
   deciding.value=true
@@ -455,6 +456,15 @@ function cancelDecision(){
     s.value.edits=before.edits
   }
   deciding.value=false
+}
+/** Decidir el artículo desde Proceso y calidad no saca de esa pestaña. */
+const settle=id=>step.value===2?decide(id):go({id,step:1})
+/** Cierra la decisión. Si se abrió desde la ficha de proceso, vuelve a ella. */
+function closeDecision(keep){
+  const back=fromSheet&&step.value===2
+  if(keep)deciding.value=false
+  else cancelDecision()
+  if(back&&active.value)decide(chosen.value,'process')
 }
 /** La siguiente por validar, en el orden de la lista y dentro del filtro puesto. */
 const following=computed(()=>{
@@ -469,7 +479,7 @@ function process(id){
 }
 const rowMenu=ref()
 const rowItems=computed(()=>[
-  {label:decidable.value||plan.value?.excluded.has(chosen.value)?'Decidir artículo y suministro':'Ver datos',icon:'pi pi-sliders-h',command:()=>step.value===1?decide(chosen.value):go({id:chosen.value,step:1})},
+  {label:decidable.value||plan.value?.excluded.has(chosen.value)?'Decidir artículo y suministro':'Ver datos',icon:'pi pi-sliders-h',command:()=>step.value===1?decide(chosen.value):settle(chosen.value)},
   {label:'Proceso y calidad',icon:'pi pi-cog',disabled:!active.value,command:()=>process(chosen.value)},
   ...step.value===2?[{label:'Ver en Estructuras',icon:'pi pi-sitemap',command:()=>goto(1)}]:[],
   {label:'Ver en 3D',icon:'pi pi-box',disabled:!stepSource.value,command:()=>{show3D.value=true}},
@@ -678,6 +688,17 @@ async function loadShop(){
   catch{if(!lifetime.signal.aborted)notice.value='No se han podido leer las fases y los centros de trabajo. Comprueba la conexión y vuelve a entrar en Proceso y calidad.'}
 }
 watch(step,v=>{if(v===2)void loadShop()})
+/** Los pendientes que ya se han encontrado por su código: solo falta que Ingeniería diga que son los mismos. */
+const found=computed(()=>pending.value.filter(a=>states.value.get(a.id)==='exacto').length)
+/** Cómo va cada apartado, para verlo sin entrar. */
+const stages=computed(()=>{
+  const docs=s.value?.docs||[],bad=docs.filter(d=>d.error).length,first={text:bad?(bad===1?'1 con error de lectura':bad+' con errores de lectura'):docs.length===1?'1 documento':docs.length+' documentos',tone:bad?'warn':''}
+  if(!s.value?.cad)return [first,...Array(3).fill({text:'Falta la estructura',tone:''})]
+  const sheets=current.value.filter(a=>avance(a,s.value,shop.value,matches.value).complete).length,all=current.value.length,left=pending.value.length
+  return [first,left?{text:left+(found.value===left?' por confirmar':' por validar'),tone:'warn'}:{text:'Todo validado',tone:'ok'},
+    sheets===all?{text:'Fichas completas',tone:'ok'}:{text:sheets+' de '+all+' fichas completas',tone:''},
+    remote.value?.status==='APPLIED'?{text:'Borradores creados',tone:'ok'}:{text:'Comprobar y confirmar',tone:''}]
+})
 const payload=computed(()=>propuesta(s.value,matches.value,kind.value))
 const reliable=computed(()=>plan.value?fiables(s.value,plan.value,matches.value,(a,item)=>!ficha(a.mode,item)):[])
 /** Clase, unidad y trazabilidad de esta alta, en las demás que las tengan vacías. */
@@ -769,8 +790,8 @@ function download(){
       <small>El expediente se guarda solo mientras trabajas. En KiwiKERP no se crea ningún artículo hasta que lo confirmes en Revisión.</small><Button v-if="intake&&!shelved" label="Volver al último paquete cargado" icon="pi pi-history" text size="small" :disabled="busy" @click="showBatch=true"/></div>
   </section>
   <template v-if="s">
-  <nav><button v-for="(title,i) in pages" :key="title" :disabled="!s.cad&&i>0" :class="{on:step===i}" @click="goto(i)">
-    <i :class="'pi pi-'+icons[i]"></i>{{title}}</button></nav>
+  <nav class="stages" aria-label="Apartados del expediente"><button v-for="(title,i) in pages" :key="title" type="button" :disabled="!s.cad&&i>0" :class="{on:step===i}" :aria-current="step===i?'page':undefined" @click="goto(i)">
+    <i class="badge" :class="'pi pi-'+icons[i]" aria-hidden="true"></i><span><b>{{title}}</b><small :class="stages[i].tone"><i v-if="stages[i].tone==='ok'" class="pi pi-check-circle" aria-hidden="true"></i>{{stages[i].text}}</small></span></button></nav>
   <p v-if="notice" role="alert">{{notice}}</p>
   <article v-if="step===0" class="sources">
     <section class="files">
@@ -823,9 +844,9 @@ function download(){
     <section class="summary">
       <div class="what"><i class="pi pi-sitemap"></i><div><h2>{{s.ref}}</h2>
         <small>{{[s.config,s.revision?'Rev. '+s.revision:'Revisión sin indicar',s.source].filter(Boolean).join(', ')}}</small></div></div>
-      <button class="progress" :class="{all:!pending.length}" :disabled="!pending.length" :title="pending.length?'Ir a la siguiente pieza por validar':'Todo validado por Ingeniería'" @click="go({id:pending[0].id,step:1})">
+      <button class="progress" :class="{all:!pending.length}" :disabled="!pending.length" :title="pending.length?'Ir a la siguiente pieza por validar':'Todo validado por Ingeniería'" @click="settle(pending[0].id)">
         <svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="18"/><circle class="arc" cx="22" cy="22" r="18" pathLength="100" :stroke-dasharray="validated+' 100'"/></svg>
-        <b>{{validated}}%</b><span><strong>{{pending.length?'Por validar: '+pending.length:'Todo validado'}}</strong><small>{{current.length-pending.length}} de {{current.length}} artículos decididos</small></span>
+        <b>{{validated}}%</b><span><strong>{{pending.length?(found===pending.length?'Por confirmar: ':'Por validar: ')+pending.length:'Todo validado'}}</strong><small v-if="found&&found===pending.length">{{found===1?referencia(pending[0])+' ya existe: confirma que es el mismo':'Ya existen: confirma que son los mismos'}}</small><small v-else>{{current.length-pending.length}} de {{current.length}} artículos decididos</small></span>
       </button>
       <dl>
         <div title="Artículos distintos de la propuesta, sin lo que va dentro de un suministro cerrado"><i class="pi pi-tags"></i><dd>{{current.length}}</dd><dt>{{current.length===defs.length?'artículos':'artículos de '+defs.length}}</dt></div>
@@ -876,18 +897,18 @@ function download(){
           <Button icon="pi pi-ellipsis-v" text rounded size="small" severity="secondary" class="dots" :aria-label="'Acciones de '+item.name" aria-haspopup="true" @click.stop="openMenu($event,item.id)"/>
         </div><p v-if="!list.length" class="pad">Ninguna referencia coincide.</p></div>
       </article></div>
-    <Proceso v-if="step===2" :session="s" :shop="shop" :options="options" @reload="loadShop" :articles="current" :node="n" :active="active" :matches="matches" :units="porMontaje" :editing="deciding&&panel==='process'" @choose="choose" @edit="id=>decide(id,'process')" @cancel="cancelDecision" @done="deciding=false" @decide="id=>go({id,step:1})" @menu="openMenu"/>
+    <Proceso v-if="step===2" :session="s" :shop="shop" :options="options" @reload="loadShop" :articles="current" :node="n" :active="active" :matches="matches" :units="porMontaje" :editing="deciding&&panel==='process'" @choose="choose" @edit="id=>decide(id,'process')" @cancel="cancelDecision" @done="deciding=false" :canSheet="canOpenSheet" @sheet="openSheet" @decide="id=>decide(id,'decision',true)" @menu="openMenu"/>
     <Aplicar v-if="step===3" :key="index" :session="s" :payload="payload" :options="options" v-model:kind="kind" @go="go" @applied="applied" @download="download"/>
   </template>
   </template>
   <Menu ref="rowMenu" :model="rowItems" popup appendTo="body"/>
-  <Dialog appendTo="self" v-if="s?.cad&&n" :visible="deciding&&panel==='decision'" modal class="kiwik-dialog" header="Decisión de Ingeniería" :draggable="false" :style="{width:'1080px',maxWidth:'97vw'}" @update:visible="cancelDecision">
-    <div class="deciding"><h3 :title="n.name">{{chosen===s.root?s.ref:referencia(n)}}</h3><small v-if="n.name!==referencia(n)&&chosen!==s.root">{{n.name.slice(0,n.name.lastIndexOf(')_')+1)}}</small><span class="grow"></span><small v-if="pending.length">Quedan {{pending.length}} por validar</small></div>
+  <Dialog appendTo="self" v-if="s?.cad&&n" :visible="deciding&&panel==='decision'" modal class="kiwik-dialog" header="Decisión de Ingeniería" :draggable="false" :style="{width:'1080px',maxWidth:'97vw'}" @update:visible="closeDecision(false)">
+    <div class="deciding"><h3 :title="n.name">{{chosen===s.root?s.ref:referencia(n)}}</h3><small v-if="n.name!==referencia(n)&&chosen!==s.root">{{n.name.slice(0,n.name.lastIndexOf(')_')+1)}}</small><span class="grow"></span><small v-if="pending.length">{{pending.length===1?'Queda 1':'Quedan '+pending.length}} por validar</small></div>
     <Decision v-if="deciding&&panel==='decision'" :key="chosen" :node="n" :cat="cat" :result="matches.get(chosen)" :state="states.get(chosen)" :look="SITUACION[states.get(chosen)]" :enabled="decidable" :excluded="plan.excluded.has(chosen)" :options="options" @fill="fillNew" :session="s" :uses="uses" :canSheet="canOpenSheet" @sheet="openSheet" :blocks="blocks.get(chosen)||[]" v-model:kind="kind" :canClasses="canClasses" @classes="openClasses" :lines="detail" :need="chosen===s.root?1:calc?calc.needs[plan.ids.get(chosen)]??0:'…'" @process="process(chosen)"/>
     <template #footer><div class="dialog-footer"><div class="kiwik-separator"></div><div>
-      <Button text severity="secondary" label="Cancelar" @click="cancelDecision"/>
+      <Button text severity="secondary" label="Cancelar" @click="closeDecision(false)"/>
       <Button v-if="following" outlined label="Guardar y siguiente" icon="pi pi-arrow-right" iconPos="right" @click="decide(following)"/>
-      <Button label="Guardar" icon="pi pi-check" @click="deciding=false"/>
+      <Button label="Guardar" icon="pi pi-check" @click="closeDecision(true)"/>
     </div></div></template>
   </Dialog>
   <Ficha v-if="sheet" ref="sheetForm" @saved="sheetSaved"/>
@@ -968,9 +989,20 @@ a{display:block;color:#567300;margin:15px 0}
 .bar select{font-weight:600}
 .bar.search input{width:min(410px,100%)}
 .grow{flex:1}
-nav{padding:6px;gap:4px;overflow:auto}
-nav button:not(.p-button){white-space:nowrap;flex:1;justify-content:center;padding:11px 13px;font-weight:600;color:#4f6277}
-nav button.on:not(.p-button),nav button.on:not(.p-button):hover{background:#edf5d7;color:#364800;box-shadow:inset 0 0 0 1px #d4e5ac}
+.stages{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;overflow:hidden}
+.stages>button,.stages>button:not(:disabled):hover{position:relative;display:flex;align-items:center;justify-content:flex-start;gap:12px;min-width:0;padding:12px 18px;border:0;border-radius:0;background:#fff;color:#213342;text-align:left}
+.stages>button+button{border-left:1px solid #e8eee2}
+.stages>button:not(:disabled):hover{background:#fafcf4}
+.stages>button.on,.stages>button.on:not(:disabled):hover{background:#f4f9e6}
+/* La misma línea corporativa que llevan los diálogos bajo el título. */
+.stages>button.on::after{content:"";position:absolute;inset:auto 0 0;height:3px;background:#9cc10a}
+.stages>button:focus-visible{outline:2px solid #719400;outline-offset:-3px}
+.stages .badge{display:grid;place-items:center;flex:none;width:38px;height:38px;border-radius:10px;background:#f1f4ee;color:#5d7282;font-size:16px}
+.stages .on .badge{background:#9cc10a;color:#213300}
+.stages span{min-width:0}.stages b{display:block;font-size:14.5px;line-height:1.3;color:#1d3324}
+.stages small{display:flex;align-items:center;gap:5px;font-size:12.5px;font-weight:400;color:#576c81}.stages small i{font-size:11.5px}
+.stages small.warn{font-weight:600;color:#945c00}.stages small.ok{color:#3f6b00}
+@media(max-width:820px){.stages{grid-template-columns:repeat(2,minmax(0,1fr))}.stages>button{padding:10px 12px}.stages>button:nth-child(3){border-left:0}.stages>button:nth-child(n+3){border-top:1px solid #e8eee2}}
 .summary{flex-wrap:wrap;gap:12px 26px;padding:13px 18px;background:linear-gradient(100deg,#f1f8df 0,#fff 46%)}
 .summary .what{display:flex;align-items:center;gap:13px;flex:1 1 300px;min-width:0}
 .what>i{display:grid;place-items:center;flex:none;width:44px;height:44px;border-radius:12px;background:#fff;border:1px solid #d5e5ac;color:#719400;font-size:19px}

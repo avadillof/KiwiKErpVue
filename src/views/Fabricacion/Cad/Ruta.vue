@@ -138,7 +138,7 @@ watch(()=>props.shop,()=>{
         </template>
       </TabPanel>
       <TabPanel value="raw"><Materias :node="n" :parts="parts" :options="options" :advice="advice" :locked="locked"/></TabPanel>
-      <TabPanel value="ai"><Asesor :session="session" :node="n" :title="title" :shop="shop" :parts="parts" v-model:lot="lot" v-model:advice="advised" :locked="locked" @use="useAlternative" @materials="tab='raw'"/></TabPanel>
+      <TabPanel value="ai"><Asesor :matches="matches" :session="session" :node="n" :title="title" :shop="shop" :parts="parts" v-model:lot="lot" v-model:advice="advised" :locked="locked" @use="useAlternative" @materials="tab='raw'"/></TabPanel>
       <TabPanel value="out"><Maquinaria v-if="tab==='out'" :session="session" :node="n" :shop="shop" :lot="lot" :locked="!!route?.applied"/></TabPanel>
     </TabPanels>
   </Tabs>

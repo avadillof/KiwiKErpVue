@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {ahorro,circular,costeOperacion,desde,envio,heredada,legible,medida,nueva,operacion,origenFase,pendientes,quitar,revisar,situar,totales} from '../../src/views/Fabricacion/Cad/ruta.mjs'
+import {ahorro,avance,circular,costeOperacion,desde,envio,heredada,legible,medida,nueva,operacion,origenFase,pendientes,quitar,revisar,situar,totales} from '../../src/views/Fabricacion/Cad/ruta.mjs'
 import {cilindros,medidas} from '../../src/views/Fabricacion/Cad/geometria.mjs'
 import {propuesta} from '../../src/views/Fabricacion/Cad/propuesta.mjs'
 import {prepare} from '../../src/views/Fabricacion/Cad/modelo.mjs'
@@ -91,4 +91,15 @@ test('se sabe de dónde sale cada fase y al Back solo va lo suyo',()=>{
   assert.ok(revisar(r,null).warn.some(x=>x.includes('«B1»')))
   b.instructions='Roscar VALV-B1-02';assert.ok(!revisar(r,null).warn.some(x=>x.includes('«B1»')))
   assert.equal(medida('unidad por portaminas'),'unidad');assert.equal(medida('m'),'m');assert.equal(medida('kg/ud'),'kg')
+})
+test('lo que ya dice la ficha de un artículo reutilizado no se pide otra vez',()=>{
+  const item={code:'MINA',tracking:'No aplica',process:''},a={id:'a',mode:'BUY',action:'Reutilizar',tracking:'',quality:'',control:''}
+  const de=(m,x)=>avance({...a,...x},{},null,new Map([['a',m]]))
+  assert.deepEqual(de({item}),{missing:[],started:true,complete:true})
+  assert.equal(de({item,bucket:'Código exacto'},{action:'Pendiente'}).complete,true)
+  assert.deepEqual(de({item,bucket:'Candidato'},{action:'Pendiente'}),{missing:['trazabilidad','ensayo o certificado','criterio de aceptación'],started:false,complete:false},'un parecido no cuenta')
+  assert.equal(de({item,bucket:'Código exacto'},{action:'Proponer alta'}).missing.length,3)
+  assert.equal(de({item:{...item,tracking:''}}).missing.length,3,'sin dato no se da por hecho')
+  assert.deepEqual(de({},{mode:'MAKE',ruta:null,tracking:'Por lote',quality:'3.1',control:'Ok'}).missing,['definir la ruta'])
+  assert.equal(de({item:{...item,process:'RUT-1'}},{mode:'MAKE',ruta:null}).complete,true)
 })
