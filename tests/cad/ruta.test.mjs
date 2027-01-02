@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {ahorro,avance,avisoRecurso,circular,costeOperacion,deIa,desde,envio,exigido,heredada,heredados,legible,medida,nueva,operacion,origenFase,pendientes,propio,quitar,revisar,situar,totales} from '../../src/views/Fabricacion/Cad/ruta.mjs'
+import {ahorro,avance,avisoRecurso,circular,costeOperacion,deIa,desde,envio,exigido,heredada,heredados,legible,medida,nueva,operacion,origenFase,pendientes,propio,quitar,revisar,situar,totales,sumaMateria,desglose} from '../../src/views/Fabricacion/Cad/ruta.mjs'
 import {cilindros,medidas} from '../../src/views/Fabricacion/Cad/geometria.mjs'
 import {propuesta} from '../../src/views/Fabricacion/Cad/propuesta.mjs'
 import {identificar} from '../../src/views/Fabricacion/Cad/articulos.mjs'
@@ -153,4 +153,11 @@ test('fabricar sin decir de qué queda pendiente aunque la ruta ya esté aprobad
   a.ruta.operations[0].centerId=3;shop.centers[0].machines=[];assert.deepEqual(see(),[['centro de trabajo'],true,false])
   // Un fallo que aparece después de aprobar se dice: no queda escondido tras el visto bueno.
   a.ruta.operations.push(operacion({phaseId:null,centerId:3}));assert.deepEqual(see()[0],['corregir la ruta','centro de trabajo'])
+})
+
+test('la cantidad de materia prima se suma aparte y lo que no se sabe se dice',()=>{
+  assert.equal(sumaMateria({net:0.1,allowance:0.003,waste:0.002}),0.105)
+  assert.equal(sumaMateria({net:null,allowance:1}),null,'sin la neta no hay total')
+  assert.equal(desglose({net:0.1,allowance:0.003,waste:null}),'Neta 0,1, sobrematerial 0,003, merma sin dato')
+  assert.equal(desglose({quantity:2}),'','las de antes no traían el reparto')
 })

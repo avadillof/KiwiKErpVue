@@ -721,7 +721,11 @@ function fillNew(){
     if(!a.tracking)a.tracking=from.tracking
   }
 }
-function go({id,step}){
+/** A qué parte de la ficha se va. */
+const jump=ref(null)
+watch(deciding,v=>{if(!v)jump.value=null})
+function go({id,step,jump:to}){
+  jump.value=to?{...to,id}:null
   mark.value='';query.value='';supply.value=null
   goto(step)
   decide(id,step===2?'process':'decision')
@@ -906,7 +910,7 @@ function download(){
           <Button icon="pi pi-ellipsis-v" text rounded size="small" severity="secondary" class="dots" :aria-label="'Acciones de '+item.name" aria-haspopup="true" @click.stop="openMenu($event,item.id)"/>
         </div><p v-if="!list.length" class="pad">Ninguna referencia coincide.</p></div>
       </article></div>
-    <Proceso v-if="step===2" :session="s" :shop="shop" :options="options" @reload="loadShop" :articles="current" :node="n" :active="active" :matches="matches" :units="porMontaje" :editing="deciding&&panel==='process'" @choose="choose" @edit="id=>decide(id,'process')" @cancel="cancelDecision" @done="deciding=false" :canSheet="canOpenSheet" @sheet="openSheet" @decide="id=>decide(id,'decision',true)" @menu="openMenu"/>
+    <Proceso v-if="step===2" :jump="jump" :session="s" :shop="shop" :options="options" @reload="loadShop" :articles="current" :node="n" :active="active" :matches="matches" :units="porMontaje" :editing="deciding&&panel==='process'" @choose="choose" @edit="id=>decide(id,'process')" @cancel="cancelDecision" @done="deciding=false" :canSheet="canOpenSheet" @sheet="openSheet" @decide="id=>decide(id,'decision',true)" @menu="openMenu"/>
     <Aplicar v-if="step===3" :key="index" :session="s" :payload="payload" :options="options" v-model:kind="kind" @go="go" @applied="applied" @download="download"/>
   </template>
   </template>

@@ -17,7 +17,7 @@ import Calidad from './Calidad.vue'
 import Ruta from './Ruta.vue'
 import {SIN_EXIGENCIAS,avance,deFicha,faseDe,heredados,totales} from './ruta.mjs'
 /** Ficha preliminar de cada artículo, con la misma forma que Estructuras: lista a todo el ancho y ficha en su diálogo. */
-const props=defineProps(['session','articles','node','active','matches','units','editing','shop','options','canSheet'])
+const props=defineProps(['jump','session','articles','node','active','matches','units','editing','shop','options','canSheet'])
 // `edit` abre la ficha y toma nota de cómo estaba; `cancel` la deja así; `done` la acepta.
 const emit=defineEmits(['choose','edit','cancel','done','decide','menu','reload','sheet'])
 const n=computed(()=>props.node),item=computed(()=>props.matches.get(n.value.id)?.item)
@@ -72,11 +72,23 @@ function advance(to){
   emit('edit',to.id)
   nextTick(()=>rows.value?.querySelector('.selected')?.scrollIntoView({block:'nearest'}))
 }
+/** «Aprobada» solo si no le queda nada obligatorio. */
+const lacking=(a,...keys)=>progress.value.get(a.id).missing.some(x=>keys.includes(x.key))
+// ---- Ir a resolver algo desde su aviso.
+const leap=ref(null)
+watch(()=>props.editing,v=>{if(!v)leap.value=null})
+function solve(id,key,op){
+  tip.value?.hide()
+  side.value=key==='data'?'data':'route'
+  leap.value={id,tab:key==='raw'?'raw':'ops',op}
+  if(!props.editing||n.value.id!==id)emit('edit',id)
+}
 /** La ruta en una línea, y cómo va. */
-const PHASE={none:['Sin ruta','secondary'],draft:['Borrador','warn'],ok:['Aprobada','success'],made:['Creada','success']}
-const stage=a=>!a.ruta?.operations.length?'none':a.ruta.applied?'made':a.ruta.approved?'ok':'draft'
+const PHASE={none:['Sin ruta','secondary'],draft:['Borrador','warn'],ok:['Aprobada','success'],made:['Creada','success'],fix:['Por completar','warn'],place:['Falta centro','warn']}
+const stage=a=>!a.ruta?.operations.length?'none':a.ruta.applied?'made':!a.ruta.approved?'draft':lacking(a,'raw','route')?'fix':lacking(a,'center')?'place':'ok'
 const phases=a=>a.ruta?.operations.map(o=>faseDe(o,props.shop)||'Sin fase').join(', ')||''
 const time=a=>{const t=totales(a.ruta.operations,props.shop,a.lote||1);return (t.operations===1?'1 operación':t.operations+' operaciones')+', '+t.minutes.toLocaleString('es-ES',{maximumFractionDigits:2})+' min/ud.'}
+watch(()=>props.jump,j=>{if(j)solve(j.id,j.key,j.op)},{immediate:true})
 </script>
 <template>
   <section class="situation">
@@ -119,12 +131,12 @@ const time=a=>{const t=totales(a.ruta.operations,props.shop,a.lote||1);return (t
 
   <Popover ref="tip" :style="{width:'min(390px,94vw)'}">
     <div v-if="shown" class="globe" @mouseenter="stay" @mouseleave="leave"><strong><i class="pi pi-exclamation-triangle"></i>Falta en {{name(shown)}}</strong>
-      <ul><li v-for="x in progress.get(shown.id)?.missing" :key="x.text"><b>{{up(x.text)}}</b><em v-if="x.later">Solo para fabricar</em><span>{{x.help}}</span><ul v-if="x.list?.length"><li v-for="t in x.list" :key="t">{{t}}</li></ul></li></ul></div>
+      <ul><li v-for="x in progress.get(shown.id)?.missing" :key="x.text"><button v-if="x.key" type="button" class="to" @click="solve(shown.id,x.key,x.ops?.[0].op)">{{up(x.text)}}<i class="pi pi-arrow-right"></i></button><b v-else>{{up(x.text)}}</b><em v-if="x.later">Solo para fabricar</em><span>{{x.help}}</span><ul v-if="x.list?.length"><li v-for="t in x.list" :key="t">{{t}}</li></ul><ul v-if="x.ops"><li v-for="t in x.ops" :key="t.op"><button type="button" class="to" @click="solve(shown.id,x.key,t.op)">{{t.text}}</button></li></ul></li></ul></div>
   </Popover>
 
-  <Dialog ref="box" appendTo="self" :visible="!!editing&&active" modal class="kiwik-dialog" header="Proceso y calidad" draggable :keepInViewport="false" :pt="dragPt" @dragstart="move" @dragend="settle" :style="{width:n.mode==='MAKE'?'1320px':'1080px',maxWidth:'97vw'}" @update:visible="emit('cancel')">
-    <div class="title"><h3 :title="n.name">{{name(n)}}</h3><SelectButton v-if="n.mode==='MAKE'" v-model="side" :options="SIDES" optionLabel="label" optionValue="value" :allowEmpty="false" size="small" class="sides" aria-label="Ruta o datos de la pieza"/><span class="grow"></span><small v-if="complete(n)" class="ready"><i class="pi pi-check-circle"></i> Ficha completa</small><small v-else>{{progress.get(n.id).draft?"Lista para el borrador. Para fabricar falta":"Falta"}}: {{lacks(n).toLowerCase()}}</small></div>
-    <div v-if="n.mode==='MAKE'&&side==='route'" class="full"><Ruta :key="n.id" :session="session" :node="n" :title="name(n)" :about="about||name(n)" :matches="matches" :options="options" :shop="shop" @reload="emit('reload')"/></div>
+  <Dialog ref="box" appendTo="self" :visible="!!editing&&active" modal class="kiwik-dialog" header="Proceso y calidad" :closeOnEscape="false" draggable :keepInViewport="false" :pt="dragPt" @dragstart="move" @dragend="settle" :style="{width:n.mode==='MAKE'?'1320px':'1080px',maxWidth:'97vw'}" @update:visible="emit('cancel')">
+    <div class="title"><h3 :title="n.name">{{name(n)}}</h3><SelectButton v-if="n.mode==='MAKE'" v-model="side" :options="SIDES" optionLabel="label" optionValue="value" :allowEmpty="false" size="small" class="sides" aria-label="Ruta o datos de la pieza"/><span class="grow"></span><small v-if="complete(n)" class="ready"><i class="pi pi-check-circle"></i> Ficha completa</small><small v-else class="left">{{progress.get(n.id).draft?"Lista para el borrador. Para fabricar falta":"Falta"}}: <template v-for="(x,i) in progress.get(n.id).missing" :key="x.text">{{i?', ':''}}<button v-if="x.key" type="button" class="to" @click="solve(n.id,x.key,x.ops?.[0].op)">{{x.text}}</button><template v-else>{{x.text}}</template></template></small></div>
+    <div v-if="n.mode==='MAKE'&&side==='route'" class="full"><Ruta :key="n.id" :jump="leap" :session="session" :node="n" :title="name(n)" :about="about||name(n)" :matches="matches" :options="options" :shop="shop" @reload="emit('reload')"/></div>
     <div v-else class="ficha" :key="'f'+n.id">
       <section class="side">
         <h4><i class="pi pi-database"></i>Artículo</h4>
@@ -186,7 +198,8 @@ const time=a=>{const t=totales(a.ruta.operations,props.shop,a.lote||1);return (t
 .alert.alert,.alert.alert:hover{display:inline-flex;align-items:center;gap:7px;padding:4px 9px;border:0;border-radius:8px;background:#fff0d9;color:#8a4c00;font-size:12.5px;font-weight:600;white-space:nowrap;cursor:help}.alert.alert:hover,.alert.alert:focus-visible{background:#ffe3b8}.alert i{color:#d97a00;font-size:13px}
 .globe strong{display:flex;align-items:center;gap:8px;margin-bottom:8px;font-size:13.5px;color:#213342}.globe strong i{color:#d97a00}
 .globe ul{margin:0;padding:0;list-style:none}.globe>ul{max-height:min(50vh,340px);overflow:auto}
-.globe>ul>li{padding:7px 0;border-top:1px solid #edf1ec;font-size:13px;line-height:1.45}.globe b{display:block;color:#213342}.globe span{color:#4f6277}.globe em{float:right;padding:1px 8px;border-radius:999px;background:#e0edfb;color:#1f5c9c;font-size:11.5px;font-style:normal;font-weight:600}
+.globe>ul>li{padding:7px 0;border-top:1px solid #edf1ec;font-size:13px;line-height:1.45}.globe b{display:block;color:#213342}button.to.to,button.to.to:hover{display:inline;padding:0;border:0;background:none;color:#3f6b00;font-family:inherit;font-size:inherit;font-weight:600;text-align:left;text-decoration:underline}button.to.to i{margin-left:6px;font-size:10px}.globe li li button.to.to{color:#8a4c00}
+.globe span{display:block;color:#4f6277}.globe em{float:right;padding:1px 8px;border-radius:999px;background:#e0edfb;color:#1f5c9c;font-size:11.5px;font-style:normal;font-weight:600}
 .globe li ul{margin-top:4px}.globe li li{position:relative;padding:2px 0 2px 14px;color:#6b4a00}.globe li li::before{content:"";position:absolute;left:2px;top:10px;width:5px;height:5px;border-radius:50%;background:#d97a00}
 .dots{width:28px;height:28px}
 .none{margin:0;padding:22px;text-align:center}.none i{margin-right:8px;color:#9cb35a}

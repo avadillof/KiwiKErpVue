@@ -62,7 +62,7 @@ const blocks=computed(()=>{
   for(const a of review.value?.articles||[])for(const e of a.errors)add(e,{id:a.id,label:a.action==='PENDING'?a.name:a.code||a.name,to:1})
   // La que ya existe y no coincide se decide más abajo: no hace falta decirlo dos veces.
   for(const l of review.value?.lists||[])if(l.status!=='DECIDE')for(const e of l.errors)add(e,{id:l.id,label:'Lista de '+l.code,list:true})
-  for(const r of review.value?.routes||[])for(const e of r.errors)add(e,{id:r.id,label:'Ruta de '+r.code,to:2})
+  for(const r of review.value?.routes||[])for(const e of r.errors)add(e,{id:r.id,label:'Ruta de '+r.code,to:2,raw:/materia prima/.test(e)})
   return [...out].map(([text,pieces])=>({text,pieces})).sort((a,b)=>b.pieces.length-a.pieces.length)
 })
 const ACTION={REUSE:['Se reutiliza','info'],CREATE:['Nuevo','success'],PENDING:['Sin decidir','warn']}
@@ -73,7 +73,8 @@ const made=computed(()=>(review.value?.articles||[]).filter(a=>a.manufacture))
 const bad=computed(()=>new Set((review.value?.routes||[]).filter(r=>r.errors.length).map(r=>r.id)))
 const later=computed(()=>made.value.filter(a=>a.manufacture.pending.length&&!bad.value.has(a.id)).map(a=>{
   const r=node(a.id)?.ruta,waits=r?.operations.length&&!r.approved&&!r.applied
-  return {id:a.id,label:a.action==='PENDING'?a.name:a.code||a.name,why:a.manufacture.pending.map(t=>t==='No tiene ruta aprobada.'&&waits?'Su ruta está sin aprobar: se queda en el expediente y no se crea.':t)}
+  const homeless=a.manufacture.isNew?r?.operations.find(o=>!o.centerId):null
+  return {id:a.id,jump:homeless?{key:'center',op:homeless.key}:{key:'route'},label:a.action==='PENDING'?a.name:a.code||a.name,why:a.manufacture.pending.map(t=>t==='No tiene ruta aprobada.'&&waits?'Su ruta está sin aprobar: se queda en el expediente y no se crea.':t)}
 }))
 /** En qué operación se gasta cada material de una ruta. Sin indicarlo, el motor lo entrega en la primera. */
 function spending(id){
@@ -100,7 +101,7 @@ function visit(p){
     // La materia prima añadida se corrige en la pieza que la gasta.
     const owner=props.payload.lines.find(l=>l.component===p.id)?.parent
     if(owner)emit('go',{id:owner,step:2})
-  }else emit('go',{id:p.id,step:p.to})
+  }else emit('go',{id:p.id,step:p.to,...(p.raw?{jump:{key:'raw'}}:{})})
 }
 const storable=computed(()=>(props.options?.productCategories||[]).filter(x=>x.storable))
 const types=computed(()=>(props.options?.categoryTypes||[]).filter(t=>t.parentId===props.kind.category))
@@ -160,7 +161,7 @@ const day=v=>new Date(v).toLocaleString('es-ES',{dateStyle:'short',timeStyle:'sh
 
       <section v-if="made.length&&!(blocks.length&&!later.length)" class="make" :class="{fine:!later.length}">
         <h4><i :class="later.length?'pi pi-wrench':'pi pi-check-circle'"></i>{{later.length?'Para poder fabricar todavía falta':'Listo para fabricar cuando se publique'}}</h4>
-        <ul v-if="later.length"><li v-for="x in later" :key="x.id"><Button :label="x.label" icon="pi pi-arrow-right" iconPos="right" size="small" outlined severity="secondary" :title="'Ir a '+x.label" @click="emit('go',{id:x.id,step:2})"/><span><template v-for="t in x.why" :key="t">{{t}}<br></template></span></li></ul>
+        <ul v-if="later.length"><li v-for="x in later" :key="x.id"><Button :label="x.label" icon="pi pi-arrow-right" iconPos="right" size="small" outlined severity="secondary" :title="'Ir a '+x.label" @click="emit('go',{id:x.id,step:2,jump:x.jump})"/><span><template v-for="t in x.why" :key="t">{{t}}<br></template></span></li></ul>
         <p>{{later.length?'No impide crear los borradores. Se puede corregir ahora o después, antes de confirmar una orden.':'Cada pieza tiene su material, su ruta y sus centros.'}} {{made.some(a=>a.manufacture.publish)?'Las listas y las rutas en borrador hay que publicarlas.':''}}</p>
         <p v-for="a in excused" :key="a.id"><b>{{a.code||a.name}}</b> no gasta material: {{a.manufacture.noMaterial}}</p>
       </section>

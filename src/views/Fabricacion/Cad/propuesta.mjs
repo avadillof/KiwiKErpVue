@@ -1,6 +1,6 @@
 // Lo que se envía al Back: las decisiones de Ingeniería y la estructura del diseño. Allí se valida todo; aquí no se decide nada.
 import {resumir} from './aspecto.mjs'
-import {componentes,envio,idMateria} from './ruta.mjs'
+import {componentes,desglose,envio,idMateria} from './ruta.mjs'
 export const SEGUIMIENTO={'Por lote':'LOT','Por número de serie':'SERIAL','No aplica':'NONE'}
 const DECISION={Reutilizar:'REUSE','Proponer alta':'CREATE',Excluir:'EXCLUDE'}
 const text=(v,max)=>String(v??'').trim().slice(0,max)
@@ -40,7 +40,7 @@ export function propuesta(s,matches,tipo={}){
         ...(m.productId?{productId:m.productId,productCode:m.code,reviewed:true}:{article:{code:text(m.code,100),description:text(m.description,255),technicalClassId:m.classId??null,uomId:m.uomId??null,tracking:m.tracking??null,values:{}}})})
     }
     const key=n.id+':'+id
-    if(!seen.has(key)){seen.add(key);lines.push({parent:n.id,component:id,quantity:Number(m.quantity)||0,original:null})}
+    if(!seen.has(key)){seen.add(key);lines.push({parent:n.id,component:id,quantity:Number(m.quantity)||0,original:null,...(desglose(m)?{note:text(desglose(m),300)}:{})})}
   }
   const source=s.docs.find(d=>d.name===s.source)
   return {reference:text(s.ref,255),configuration:text(s.config,100),revision:text(s.revision,100),sourceName:text(s.source,255),sourceHash:source?.hash||s.stepLink||null,root:s.root,

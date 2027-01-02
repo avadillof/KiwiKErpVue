@@ -22,7 +22,7 @@ let timer=null,gone=false
 const dossier=computed(()=>props.session.remote?.id)
 const running=computed(()=>asking.value||answer.value?.status==='RUNNING')
 const result=computed(()=>answer.value?.status==='DONE'?answer.value.result:null)
-watch(result,r=>emit('update:advice',r?.materials||[]))
+watch(result,r=>emit('update:advice',(r?.materials||[]).map(m=>({...m,suggestion:answer.value.id}))))
 function take(a){
   if(gone)return
   answer.value=a

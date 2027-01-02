@@ -19,7 +19,7 @@ export const origenFase=(o,source)=>o.newPhase?(o.newPhase.ai??source==='IA'?'ia
 const num=v=>v===''||v===null||v===undefined||!Number.isFinite(Number(v))?null:Number(v)
 export const codigo=(text,max=50)=>String(text||'').normalize('NFD').replace(/\p{M}/gu,'').toUpperCase().replace(/[^A-Z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,max)
 export const nueva=(ref,description,more)=>({code:('RUT-'+codigo(ref,46)).slice(0,50),description:String(description||ref).slice(0,145),source:'MANUAL',suggestionId:null,operations:[],approved:false,applied:null,...more})
-export const operacion=more=>({key:uid(),phaseId:null,newPhase:null,centerId:null,machineId:null,setup:null,unit:null,wait:null,waitMandatory:false,subcontract:null,operators:1,after:[],instructions:'',quality:false,controls:[],materials:[],missing:'',basis:{},...more})
+export const operacion=more=>({key:uid(),phaseId:null,newPhase:null,centerId:null,machineId:null,setup:null,unit:null,wait:null,waitMandatory:false,subcontract:null,operators:1,after:[],instructions:'',quality:false,controls:[],materials:[],raw:[],missing:'',basis:{},...more})
 /** La posición es el orden en la lista: 10, 20, 30… */
 export const posicion=(ruta,key)=>(ruta.operations.findIndex(o=>o.key===key)+1)*10
 /** Lo de la versión anterior, una sola operación escrita a mano, no se pierde. */
@@ -35,7 +35,7 @@ export function desde(operations,{basis,refs=new Set()}={}){
   return operations.map(o=>operacion({
     key:keys.get(o.sequence),phaseId:o.phaseId??null,newPhase:o.newPhase?{code:codigo(o.newPhase.description,40),description:o.newPhase.description,category:o.newPhase.category,ai:true}:null,
     centerId:o.centerId??null,machineId:o.machineId??null,setup:num(o.setup),unit:num(o.unit),wait:num(o.wait),waitMandatory:!!o.waitMandatory,operators:o.operators||1,
-    after:(o.after||[]).map(s=>keys.get(s)).filter(Boolean),instructions:o.instructions||'',quality:!!o.quality,controls:(o.controls||[]).map(c=>({...c})),materials:(o.materials||[]).filter(m=>refs.has(m)),missing:o.missing||'',
+    after:(o.after||[]).map(s=>keys.get(s)).filter(Boolean),instructions:o.instructions||'',quality:!!o.quality,controls:(o.controls||[]).map(c=>({...c})),materials:(o.materials||[]).filter(m=>refs.has(m)),raw:o.raw||[],missing:o.missing||'',
     basis:o.basis||(basis?{setup:{...basis},unit:{...basis}}:{}),
     // Lo ha elegido la IA hasta que alguien lo cambie. Copiar otra ruta es una decisión de Ingeniería.
     ...(basis?{}:{ia:{phase:true,center:o.centerId!=null,machine:o.machineId!=null}})
@@ -98,6 +98,13 @@ export function totales(operations,shop,lot=1){
   return {operations:operations.length,setup:operations.reduce((n,o)=>n+(num(o.setup)||0),0),unit:operations.reduce((n,o)=>n+(num(o.unit)||0),0),minutes:all.reduce((n,x)=>n+x.minutes,0),
     cost:operations.length&&missing<all.length?all.reduce((n,x)=>n+(x.cost||0),0):null,missing,noTime:operations.filter(o=>num(o.unit)===null&&!externa(o,shop)).length,
     proven:times.filter(k=>ORIGEN[k]?.ok).length,times:times.length}
+}
+/** Lo que se gasta de una materia prima: lo que queda en la pieza, lo que se arranca y lo que se pierde. Sin la neta no hay total. */
+export const sumaMateria=m=>num(m.net)===null?null:Number(((num(m.net)||0)+(num(m.allowance)||0)+(num(m.waste)||0)).toFixed(6))
+export function desglose(m){
+  if(num(m.allowance)===null&&num(m.waste)===null)return ''
+  const fig=v=>num(v)===null?'sin dato':Number(v).toLocaleString('es-ES',{maximumFractionDigits:6})
+  return 'Neta '+fig(m.net)+', sobrematerial '+fig(m.allowance)+', merma '+fig(m.waste)
 }
 /** El centro de una operación, con la regla con la que se confirman las órdenes. Vacío si sirve. Aquí solo llegan los centros activos. */
 export function faltaCentro(o,shop){
@@ -203,19 +210,19 @@ export function avance(a,session,shop,matches){
   const r=a.ruta,own=deFicha(a,matches?.get(a.id)),missing=[],has=k=>a[k]!==''&&a[k]!=null
   // Un fabricado que ya tiene su ruta no necesita otra.
   const parts=a.mode==='MAKE'?componentes(session,a,matches):[]
-  if(sinConsumo(a,parts,suyo(a,matches?.get(a.id))))missing.push({text:'materia prima',help:'No tiene componentes ni materia prima. Añádela en Materiales, o explica allí por qué no gasta nada.'})
+  if(sinConsumo(a,parts,suyo(a,matches?.get(a.id))))missing.push({key:'raw',text:'materia prima',help:'No tiene componentes ni materia prima. Añádela en Materiales, o explica allí por qué no gasta nada.'})
   if(a.mode==='MAKE'&&!(own?.process&&!r)&&!r?.applied){
     const check=r?.operations.length?revisar(r,shop,parts):null
     if(check)check.warn=check.warn.filter(w=>!w.endsWith('Hará falta para fabricar.'))
-    if(r?.approved){if(!check||check.stop.length)missing.push({text:'corregir la ruta',help:'Está aprobada, pero hay que volver a editarla:',list:check?.stop})}
-    else missing.push(!check?{text:'definir la ruta',help:'No tiene ninguna operación. Ponlas a mano o pide una propuesta.'}
-      :check.stop.length?{text:'terminar la ruta',help:'Antes de aprobarla hay que arreglar:',list:check.stop}
-      :{text:'aprobar la ruta',help:check.warn.length?'Está completa. Repasa estos avisos y apruébala:':'Está completa. Falta que Ingeniería la apruebe.',list:check.warn})
-    const places=(r?.operations||[]).map(o=>({at:posicion(r,o.key),why:faltaCentro(o,shop)})).filter(x=>x.why)
-    if(places.length)missing.push({text:'centro de trabajo',later:true,help:'El borrador se puede crear así, pero no se podrá fabricar:',list:places.map(x=>'Operación '+x.at+': '+x.why+'.')})
+    if(r?.approved){if(!check||check.stop.length)missing.push({key:'route',text:'corregir la ruta',help:'Está aprobada, pero hay que volver a editarla:',list:check?.stop})}
+    else missing.push(!check?{key:'route',text:'definir la ruta',help:'No tiene ninguna operación. Ponlas a mano o pide una propuesta.'}
+      :check.stop.length?{key:'route',text:'terminar la ruta',help:'Antes de aprobarla hay que arreglar:',list:check.stop}
+      :{key:'route',text:'aprobar la ruta',help:check.warn.length?'Está completa. Repasa estos avisos y apruébala:':'Está completa. Falta que Ingeniería la apruebe.',list:check.warn})
+    const places=(r?.operations||[]).map(o=>({op:o.key,at:posicion(r,o.key),name:faseDe(o,shop),why:faltaCentro(o,shop)})).filter(x=>x.why)
+    if(places.length)missing.push({key:'center',text:'centro de trabajo',later:true,ops:places.map(x=>({op:x.op,text:x.at+' '+(x.name||'Sin fase')+': '+x.why})),help:'El borrador se puede crear así, pero no se podrá fabricar:'})
   }
-  if(!own&&!has('tracking'))missing.push({text:'trazabilidad',help:'Elige por número de serie, por lote o que no aplica.'})
-  if(!own&&!exigido(a,shop))missing.push({text:'qué se exige a la pieza',help:(has('quality')?'«'+a.quality+'» es solo una nota. ':'')+(a.mode==='MAKE'?'Elige un certificado o un control de los de Calidad, o marca «Sin certificado».':'Elige un certificado de los de Calidad, o marca «No se exige nada».')})
+  if(!own&&!has('tracking'))missing.push({key:'data',text:'trazabilidad',help:'Elige por número de serie, por lote o que no aplica.'})
+  if(!own&&!exigido(a,shop))missing.push({key:'data',text:'qué se exige a la pieza',help:(has('quality')?'«'+a.quality+'» es solo una nota. ':'')+(a.mode==='MAKE'?'Elige un certificado o un control de los de Calidad, o marca «Sin certificado».':'Elige un certificado de los de Calidad, o marca «No se exige nada».')})
   return {missing,started:!!own||!!r?.operations.length||['tracking','quality'].some(has)||!!a.certificados?.length,draft:missing.every(x=>x.later),complete:!missing.length}
 }
 /** Lo que viaja al Back. */

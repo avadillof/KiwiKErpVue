@@ -4391,7 +4391,7 @@ const save = async () => {
 
     visible.value = false;
 
-    emit("saved");
+    emit("saved", savedProductId);
   } catch (error: any) {
     toast.add({
       severity: "error",
@@ -4540,7 +4540,8 @@ watch(
 );
 
 const emit = defineEmits<{
-  saved: [];
+  /** El guardado, para quien lo ha abierto desde otra pantalla. */
+  saved: [pkid: number];
   /** Se han añadido o quitado documentos adjuntos: no depende de guardar el producto. */
   documents: [];
 }>();

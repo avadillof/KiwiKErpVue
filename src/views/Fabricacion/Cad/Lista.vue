@@ -32,7 +32,7 @@ const choices=l=>[{label:'Conservar la '+(l.compared||l.revision),value:'KEEP'},
       <ul v-if="l.changes.length" class="changes"><li v-for="x in l.changes" :key="x.code"><b>{{x.code}}</b><small>{{x.description}}</small>
         <span>{{x.before===null?'no está':x.before}} <i class="pi pi-arrow-right"></i> {{x.after===null?'se quita':x.after}}</span></li></ul>
       <table v-if="open&&l.lines.length"><thead><tr><th>Componente</th><th>Descripción</th><th class="num">Cantidad</th><th>Unidad</th></tr></thead>
-        <tbody><tr v-for="x in l.lines" :key="x.id"><td><b>{{x.code}}</b> <Tag v-if="x.isNew" value="Nuevo" severity="success"/></td><td>{{x.description||'—'}}</td><td class="num">{{x.quantity}}</td><td>{{x.unit||'—'}}</td></tr></tbody></table>
+        <tbody><tr v-for="x in l.lines" :key="x.id"><td><b>{{x.code}}</b> <Tag v-if="x.isNew" value="Nuevo" severity="success"/></td><td>{{x.description||'—'}}</td><td class="num">{{x.quantity}}<small v-if="x.note">{{x.note}}</small></td><td>{{x.unit||'—'}}</td></tr></tbody></table>
       <p v-for="t in l.notes" :key="t" class="aside"><i class="pi pi-info-circle"></i>{{t}}</p>
     </div>
   </section>
