@@ -84,7 +84,7 @@ const HOW={BUY:'Se compra completo, sin desglosar.',MAKE:'Lleva su propia lista 
         <template v-if="isNew"><strong>{{n.code||'Sin código todavía'}}</strong><span>{{n.description}}</span></template>
         <template v-else-if="item"><strong>{{item.code}}</strong><span>{{item.description}}</span></template>
         <template v-else-if="result.excluded"><strong class="struck">{{result.excluded}}</strong></template>
-        <p class="why">{{blocks.length?'No se puede validar todavía.':resumir(state,result)}}</p>
+        <p class="why">{{blocks.length?'No se puede validar todavía.':resumir(state,result,node)}}</p>
       </div>
 
       <template v-if="excluded">

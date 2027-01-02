@@ -72,7 +72,7 @@ const matches=computed(()=>s.value?.cad?conciliar(s.value,cat.value):new Map())
 const pending=computed(()=>current.value.filter(a=>plan.value.decide.has(a.id)&&(blocks.value.has(a.id)||a.action!=='Proponer alta'&&matches.value.get(a.id).state!==0)))
 /** Por qué lo decidido no lo admite la ficha del artículo: no se da por validado. */
 const blocks=computed(()=>new Map(defs.value.map(a=>[a.id,plan.value.decide.has(a.id)?trabas(a,matches.value.get(a.id)?.item,options.value,kind.value):[]]).filter(([,v])=>v.length)))
-const reason=id=>blocks.value.get(id)?.[0].text||resumir(states.value.get(id),matches.value.get(id))
+const reason=id=>blocks.value.get(id)?.[0].text||resumir(states.value.get(id),matches.value.get(id),s.value.nodes.get(id))
 /** Situación de cada definición, para los contadores, los colores y los filtros. */
 const states=computed(()=>new Map(defs.value.map(a=>[a.id,situacion(a,matches.value.get(a.id),blocks.value.has(a.id))])))
 const validated=computed(()=>current.value.length?Math.floor((current.value.length-pending.value.length)*100/current.value.length):0)
@@ -846,7 +846,7 @@ function download(){
         <small>{{[s.config,s.revision?'Rev. '+s.revision:'Revisión sin indicar',s.source].filter(Boolean).join(', ')}}</small></div></div>
       <button class="progress" :class="{all:!pending.length}" :disabled="!pending.length" :title="pending.length?'Ir a la siguiente pieza por validar':'Todo validado por Ingeniería'" @click="settle(pending[0].id)">
         <svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="18"/><circle class="arc" cx="22" cy="22" r="18" pathLength="100" :stroke-dasharray="validated+' 100'"/></svg>
-        <b>{{validated}}%</b><span><strong>{{pending.length?(found===pending.length?'Por confirmar: ':'Por validar: ')+pending.length:'Todo validado'}}</strong><small v-if="found&&found===pending.length">{{found===1?referencia(pending[0])+' ya existe: confirma que es el mismo':'Ya existen: confirma que son los mismos'}}</small><small v-else>{{current.length-pending.length}} de {{current.length}} artículos decididos</small></span>
+        <b>{{validated}}%</b><span><strong>{{pending.length?(found===pending.length?'Por confirmar: ':'Por validar: ')+pending.length:'Todo validado'}}</strong><small v-if="found&&found===pending.length">{{found===1?referencia(pending[0])+': '+reason(pending[0].id):'Ya existen: confirma que son los mismos'}}</small><small v-else>{{current.length-pending.length}} de {{current.length}} artículos decididos</small></span>
       </button>
       <dl>
         <div title="Artículos distintos de la propuesta, sin lo que va dentro de un suministro cerrado"><i class="pi pi-tags"></i><dd>{{current.length}}</dd><dt>{{current.length===defs.length?'artículos':'artículos de '+defs.length}}</dt></div>

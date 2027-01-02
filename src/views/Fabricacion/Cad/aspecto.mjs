@@ -29,13 +29,18 @@ export function coincide(n,m,state,filter,query){
   return (!filter||state===filter)&&(!text||[n.name,n.code,n.description,m.item?.code,m.item?.description].join(' ').toLowerCase().includes(text))
 }
 /** El motivo, en una frase corta. El texto completo se conserva en los detalles. */
-export function resumir(key,m){
+/** `n`: la pieza, para decir el paso que falta de verdad y no uno que ya se ha dado. */
+export function resumir(key,m,n){
   const missing=/Verificar ([^·]+?)(?: ·|$)/.exec(m.why)?.[1],wrong=/Incompatibilidad en ([^·]+?)(?: ·|$)/.exec(m.why)?.[1]
   if(key==='excluido')return 'No es material: no entra en ninguna lista.'
   if(wrong)return 'No coincide: '+wrong+'.'
   if(key==='alta')return 'Se propone crearlo como artículo nuevo.'
   if(key==='confirmado')return 'Datos técnicos contrastados por Ingeniería.'
-  if(key==='exacto')return 'El código coincide. Falta validar los datos técnicos.'
+  if(n?.action==='Reutilizar'&&n.link&&(key==='exacto'||key==='posible')){
+    const reason=!!n.reason?.trim()
+    return n.ack?(reason?'Falta completar los datos técnicos.':'Datos contrastados. Solo falta la justificación.'):'Elegido. Falta marcar que has contrastado los datos'+(reason?'.':' y la justificación.')
+  }
+  if(key==='exacto')return 'Ya existe en KiwiKERP. Falta confirmar que es el mismo.'
   if(missing)return 'Falta validar los datos técnicos.'
   return m.why.replace(/^Descartado \S+ · /,'').replace(/ · /g,': ').replace(/\.?$/,'.')
 }
