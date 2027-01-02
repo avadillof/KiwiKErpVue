@@ -34,6 +34,10 @@ export const checkProduct = (sheet: object) => call<{ issues: string[]; candidat
 export const applyCad = (proposal: object, fingerprint: string, requestKey: string, dossier?: number) => call<Record<string, any>>('post', '/proposals/apply' + (dossier ? '?dossier=' + dossier : ''), { ...proposal, fingerprint, requestKey })
 // ---- Expedientes a medias. Guardar no crea nada en KiwiKERP.
 export const listDossiers = (archived: boolean, signal?: AbortSignal) => call<any[]>('get', '/dossiers?archived=' + archived, undefined, signal)
+/** Expedientes que comparten archivos con un diseño. No cambia nada. */
+export const relatedDossiers = (search: object, signal?: AbortSignal) => call<any[]>('post', '/dossiers/related', search, signal)
+/** Listas, ruta, controles y usos de artículos que ya existen. */
+export const articleSituation = (ids: number[], signal?: AbortSignal) => call<any[]>('post', '/articles/situation', ids, signal)
 export const openDossier = (id: number, signal?: AbortSignal) => call<Record<string, any>>('get', '/dossiers/' + id, undefined, signal)
 export const saveDossier = (id: number | undefined, body: object) => id ? call<Record<string, any>>('put', '/dossiers/' + id, body) : call<Record<string, any>>('post', '/dossiers', body)
 export const archiveDossier = (id: number, archived: boolean) => call<Record<string, any>>('post', `/dossiers/${id}/archive?archived=${archived}`)

@@ -27,9 +27,14 @@ import Menu from 'primevue/menu'
 import SelectButton from 'primevue/selectbutton'
 import Splitter from 'primevue/splitter'
 import SplitterPanel from 'primevue/splitterpanel'
-import { readCadProducts, cadOptions, cadResources, cadProblem, listDossiers, archiveDossier, openDossier, readSuggestion } from './consulta'
+import { readCadProducts, cadOptions, cadResources, cadProblem, listDossiers, relatedDossiers, archiveDossier, openDossier, readSuggestion } from './consulta'
 import Curso from './Curso.vue'
-import {estrategia,ficha,trabas} from './compatibilidad.mjs'
+import {estrategia,ficha,trabas as reglas} from './compatibilidad.mjs'
+import Reutilizar from './Reutilizar.vue'
+import {porDecidir,precargar,sinDecidir} from './reuso.mjs'
+import {foto} from './propuesta.mjs'
+/** Lo que impide validar una pieza: que su ficha no lo admita, o que haya cambiado y nadie haya dicho qué se hace. */
+const trabas=(a,item,options,type,v)=>[...sinDecidir(v,a),...reglas(a,item,options,type)]
 import {useMovible} from './movible.js'
 import {avance,deFicha,enlazar,exigido,porNombrar,traducir} from './ruta.mjs'
 import {certificatesApi} from '@/services/Calidad/certificatesApi'
@@ -42,7 +47,7 @@ import {PERM} from '@/services/Frm_Main/permissions'
 
 import { useRouter, onBeforeRouteLeave } from 'vue-router'
 import { useConfirm } from 'primevue/useconfirm'
-import { onBeforeUnmount, provide, shallowRef } from 'vue'
+import { onBeforeUnmount, provide, shallowRef, toRaw } from 'vue'
 const router=useRouter()
 const cat=shallowRef(vacio)
 provide('catalogoLeido',computed(()=>!!cat.value.complete))
@@ -73,7 +78,7 @@ onBeforeUnmount(()=>{
 const matches=computed(()=>s.value?.cad?conciliar(s.value,cat.value):new Map())
 const pending=computed(()=>current.value.filter(a=>plan.value.decide.has(a.id)&&(blocks.value.has(a.id)||a.action!=='Proponer alta'&&matches.value.get(a.id).state!==0)))
 /** Por qué lo decidido no lo admite la ficha del artículo: no se da por validado. */
-const blocks=computed(()=>new Map(defs.value.map(a=>[a.id,plan.value.decide.has(a.id)?trabas(a,matches.value.get(a.id)?.item,options.value,kind.value):[]]).filter(([,v])=>v.length)))
+const blocks=computed(()=>new Map(defs.value.map(a=>[a.id,plan.value.decide.has(a.id)?trabas(a,matches.value.get(a.id)?.item,options.value,kind.value,s.value):[]]).filter(([,v])=>v.length)))
 const reason=id=>blocks.value.get(id)?.[0].text||resumir(states.value.get(id),matches.value.get(id),s.value.nodes.get(id))
 /** Situación de cada definición, para los contadores, los colores y los filtros. */
 const states=computed(()=>new Map(defs.value.map(a=>[a.id,situacion(a,matches.value.get(a.id),blocks.value.has(a.id))])))
@@ -237,7 +242,7 @@ async function begin(view){
   const hash=p.step?.hash
   if(hash&&!sessions.value[linkTo.value]){
     let old
-    try{old=(await listDossiers(false,lifetime.signal)).find(r=>r.sourceHash===hash&&!sessions.value.some(v=>v.remote?.id===r.id))}catch{/* sin lista no se pregunta */}
+    try{old=(await listDossiers(false,lifetime.signal)).find(r=>r.sourceHash===hash&&r.status!=='APPLIED'&&!sessions.value.some(v=>v.remote?.id===r.id))}catch{/* sin lista no se pregunta */}
     if(old){
       confirmation.require({
         header:'Este conjunto ya tiene un expediente',icon:'pi pi-folder-open',
@@ -262,7 +267,7 @@ function confirmBatch(view){
     batchNote.value='Hay revisiones incompatibles. Desvincula el anexo de otra revisión.'
     return
   }
-  let session=sessions.value[linkTo.value]
+  let session=sessions.value[linkTo.value],made=null
   if(!canUse(session,p)){
     batchNote.value='Estructura diferente. Selecciona un expediente independiente.'
     return
@@ -273,6 +278,8 @@ function confirmBatch(view){
       config:'',revision:p.rev||'',fixedRev:p.rev,selected:project.root,source:p.step?.name||p.name,stepLink:p.step?.hash})
     linkTo.value=sessions.value.length-1
     session=sessions.value[linkTo.value]
+    started.add(toRaw(session))
+    made=session
   }
   if(!session.cad&&p.step?.cad){
     const update=prepare(p.step.cad,session.ref)
@@ -300,7 +307,28 @@ function confirmBatch(view){
   notice.value=''
   goto(0)
   if(view)show3D.value=true
+  else if(made?.cad)void offer(made)
 }
+// ---- Aprovechar lo que Ingeniería ya decidió en otro expediente
+const started=new WeakSet(),origin=ref(false),origins=ref([])
+/** Si hay un expediente anterior con los mismos archivos, o con parte de ellos, se ofrece al empezar. Nada se copia sin pedirlo. */
+async function offer(v){
+  const docs=v.docs.filter(d=>d.hash&&!d.error)
+  let found=[]
+  try{found=await relatedDossiers({hashes:docs.map(d=>d.hash),names:docs.map(d=>d.name),reference:v.ref,except:v.remote?.id},lifetime.signal)}catch{/* sin respuesta se empieza como siempre */}
+  found=found.filter(r=>r.requestKey!==v.remote?.key)
+  if(!found.length||s.value!==v)return
+  origins.value=found
+  origin.value=true
+}
+function openOrigin(){origins.value=[];origin.value=true}
+const openChanges=computed(()=>s.value?.base?porDecidir(s.value).length:0)
+async function openPrevious(row){
+  origin.value=false
+  await resume(row)
+}
+// En un expediente recién empezado, lo que ya dice la ficha de cada artículo que existe no se vuelve a preguntar.
+watch(()=>[cat.value,s.value,s.value?.cad],()=>{const v=s.value;if(v?.cad&&cat.value.complete&&started.has(toRaw(v)))precargar(v,matches.value)},{flush:'post'})
 async function ingestExcel(doc){
   const target=s.value
   busy.value=true
@@ -360,6 +388,7 @@ async function ingest(){
     sessions.value.push(target)
     index.value=sessions.value.length-1
     target=s.value
+    started.add(toRaw(target))
   }
   goto(0)
   const msgs=[],parts=[]
@@ -382,6 +411,7 @@ async function ingest(){
     }
     for(const [f,doc] of parts)join(f,doc)
   }finally{busy.value=false;docsOpen.value=false;notice.value=msgs.join(' · ')}
+  if(!add.value&&target.cad)void offer(target)
 }
 watch(index,()=>{notice.value='';goto(landing);landing=0})
 // Vista previa de cantidades brutas, sin consulta de stock ni envío de la estructura.
@@ -503,11 +533,11 @@ let landing=0
 function contar(v){
   if(!v.cad)return {total:0,pending:0}
   const p=proyecto({...v,catalog:cat.value}),m=conciliar(v,cat.value)
-  return {total:p.decide.size,pending:[...p.decide].filter(id=>trabas(v.nodes.get(id),m.get(id)?.item,options.value,tipo(v)).length||v.nodes.get(id).action!=='Proponer alta'&&m.get(id).state!==0).length}
+  return {total:p.decide.size,pending:[...p.decide].filter(id=>trabas(v.nodes.get(id),m.get(id)?.item,options.value,tipo(v),v).length||v.nodes.get(id).action!=='Proponer alta'&&m.get(id).state!==0).length}
 }
 const catalogued=computed(()=>!!cat.value.complete&&!loadingCatalog.value&&!!options.value)
 const keeper=guardador({editing:v=>deciding.value&&v===s.value?before:null,count:contar,waiting:()=>loadingCatalog.value,known:()=>catalogued.value,signal:lifetime.signal})
-watch([()=>s.value?.nodes,()=>s.value?.edits,()=>s.value?.references,()=>s.value?.tipo,()=>s.value?.ia,()=>s.value?.altas,deciding,
+watch([()=>s.value?.nodes,()=>s.value?.base,()=>s.value?.edits,()=>s.value?.references,()=>s.value?.tipo,()=>s.value?.ia,()=>s.value?.altas,deciding,
   ()=>s.value&&[s.value.ref,s.value.config,s.value.revision,s.value.fixedConfig,s.value.fixedRev,s.value.source,s.value.stepLink,...s.value.docs.map(d=>[d.hash,d.name,d.note,d.error,!!d.file,!!d.sheets].join('|'))].join('¦')
 ],()=>keeper.mark(s.value),{deep:true})
 const remote=computed(()=>s.value?.remote)
@@ -764,6 +794,8 @@ async function applied(result){
     if(node?.ruta)node.ruta.applied={process:r.process,processId:r.processId,revisionId:r.revisionId,revision:r.revision,proposalId:result.proposalId}
   }
   await refresh()
+  // Cómo quedan las fichas: si alguien las cambia después, un expediente nuevo lo dirá.
+  for(const a of s.value.nodes.values())if(a.action==='Reutilizar'&&a.link)a.foto=foto(cat.value.rows.find(r=>r.id===a.link))||a.foto
 }
 function download(){
   if(!calc.value) return
@@ -892,6 +924,8 @@ function download(){
         <span class="grow"></span>
         <small v-if="!cat.rows.length">{{cat.origin}}</small>
         <Button text rounded size="small" severity="secondary" icon="pi pi-refresh" :title="cat.complete?'Catálogo completo: '+cat.rows.length+' artículos, leído el '+cat.date+'. Actualizar':'Catálogo sin leer. Actualizar'" aria-label="Actualizar catálogo" :loading="loadingCatalog" @click="refresh"/>
+        <Button v-if="openChanges||s.base" :label="openChanges?'Decidir '+openChanges+(openChanges===1?' cambio':' cambios'):'Comparar con el anterior'" :icon="openChanges?'pi pi-exclamation-triangle':'pi pi-clone'" outlined size="small" :severity="openChanges?'warn':'secondary'" @click="openOrigin"/>
+        <Button v-else-if="remote?.status!=='APPLIED'" label="Partir de otro expediente" icon="pi pi-clone" text size="small" severity="secondary" title="Reutilizar las decisiones de un conjunto anterior y ver qué cambia" @click="openOrigin"/>
         <Button v-if="reliable.length" :label="'Revisar '+reliable.length+(reliable.length===1?' exacta':' exactas')" icon="pi pi-list-check" outlined size="small" @click="bulk=true"/>
         <Button v-if="s.auma" label="AUMA" icon="pi pi-bolt" outlined size="small" @click="mark='';query='';supply=null;goto(1);choose(s.auma)"/>
       </div>
@@ -943,6 +977,7 @@ function download(){
   </Dialog>
   <Ficha v-if="sheet" ref="sheetForm" @saved="sheetSaved"/>
   <ClasesProducto ref="classesRef" @created="classCreated" @changed="loadOptions"/>
+  <Reutilizar v-if="s?.cad" v-model:visible="origin" :session="s" :cat="cat" :matches="matches" :options="options" :found="origins" :catalogued="catalogued" @previous="openPrevious" @piece="id=>{origin=false;go({id,step:1})}"/>
   <Masiva v-if="n" v-model:visible="bulk" :nodes="reliable" :matches="matches" :units="porMontaje" :session="s"/>
   <Dialog appendTo="self" v-model:visible="showBatch" modal class="kiwik-dialog" header="Revisar paquete CAD" :closable="!busy" :draggable="false" :style="{width:'1160px',maxWidth:'97vw'}">
     <div class="package">

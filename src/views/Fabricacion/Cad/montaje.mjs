@@ -1,5 +1,6 @@
 import {Matrix4,Vector3} from 'three'
 import {leerSTEP} from './arbol.mjs'
+import {firmar} from './formas.mjs'
 
 // El fichero contiene posiciones locales de cada uso, no una traslación por artículo.
 // Solo interpretamos representaciones rígidas cuya dirección se puede demostrar.
@@ -17,7 +18,7 @@ export function estructura(raw){
     }
   }
   transformar(tree,entities,refs)
-  return anclas(tree,entities,links,refs)
+  return firmar(raw,anclas(tree,entities,links,refs))
 }
 export function situar(raw,tree){
   const entities=new Map()

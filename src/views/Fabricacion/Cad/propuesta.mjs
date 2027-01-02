@@ -8,11 +8,14 @@ export function propuesta(s,matches,tipo={}){
   const articles=[...s.nodes.values()].map(n=>{
     const m=matches.get(n.id)
     const wrong=m.bucket==='Conflicto'||/Incompatibilidad en/.test(m.why)
-    const decision=n.action==='Reutilizar'&&(!n.link||wrong)?'PENDING':DECISION[n.action]||'PENDING'
+    // Ha cambiado respecto al diseño del que se parte y nadie ha dicho qué se hace: no viaja como buena.
+    const open=n.variante&&!n.variante.decision&&n.action==='Reutilizar'
+    const decision=n.action==='Reutilizar'&&(!n.link||wrong||open)?'PENDING':DECISION[n.action]||'PENDING'
     return {
       id:n.id,name:text(n.id===s.root?s.ref:s.cad.nodos[n.id].nombre,255),decision,mode:n.mode,reason:text(n.reason,1001),
       ...(decision==='REUSE'?{productId:n.link,productCode:m.item?.code??n.code,reviewed:!!n.ack}:{}),
       ...(decision==='PENDING'&&wrong?{conflict:(m.excluded||m.item?.code||'')+'. '+resumir('conflicto',m)}:{}),
+      ...(open&&!wrong?{conflict:(m.item?.code||n.code)+'. Ha cambiado respecto al diseño anterior y falta decidir qué se hace.'}:{}),
       ...(decision==='CREATE'?{article:{code:text(n.code,100),description:text(n.description,255),technicalClassId:n.alta.classId,uomId:n.alta.uomId,
         tracking:n.mode==='PHANTOM'?'NONE':SEGUIMIENTO[n.tracking]??null,...(pideNaturaleza(n)?{nature:n.naturaleza||null}:{}),...(n.mode==='MAKE'&&series(n).serial?{serialLabels:series(n).labels}:{}),values:Object.fromEntries(Object.entries(n.alta.values).filter(([,v])=>v!==''&&v!=null).map(([k,v])=>[k,String(v)]))}}:{}),
       // Solo en las altas: lo que ya existe tiene los suyos en Calidad.
@@ -52,14 +55,20 @@ export function propuesta(s,matches,tipo={}){
 export function fiables(s,plan,matches,admite=()=>true){
   return [...plan.decide].map(id=>s.nodes.get(id)).filter(n=>{
     const m=matches.get(n.id)
-    return n.action==='Pendiente'&&m.bucket==='Código exacto'&&m.item.active===true&&!/Incompatibilidad|duplicado/i.test(m.why)&&admite(n,m.item)
+    return n.action==='Pendiente'&&!(n.variante&&!n.variante.decision)&&m.bucket==='Código exacto'&&m.item.active===true&&!/Incompatibilidad|duplicado/i.test(m.why)&&admite(n,m.item)
   })
 }
+const SUMINISTRO={MAKE:'MAKE',SUBCONTRACT:'SUBCONTRACT',BUY:'BUY',STANDARD:'BUY'}
+/** Cómo se consigue según su ficha. «Fabricación o compra» no lo decide: depende del conjunto. */
+export const deSuFicha=item=>item?.nature==='PHANTOM'?'PHANTOM':SUMINISTRO[item?.supply||'STANDARD']||''
+/** Cómo estaba la ficha cuando se decidió, para saber después si ha cambiado. */
+export const foto=item=>item?{supply:item.supply||'',classification:item.classification||'',unit:item.unit||'',tracking:item.tracking||'',nature:item.nature||'',process:item.process||'',boms:(item.bom||[]).filter(b=>b.status!=='OBSOLETE').map(b=>b.revision).sort()}:null
 /** Queda elegido. Si no se había decidido cómo se consigue, manda su ficha. */
 export function reutilizar(n,item,reason,seen=!!reason){
   Object.assign(n,{link:item.id,code:item.code,action:'Reutilizar',revision:''})
   if(reason)n.reason=reason
   if(seen)n.ack=true
-  if(n.mode==='UNKNOWN'&&['BUY','MAKE','SUBCONTRACT'].includes(item.supply))n.mode=item.supply
+  if(n.mode==='UNKNOWN'&&item.nature!=='PHANTOM')n.mode=deSuFicha(item)||n.mode
+  n.foto=foto(item)
   if(n.group&&n.mode==='MAKE'&&item.nature==='PHANTOM')n.mode='PHANTOM'
 }
