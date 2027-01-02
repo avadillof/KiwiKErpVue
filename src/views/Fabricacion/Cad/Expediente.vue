@@ -102,7 +102,7 @@ const unidades=computed(()=>{
 })
 import {read,attach} from './entrada.js'
 
-const pages=['Documentos','Estructuras','Proceso y calidad','Revisión']
+const pages=['Documentos','Estructuras','Proceso y calidad','Confirmar']
 const icons=['folder-open','sitemap','cog','check-square']
 const sessions=ref([]),index=ref(0),step=ref(1),query=ref(''),supply=ref(null)
 const s=computed(()=>sessions.value[index.value])
@@ -697,7 +697,7 @@ const stages=computed(()=>{
   const sheets=current.value.filter(a=>avance(a,s.value,shop.value,matches.value).complete).length,all=current.value.length,left=pending.value.length
   return [first,left?{text:left+(found.value===left?' por confirmar':' por validar'),tone:'warn'}:{text:'Todo validado',tone:'ok'},
     sheets===all?{text:'Fichas completas',tone:'ok'}:{text:sheets+' de '+all+' fichas completas',tone:''},
-    remote.value?.status==='APPLIED'?{text:'Borradores creados',tone:'ok'}:{text:'Comprobar y confirmar',tone:''}]
+    remote.value?.status==='APPLIED'?{text:'Borradores creados',tone:'ok'}:{text:'Crear los borradores',tone:''}]
 })
 const payload=computed(()=>propuesta(s.value,matches.value,kind.value))
 const reliable=computed(()=>plan.value?fiables(s.value,plan.value,matches.value,(a,item)=>!ficha(a.mode,item)):[])
@@ -762,7 +762,7 @@ function download(){
     <Button v-if="s" :label="remote?.status==='APPLIED'?'Archivar':'Desechar'" :icon="remote?.status==='APPLIED'?'pi pi-box':'pi pi-trash'" severity="secondary" text size="small" title="Sacarlo de los expedientes en curso. Se puede recuperar" :disabled="busy||!!remote?.conflict" @click="discard"/>
     <component :is="keeping.retry?'button':'span'" v-if="keeping" class="keeping" :class="keeping.tone" :title="keeping.title" role="status" @click="keeping.retry&&keeper.upload(s)"><i :class="keeping.icon"></i>{{keeping.text}}</component>
     <Tag v-if="remote?.status==='APPLIED'" severity="success" value="Borradores creados" icon="pi pi-check"/>
-    <Tag v-else-if="s" severity="secondary" value="Propuesta" icon="pi pi-lock" title="Nada cambia en KiwiKERP hasta que Ingeniería confirme los borradores en Revisión"/>
+    <Tag v-else-if="s" severity="secondary" value="Propuesta" icon="pi pi-lock" title="Nada cambia en KiwiKERP hasta que Ingeniería los cree en Confirmar"/>
     <span class="grow"></span>
     <input type="file" ref="zipPicker" hidden multiple accept=".zip,.sldasm,.sldprt,.slddrw,.step,.stp,.pdf,.jpg,.png,.xlsx,.txt,.csv" @change="receive">
     <Button v-if="s" label="Visor 3D" icon="pi pi-box" outlined size="small" :disabled="!stepSource||busy" :loading="!!remote?.reading" @click="show3D=true"/>
@@ -787,7 +787,7 @@ function download(){
     </div>
     <p v-if="notice" role="alert">{{notice}}</p>
     <div v-if="shelved!==null" class="byhand"><span v-if="!shelved">¿Quieres poner tú la referencia y la revisión?</span><Button v-if="!shelved" label="Crear a mano" icon="pi pi-pencil" text size="small" :disabled="busy" @click="openFiles(false)"/>
-      <small>El expediente se guarda solo mientras trabajas. En KiwiKERP no se crea ningún artículo hasta que lo confirmes en Revisión.</small><Button v-if="intake&&!shelved" label="Volver al último paquete cargado" icon="pi pi-history" text size="small" :disabled="busy" @click="showBatch=true"/></div>
+      <small>El expediente se guarda solo mientras trabajas. En KiwiKERP no se crea ningún artículo hasta que lo crees en Confirmar.</small><Button v-if="intake&&!shelved" label="Volver al último paquete cargado" icon="pi pi-history" text size="small" :disabled="busy" @click="showBatch=true"/></div>
   </section>
   <template v-if="s">
   <nav class="stages" aria-label="Apartados del expediente"><button v-for="(title,i) in pages" :key="title" type="button" :disabled="!s.cad&&i>0" :class="{on:step===i}" :aria-current="step===i?'page':undefined" @click="goto(i)">

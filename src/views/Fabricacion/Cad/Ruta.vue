@@ -83,7 +83,7 @@ const items=computed(()=>[
   {separator:true},{label:'Quitar',icon:'pi pi-trash',command:()=>{const i=at.value;quitar(route.value,target.value);chosen.value=route.value.operations[Math.min(i,route.value.operations.length-1)]?.key}}
 ])
 function dots(ev,key){target.value=key;menu.value.toggle(ev)}
-// ---- Aprobar: Ingeniería responde de la ruta. Hasta Revisión no se crea nada.
+// ---- Aprobar: Ingeniería responde de la ruta. Hasta Confirmar no se crea nada.
 function approve(){
   const go=()=>{route.value.approved=true}
   if(!check.value.warn.length)return go()
@@ -121,7 +121,7 @@ watch(()=>props.shop,()=>{
         <div v-if="!route" class="choose"><button type="button" @click="manual"><i class="pi pi-pencil"></i><b>Definir manualmente</b><span>Empieza con una operación vacía.</span></button></div>
         <template v-else>
           <Message v-if="route.applied" severity="success" icon="pi pi-check-circle" class="top-note">Creada en KiwiKERP como {{route.applied.process}}, revisión {{route.applied.revision}} en borrador. Se revisa y publica en Procesos de fabricación.<Button label="Preparar otra ruta" text size="small" @click="again"/></Message>
-          <Message v-else-if="route.approved" severity="success" icon="pi pi-verified" class="top-note">Aprobada por Ingeniería. Se creará en borrador al confirmar en Revisión.<Button label="Volver a editar" text size="small" @click="route.approved=false"/></Message>
+          <Message v-else-if="route.approved" severity="success" icon="pi pi-verified" class="top-note">Aprobada por Ingeniería. Se creará en borrador desde la pestaña Confirmar.<Button label="Volver a editar" text size="small" @click="route.approved=false"/></Message>
           <Message v-if="note" severity="warn" class="top-note">{{note}}</Message>
           <div class="head"><div class="entry"><label for="cad-rt-code">Código de la ruta</label><InputText id="cad-rt-code" v-model.trim="route.code" maxlength="50" size="small" :disabled="locked" fluid/></div><div class="entry grow2"><label for="cad-rt-name">Descripción</label><InputText id="cad-rt-name" v-model="route.description" maxlength="145" size="small" :disabled="locked" fluid/></div>
             <div class="entry lot"><label for="cad-rt-lot">Lote para calcular</label><InputNumber inputId="cad-rt-lot" v-model="lot" :min="1" locale="es-ES" size="small" fluid/></div>
