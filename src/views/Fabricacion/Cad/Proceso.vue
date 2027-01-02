@@ -1,5 +1,5 @@
 <script setup>
-import {computed,ref,watch,nextTick} from 'vue'
+import {computed,nextTick,onBeforeUnmount,ref,watch} from 'vue'
 import Button from 'primevue/button'
 import Dialog from 'primevue/dialog'
 import IconField from 'primevue/iconfield'
@@ -7,6 +7,7 @@ import InputIcon from 'primevue/inputicon'
 import InputText from 'primevue/inputtext'
 import Message from 'primevue/message'
 import Select from 'primevue/select'
+import Popover from 'primevue/popover'
 import SelectButton from 'primevue/selectbutton'
 import Tag from 'primevue/tag'
 import {referencia} from './articulos.mjs'
@@ -24,7 +25,18 @@ const kept=a=>deFicha(a,props.matches.get(a.id))
 const progress=computed(()=>new Map(props.articles.map(a=>[a.id,avance(a,props.session,props.shop,props.matches)])))
 const complete=a=>progress.value.get(a.id).complete
 /** «Aprobar la ruta, trazabilidad y criterio de aceptación». */
-const lacks=a=>{const t=new Intl.ListFormat('es').format(progress.value.get(a.id).missing);return t.charAt(0).toUpperCase()+t.slice(1)}
+const up=t=>t.charAt(0).toUpperCase()+t.slice(1)
+const lacks=a=>up(new Intl.ListFormat('es').format(progress.value.get(a.id).missing.map(x=>x.text)))
+// El globo con lo que falta: al pasar el cursor, con el teclado o tocando. Se puede entrar en él para leerlo entero.
+const tip=ref(),shown=ref(null)
+let closing=0
+const stay=()=>clearTimeout(closing),leave=()=>{stay();closing=setTimeout(()=>tip.value?.hide(),200)}
+function explain(event,a){
+  stay();shown.value=a
+  tip.value.show(event)
+  void nextTick(()=>{if(tip.value?.container)tip.value.alignOverlay()})
+}
+onBeforeUnmount(stay)
 const STATE={done:['Completas','pi pi-check-circle'],begun:['Empezadas','pi pi-pencil'],empty:['Sin empezar','pi pi-circle'],ask:['Por decidir','pi pi-question-circle']}
 const situation=a=>a.mode==='UNKNOWN'?'ask':complete(a)?'done':progress.value.get(a.id).started?'begun':'empty'
 const totals=computed(()=>Object.fromEntries(Object.keys(STATE).map(k=>[k,props.articles.filter(a=>situation(a)===k).length])))
@@ -44,8 +56,13 @@ const next=computed(()=>{
 })
 const SIDES=[{label:'Ruta de fabricación',value:'route'},{label:'Trazabilidad y calidad',value:'data'}],side=ref('route')
 const rows=ref()
-function advance(){
-  emit('edit',next.value.id)
+/** Dentro de la ficha se pasa a la fila de debajo, esté completa o no; tras la última, a la primera. */
+const following=computed(()=>{
+  const at=list.value.findIndex(a=>a.id===n.value.id)
+  return list.value.length>1||at<0?list.value[(at+1)%list.value.length]:undefined
+})
+function advance(to){
+  emit('edit',to.id)
   nextTick(()=>rows.value?.querySelector('.selected')?.scrollIntoView({block:'nearest'}))
 }
 /** La ruta en una línea, y cómo va. */
@@ -61,7 +78,7 @@ const time=a=>{const t=totales(a.ruta.operations,props.shop,a.lote||1);return (t
       <button :aria-pressed="!mark&&!mode" @click="mark='';mode=null">Todas <b>{{articles.length}}</b></button>
       <button v-for="(v,k) in STATE" :key="k" :class="'s-'+k" :aria-pressed="mark===k" :disabled="!totals[k]" @click="mark=mark===k?'':k"><i :class="v[1]"></i>{{v[0]}} <b>{{totals[k]}}</b></button>
       <span class="grow"></span>
-      <Button label="Siguiente pendiente" icon="pi pi-arrow-right" iconPos="right" size="small" outlined :disabled="!next" @click="advance"/>
+      <Button label="Siguiente pendiente" icon="pi pi-arrow-right" iconPos="right" size="small" outlined :disabled="!next" @click="advance(next)"/>
     </div>
   </section>
   <section class="strip">
@@ -86,12 +103,17 @@ const time=a=>{const t=totales(a.ruta.operations,props.shop,a.lote||1);return (t
         <span class="wide" v-if="a.mode!=='PHANTOM'&&kept(a)"><b>{{kept(a).tracking}}</b><small>{{a.quality||'Según su ficha'}}</small></span>
         <span class="wide" v-else-if="a.mode!=='PHANTOM'"><b :class="{blank:!a.tracking&&!a.quality}">{{a.tracking||a.quality||'Sin definir'}}</b><small v-if="a.tracking&&a.quality">{{a.quality}}</small></span>
         <span class="wide blank" v-else>No lleva</span>
-        <span class="filled" :class="'s-'+situation(a)"><template v-if="complete(a)"><i class="pi pi-check-circle"></i>Nada, completa</template><template v-else>{{lacks(a)}}</template></span>
+        <span class="filled" :class="'s-'+situation(a)"><template v-if="complete(a)"><i class="pi pi-check-circle"></i>Nada, completa</template><button v-else type="button" class="alert" :aria-label="'Falta: '+lacks(a).toLowerCase()" @mouseenter="explain($event,a)" @mouseleave="leave" @focus="explain($event,a)" @blur="leave" @click.stop="explain($event,a)" @dblclick.stop @keydown.enter.stop @keydown.space.stop @keydown.esc.stop="tip.hide()"><i class="pi pi-exclamation-triangle"></i>{{progress.get(a.id).missing.length===1?'1 pendiente':progress.get(a.id).missing.length+' pendientes'}}</button></span>
         <Button icon="pi pi-ellipsis-v" text rounded size="small" severity="secondary" class="dots" :aria-label="'Acciones de '+name(a)" aria-haspopup="true" @click.stop="emit('menu',$event,a.id)"/>
       </div>
       <p v-if="!list.length" class="none"><i class="pi pi-search"></i>Ningún artículo coincide. Cambia la búsqueda o el filtro.</p>
     </div>
   </article>
+
+  <Popover ref="tip" :style="{width:'min(390px,94vw)'}">
+    <div v-if="shown" class="globe" @mouseenter="stay" @mouseleave="leave"><strong><i class="pi pi-exclamation-triangle"></i>Falta en {{name(shown)}}</strong>
+      <ul><li v-for="x in progress.get(shown.id)?.missing" :key="x.text"><b>{{up(x.text)}}</b><span>{{x.help}}</span><ul v-if="x.list?.length"><li v-for="t in x.list" :key="t">{{t}}</li></ul></li></ul></div>
+  </Popover>
 
   <Dialog appendTo="self" :visible="!!editing&&active" modal class="kiwik-dialog" header="Proceso y calidad" :draggable="false" :style="{width:n.mode==='MAKE'?'1320px':'1080px',maxWidth:'97vw'}" @update:visible="emit('cancel')">
     <div class="title"><h3 :title="n.name">{{name(n)}}</h3><SelectButton v-if="n.mode==='MAKE'" v-model="side" :options="SIDES" optionLabel="label" optionValue="value" :allowEmpty="false" size="small" class="sides" aria-label="Ruta o datos de la pieza"/><span class="grow"></span><small v-if="complete(n)" class="ready"><i class="pi pi-check-circle"></i> Ficha completa</small><small v-else>Falta: {{lacks(n).toLowerCase()}}</small></div>
@@ -119,7 +141,7 @@ const time=a=>{const t=totales(a.ruta.operations,props.shop,a.lote||1);return (t
     </div>
     <template #footer><div class="dialog-footer"><div class="kiwik-separator"></div><div>
       <Button text severity="secondary" label="Cancelar" @click="emit('cancel')"/>
-      <Button v-if="next" outlined label="Guardar y siguiente" icon="pi pi-arrow-right" iconPos="right" @click="advance"/>
+      <Button v-if="following" outlined label="Guardar y siguiente" icon="pi pi-arrow-right" iconPos="right" @click="advance(following)"/>
       <Button label="Guardar" icon="pi pi-check" @click="emit('done')"/>
     </div></div></template>
   </Dialog>
@@ -143,7 +165,7 @@ const time=a=>{const t=totales(a.ruta.operations,props.shop,a.lote||1);return (t
 .badge{display:grid;place-items:center;flex:none;width:28px;height:28px;border-radius:8px;background:var(--soft);color:var(--tone);font-size:13px}
 .sheets{display:flex;flex-direction:column;height:clamp(360px,calc(100dvh - 275px),1100px);overflow:hidden}
 .sheets .rows{flex:1}
-.cells{display:grid!important;grid-template-columns:minmax(0,1.3fr) 122px minmax(0,1.15fr) minmax(0,.75fr) minmax(0,1.05fr) 28px;gap:14px!important;align-items:center}
+.cells{display:grid!important;grid-template-columns:minmax(0,1.4fr) 124px minmax(0,1.3fr) minmax(0,.9fr) 142px 28px;gap:14px!important;align-items:center}
 .columns.cells{padding:7px 16px}.columns.cells>span{font-size:12px}
 .line.cells{min-height:50px;padding:7px 16px;cursor:default}
 .cells b,.cells small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -153,6 +175,11 @@ const time=a=>{const t=totales(a.ruta.operations,props.shop,a.lote||1);return (t
 .mode{padding:3px 10px;border-radius:7px;background:var(--soft);color:var(--tone);font-size:12.5px;font-style:normal;font-weight:600;white-space:nowrap}
 .mode.m-UNKNOWN{padding-left:0;background:none;font-weight:400}
 .filled{display:flex;align-items:center;gap:8px;min-width:0;font-size:12.5px;line-height:1.4;color:var(--tone)}.filled.s-empty{color:#576c81}
+.alert.alert,.alert.alert:hover{display:inline-flex;align-items:center;gap:7px;padding:4px 9px;border:0;border-radius:8px;background:#fff0d9;color:#8a4c00;font-size:12.5px;font-weight:600;white-space:nowrap;cursor:help}.alert.alert:hover,.alert.alert:focus-visible{background:#ffe3b8}.alert i{color:#d97a00;font-size:13px}
+.globe strong{display:flex;align-items:center;gap:8px;margin-bottom:8px;font-size:13.5px;color:#213342}.globe strong i{color:#d97a00}
+.globe ul{margin:0;padding:0;list-style:none}.globe>ul{max-height:min(50vh,340px);overflow:auto}
+.globe>ul>li{padding:7px 0;border-top:1px solid #edf1ec;font-size:13px;line-height:1.45}.globe b{display:block;color:#213342}.globe span{color:#4f6277}
+.globe li ul{margin-top:4px}.globe li li{position:relative;padding:2px 0 2px 14px;color:#6b4a00}.globe li li::before{content:"";position:absolute;left:2px;top:10px;width:5px;height:5px;border-radius:50%;background:#d97a00}
 .dots{width:28px;height:28px}
 .none{margin:0;padding:22px;text-align:center}.none i{margin-right:8px;color:#9cb35a}
 .title{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;margin-bottom:6px}
@@ -176,7 +203,7 @@ const time=a=>{const t=totales(a.ruta.operations,props.shop,a.lote||1);return (t
 .side .p-message{margin-top:4px}.ready{color:#3f6b00}
 .fixed{display:block;font-size:13.5px;color:#213342;overflow-wrap:anywhere}
 .decide{display:grid;justify-items:start;gap:9px}
-@media(max-width:1050px){.cells{grid-template-columns:minmax(0,1.2fr) 118px minmax(0,1fr) 28px}.wide{display:none}}
+@media(max-width:1050px){.cells{grid-template-columns:minmax(0,1fr) 118px 142px 28px}.wide{display:none}}
 @media(max-width:820px){.ficha{grid-template-columns:minmax(0,1fr);grid-template-rows:none;height:auto;min-height:540px;align-content:start}.side,.cards{overflow:visible}}
-@media(max-width:620px){.cells{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 28px;gap:10px!important}.supply{display:none}}
+@media(max-width:620px){.cells{grid-template-columns:minmax(0,1fr) 130px 28px;gap:10px!important}.supply{display:none}}
 </style>

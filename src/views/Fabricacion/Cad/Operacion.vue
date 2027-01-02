@@ -75,12 +75,12 @@ const TIMES=[['setup','Preparación por lote'],['unit','Ejecución por unidad']]
       <div class="entry"><label for="cad-op-center">Centro de trabajo</label>
         <div class="with"><Select labelId="cad-op-center" :modelValue="o.centerId" :options="centers" optionLabel="name" optionValue="id" filter showClear placeholder="Sin elegir" aria-label="Centro de trabajo" :invalid="!fits" :disabled="locked" fluid @update:modelValue="place"><template #empty>Esta fase no tiene centros activos.</template></Select>
           <Button v-if="canCenter" icon="pi pi-plus" outlined severity="secondary" title="Dar de alta un centro" aria-label="Dar de alta un centro" :disabled="locked" @click="emit('resource','center')"/></div>
-        <small v-if="!fits" class="off">No es un centro de esa fase.</small><small v-else-if="center">{{center.hourlyCost===null?'Sin coste por hora':Number(center.hourlyCost).toLocaleString('es-ES')+' €/h'}}</small></div>
+        <small v-if="!fits" class="off">No es un centro de esa fase.</small><small v-else-if="center" class="res-note"><span>{{center.hourlyCost===null?'Sin coste por hora':Number(center.hourlyCost).toLocaleString('es-ES')+' €/h'}}</span><Button v-if="canCenter" :label="center.hourlyCost===null?'Ponérselo':'Editar centro'" text size="small" @click="emit('resource','center',{edit:true})"/></small></div>
       <div class="entry"><label for="cad-op-machine">Máquina prevista</label>
         <div class="with"><Select labelId="cad-op-machine" :modelValue="o.machineId" :options="machines" optionLabel="name" optionValue="id" showClear :placeholder="center?'Cualquiera del centro':'Elige antes el centro'" aria-label="Máquina prevista" :disabled="locked||!center" fluid @update:modelValue="v=>situar(o,{machineId:v})"><template #empty>Este centro no tiene máquinas activas.</template>
           <template #option="{option}"><span class="machine">{{option.name}}<small>{{option.operators.length===1?'1 autorizado':option.operators.length+' autorizados'}}, hasta {{option.maxOperators}} a la vez</small></span></template></Select>
           <Button v-if="canMachine" icon="pi pi-plus" outlined severity="secondary" title="Dar de alta una máquina" aria-label="Dar de alta una máquina" :disabled="locked||!center" @click="emit('resource','machine')"/></div>
-        <small v-if="machine" :class="{off:machine.operators.length<o.operators}">{{machine.operators.length?'Pueden manejarla: '+machine.operators.map(x=>x.name).join(', '):'Nadie está autorizado a manejarla.'}}</small></div>
+        <small v-if="machine" class="res-note" :class="{off:machine.operators.length<o.operators}">{{machine.operators.length?'Pueden manejarla: '+machine.operators.map(x=>x.name).join(', '):'Nadie está autorizado a manejarla.'}}<Button v-if="canMachine" :label="machine.operators.length?'Editar máquina':'Autorizar operarios'" text size="small" @click="emit('resource','machine',{edit:true,tab:machine.operators.length?'data':'operators'})"/></small></div>
       <Message v-if="o.missing" severity="warn" size="small" icon="pi pi-exclamation-triangle" class="wide">Falta un recurso. {{o.missing}}
         <Button label="Ya está resuelto" size="small" text :disabled="locked" @click="o.missing=''"/></Message>
     </section>
@@ -129,4 +129,5 @@ const TIMES=[['setup','Preparación por lote'],['unit','Ejecución por unidad']]
 @media(max-width:620px){.op section{grid-template-columns:minmax(0,1fr)}.control{flex-wrap:wrap}.control b{flex-basis:100%}}
 .from{display:flex!important;align-items:center;justify-content:space-between;gap:8px}
 .op :deep(.p-multiselect-label){flex-wrap:wrap;white-space:normal}
+.res-note{display:flex!important;flex-wrap:wrap;align-items:center;gap:0 6px}.res-note .p-button{padding:2px 6px}
 </style>

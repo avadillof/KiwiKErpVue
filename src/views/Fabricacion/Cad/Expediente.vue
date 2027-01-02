@@ -466,10 +466,10 @@ function closeDecision(keep){
   else cancelDecision()
   if(back&&active.value)decide(chosen.value,'process')
 }
-/** La siguiente por validar, en el orden de la lista y dentro del filtro puesto. */
+/** La fila siguiente que se puede decidir, esté validada o no, dentro del filtro puesto. Tras la última, la primera. */
 const following=computed(()=>{
-  const wait=new Set(pending.value.map(a=>a.id)),at=list.value.findIndex(a=>a.id===chosen.value)
-  return [...list.value.slice(at+1),...list.value.slice(0,Math.max(at,0))].find(a=>wait.has(a.id))?.id
+  const at=list.value.findIndex(a=>a.id===chosen.value)
+  return [...list.value.slice(at+1),...list.value.slice(0,Math.max(at,0))].find(a=>plan.value.decide.has(a.id))?.id
 })
 /** Su ficha de proceso y calidad, abierta. */
 function process(id){
@@ -659,7 +659,7 @@ onBeforeRouteLeave(async()=>{
   if(!risky())return true
   const files=!sessions.value.some(keeper.unsaved)
   return new Promise(resolve=>confirmation.require({
-  header:'Salir del Asistente CAD',message:files?'Las decisiones están guardadas, pero todavía se están guardando los archivos. Si sales ahora, los que falten habrá que volver a añadirlos.':'KiwiKERP no ha podido guardar los últimos cambios. Si sales ahora, se pierden.',icon:'pi pi-exclamation-triangle',
+  header:'Salir sin terminar de guardar',message:files?'Las decisiones están guardadas, pero todavía se están guardando los archivos. Si sales ahora, los que falten habrá que volver a añadirlos.':'KiwiKERP no ha podido guardar los últimos cambios. Si sales ahora, se pierden.',icon:'pi pi-exclamation-triangle',
   acceptLabel:'Salir',rejectLabel:'Seguir aquí',rejectProps:{severity:'secondary',text:true},accept:()=>resolve(true),reject:()=>resolve(false),onHide:()=>resolve(false)
   }))
 })
@@ -749,7 +749,7 @@ function download(){
 <main class="cad-work" :class="{dragging}" @dragenter.prevent="dragIn" @dragover.prevent @dragleave="dragOut" @drop.prevent="drop">
   <section class="cad-header">
     <div class="logo"><i class="pi pi-sitemap"></i></div>
-    <div class="cad-title"><small>Fabricación / Ingeniería de producto</small><h1>Asistente CAD</h1><p>Montajes en 3D, estructura del diseño y comparación con los artículos de la empresa.</p></div>
+    <div class="cad-title"><small>Fabricación / Ingeniería de producto</small><h1>Del diseño a fabricación</h1><p>Del diseño de un producto a sus artículos, listas de materiales y rutas.</p></div>
     <div class="cad-nav" role="navigation" aria-label="Navegación">
       <Button v-if="s" label="Expedientes" icon="pi pi-arrow-left" severity="secondary" text title="Guardar y volver a la lista de expedientes" :disabled="busy" :loading="shelving" @click="shelf"/>
       <Button v-else label="Fabricación" icon="pi pi-arrow-left" severity="secondary" text @click="router.push({name:'Fabricacion'})"/>

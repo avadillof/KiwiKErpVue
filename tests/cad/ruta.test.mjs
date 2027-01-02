@@ -94,7 +94,7 @@ test('se sabe de dónde sale cada fase y al Back solo va lo suyo',()=>{
 })
 test('lo que ya dice la ficha de un artículo reutilizado no se pide otra vez',()=>{
   const item={code:'MINA',tracking:'No aplica',process:''},a={id:'a',mode:'BUY',action:'Reutilizar',tracking:'',quality:'',control:''}
-  const de=(m,x)=>avance({...a,...x},{},null,new Map([['a',m]]))
+  const de=(m,x)=>{const r=avance({...a,...x},{},null,new Map([['a',m]]));return {...r,missing:r.missing.map(y=>y.text)}}
   assert.deepEqual(de({item}),{missing:[],started:true,complete:true})
   assert.equal(de({item,bucket:'Código exacto'},{action:'Pendiente'}).complete,true)
   assert.deepEqual(de({item,bucket:'Candidato'},{action:'Pendiente'}),{missing:['trazabilidad','ensayo o certificado','criterio de aceptación'],started:false,complete:false},'un parecido no cuenta')

@@ -50,7 +50,7 @@ onBeforeUnmount(leave)
 <template>
   <Expediente v-if="granted" />
   <div v-else class="p-4" role="status">
-    {{ checking ? 'Verificando acceso…' : 'Asistente CAD cerrado. Comprueba los permisos y la sesión.' }}
+    {{ checking ? 'Verificando acceso…' : 'No se puede abrir «Del diseño a fabricación». Comprueba los permisos y la sesión.' }}
     <RouterLink :to="{ name: 'Fabricacion' }">Volver a Fabricación</RouterLink>
   </div>
 </template>

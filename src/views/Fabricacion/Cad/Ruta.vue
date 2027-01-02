@@ -91,9 +91,17 @@ function approve(){
 }
 const again=()=>{n.value.ruta={...route.value,applied:null,approved:false,code:(route.value.code+'-B').slice(0,50)}}
 const resource=ref(),note=ref('')
-function ask(kind){resource.value.show(kind,{phase:props.shop?.phases.find(p=>p.id===op.value.phaseId),center:props.shop?.centers.find(c=>c.id===op.value.centerId)})}
+function ask(kind,more){
+  const center=props.shop?.centers.find(c=>c.id===op.value.centerId)
+  note.value='';resource.value.show(kind,{phase:props.shop?.phases.find(p=>p.id===op.value.phaseId),center,machine:center?.machines.find(m=>m.id===op.value.machineId),...more})
+}
 const waiting=ref(null)
-function created(r){note.value=r.note;waiting.value={...r,key:chosen.value};emit('reload')}
+function created(r){
+  const o=route.value.operations.find(x=>x.key===chosen.value)
+  // En la ficha de la máquina se puede cambiar el centro: entonces ya no es la de esta operación.
+  if(r.kind==='machine'&&r.centerId!==o?.centerId){note.value='La máquina se ha creado en otro centro, así que no se ha puesto en esta operación.';return emit('reload')}
+  note.value=r.note;waiting.value={...r,key:chosen.value};emit('reload')
+}
 watch(()=>props.shop,()=>{
   const r=waiting.value,o=route.value?.operations.find(x=>x.key===r?.key)
   waiting.value=null
@@ -143,7 +151,7 @@ watch(()=>props.shop,()=>{
     </TabPanels>
   </Tabs>
   <Menu ref="menu" :model="items" popup appendTo="body"/>
-  <Recurso ref="resource" :canPhases="can(PERM.MANUFACTURING_PHASES)" @created="created"/>
+  <Recurso ref="resource" :canPhases="can(PERM.MANUFACTURING_PHASES)" @created="created" @changed="t=>{note=t||'';emit('reload')}"/>
   <Dialog appendTo="self" v-model:visible="copying" modal class="kiwik-dialog" header="Rutas de artículos parecidos" :draggable="false" :style="{width:'680px',maxWidth:'95vw'}">
     <p v-if="!similar&&!failed"><i class="pi pi-spin pi-spinner"></i> Buscando…</p>
     <p v-else-if="failed">No se han podido consultar. Comprueba la conexión y vuelve a abrirlo.</p>

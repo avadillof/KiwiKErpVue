@@ -150,14 +150,20 @@ export function pendientes(operations,warnings,shop){
 export const medida=unit=>String(unit||'').replace(/\s*(\bpor\b|\/).*$/i,'').trim()
 /** El artículo de KiwiKERP que se reutiliza, si ya trae su trazabilidad: lo que dice su ficha no se vuelve a pedir. Un parecido sin confirmar no cuenta. */
 export const deFicha=(a,m)=>m?.item?.tracking&&(a.action==='Reutilizar'||a.action==='Pendiente'&&m.bucket==='Código exacto')?m.item:null
-/** Lo que le falta a la ficha de una pieza, con sus palabras, y si ya tiene algo hecho. De la ruta se dice solo el paso siguiente. */
+/** Lo que le falta a la ficha de una pieza: qué es, cómo se resuelve y, si la ruta tiene fallos, cuáles. De la ruta se dice solo el paso siguiente. */
 export function avance(a,session,shop,matches){
-  if(a.mode==='UNKNOWN')return {missing:['decidir el suministro'],started:false,complete:false}
+  if(a.mode==='UNKNOWN')return {missing:[{text:'decidir el suministro',help:'Di si se fabrica, se compra o se encarga.'}],started:false,complete:false}
   if(a.mode==='PHANTOM')return {missing:[],started:true,complete:true}
   const r=a.ruta,own=deFicha(a,matches?.get(a.id)),missing=[],has=k=>a[k]!==''&&a[k]!=null
   // Un fabricado que ya tiene su ruta no necesita otra.
-  if(a.mode==='MAKE'&&!(own?.process&&!r)&&!r?.approved&&!r?.applied)missing.push(!r?.operations.length?'definir la ruta':revisar(r,shop,componentes(session,a,matches)).stop.length?'terminar la ruta':'aprobar la ruta')
-  if(!own)for(const [k,label] of [['tracking','trazabilidad'],['quality','ensayo o certificado'],['control','criterio de aceptación']])if(!has(k))missing.push(label)
+  if(a.mode==='MAKE'&&!(own?.process&&!r)&&!r?.approved&&!r?.applied){
+    const check=r?.operations.length?revisar(r,shop,componentes(session,a,matches)):null
+    missing.push(!check?{text:'definir la ruta',help:'No tiene ninguna operación. Ponlas a mano o pide una propuesta.'}
+      :check.stop.length?{text:'terminar la ruta',help:'Antes de aprobarla hay que arreglar:',list:check.stop}
+      :{text:'aprobar la ruta',help:check.warn.length?'Está completa. Repasa estos avisos y apruébala:':'Está completa. Falta que Ingeniería la apruebe.',list:check.warn})
+  }
+  if(!own)for(const [k,text,help] of [['tracking','trazabilidad','Elige por número de serie, por lote o que no aplica.'],['quality','ensayo o certificado','Escribe cuál se exige, o «No aplica».'],['control','criterio de aceptación','Escribe qué valor, tolerancia o norma debe cumplir, o «No aplica».']])
+    if(!has(k))missing.push({text,help})
   return {missing,started:!!own||!!r?.operations.length||['tracking','quality','control'].some(has),complete:!missing.length}
 }
 /** Lo que viaja al Back. */
