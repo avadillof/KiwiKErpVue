@@ -58,7 +58,8 @@
                     <div class="col-12 md:col-6">
                         <FloatLabel variant="on" class="w-full">
                             <Select id="task-state" v-model="form.state" :options="TASK_STATES" optionLabel="label"
-                                optionValue="value" class="w-full" :disabled="isTaskLocked(form)" />
+                                optionValue="value" class="w-full" :disabled="isTaskLocked(form)"
+                                @change="form.state === 'DESCARTADA' && showDiscardReason()" />
                             <label for="task-state">
                                 Estado
                             </label>
@@ -198,9 +199,10 @@
                         <small v-if="form.state !== 'EN_CURSO'" class="mail-hint">Solo se avanza en Realizándose.</small>
                     </div>
 
-                    <div class="col-12" v-if="form.state === 'DESCARTADA'">                        <FloatLabel variant="on" class="w-full">
+                    <div class="col-12" v-if="form.state === 'DESCARTADA'">
+                        <FloatLabel variant="on" class="w-full">
                             <Textarea id="task-discard" v-model="form.discardReason" rows="2" autoResize
-                                maxlength="500" class="w-full" />
+                                maxlength="500" class="w-full" :invalid="!!errors.discard" />
                             <label for="task-discard">
                                 Motivo del descarte *
                             </label>
@@ -208,6 +210,7 @@
                         <InlineMessage v-if="errors.discard" severity="error">
                             {{ errors.discard }}
                         </InlineMessage>
+                        <small v-else-if="canEdit && !wasDiscarded" class="mail-hint">Se descarta al guardar.</small>
                     </div>
 
                     <div class="col-12">
@@ -645,6 +648,8 @@ const emit = defineEmits<{
 
 const visible = ref(false);
 const saving = ref(false);
+/** Ya estaba descartada al abrirla. */
+const wasDiscarded = ref(false);
 const emailDialogVisible = ref(false);
 const emailLoading = ref(false);
 const emailSending = ref(false);
@@ -789,7 +794,23 @@ async function open(pkid: number | null = null, presetState?: string) {
         if (presetState) form.value.state = presetState as any;
     }
 
+    // Descartar desde la lista: la ficha llega con el estado puesto para que se vea el motivo, que es obligatorio.
+    const discarding = !!pkid && presetState === 'DESCARTADA' && canEdit.value && !isTaskLocked(form.value);
+    wasDiscarded.value = form.value.state === 'DESCARTADA';
+    if (discarding) form.value.state = 'DESCARTADA';
+
     visible.value = true;
+    if (discarding) void showDiscardReason();
+}
+
+/** Lleva al motivo: la ficha es larga y queda por debajo de lo que se ve. */
+async function showDiscardReason() {
+    await nextTick();
+    setTimeout(() => {
+        const field = document.getElementById('task-discard');
+        field?.scrollIntoView({ block: 'center' });
+        field?.focus({ preventScroll: true });
+    }, 450); // el diálogo pone el foco al terminar de abrirse
 }
 
 async function openEmailDialog() {

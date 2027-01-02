@@ -625,6 +625,11 @@ function openEdit(task: TaskDTO) {
     if (task.pkid) taskFormRef.value?.open(task.pkid);
 }
 
+/** La ficha ya en «Descartada», con el motivo a la vista. No se descarta hasta que se guarda. */
+function openDiscard(task: TaskDTO) {
+    if (task.pkid) taskFormRef.value?.open(task.pkid, 'DESCARTADA');
+}
+
 function openTaskEmail(task: TaskDTO) {
     void taskFormRef.value?.openEmail(task);
 }
@@ -827,13 +832,17 @@ async function stopRunningTimer(task: TaskDTO) {
 }
 
 function askDiscard(task: TaskDTO) {
+    if (isLockedState(task)) {
+        lockedToast(task);
+        return;
+    }
     confirm.require({
-        message: `¿Descartar la tarea "${task.name}"? Podrás indicar el motivo en la ficha.`,
-        header: 'Descartar tarea',
+        message: `¿Descartar "${task.name}"? Se abrirá la ficha para que indiques el motivo, y se descartará al guardarla.`,
+        header: task.type === 'INCIDENT' ? 'Descartar incidencia' : 'Descartar tarea',
         icon: 'pi pi-exclamation-triangle',
-        acceptLabel: 'Descartar',
+        acceptLabel: 'Indicar motivo',
         rejectLabel: 'Cancelar',
-        accept: () => openEdit(task),
+        accept: () => openDiscard(task),
         reject: () => void load()
     });
 }
